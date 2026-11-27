@@ -706,6 +706,10 @@ bool CvXMLLoadUtility::LoadPreMenuGlobals()
 		GC.getInfo(eLoopUnitClass).readPass3();
 	LoadGlobalClassInfo(GC.m_paUnitArtStyleInfo, "CIV4UnitArtStyleTypeInfos", "Civilizations", "Civ4UnitArtStyleTypeInfos/UnitArtStyleTypeInfos/UnitArtStyleTypeInfo", false);
 	LoadGlobalClassInfo(GC.m_paCivilizationInfo, "CIV4CivilizationInfos", "Civilizations", "Civ4CivilizationInfos/CivilizationInfos/CivilizationInfo", true, &CvDLLUtilityIFaceBase::createCivilizationInfoCacheObject);
+	// <mlp.portal> Worlds first; the leader infos refer to them.
+	LoadGlobalClassInfo(GC.m_paPortalWorldInfo, "CIV4PortalWorldInfos", "Portals", "Civ4PortalWorldInfos/PortalWorldInfos/PortalWorldInfo", false);
+	LoadGlobalClassInfo(GC.m_paPortalLeaderInfo, "CIV4PortalLeaderInfos", "Portals", "Civ4PortalLeaderInfos/PortalLeaderInfos/PortalLeaderInfo", false);
+	// </mlp.portal>
 	LoadGlobalClassInfo(GC.m_paHintInfo, "CIV4Hints", "GameInfo", "Civ4Hints/HintInfos/HintInfo", false);
 	LoadGlobalClassInfo(GC.m_paMainMenuInfo, "CIV4MainMenus", "Art", "Civ4MainMenus/MainMenus/MainMenu", false);
 	LoadGlobalClassInfo(GC.m_paSlideShowInfo, "CIV4SlideShowInfos", "Interface", "Civ4SlideShowInfos/SlideShowInfos/SlideShowInfo", false);

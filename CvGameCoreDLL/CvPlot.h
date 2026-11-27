@@ -488,6 +488,7 @@ public:
 	{
 		return (getFeatureType() != NO_FEATURE);
 	} // </advc>
+	bool isPortal() const; // mlp.portal
 	void setFeatureType(FeatureTypes eNewValue, int iVariety = -1);									// Exposed to Python
 	void setFeatureDummyVisibility(const char *dummyTag, bool show);								// Exposed to Python
 	void addFeatureDummyModel(const char *dummyTag, const char *modelTag);

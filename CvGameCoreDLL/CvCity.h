@@ -762,6 +762,10 @@ public:
 		return calculateTradeProfitTimes100(pCity) / 100;
 	}
 	int calculateTradeProfitTimes100(CvCity const* pCity) const; // advc.004
+	// <mlp.portal> (both exposed to Python)
+	int getPortalTradeProfit() const;
+	CvWString getPortalTradeName() const;
+	// </mlp.portal>
 	int calculateTradeYield(YieldTypes eYield, int iTradeProfit) const;											// Exposed to Python
 	// BULL - Trade Hover - start
 	void calculateTradeTotals(YieldTypes eYield, int& iDomesticYield, int& iDomesticRoutes,

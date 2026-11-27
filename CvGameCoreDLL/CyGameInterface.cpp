@@ -287,6 +287,13 @@ void CyGamePythonInterface()
 		.def("useKModAI", &CyGame::useKModAI, "bool ()")
 		// advc.300:
 		.def("getBarbarianStartTurn", &CyGame::getBarbarianStartTurn, "int ()")
+		// <mlp.portal>
+		.def("isPortalSourcePresent", &CyGame::isPortalSourcePresent, "bool ()")
+		.def("getNumPortals", &CyGame::getNumPortals, "int ()")
+		.def("spawnPortal", &CyGame::spawnPortal, "bool (int iX, int iY, int eCalibrateFor, bool bForce)")
+		.def("removePortal", &CyGame::removePortal, "bool (int iX, int iY)")
+		.def("recalibratePortal", &CyGame::recalibratePortal, "bool (int iX, int iY, int eCalibrateFor)")
+		// </mlp.portal>
 		// advc.250b:
 		.def("SPaHPointsForSettingsScreen", &CyGame::SPaHPointsForSettingsScreen)
 		// advc.250:

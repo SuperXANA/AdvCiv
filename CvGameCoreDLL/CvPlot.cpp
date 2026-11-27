@@ -12,6 +12,7 @@
 #include "CvInfo_Terrain.h"
 #include "CvInfo_GameOption.h"
 #include "CvInfo_Civics.h" // for calculateImprovementYieldChange with bOptimal=true
+#include "PortalNetwork.h" // mlp.portal
 #include "Trigonometry.h"
 #include "CvDLLSymbolIFaceBase.h"
 #include "CvDLLPlotBuilderIFaceBase.h"
@@ -4607,6 +4608,16 @@ void CvPlot::setFeatureType(FeatureTypes eNewValue, int iVariety)
 		if (GC.getInfo(getImprovementType()).isRequiresFeature())
 			setImprovementType(NO_IMPROVEMENT);
 	}
+	// <mlp.portal> Portal Mists come and go as features
+	if (eOldFeature != eNewValue)
+		GC.getGame().getPortals().featureChanged(*this, eOldFeature, eNewValue);
+	// </mlp.portal>
+}
+
+// mlp.portal: Whether this plot holds a Portal Mist (or other portal feature)
+bool CvPlot::isPortal() const
+{
+	return (isFeature() && GC.getInfo(getFeatureType()).isPortal());
 }
 
 
@@ -7832,6 +7843,10 @@ bool CvPlot::canTrigger(EventTriggerTypes eTrigger, PlayerTypes ePlayer) const
 		}
 		if (!bFoundValid)
 			return false;
+		/*	<mlp.portal> A mist that isn't linked to one of the player's cities
+			doesn't interact with that player. */
+		if (isPortal() && !GC.getGame().getPortals().isLinked(*this, ePlayer))
+			return false; // </mlp.portal>
 	}
 	if (kTrigger.getNumTerrainsRequired() > 0)
 	{

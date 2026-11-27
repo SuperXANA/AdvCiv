@@ -14,6 +14,7 @@
 #include "PlotRange.h"
 #include "CvArea.h"
 #include "RiseFall.h" // advc.700
+#include "PortalNetwork.h" // mlp.portal
 #include "CvBugOptions.h"
 #include "CvPopupInfo.h"
 #include "CvDLLSymbolIFaceBase.h"
@@ -2956,6 +2957,135 @@ void createTestFontString(CvWStringBuffer& szString)
 	//	Contains non-ASCII string literals that seem to trip up my Git merge tool.
 } }*/
 
+// <mlp.portal>
+namespace
+{
+	// Destination, link status and - for the user - trade details of a Portal Mist
+	void appendPortalPlotHelp(CvWStringBuffer& szString, CvPlot const& kPlot)
+	{
+		PortalNetwork const& kPortals = GC.getGame().getPortals();
+		PortalNetwork::Portal const* pPortal = kPortals.getPortal(kPlot);
+		if (pPortal == NULL)
+			return;
+		szString.append(NEWLINE);
+		if (pPortal->eWorld == NO_PORTALWORLD)
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_PLOT_NOWHERE"));
+		else
+		{
+			CvPortalWorldInfo const& kWorld = GC.getInfo(pPortal->eWorld);
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_PLOT_DEST",
+					kWorld.getRemoteCityName(pPortal->iRemoteCity).GetCString(),
+					kWorld.getDescription()));
+		}
+		CvCity const* pCity = kPortals.getManagingCity(*pPortal);
+		wchar const* szCity = (pCity == NULL ? L"" : pCity->getNameKey());
+		szString.append(NEWLINE);
+		switch (pPortal->eStatus)
+		{
+		case PORTAL_DORMANT:
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_DORMANT"));
+			break;
+		case PORTAL_WILD:
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_WILD"));
+			break;
+		case PORTAL_UNCONNECTED:
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_UNCONNECTED"));
+			break;
+		case PORTAL_BLOCKED:
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_BLOCKED", szCity));
+			break;
+		case PORTAL_DISORDER:
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_DISORDER", szCity));
+			break;
+		case PORTAL_ACTIVE:
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_ACTIVE", szCity));
+			break;
+		default: FErrorMsg("Unknown portal status");
+		}
+		if (pPortal->eStatus == PORTAL_DORMANT)
+			return;
+		// The details of the trade link are the user's business
+		if (pPortal->eStatus == PORTAL_ACTIVE && pPortal->eWorld != NO_PORTALWORLD &&
+			pPortal->eUser != NO_PLAYER &&
+			(TEAMID(pPortal->eUser) == GC.getGame().getActiveTeam() ||
+			GC.getGame().isDebugMode()))
+		{
+			szString.append(NEWLINE);
+			if (kPortals.isTradeUnlocked(*pPortal))
+			{
+				int const iProfit = kPortals.getBaseTradeProfit(*pPortal);
+				CvWString szProfit;
+				szProfit.Format(L"%d.%02d", iProfit / 100, iProfit % 100);
+				szString.append(gDLL->getText("TXT_KEY_PORTAL_TRADE_BASE",
+						szProfit.GetCString(), pPortal->iFluctuation));
+			}
+			else
+			{
+				TechTypes const eTech = GC.getInfo(pPortal->eWorld).getTradeTech();
+				if (eTech != NO_TECH)
+				{
+					szString.append(gDLL->getText("TXT_KEY_PORTAL_TRADE_LOCKED",
+							GC.getInfo(eTech).getTextKeyWide()));
+				}
+			}
+		}
+		if (pPortal->iFindCooldown > 0)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PORTAL_FIND_COOLDOWN",
+					pPortal->iFindCooldown));
+		}
+	}
+
+	// Breakdown of the trade profit that a city receives through a Portal Mist
+	void appendPortalTradeHelp(CvWStringBuffer& szBuffer, CvCity const& kCity)
+	{
+		PortalNetwork const& kPortals = GC.getGame().getPortals();
+		PortalNetwork::Portal const* pPortal = NULL;
+		int iSharePercent = 0;
+		kPortals.getTradeProfit(kCity, &pPortal, &iSharePercent);
+		if (pPortal == NULL || pPortal->eWorld == NO_PORTALWORLD)
+			return;
+		CvPortalWorldInfo const& kWorld = GC.getInfo(pPortal->eWorld);
+		szBuffer.append(gDLL->getText("TXT_KEY_PORTAL_PLOT_DEST",
+				kWorld.getRemoteCityName(pPortal->iRemoteCity).GetCString(),
+				kWorld.getDescription()));
+		{
+			int const iBase = kWorld.get(CvPortalWorldInfo::TradeProfit);
+			CvWString szBase;
+			szBase.Format(L"%d.%02d", iBase / 100, iBase % 100);
+			szBuffer.append(NEWLINE);
+			szBuffer.append(gDLL->getText("TXT_KEY_TRADE_ROUTE_HELP_BASE",
+					szBase.GetCString()));
+		}
+		if (pPortal->iFluctuation != 0)
+		{
+			szBuffer.append(NEWLINE);
+			szBuffer.append(gDLL->getText("TXT_KEY_PORTAL_TRADE_MOD_FLUCTUATION",
+					pPortal->iFluctuation));
+		}
+		if (iSharePercent != 100)
+		{
+			CvCity const* pManagingCity = kPortals.getManagingCity(*pPortal);
+			szBuffer.append(NEWLINE);
+			szBuffer.append(gDLL->getText("TXT_KEY_PORTAL_TRADE_SHARE", iSharePercent,
+					pManagingCity == NULL ? L"" : pManagingCity->getNameKey()));
+		}
+		{
+			int const iCityModifier = kCity.totalTradeModifier() - 100;
+			if (iCityModifier != 0)
+			{
+				szBuffer.append(NEWLINE);
+				szBuffer.append(gDLL->getText("TXT_KEY_PORTAL_TRADE_MOD_CITY",
+						iCityModifier));
+			}
+		}
+		szBuffer.append(NEWLINE);
+		szBuffer.append(gDLL->getText("TXT_KEY_TRADE_ROUTE_TOTAL",
+				kCity.getPortalTradeProfit()));
+	}
+} // </mlp.portal>
+
 void CvGameTextMgr::setPlotHelp(CvWStringBuffer& szString, CvPlot const& kPlot)
 {
 	bool const bShift = GC.shiftKey();
@@ -3146,6 +3276,8 @@ void CvGameTextMgr::setPlotHelp(CvWStringBuffer& szString, CvPlot const& kPlot)
 			}
 		}
 	}
+	if (kPlot.isPortal()) // mlp.portal
+		appendPortalPlotHelp(szString, kPlot);
 	// <advc.030> Warn about ice-locked water area
 	int const iOceanThresh = GC.getDefineINT(CvGlobals::MIN_WATER_SIZE_FOR_OCEAN);
 	CvArea const& kArea = kPlot.getArea();
@@ -5643,6 +5775,14 @@ void CvGameTextMgr::setCityBarHelp(CvWStringBuffer &szString, CvCity const& kCit
 				szString.append(gDLL->getText("TXT_KEY_CITY_BAR_ALL_FOREIGN"));
 			else szString.append(gDLL->getText("TXT_KEY_CITY_BAR_FOREIGN_TR_COMMERCE", iForeignTrade));
 			szString.append(L")");
+			// <mlp.portal> (Included in the foreign trade above)
+			int const iPortalTrade = kCity.calculateTradeYield(YIELD_COMMERCE,
+					kCity.getPortalTradeProfit());
+			if (iPortalTrade > 0)
+			{
+				szString.append(L", ");
+				szString.append(gDLL->getText("TXT_KEY_CITY_BAR_PORTAL_TRADE", iPortalTrade));
+			} // </mlp.portal>
 		}
 	} // BULL - Trade Detail - end
 	{
@@ -16233,6 +16373,10 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getFavoriteCivicAttitude(eTargetPlayer), iTotal,
 				"TXT_KEY_MISC_ATTITUDE_FAVORITE_CIVIC");
+		appendToAttitudeBreakdown(szBreakdown, iPass, // mlp.portal
+				kPlayer.AI_getPortalAttitude(eTargetPlayer), iTotal,
+				"TXT_KEY_MISC_ATTITUDE_PORTAL_GOOD",
+				"TXT_KEY_MISC_ATTITUDE_PORTAL_BAD");
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getTradeAttitude(eTargetPlayer), iTotal,
 				"TXT_KEY_MISC_ATTITUDE_TRADE");
@@ -19505,6 +19649,12 @@ void CvGameTextMgr::setTradeRouteHelp(CvWStringBuffer &szBuffer, int iRoute, CvC
 		FAssertMsg(pCity != NULL, "Can this actually happen?"); // advc.test
 		return;
 	}
+	// <mlp.portal> The city screen uses a negative index for the portal link
+	if (iRoute < 0)
+	{
+		appendPortalTradeHelp(szBuffer, *pCity);
+		return;
+	} // </mlp.portal>
 	CvCity const* pOtherCity = pCity->getTradeCity(iRoute);
 	if (pOtherCity == NULL)
 	{

@@ -13,6 +13,7 @@
 #include "PlotRange.h"
 #include "CvArea.h"
 #include "BarbarianWeightMap.h" // advc.304
+#include "PortalNetwork.h" // mlp.portal
 #include "CvDiploParameters.h"
 #include "CvInfo_City.h"
 #include "CvInfo_Terrain.h"
@@ -7709,6 +7710,7 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 	iAttitude += AI_getExpansionistAttitude(ePlayer); // advc.130w
 	iAttitude += AI_getShareWarAttitude(ePlayer);
 	iAttitude += AI_getFavoriteCivicAttitude(ePlayer);
+	iAttitude += AI_getPortalAttitude(ePlayer); // mlp.portal
 	iAttitude += AI_getTradeAttitude(ePlayer);
 	iAttitude += AI_getRivalTradeAttitude(ePlayer);
 
@@ -8389,6 +8391,14 @@ int CvPlayerAI::AI_getFavoriteCivicAttitude(PlayerTypes ePlayer) const
 // <advc.130p>
 namespace { int const PEACETIME_TRADE_RELATIONS_LIMIT = 4; }
 // No BtS code left here
+/*	mlp.portal: How this leader feels about ePlayer's use of the Portal Mists.
+	Envy for some, fascination for others, nothing for most. */
+int CvPlayerAI::AI_getPortalAttitude(PlayerTypes ePlayer) const
+{
+	return GC.getGame().getPortals().getUserAttitude(getID(), ePlayer);
+}
+
+
 int CvPlayerAI::AI_getTradeAttitude(PlayerTypes ePlayer) const
 {
 	scaled r = AI_getPeacetimeGrantValue(ePlayer);

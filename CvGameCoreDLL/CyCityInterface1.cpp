@@ -335,6 +335,10 @@ void CyCityPythonInterface1(python::class_<CyCity>& x)
 		.def("totalTradeModifier", &CyCity::totalTradeModifier, "int () - total trade adjustment")
 
 		.def("calculateTradeProfit", &CyCity::calculateTradeProfit, "int (CyCity) - returns the trade profit created by CyCity")
+		// <mlp.portal>
+		.def("getPortalTradeProfit", &CyCity::getPortalTradeProfit, "int () - trade profit received through a Portal Mist")
+		.def("getPortalTradeName", &CyCity::getPortalTradeName, "wstring () - off-map city traded with through a Portal Mist")
+		// </mlp.portal>
 		.def("calculateTradeYield", &CyCity::calculateTradeYield, "int (YieldType, int iTradeProfit) - calculates Trade Yield")
 
 		.def("getExtraSpecialistYield", &CyCity::getExtraSpecialistYield, "int (int /*YieldTypes*/ eIndex)")

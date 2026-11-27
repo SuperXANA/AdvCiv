@@ -96,6 +96,7 @@ public:
 	bool isRevealedGoody(int /*TeamTypes*/ eTeam);
 
 	bool isCity();
+	bool isPortal(); // mlp.portal
 	// advc: CvPlot no longer has such a function
 	//bool isFriendlyCity(CyUnit* pUnit, bool bCheckImprovement);
 	bool isEnemyCity(CyUnit* pUnit);

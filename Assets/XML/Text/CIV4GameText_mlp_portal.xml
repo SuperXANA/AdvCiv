@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- mlp.portal: Game text for the Portal Mist system. English only for now,
+	 repeated for the other languages. -->
+<Civ4GameText>
+	<TEXT>
+		<Tag>TXT_KEY_FEATURE_PORTAL_MIST</Tag>
+		<English>Portal Mist</English>
+		<French>Portal Mist</French>
+		<German>Portal Mist</German>
+		<Italian>Portal Mist</Italian>
+		<Spanish>Portal Mist</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_FEATURE_PORTAL_MIST_PEDIA</Tag>
+		<English>A hazy stretch of land where another world lies only a few steps away. Those who wander in rarely notice that they have left.</English>
+		<French>A hazy stretch of land where another world lies only a few steps away. Those who wander in rarely notice that they have left.</French>
+		<German>A hazy stretch of land where another world lies only a few steps away. Those who wander in rarely notice that they have left.</German>
+		<Italian>A hazy stretch of land where another world lies only a few steps away. Those who wander in rarely notice that they have left.</Italian>
+		<Spanish>A hazy stretch of land where another world lies only a few steps away. Those who wander in rarely notice that they have left.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALWORLD_AURORAS_EQUESTRIA</Tag>
+		<English>Equestria of the Two Sisters</English>
+		<French>Equestria of the Two Sisters</French>
+		<German>Equestria of the Two Sisters</German>
+		<Italian>Equestria of the Two Sisters</Italian>
+		<Spanish>Equestria of the Two Sisters</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALWORLD_WARLORD_NORTH</Tag>
+		<English>the Warlord North</English>
+		<French>the Warlord North</French>
+		<German>the Warlord North</German>
+		<Italian>the Warlord North</Italian>
+		<Spanish>the Warlord North</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALCITY_CANTERLOT</Tag>
+		<English>Canterlot</English>
+		<French>Canterlot</French>
+		<German>Canterlot</German>
+		<Italian>Canterlot</Italian>
+		<Spanish>Canterlot</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALCITY_PONYVILLE</Tag>
+		<English>Ponyville</English>
+		<French>Ponyville</French>
+		<German>Ponyville</German>
+		<Italian>Ponyville</Italian>
+		<Spanish>Ponyville</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALCITY_MANEHATTAN</Tag>
+		<English>Manehattan</English>
+		<French>Manehattan</French>
+		<German>Manehattan</German>
+		<Italian>Manehattan</Italian>
+		<Spanish>Manehattan</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALCITY_FROSTHOLD</Tag>
+		<English>Frosthold</English>
+		<French>Frosthold</French>
+		<German>Frosthold</German>
+		<Italian>Frosthold</Italian>
+		<Spanish>Frosthold</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTALCITY_CINDERMARCH</Tag>
+		<English>Cindermarch</English>
+		<French>Cindermarch</French>
+		<German>Cindermarch</German>
+		<Italian>Cindermarch</Italian>
+		<Spanish>Cindermarch</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_PLOT_DEST</Tag>
+		<English>Portal to %s1 (%s2)</English>
+		<French>Portal to %s1 (%s2)</French>
+		<German>Portal to %s1 (%s2)</German>
+		<Italian>Portal to %s1 (%s2)</Italian>
+		<Spanish>Portal to %s1 (%s2)</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_PLOT_NOWHERE</Tag>
+		<English>The mist leads nowhere</English>
+		<French>The mist leads nowhere</French>
+		<German>The mist leads nowhere</German>
+		<Italian>The mist leads nowhere</Italian>
+		<Spanish>The mist leads nowhere</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_STATUS_DORMANT</Tag>
+		<English>Dormant: the power that sustained the mists has left this world</English>
+		<French>Dormant: the power that sustained the mists has left this world</French>
+		<German>Dormant: the power that sustained the mists has left this world</German>
+		<Italian>Dormant: the power that sustained the mists has left this world</Italian>
+		<Spanish>Dormant: the power that sustained the mists has left this world</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_STATUS_WILD</Tag>
+		<English>Unclaimed: units that enter may bring something back</English>
+		<French>Unclaimed: units that enter may bring something back</French>
+		<German>Unclaimed: units that enter may bring something back</German>
+		<Italian>Unclaimed: units that enter may bring something back</Italian>
+		<Spanish>Unclaimed: units that enter may bring something back</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_STATUS_UNCONNECTED</Tag>
+		<English>Not linked: needs a road or river connection to a city of its owner</English>
+		<French>Not linked: needs a road or river connection to a city of its owner</French>
+		<German>Not linked: needs a road or river connection to a city of its owner</German>
+		<Italian>Not linked: needs a road or river connection to a city of its owner</Italian>
+		<Spanish>Not linked: needs a road or river connection to a city of its owner</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_STATUS_BLOCKED</Tag>
+		<English>Link to %s1_City suspended: enemy unit in the mist</English>
+		<French>Link to %s1_City suspended: enemy unit in the mist</French>
+		<German>Link to %s1_City suspended: enemy unit in the mist</German>
+		<Italian>Link to %s1_City suspended: enemy unit in the mist</Italian>
+		<Spanish>Link to %s1_City suspended: enemy unit in the mist</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_STATUS_DISORDER</Tag>
+		<English>Link suspended: %s1_City is in disorder</English>
+		<French>Link suspended: %s1_City is in disorder</French>
+		<German>Link suspended: %s1_City is in disorder</German>
+		<Italian>Link suspended: %s1_City is in disorder</Italian>
+		<Spanish>Link suspended: %s1_City is in disorder</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_STATUS_ACTIVE</Tag>
+		<English>Linked to %s1_City</English>
+		<French>Linked to %s1_City</French>
+		<German>Linked to %s1_City</German>
+		<Italian>Linked to %s1_City</Italian>
+		<Spanish>Linked to %s1_City</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_TRADE_BASE</Tag>
+		<English>Trade profit %s1 (remote fortunes %D2%%)</English>
+		<French>Trade profit %s1 (remote fortunes %D2%%)</French>
+		<German>Trade profit %s1 (remote fortunes %D2%%)</German>
+		<Italian>Trade profit %s1 (remote fortunes %D2%%)</Italian>
+		<Spanish>Trade profit %s1 (remote fortunes %D2%%)</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_TRADE_LOCKED</Tag>
+		<English>Trade requires %s1_Tech</English>
+		<French>Trade requires %s1_Tech</French>
+		<German>Trade requires %s1_Tech</German>
+		<Italian>Trade requires %s1_Tech</Italian>
+		<Spanish>Trade requires %s1_Tech</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_FIND_COOLDOWN</Tag>
+		<English>The mist is still; turns until it stirs again: %d1</English>
+		<French>The mist is still; turns until it stirs again: %d1</French>
+		<German>The mist is still; turns until it stirs again: %d1</German>
+		<Italian>The mist is still; turns until it stirs again: %d1</Italian>
+		<Spanish>The mist is still; turns until it stirs again: %d1</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_TRADE_MOD_FLUCTUATION</Tag>
+		<English>[ICON_BULLET]%D1%% Remote fortunes</English>
+		<French>[ICON_BULLET]%D1%% Remote fortunes</French>
+		<German>[ICON_BULLET]%D1%% Remote fortunes</German>
+		<Italian>[ICON_BULLET]%D1%% Remote fortunes</Italian>
+		<Spanish>[ICON_BULLET]%D1%% Remote fortunes</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_TRADE_SHARE</Tag>
+		<English>[ICON_BULLET]%d1%% share, via %s2_City</English>
+		<French>[ICON_BULLET]%d1%% share, via %s2_City</French>
+		<German>[ICON_BULLET]%d1%% share, via %s2_City</German>
+		<Italian>[ICON_BULLET]%d1%% share, via %s2_City</Italian>
+		<Spanish>[ICON_BULLET]%d1%% share, via %s2_City</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_TRADE_MOD_CITY</Tag>
+		<English>[ICON_BULLET]%D1%% City trade modifiers</English>
+		<French>[ICON_BULLET]%D1%% City trade modifiers</French>
+		<German>[ICON_BULLET]%D1%% City trade modifiers</German>
+		<Italian>[ICON_BULLET]%D1%% City trade modifiers</Italian>
+		<Spanish>[ICON_BULLET]%D1%% City trade modifiers</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_CITY_BAR_PORTAL_TRADE</Tag>
+		<English>%d1 of it through a Portal Mist</English>
+		<French>%d1 of it through a Portal Mist</French>
+		<German>%d1 of it through a Portal Mist</German>
+		<Italian>%d1 of it through a Portal Mist</Italian>
+		<Spanish>%d1 of it through a Portal Mist</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_APPEARED</Tag>
+		<English>A Portal Mist has gathered in your lands.</English>
+		<French>A Portal Mist has gathered in your lands.</French>
+		<German>A Portal Mist has gathered in your lands.</German>
+		<Italian>A Portal Mist has gathered in your lands.</Italian>
+		<Spanish>A Portal Mist has gathered in your lands.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_FADED</Tag>
+		<English>A Portal Mist in your lands has faded away.</English>
+		<French>A Portal Mist in your lands has faded away.</French>
+		<German>A Portal Mist in your lands has faded away.</German>
+		<Italian>A Portal Mist in your lands has faded away.</Italian>
+		<Spanish>A Portal Mist in your lands has faded away.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_SOURCE_ARRIVED</Tag>
+		<English>The air thins. Strange mists are gathering across the world.</English>
+		<French>The air thins. Strange mists are gathering across the world.</French>
+		<German>The air thins. Strange mists are gathering across the world.</German>
+		<Italian>The air thins. Strange mists are gathering across the world.</Italian>
+		<Spanish>The air thins. Strange mists are gathering across the world.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_SOURCE_BANISHED</Tag>
+		<English>The mists grow still. Whatever sustained them is gone - for now.</English>
+		<French>The mists grow still. Whatever sustained them is gone - for now.</French>
+		<German>The mists grow still. Whatever sustained them is gone - for now.</German>
+		<Italian>The mists grow still. Whatever sustained them is gone - for now.</Italian>
+		<Spanish>The mists grow still. Whatever sustained them is gone - for now.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_FIND_RECRUIT</Tag>
+		<English>Your %s1_Unit returns from the mist with company: a %s2_Unit from %s3.</English>
+		<French>Your %s1_Unit returns from the mist with company: a %s2_Unit from %s3.</French>
+		<German>Your %s1_Unit returns from the mist with company: a %s2_Unit from %s3.</German>
+		<Italian>Your %s1_Unit returns from the mist with company: a %s2_Unit from %s3.</Italian>
+		<Spanish>Your %s1_Unit returns from the mist with company: a %s2_Unit from %s3.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_FIND_GOLD</Tag>
+		<English>Your %s1_Unit returns from the mist with %d2[ICON_GOLD] from %s3.</English>
+		<French>Your %s1_Unit returns from the mist with %d2[ICON_GOLD] from %s3.</French>
+		<German>Your %s1_Unit returns from the mist with %d2[ICON_GOLD] from %s3.</German>
+		<Italian>Your %s1_Unit returns from the mist with %d2[ICON_GOLD] from %s3.</Italian>
+		<Spanish>Your %s1_Unit returns from the mist with %d2[ICON_GOLD] from %s3.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_ARRIVAL</Tag>
+		<English>A %s1_Unit from %s2 has come through the mist and settled in %s3_City.</English>
+		<French>A %s1_Unit from %s2 has come through the mist and settled in %s3_City.</French>
+		<German>A %s1_Unit from %s2 has come through the mist and settled in %s3_City.</German>
+		<Italian>A %s1_Unit from %s2 has come through the mist and settled in %s3_City.</Italian>
+		<Spanish>A %s1_Unit from %s2 has come through the mist and settled in %s3_City.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_PORTAL_RAID</Tag>
+		<English>Raiders from %s1 have come through the mist near %s2_City!</English>
+		<French>Raiders from %s1 have come through the mist near %s2_City!</French>
+		<German>Raiders from %s1 have come through the mist near %s2_City!</German>
+		<Italian>Raiders from %s1 have come through the mist near %s2_City!</Italian>
+		<Spanish>Raiders from %s1 have come through the mist near %s2_City!</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_PORTAL_GOOD</Tag>
+		<English>%D1: &quot;Your work with the mists is fascinating. Do keep us informed.&quot;</English>
+		<French>%D1: &quot;Your work with the mists is fascinating. Do keep us informed.&quot;</French>
+		<German>%D1: &quot;Your work with the mists is fascinating. Do keep us informed.&quot;</German>
+		<Italian>%D1: &quot;Your work with the mists is fascinating. Do keep us informed.&quot;</Italian>
+		<Spanish>%D1: &quot;Your work with the mists is fascinating. Do keep us informed.&quot;</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_PORTAL_BAD</Tag>
+		<English>%D1: &quot;The mists you hold should not be in hooves like yours.&quot;</English>
+		<French>%D1: &quot;The mists you hold should not be in hooves like yours.&quot;</French>
+		<German>%D1: &quot;The mists you hold should not be in hooves like yours.&quot;</German>
+		<Italian>%D1: &quot;The mists you hold should not be in hooves like yours.&quot;</Italian>
+		<Spanish>%D1: &quot;The mists you hold should not be in hooves like yours.&quot;</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_EVENTTRIGGER_PORTAL_LETTER</Tag>
+		<English>A letter has come through a Portal Mist.</English>
+		<French>A letter has come through a Portal Mist.</French>
+		<German>A letter has come through a Portal Mist.</German>
+		<Italian>A letter has come through a Portal Mist.</Italian>
+		<Spanish>A letter has come through a Portal Mist.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_EVENT_TRIGGER_PORTAL_LETTER</Tag>
+		<English>A courier stumbles out of the Portal Mist near %s2_City, quite unaware of having left home, bearing a letter and a purse from old acquaintances on the far side.</English>
+		<French>A courier stumbles out of the Portal Mist near %s2_City, quite unaware of having left home, bearing a letter and a purse from old acquaintances on the far side.</French>
+		<German>A courier stumbles out of the Portal Mist near %s2_City, quite unaware of having left home, bearing a letter and a purse from old acquaintances on the far side.</German>
+		<Italian>A courier stumbles out of the Portal Mist near %s2_City, quite unaware of having left home, bearing a letter and a purse from old acquaintances on the far side.</Italian>
+		<Spanish>A courier stumbles out of the Portal Mist near %s2_City, quite unaware of having left home, bearing a letter and a purse from old acquaintances on the far side.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_EVENT_PORTAL_LETTER_1</Tag>
+		<English>How kind of them. Do write back.</English>
+		<French>How kind of them. Do write back.</French>
+		<German>How kind of them. Do write back.</German>
+		<Italian>How kind of them. Do write back.</Italian>
+		<Spanish>How kind of them. Do write back.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_EVENT_PORTAL_LETTER_2</Tag>
+		<English>Read it aloud in the town square.</English>
+		<French>Read it aloud in the town square.</French>
+		<German>Read it aloud in the town square.</German>
+		<Italian>Read it aloud in the town square.</Italian>
+		<Spanish>Read it aloud in the town square.</Spanish>
+	</TEXT>
+</Civ4GameText>

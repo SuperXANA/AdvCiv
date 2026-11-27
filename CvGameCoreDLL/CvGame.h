@@ -18,6 +18,7 @@ class Shelf; // advc.300
 class BarbarianWeightMap; // advc.304
 class StartPointsAsHandicap; // advc.250b
 class RiseFall; // advc.700
+class PortalNetwork; // mlp.portal
 
 typedef std::vector<const CvReplayMessage*> ReplayMessageList;
 
@@ -991,6 +992,10 @@ public:
 	RiseFall const& getRiseFall() const { return *m_pRiseFall; }
 	RiseFall& getRiseFall() { return *m_pRiseFall; }
 	// </advc.703>
+	// <mlp.portal>
+	PortalNetwork const& getPortals() const { return *m_pPortals; }
+	PortalNetwork& getPortals() { return *m_pPortals; }
+	// </mlp.portal>
 	void setHallOfFame(CvHallOfFameInfo* pHallOfFame); // advc.106i
 	std::set<int>& getActivePlayerCycledGroups(); // advc
 	// <advc.003u>
@@ -1156,6 +1161,7 @@ protected:
 
 	StartPointsAsHandicap* m_pSpah; // advc.250b
 	RiseFall* m_pRiseFall; // advc.700
+	PortalNetwork* m_pPortals; // mlp.portal
 
 	void uninit();
 	void setStartTurnYear(int iTurn = 0); // advc.250c

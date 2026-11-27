@@ -111,6 +111,7 @@ public: /*  All the const functions are exposed to Python except for those deali
 	bool isNoImprovement() const { return m_bNoImprovement; }
 	bool isVisibleAlways() const;
 	bool isNukeImmune() const;
+	bool isPortal() const { return m_bPortal; } // mlp.portal
 	const TCHAR* getOnUnitChangeTo() const;
 
 	const TCHAR* getArtDefineTag() const;
@@ -171,6 +172,7 @@ protected:
 	bool m_bNoImprovement;
 	bool m_bVisibleAlways;
 	bool m_bNukeImmune;
+	bool m_bPortal; // mlp.portal
 	CvString m_szOnUnitChangeTo;
 
 	int m_iWorldSoundscapeScriptId;

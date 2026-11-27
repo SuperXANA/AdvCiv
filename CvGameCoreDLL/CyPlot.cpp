@@ -341,6 +341,11 @@ bool CyPlot::isCity()
 {
 	return m_pPlot ? m_pPlot->isCity() : false;
 }
+// mlp.portal:
+bool CyPlot::isPortal()
+{
+	return m_pPlot ? m_pPlot->isPortal() : false;
+}
 
 bool CyPlot::isEnemyCity(CyUnit* pUnit)
 {

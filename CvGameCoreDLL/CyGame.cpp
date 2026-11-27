@@ -5,6 +5,7 @@
 #include "CvGameAI.h"
 #include "StartPointsAsHandicap.h" // advc.250b
 #include "RiseFall.h" // advc.703
+#include "PortalNetwork.h" // mlp.portal
 #include "CyPlayer.h"
 #include "CyDeal.h"
 #include "CyReplayInfo.h"
@@ -1164,6 +1165,39 @@ int CyGame::getBarbarianStartTurn()
 {
 	return m_kGame.getBarbarianStartTurn();
 }
+// <mlp.portal>
+bool CyGame::isPortalSourcePresent()
+{
+	return m_kGame.getPortals().isSourcePresent();
+}
+
+int CyGame::getNumPortals()
+{
+	return m_kGame.getPortals().getNumPortals();
+}
+
+bool CyGame::spawnPortal(int iX, int iY, int /*PlayerTypes*/ eCalibrateFor, bool bForce)
+{
+	if (!GC.getMap().isPlot(iX, iY))
+		return false;
+	return m_kGame.getPortals().spawnPortal(GC.getMap().getPlot(iX, iY),
+			(PlayerTypes)eCalibrateFor, bForce);
+}
+
+bool CyGame::removePortal(int iX, int iY)
+{
+	if (!GC.getMap().isPlot(iX, iY))
+		return false;
+	return m_kGame.getPortals().removePortal(GC.getMap().getPlot(iX, iY));
+}
+
+bool CyGame::recalibratePortal(int iX, int iY, int /*PlayerTypes*/ eCalibrateFor)
+{
+	if (!GC.getMap().isPlot(iX, iY))
+		return false;
+	return m_kGame.getPortals().recalibrate(GC.getMap().getPlot(iX, iY),
+			(PlayerTypes)eCalibrateFor);
+} // </mlp.portal>
 // advc.250b:
 std::wstring CyGame::SPaHPointsForSettingsScreen()
 {

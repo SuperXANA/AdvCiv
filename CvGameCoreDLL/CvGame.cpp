@@ -25,6 +25,7 @@
 #include "TrueStarts.h" // advc.tsl
 #include "StartPointsAsHandicap.h" // advc.250b
 #include "RiseFall.h" // advc.700
+#include "PortalNetwork.h" // mlp.portal
 #include "CvHallOfFameInfo.h" // advc.106i
 #include "BBAILog.h" // BBAI
 #include "CvBugOptions.h" // K-Mod
@@ -37,6 +38,7 @@
 
 CvGame::CvGame() :
 	m_pRiseFall(new RiseFall()), // advc.700
+	m_pPortals(new PortalNetwork()), // mlp.portal
 	m_pSpah(new StartPointsAsHandicap()), // advc.250b
 	m_pBarbarianWeightMap(new BarbarianWeightMap()) // advc.304
 {
@@ -51,6 +53,7 @@ CvGame::~CvGame()
 {
 	uninit();
 	SAFE_DELETE(m_pRiseFall); // advc.700
+	SAFE_DELETE(m_pPortals); // mlp.portal
 	SAFE_DELETE(m_pSpah); // advc.250b
 	SAFE_DELETE(m_pBarbarianWeightMap); // advc.304
 }
@@ -264,6 +267,9 @@ void CvGame::setInitialItems()
 	// <advc.tsl>
 	if (m_iMapRegens < GC.getDefineINT("AUTO_REGEN_MAP"))
 		regenerateMap(true); // </advc.tsl>
+	/*	mlp.portal: Starting sites are known now. (Gets called again
+		when the map is regenerated; that's fine.) */
+	m_pPortals->init();
 }
 
 
@@ -451,6 +457,7 @@ void CvGame::uninit()
 	/*	advc.700: Need to call this explicitly due to the unusual way that
 		RiseFall is initialized (from updateBlockadedPlots) */
 	m_pRiseFall->reset();
+	m_pPortals->reset(); // mlp.portal
 }
 
 // advc: Cut from CvGame::init
@@ -6105,6 +6112,7 @@ void CvGame::doTurn()
 	createBarbarianUnits();
 
 	doGlobalWarming();
+	m_pPortals->doTurn(); // mlp.portal
 
 	doHolyCity();
 	doHeadquarters();
@@ -9010,6 +9018,11 @@ void CvGame::read(FDataStreamBase* pStream)
 	// <advc.701>
 	if (isOption(GAMEOPTION_RISE_FALL))
 		m_pRiseFall->read(pStream); // </advc.701>
+	// <mlp.portal>
+	if (uiFlag >= 29)
+		m_pPortals->read(pStream);
+	// (else it'll initialize itself on the next game turn)
+	// </mlp.portal>
 	{
 		clearReplayMessageMap();
 		ReplayMessageList::_Alloc::size_type iSize;
@@ -9182,7 +9195,8 @@ void CvGame::write(FDataStreamBase* pStream)
 	//uiFlag = 25; // advc.130n (bugfix)
 	//uiFlag = 26; // advc.130w: Cache for expansionist hate
 	//uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
-	uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
+	//uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
+	uiFlag = 29; // mlp.portal
 	pStream->Write(uiFlag);
 	REPRO_TEST_BEGIN_WRITE("Game pt1");
 	pStream->Write(m_iElapsedGameTurns);
@@ -9293,6 +9307,7 @@ void CvGame::write(FDataStreamBase* pStream)
 	// <advc.701>
 	if (isOption(GAMEOPTION_RISE_FALL))
 		m_pRiseFall->write(pStream); // </advc.701>
+	m_pPortals->write(pStream); // mlp.portal
 	ReplayMessageList::_Alloc::size_type iSize = m_listReplayMessages.size();
 	pStream->Write(iSize);
 	for (ReplayMessageList::const_iterator it = m_listReplayMessages.begin();

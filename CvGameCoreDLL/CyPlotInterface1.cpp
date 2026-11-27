@@ -86,6 +86,7 @@ void CyPlotPythonInterface1(python::class_<CyPlot>& x)
 		.def("isRevealedGoody", &CyPlot::isRevealedGoody, "bool (int (TeamTypes) eTeam)")
 
 		.def("isCity", &CyPlot::isCity, "bool ()")
+		.def("isPortal", &CyPlot::isPortal, "bool ()") // mlp.portal
 		// advc: CvPlot no longer has such a function
 		//.def("isFriendlyCity", &CyPlot::isFriendlyCity, "bool (CyUnit* pUnit, bool bCheckImprovement)")
 		.def("isEnemyCity", &CyPlot::isEnemyCity, "bool (CyUnit* pUnit)")

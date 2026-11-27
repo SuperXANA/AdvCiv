@@ -1397,4 +1397,61 @@
 		<iDefineIntVal>1000</iDefineIntVal>
 	</Define>
 
+	<!-- mlp.portal: Portal Mist system; see PortalNetwork.h -->
+	<!-- Whether Portal Mists depend on a leader with bSource (CIV4PortalLeaderInfos.xml)
+		 being alive. Set to 0 for testing or for games without such a leader. -->
+	<Define>
+		<DefineName>PORTAL_REQUIRE_SOURCE</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
+	<!-- Number of mists that the world tends toward: this percentage of the number of
+		 major civs alive, at least 1. Guaranteed starting mists can exceed it. -->
+	<Define>
+		<DefineName>PORTAL_PER_CIV_PERCENT</DefineName>
+		<iDefineIntVal>50</iDefineIntVal>
+	</Define>
+	<!-- Chance per turn, in permille, at Normal speed, for a new mist to form while
+		 there are fewer than the above. -->
+	<Define>
+		<DefineName>PORTAL_SPAWN_PROB</DefineName>
+		<iDefineIntVal>40</iDefineIntVal>
+	</Define>
+	<!-- Chance per turn and mist, in permille, to fade while no source is alive. -->
+	<Define>
+		<DefineName>PORTAL_DORMANT_FADE_PROB</DefineName>
+		<iDefineIntVal>30</iDefineIntVal>
+	</Define>
+	<!-- Mists don't form closer than this to each other. -->
+	<Define>
+		<DefineName>PORTAL_MIN_DISTANCE</DefineName>
+		<iDefineIntVal>4</iDefineIntVal>
+	</Define>
+	<!-- Guaranteed starting mists (iStartPortals) form within this range of the capital. -->
+	<Define>
+		<DefineName>PORTAL_START_RANGE</DefineName>
+		<iDefineIntVal>2</iDefineIntVal>
+	</Define>
+	<!-- Share of a mist's trade profit received by cities that are connected to
+		 the city managing the mist. 0: only the managing city profits;
+		 100: every connected city gets the full profit. -->
+	<Define>
+		<DefineName>PORTAL_CONNECTED_CITY_PERCENT</DefineName>
+		<iDefineIntVal>50</iDefineIntVal>
+	</Define>
+	<!-- Turns (at Normal speed) before a mist responds to an entering unit again. -->
+	<Define>
+		<DefineName>PORTAL_FIND_COOLDOWN</DefineName>
+		<iDefineIntVal>10</iDefineIntVal>
+	</Define>
+	<!-- Each linked mist beyond the first adds this percentage to the weight of
+		 event triggers that require a portal feature, up to the maximum below. -->
+	<Define>
+		<DefineName>PORTAL_EVENT_WEIGHT_PER_LINK</DefineName>
+		<iDefineIntVal>50</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>PORTAL_EVENT_WEIGHT_MAX</DefineName>
+		<iDefineIntVal>300</iDefineIntVal>
+	</Define>
+
 </Civ4Defines>

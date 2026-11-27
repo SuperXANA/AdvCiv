@@ -11,6 +11,7 @@
 #include "PlotRange.h"
 #include "CvArea.h"
 #include "BarbarianWeightMap.h" // advc.304
+#include "PortalNetwork.h" // mlp.portal
 #include "CvGameTextMgr.h" // advc.048c
 #include "CvInfo_Command.h"
 #include "CvInfo_Terrain.h"
@@ -9050,6 +9051,13 @@ void CvUnit::setXY(int iX, int iY, bool bGroup, bool bUpdate, bool bShow, bool b
 	//update glow
 	if (pNewPlot != NULL)
 		gDLL->getEntityIFace()->updateEnemyGlow(getEntity());
+	/*	<mlp.portal> A unit that wanders into a Portal Mist may bring something
+		back. (Only upon actual movement, not when the unit is first placed.) */
+	if (pNewPlot != NULL && pOldPlot != NULL && !isDelayedDeath() &&
+		pNewPlot->isPortal())
+	{
+		GC.getGame().getPortals().unitEntered(*this, *pNewPlot);
+	} // </mlp.portal>
 
 	// report event to Python, along with some other key state
 	CvEventReporter::getInstance().unitSetXY(pNewPlot, this);

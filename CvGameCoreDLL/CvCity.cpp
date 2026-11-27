@@ -13,6 +13,10 @@
 #include "CvPopupInfo.h"
 #include "CvGameTextMgr.h"
 #include "CvBugOptions.h" // advc.060
+// <mlp.portal>
+#include "PortalNetwork.h"
+#include "CvInfo_Portal.h"
+// </mlp.portal>
 #include "BBAILog.h" // BETTER_BTS_AI_MOD, AI logging, 10/02/09, jdog5000
 
 
@@ -7150,6 +7154,33 @@ int CvCity::calculateTradeProfitTimes100(CvCity const* pCity) const // advc: con
 }
 
 
+/*	mlp.portal: Trade profit that the city receives through Portal Mists.
+	Counted as part of the city's trade-route yield, but it doesn't take up
+	a trade route. The city's own trade modifiers apply, the ones that depend
+	on the partner city don't. */
+int CvCity::getPortalTradeProfit() const
+{
+	int iProfit = GC.getGame().getPortals().getTradeProfit(*this);
+	if (iProfit <= 0)
+		return 0;
+	iProfit *= totalTradeModifier();
+	iProfit /= 10000;
+	return iProfit;
+}
+
+
+/*	mlp.portal: Name of the off-map city that the city trades with through
+	a Portal Mist. Empty if there is no such trade. */
+CvWString CvCity::getPortalTradeName() const
+{
+	PortalNetwork::Portal const* pPortal = NULL;
+	GC.getGame().getPortals().getTradeProfit(*this, &pPortal);
+	if (pPortal == NULL || pPortal->eWorld == NO_PORTALWORLD)
+		return CvWString();
+	return GC.getInfo(pPortal->eWorld).getRemoteCityName(pPortal->iRemoteCity);
+}
+
+
 int CvCity::calculateTradeYield(YieldTypes eYield, int iTradeProfit) const
 {
 	if (iTradeProfit > 0 && GET_PLAYER(getOwner()).getTradeYieldModifier(eYield) > 0)
@@ -7188,6 +7219,11 @@ void CvCity::calculateTradeTotals(YieldTypes eYield, int& iDomesticYield, int& i
 			}
 		}
 	}
+	/*	<mlp.portal> Trade with an off-map world counts as foreign trade
+		(but isn't a trade route). */
+	if (eWithPlayer == NO_PLAYER)
+		iForeignYield += calculateTradeYield(eYield, getPortalTradeProfit());
+	// </mlp.portal>
 }
 
 
@@ -9670,6 +9706,7 @@ void CvCity::updateTradeRoutes()  // advc: refactored
 			iTradeProfit += calculateTradeProfit(pLoopCity);
 		}
 	}
+	iTradeProfit += getPortalTradeProfit(); // mlp.portal
 	FOR_EACH_ENUM(Yield)
 	{
 		// XXX could take this out if handled when CvPlotGroup changes...

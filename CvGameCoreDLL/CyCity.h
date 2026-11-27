@@ -346,6 +346,10 @@ public:
 	int totalTradeModifier();
 
 	int calculateTradeProfit(CyCity* pCity);
+	// <mlp.portal>
+	int getPortalTradeProfit();
+	std::wstring getPortalTradeName();
+	// </mlp.portal>
 	int calculateTradeYield(int /*YieldTypes*/ eIndex, int iTradeProfit);
 
 	int getExtraSpecialistYield(int /*YieldTypes*/ eIndex);

@@ -1613,6 +1613,18 @@ int CyCity::calculateTradeProfit(CyCity* pCity)
 {
 	return m_pCity ? m_pCity->calculateTradeProfit(pCity->getCity()) : -1;
 }
+// <mlp.portal>
+int CyCity::getPortalTradeProfit()
+{
+	return m_pCity ? m_pCity->getPortalTradeProfit() : 0;
+}
+
+std::wstring CyCity::getPortalTradeName()
+{
+	if (m_pCity == NULL)
+		return std::wstring();
+	return m_pCity->getPortalTradeName();
+} // </mlp.portal>
 
 int CyCity::calculateTradeYield(int /*YieldTypes*/ eIndex, int iTradeProfit)
 {

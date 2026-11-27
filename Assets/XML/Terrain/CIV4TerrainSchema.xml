@@ -131,6 +131,8 @@
 	<ElementType name="bNoImprovement" content="textOnly" dt:type="boolean"/>
 	<ElementType name="bVisibleAlways" content="textOnly" dt:type="boolean"/>
 	<ElementType name="bNukeImmune" content="textOnly" dt:type="boolean"/>
+	<!-- mlp.portal -->
+	<ElementType name="bPortal" content="textOnly" dt:type="boolean"/>
 	<ElementType name="bTerrain" content="textOnly" dt:type="boolean"/>
 	<ElementType name="TerrainBoolean" content="eltOnly">
 		<element type="TerrainType"/>
@@ -181,6 +183,9 @@
 		<element type="bNoImprovement"/>
 		<element type="bVisibleAlways"/>
 		<element type="bNukeImmune"/>
+		<!-- mlp.portal: Marks the feature as a Portal Mist (false by default).
+			 See XML/Portals for what such features lead to. -->
+		<element type="bPortal" minOccurs="0"/>
 		<element type="OnUnitChangeTo"/>
 		<element type="TerrainBooleans"/>
 		<element type="FootstepSounds"/>

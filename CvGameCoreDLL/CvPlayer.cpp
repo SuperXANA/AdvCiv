@@ -17,6 +17,7 @@
 #include "CvGameTextMgr.h"
 #include "RiseFall.h"
 #include "AdvCiv4lerts.h"
+#include "PortalNetwork.h" // mlp.portal
 #include "CvBugOptions.h"
 #include "CvDLLFlagEntityIFaceBase.h" // BBAI
 #include "BBAILog.h"
@@ -17224,6 +17225,30 @@ int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 		}
 		iProbability *= iBuildings;
 	}
+	/*	<mlp.portal> Triggers that need a Portal Mist: Can't fire w/o a linked
+		mist (don't waste the die roll then), and every additional linked mist
+		makes them more frequent. */
+	if (kTrigger.getNumFeaturesRequired() > 0)
+	{
+		int iPortalFeatures = 0;
+		for (int i = 0; i < kTrigger.getNumFeaturesRequired(); i++)
+		{
+			FeatureTypes const eFeature = (FeatureTypes)kTrigger.getFeatureRequired(i);
+			if (eFeature != NO_FEATURE && GC.getInfo(eFeature).isPortal())
+				iPortalFeatures++;
+		}
+		if (iPortalFeatures > 0)
+		{
+			PortalNetwork const& kPortals = GC.getGame().getPortals();
+			if (iPortalFeatures == kTrigger.getNumFeaturesRequired() &&
+				kPortals.countActiveLinks(getID()) <= 0)
+			{
+				return 0;
+			}
+			iProbability *= kPortals.getEventWeightPercent(getID());
+			iProbability /= 100;
+		}
+	} // </mlp.portal>
 
 	return iProbability;
 }

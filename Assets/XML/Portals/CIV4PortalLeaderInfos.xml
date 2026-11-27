@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!-- mlp.portal: Per-leader data for the Portal Mist system. Element docs are in
+	 CIV4PortalSchema.xml. Leaders without an entry can still use mists; a mist
+	 calibrated for them leads to any of the worlds.
+	 The entries below refer to MLP leaders and are therefore commented out in
+	 this (AdvCiv) tree; enable them once this file sits next to the MLPCiv
+	 leader XML. Until some leader has bSource set, no mists will appear unless
+	 PORTAL_REQUIRE_SOURCE is set to 0 in GlobalDefines_advc.xml. -->
+<Civ4PortalLeaderInfos xmlns="x-schema:CIV4PortalSchema.xml">
+	<PortalLeaderInfos>
+		<!--
+		<PortalLeaderInfo>
+			<Type>PORTALLEADER_NUL_MARLUK</Type>
+			<LeaderType>LEADER_ZT</LeaderType>
+			<bSource>1</bSource>
+		</PortalLeaderInfo>
+		<PortalLeaderInfo>
+			<Type>PORTALLEADER_PEACHY</Type>
+			<LeaderType>LEADER_PEACHY</LeaderType>
+			<iStartPortals>1</iStartPortals>
+			<PortalWorlds>
+				<PortalWorld>
+					<PortalWorldType>PORTALWORLD_AURORAS_EQUESTRIA</PortalWorldType>
+					<iWeight>1</iWeight>
+				</PortalWorld>
+			</PortalWorlds>
+		</PortalLeaderInfo>
+		<PortalLeaderInfo>
+			<Type>PORTALLEADER_RUSA</Type>
+			<LeaderType>LEADER_RUSA</LeaderType>
+			<PortalWorlds>
+				<PortalWorld>
+					<PortalWorldType>PORTALWORLD_WARLORD_NORTH</PortalWorldType>
+					<iWeight>1</iWeight>
+				</PortalWorld>
+			</PortalWorlds>
+		</PortalLeaderInfo>
+		<PortalLeaderInfo>
+			<Type>PORTALLEADER_PIMEDASUS</Type>
+			<LeaderType>LEADER_PIMEDASUS</LeaderType>
+			<iUserAttitude>-2</iUserAttitude>
+		</PortalLeaderInfo>
+		<PortalLeaderInfo>
+			<Type>PORTALLEADER_TWILIGHT</Type>
+			<LeaderType>LEADER_TWILIGHT</LeaderType>
+			<iUserAttitude>1</iUserAttitude>
+		</PortalLeaderInfo>
+		-->
+	</PortalLeaderInfos>
+</Civ4PortalLeaderInfos>

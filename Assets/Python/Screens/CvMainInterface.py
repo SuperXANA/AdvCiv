@@ -5315,6 +5315,30 @@ class CvMainInterface:
 							CvUtil.FONT_RIGHT_JUSTIFY)
 # BUG - Raw Yields - end
 				iNumTradeRoutes = iNumTradeRoutes + 1
+		# <mlp.portal> One more row for trade through a Portal Mist. Not a trade
+		# route; widget data -2 tells the DLL to show the portal hover text.
+		iPortalProfit = pHeadSelectedCity.getPortalTradeProfit()
+		if iPortalProfit > 0:
+			szRightBuffer = u""
+			for j in range(YieldTypes.NUM_YIELD_TYPES):
+				iPortalYield = pHeadSelectedCity.calculateTradeYield(j, iPortalProfit)
+				if iPortalYield > 0:
+					szRightBuffer += u"+%d%c" %(iPortalYield, gc.getYieldInfo(j).getChar())
+					if j == YieldTypes.YIELD_COMMERCE:
+						self.yields.addForeignTrade(iPortalYield)
+			if not bShowRawYields:
+				screen.appendTableRow("TradeRouteTable")
+				szFontStart = "<font=" + str(self.iTRFontSize) + ">"
+				screen.setTableText("TradeRouteTable", 0, iNumTradeRoutes,
+						szFontStart + pHeadSelectedCity.getPortalTradeName() + "</font>", "",
+						WidgetTypes.WIDGET_HELP_TRADE_ROUTE_CITY, -2, -1,
+						CvUtil.FONT_LEFT_JUSTIFY)
+				screen.setTableText("TradeRouteTable", 1, iNumTradeRoutes,
+						szFontStart + szRightBuffer + "</font>", "",
+						WidgetTypes.WIDGET_HELP_TRADE_ROUTE_CITY, -2, -1,
+						CvUtil.FONT_RIGHT_JUSTIFY)
+			iNumTradeRoutes = iNumTradeRoutes + 1
+		# </mlp.portal>
 		# advc: unused
 		#if (iNumTradeRoutes > g_iNumTradeRoutes):
 		#	g_iNumTradeRoutes = iNumTradeRoutes

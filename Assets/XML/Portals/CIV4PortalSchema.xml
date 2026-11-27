@@ -1,0 +1,119 @@
+<!-- mlp.portal: XML schema for the Portal Mist system (see PortalNetwork.h in the DLL sources) -->
+<Schema xmlns="urn:schemas-microsoft-com:xml-data" xmlns:dt="urn:schemas-microsoft-com:datatypes">
+	<ElementType name="Type" content="textOnly"/>
+	<ElementType name="Description" content="textOnly"/>
+	<ElementType name="iWeight" content="textOnly" dt:type="int"/>
+	<!-- Portal worlds ... -->
+	<ElementType name="PrereqTradeTech" content="textOnly"/>
+	<ElementType name="iTradeProfit" content="textOnly" dt:type="int"/>
+	<ElementType name="iFluctuationMin" content="textOnly" dt:type="int"/>
+	<ElementType name="iFluctuationMax" content="textOnly" dt:type="int"/>
+	<ElementType name="iFluctuationStep" content="textOnly" dt:type="int"/>
+	<ElementType name="iArrivalProb" content="textOnly" dt:type="int"/>
+	<ElementType name="iRaidPercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iFindProb" content="textOnly" dt:type="int"/>
+	<ElementType name="iFindRecruitPercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iFindGoldMin" content="textOnly" dt:type="int"/>
+	<ElementType name="iFindGoldMax" content="textOnly" dt:type="int"/>
+	<ElementType name="RemoteCity" content="textOnly"/>
+	<ElementType name="RemoteCities" content="eltOnly">
+		<element type="RemoteCity" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="UnitClassType" content="textOnly"/>
+	<ElementType name="Recruit" content="eltOnly">
+		<element type="UnitClassType"/>
+		<element type="iWeight"/>
+	</ElementType>
+	<ElementType name="Recruits" content="eltOnly">
+		<element type="Recruit" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="Raider" content="eltOnly">
+		<element type="UnitClassType"/>
+		<element type="iWeight"/>
+	</ElementType>
+	<ElementType name="Raiders" content="eltOnly">
+		<element type="Raider" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="PortalWorldInfo" content="eltOnly">
+		<element type="Type"/>
+		<!-- Name of the world -->
+		<element type="Description"/>
+		<!-- Tech that a player needs for the trade link. Omit for no
+			 requirement. Recruits, finds and events never need it. -->
+		<element type="PrereqTradeTech" minOccurs="0"/>
+		<!-- Trade profit of the city that manages the mist, times 100,
+			 before modifiers. 300 means 3 commerce - comparable to the
+			 "base profit" shown in trade-route hover text. -->
+		<element type="iTradeProfit" minOccurs="0"/>
+		<!-- The state of the remote economy/ the portal's magic: a percent
+			 modifier that drifts between Min and Max by at most Step per
+			 turn. Defaults: -30, 30, 5. Step 0 keeps the yield fixed. -->
+		<element type="iFluctuationMin" minOccurs="0"/>
+		<element type="iFluctuationMax" minOccurs="0"/>
+		<element type="iFluctuationStep" minOccurs="0"/>
+		<!-- Chance per turn, in permille, at Normal speed, that a unit
+			 comes through a linked mist on its own. -->
+		<element type="iArrivalProb" minOccurs="0"/>
+		<!-- Percentage of those arrivals that are hostile (Raiders list,
+			 Barbarian-owned) rather than Recruits. -->
+		<element type="iRaidPercent" minOccurs="0"/>
+		<!-- Chance in percent that a unit walking into the mist brings
+			 something back. One attempt per PORTAL_FIND_COOLDOWN. -->
+		<element type="iFindProb" minOccurs="0"/>
+		<!-- Percentage of finds that are a recruit; the rest are gold
+			 between iFindGoldMin and iFindGoldMax. -->
+		<element type="iFindRecruitPercent" minOccurs="0"/>
+		<element type="iFindGoldMin" minOccurs="0"/>
+		<element type="iFindGoldMax" minOccurs="0"/>
+		<!-- Text keys of cities in the remote empire. Each mist connects
+			 to one of them, chosen at random. -->
+		<element type="RemoteCities" minOccurs="0"/>
+		<!-- Unit classes that can come through and their relative weights.
+			 Only land units whose tech the receiving player knows are
+			 considered. The receiving civ's unique unit is used. -->
+		<element type="Recruits" minOccurs="0"/>
+		<element type="Raiders" minOccurs="0"/>
+	</ElementType>
+	<ElementType name="PortalWorldInfos" content="eltOnly">
+		<element type="PortalWorldInfo" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="Civ4PortalWorldInfos" content="eltOnly">
+		<element type="PortalWorldInfos" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<!-- Portal leaders ... -->
+	<ElementType name="LeaderType" content="textOnly"/>
+	<ElementType name="bSource" content="textOnly" dt:type="boolean"/>
+	<ElementType name="iStartPortals" content="textOnly" dt:type="int"/>
+	<ElementType name="iUserAttitude" content="textOnly" dt:type="int"/>
+	<ElementType name="PortalWorldType" content="textOnly"/>
+	<ElementType name="PortalWorld" content="eltOnly">
+		<element type="PortalWorldType"/>
+		<element type="iWeight"/>
+	</ElementType>
+	<ElementType name="PortalWorlds" content="eltOnly">
+		<element type="PortalWorld" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="PortalLeaderInfo" content="eltOnly">
+		<element type="Type"/>
+		<!-- LEADER_... type that this entry refers to -->
+		<element type="LeaderType"/>
+		<!-- 1 for the leader whose presence in the game sustains the
+			 mists. While no such leader is alive, no mists appear and
+			 existing ones lie dormant and fade. -->
+		<element type="bSource" minOccurs="0"/>
+		<!-- Mists guaranteed near the leader's capital whenever the
+			 source enters the world (or at game start if present). -->
+		<element type="iStartPortals" minOccurs="0"/>
+		<!-- Attitude of this leader toward anyone who holds a linked mist -->
+		<element type="iUserAttitude" minOccurs="0"/>
+		<!-- The worlds that a mist calibrated for this leader can lead
+			 to, with relative weights. Without a list, any world. -->
+		<element type="PortalWorlds" minOccurs="0"/>
+	</ElementType>
+	<ElementType name="PortalLeaderInfos" content="eltOnly">
+		<element type="PortalLeaderInfo" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="Civ4PortalLeaderInfos" content="eltOnly">
+		<element type="PortalLeaderInfos" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+</Schema>

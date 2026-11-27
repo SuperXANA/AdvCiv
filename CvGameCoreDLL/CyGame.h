@@ -291,6 +291,13 @@ public:
 	void saveGame(std::string szFileName); // BULL - AutoSave
 	bool useKModAI(); // advc.104
 	int getBarbarianStartTurn(); // advc.300
+	// <mlp.portal> For events and scripts
+	bool isPortalSourcePresent();
+	int getNumPortals();
+	bool spawnPortal(int iX, int iY, int /*PlayerTypes*/ eCalibrateFor, bool bForce);
+	bool removePortal(int iX, int iY);
+	bool recalibratePortal(int iX, int iY, int /*PlayerTypes*/ eCalibrateFor);
+	// </mlp.portal>
 	std::wstring SPaHPointsForSettingsScreen(); // advc.250b
 	int getDifficultyForEndScore(); // advc.250
 	// <advc.703>
