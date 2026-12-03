@@ -3,6 +3,8 @@
 #ifndef CVXMLSTRUCTS_H
 #define CVXMLSTRUCTS_H
 
+class CvXMLLoadUtility;
+
 // XANA: 03-15-2025 FfH Civilization Terrain Yield Changes for AdvancedCiv
 struct TerrainYieldChangeData
 {

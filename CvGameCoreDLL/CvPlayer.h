@@ -1653,8 +1653,8 @@ protected:  // <advc.210>
 	ArrayEnumMap<SpecialBuildingTypes,int,char> m_aiSpecialBuildingNotRequiredCount;
 	ArrayEnumMap<CivicOptionTypes,int,char> m_aiHasCivicOptionCount;
 	ArrayEnumMap<CivicOptionTypes,int,char> m_aiNoCivicUpkeepCount;
-	ArrayEnumMap<ReligionTypes,int,char> m_aiHasReligionCount;
-	ArrayEnumMap<CorporationTypes,int,char> m_aiHasCorporationCount;
+	ArrayEnumMap<ReligionTypes,int,short> m_aiHasReligionCount;
+	ArrayEnumMap<CorporationTypes,int,short> m_aiHasCorporationCount;
 	ArrayEnumMap<UpkeepTypes,int,char> m_aiUpkeepCount; // advc (comment): unused (but accessible)
 	ArrayEnumMap<SpecialistTypes,int,char> m_aiSpecialistValidCount;
 	/*int** m_paiExtraBuildingYield;
@@ -1747,7 +1747,7 @@ protected:  // <advc.210>
 	// advc.120f:
 	void announceEspionageToThirdParties(EspionageMissionTypes eMission, PlayerTypes eTarget);
 	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
-	void isGameplayMechanicValid(GameplayMechanicTypes eMechanic);
+	bool isGameplayMechanicValid(GameplayMechanicTypes eMechanic) const;
 	void initGameplayMechanicCache();
 	void resetGameplayMechanicCache();
 	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration

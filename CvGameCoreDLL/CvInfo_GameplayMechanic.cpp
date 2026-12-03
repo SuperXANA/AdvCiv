@@ -5,12 +5,12 @@
 CvGameplayMechanicInfo::CvGameplayMechanicInfo() :
 	m_iLeaderType(NO_LEADER),
 	m_iCivilizationType(NO_CIVILIZATION),
-	m_bNoFoodPopulationGrowth(false),
-	m_iElysiumPlotChangeAxisAxis(NO_PLOT_CHANGE_AXIS),
-	m_iGehennaPlotChangeAxisAxis(NO_PLOT_CHANGE_AXIS)
+	m_iElysiumPlotChangeAxis(NO_PLOT_CHANGE_AXIS),
+	m_iGehennaPlotChangeAxis(NO_PLOT_CHANGE_AXIS),
+	m_bNoFoodPopulationGrowth(false)
 {}
 
-CvGameplayMechanicInfo::~CvGameplayMechanicInfo() :
+CvGameplayMechanicInfo::~CvGameplayMechanicInfo()
 {
 // XANA: 10-19-2025 FfH Civilization Bonus Yield Changes for AdvancedCiv
 	for (int i = 0; i < (int)m_apBonusYieldChanges.size(); ++i)
@@ -23,7 +23,7 @@ CvGameplayMechanicInfo::~CvGameplayMechanicInfo() :
 // XANA: 03-15-2025 FfH Civilization Terrain Yield Changes for AdvancedCiv
 	m_aTerrainYieldChanges.clear();
 // XANA: 03-15-2025 FfH Civilization Terrain Yield Changes for AdvancedCiv
-{
+
 // XANA: 10-18-2025 FfH Civilization Feature Yield Changes for AdvancedCiv
 	for (int i = 0; i < (int)m_apFeatureYieldChanges.size(); ++i)
 	{
@@ -36,7 +36,7 @@ CvGameplayMechanicInfo::~CvGameplayMechanicInfo() :
 // XANA: 10-19-2025 FfH Civilization Bonus Yield Changes for AdvancedCiv
 int CvGameplayMechanicInfo::getBonusYieldChangesSize() const
 {
-	return m_apBonusYieldChanges.size();
+	return (int)m_apBonusYieldChanges.size();
 }
 
 BonusTypes CvGameplayMechanicInfo::getYieldChangeBonusType(int i) const
@@ -69,7 +69,7 @@ int CvGameplayMechanicInfo::getBonusYieldChanges(int i, int j) const
 // XANA: 03-15-2025 FfH Civilization Terrain Yield Changes for AdvancedCiv
 int CvGameplayMechanicInfo::getTerrainYieldChangesSize() const
 {
-	return m_aTerrainYieldChanges.size();
+	return (int)m_aTerrainYieldChanges.size();
 }
 
 TerrainTypes CvGameplayMechanicInfo::getYieldChangeTerrainType(int i, YieldChangeLocationTypes eLocation) const
@@ -82,7 +82,7 @@ TerrainTypes CvGameplayMechanicInfo::getYieldChangeTerrainType(int i, YieldChang
 	TerrainYieldChangeData const& kStruct = m_aTerrainYieldChanges[i];
 	if (kStruct.getTerrainLocationType() == eLocation)
 	{
-		return kStruct.getTerrainType();
+		return static_cast<TerrainTypes>(kStruct.getTerrainType());
 	}
 	return NO_TERRAIN;
 }
@@ -94,7 +94,7 @@ bool CvGameplayMechanicInfo::isTerrainHasYieldChanges(int i, YieldChangeLocation
 	FAssertMsg(eLocation < NUM_YIELD_CHANGE_LOCATION_TYPES, "Index out of bounds");
 	FAssertMsg(eLocation > -1, "Index out of bounds");
 	
-	TerrainYieldChangeData const& kStruct = m_apTerrainYieldChanges[i];
+	TerrainYieldChangeData const& kStruct = m_aTerrainYieldChanges[i];
 	if (kStruct.getTerrainLocationType() == eLocation)
 	{
 		return (kStruct.getYieldChangesArray() != NULL);
@@ -114,7 +114,7 @@ int CvGameplayMechanicInfo::getTerrainYieldChanges(int i, int j, YieldChangeLoca
 	TerrainYieldChangeData const& kStruct = m_aTerrainYieldChanges[i];
 	if (kStruct.getTerrainLocationType() == eLocation)
 	{
-		return kStruct.getYieldChange(j);
+		return kStruct.getYieldChange(static_cast<YieldTypes>(j));
 	}
 	return 0;
 }
@@ -123,7 +123,7 @@ int CvGameplayMechanicInfo::getTerrainYieldChanges(int i, int j, YieldChangeLoca
 // XANA: 10-18-2025 FfH Civilization Feature Yield Changes for AdvancedCiv
 int CvGameplayMechanicInfo::getFeatureYieldChangesSize() const
 {
-	return m_apFeatureYieldChanges.size();
+	return (int)m_apFeatureYieldChanges.size();
 }
 
 FeatureTypes CvGameplayMechanicInfo::getYieldChangeFeatureType(int i) const

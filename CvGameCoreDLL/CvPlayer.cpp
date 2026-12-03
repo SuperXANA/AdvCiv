@@ -544,10 +544,10 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 		m_aUnitExtraCosts.clear();
 		m_triggersFired.clear();
 		// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
-		m_aaiBonusYieldChanges.clear(); // m_ppiBonusYieldChanges - FfH2
-		m_aaiTerrainYieldChanges.clear(); // m_ppiTerrainYieldChanges - FfH2
-		m_aaiTerrainRiverYieldChanges.clear(); // m_ppiTerrainYieldChanges - FfH2
-		m_aaiFeatureYieldChanges.clear(); // m_ppiFeatureChanges - FfH2
+		m_aaiBonusYieldChanges.reset(); // m_ppiBonusYieldChanges - FfH2
+		m_aaiTerrainYieldChanges.reset(); // m_ppiTerrainYieldChanges - FfH2
+		m_aaiTerrainRiverYieldChanges.reset(); // m_ppiTerrainYieldChanges - FfH2
+		m_aaiFeatureYieldChanges.reset(); // m_ppiFeatureChanges - FfH2
 		// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 		clearMessageCopies(); // advc.106b
 	}
@@ -3909,7 +3909,10 @@ bool CvPlayer::canTradeItem(PlayerTypes eWhoTo, TradeData item, bool bTestDenial
 	{
 		FAssertBounds(0, MAX_CIV_TEAMS, item.m_iData);
 		TeamTypes eTargetTeam = (TeamTypes)item.m_iData;
-		if (!GET_TEAM(eTargetTeam).isAVassal() &&
+		// <advc.104> (correction from SAS)
+		bool bVassalStatusValid = (!GET_TEAM(eTargetTeam).isAVassal() ||
+				(getUWAI().isEnabled() && !GET_TEAM(eTargetTeam).isCapitulated()));
+		if (bVassalStatusValid && // </advc.104>
 			kOurTeam.isHasMet(eTargetTeam) && kToTeam.isHasMet(eTargetTeam) &&
 			kOurTeam.canDeclareWar(eTargetTeam))
 		{
@@ -14325,8 +14328,30 @@ void CvPlayer::read(FDataStreamBase* pStream)
 		m_aiSpecialBuildingNotRequiredCount.read(pStream);
 		m_aiHasCivicOptionCount.read(pStream);
 		m_aiNoCivicUpkeepCount.read(pStream);
-		m_aiHasReligionCount.read(pStream);
-		m_aiHasCorporationCount.read(pStream);
+		if (uiFlag < 23)
+		{
+			ArrayEnumMap<ReligionTypes,int,char> aiHasReligionCountLegacy;
+			ArrayEnumMap<CorporationTypes,int,char> aiHasCorpCountLegacy;
+			aiHasReligionCountLegacy.read(pStream);
+			aiHasCorpCountLegacy.read(pStream);
+			/*	These legacy counts may have wrapped around, but we can't sort that out
+				until CvGame::onAllGameDataRead. */
+			FOR_EACH_ENUM(Religion)
+			{
+				m_aiHasReligionCount.set(eLoopReligion,
+						aiHasReligionCountLegacy.get(eLoopReligion));
+			}
+			FOR_EACH_ENUM(Corporation)
+			{
+				m_aiHasCorporationCount.set(eLoopCorporation,
+						aiHasCorpCountLegacy.get(eLoopCorporation));
+			}
+		}
+		else
+		{
+			m_aiHasReligionCount.read(pStream);
+			m_aiHasCorporationCount.read(pStream);
+		}
 		m_aiUpkeepCount.read(pStream);
 		m_aiSpecialistValidCount.read(pStream);
 		if (uiFlag >= 21)
@@ -14722,7 +14747,8 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	//uiFlag = 19; // advc.708
 	//uiFlag = 20; // advc.912g
 	//uiFlag = 21; // advc.enum: Bugfix in bool-valued ArrayEnumMap
-	uiFlag = 22; // advc: Bugs fixed with civ-wide special commerce rate cache
+	//uiFlag = 22; // advc: Bugs fixed with civ-wide special commerce rate cache
+	uiFlag = 23; // advc: Larger EnumMap for religion, corporation count
 	pStream->Write(uiFlag);
 
 	// <advc.027>
@@ -19716,11 +19742,15 @@ void CvPlayer::updateGameplayMechanicCache()
 
 int CvPlayer::getBonusYieldChanges(BonusTypes eBonus, YieldTypes eYield) const
 {
+	if (eBonus == NO_BONUS) // no resource, no change
+		return 0;
 	return m_aaiBonusYieldChanges.get(eBonus, eYield);
 }
 
 int CvPlayer::getTerrainYieldChanges(TerrainTypes eTerrain, YieldTypes eYield, YieldChangeLocationTypes eLocation) const
 {
+	if (eTerrain == NO_TERRAIN)
+		return 0;
 	switch (eLocation)
 	{
 		case INLAND_ONLY:
@@ -19737,6 +19767,8 @@ int CvPlayer::getTerrainYieldChanges(TerrainTypes eTerrain, YieldTypes eYield, Y
 
 int CvPlayer::getFeatureYieldChanges(FeatureTypes eFeature, YieldTypes eYield) const
 {
+	if (eFeature == NO_FEATURE) // no feature, no change
+		return 0;
 	return m_aaiFeatureYieldChanges.get(eFeature, eYield);
 }
 // XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
@@ -20401,7 +20433,7 @@ void CvPlayer::initGameplayMechanicCache()
 						{
 							if (kGameplayMechanic.getBonusYieldChanges(iLoop, eLoopYield) != 0)
 							{
-								m_aaiBonusYieldChanges.add(eBonus, eLoopYield, kGameplayMechanic.getBonusYieldChanges(iLoop, eLoopYield));
+								m_aaiBonusYieldChanges.add(eBonus, eLoopYield, safeIntCast<short>(kGameplayMechanic.getBonusYieldChanges(iLoop, eLoopYield)));
 							}
 						}
 					}
@@ -20432,7 +20464,7 @@ void CvPlayer::initGameplayMechanicCache()
 											{
 												if (kGameplayMechanic.getTerrainYieldChanges(iLoop, eLoopYield, eLocation) != 0)
 												{
-													m_aaiTerrainYieldChanges.add(eTerrain, eLoopYield, kGameplayMechanic.getTerrainYieldChanges(iLoop, eLoopYield, eLocation));
+													m_aaiTerrainYieldChanges.add(eTerrain, eLoopYield, safeIntCast<short>(kGameplayMechanic.getTerrainYieldChanges(iLoop, eLoopYield, eLocation)));
 												}
 											}
 											break;
@@ -20443,7 +20475,7 @@ void CvPlayer::initGameplayMechanicCache()
 											{
 												if (kGameplayMechanic.getTerrainYieldChanges(iLoop, eLoopYield, eLocation) != 0)
 												{
-													m_aaiTerrainRiverYieldChanges.add(eTerrain, eLoopYield, kGameplayMechanic.getTerrainYieldChanges(iLoop, eLoopYield, eLocation));
+													m_aaiTerrainRiverYieldChanges.add(eTerrain, eLoopYield, safeIntCast<short>(kGameplayMechanic.getTerrainYieldChanges(iLoop, eLoopYield, eLocation)));
 												}
 											}
 											break;
@@ -20473,7 +20505,7 @@ void CvPlayer::initGameplayMechanicCache()
 						{
 							if (kGameplayMechanic.getFeatureYieldChanges(iLoop, eLoopYield) != 0)
 							{
-								m_aaiFeatureYieldChanges.add(eFeature, eLoopYield, kGameplayMechanic.getFeatureYieldChanges(iLoop, eLoopYield));
+								m_aaiFeatureYieldChanges.add(eFeature, eLoopYield, safeIntCast<short>(kGameplayMechanic.getFeatureYieldChanges(iLoop, eLoopYield)));
 							}
 						}
 					}

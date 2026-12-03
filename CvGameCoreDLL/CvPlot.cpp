@@ -5358,6 +5358,7 @@ int CvPlot::calculateNatureYield(YieldTypes eYield, TeamTypes eTeam, bool bIgnor
 	{
 		BonusTypes eBonus = getBonusType(eTeam);
 		if (eBonus != NO_BONUS)
+		{
 			iYieldRate += GC.getInfo(eBonus).getYieldChange(eYield);
 			// XANA: 10-19-2025 FfH Civilization Bonus Yield Changes for AdvancedCiv
 			if (bIsOownedPlot)
@@ -5365,6 +5366,7 @@ int CvPlot::calculateNatureYield(YieldTypes eYield, TeamTypes eTeam, bool bIgnor
 				iYieldRate += GET_PLAYER(getOwner()).getBonusYieldChanges(eBonus, eYield);
 			}
 			// XANA: 10-19-2025 FfH Civilization Bonus Yield Changes for AdvancedCiv
+		}
 	}
 	if (isRiver())
 	{

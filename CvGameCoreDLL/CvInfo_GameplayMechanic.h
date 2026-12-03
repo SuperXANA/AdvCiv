@@ -24,14 +24,14 @@ public: // advc: All the const functions are exposed to Python
 	CvGameplayMechanicInfo();
 	~CvGameplayMechanicInfo();
 
-	int getLeaderType() const { return m_iLeaderType; }
-	int getCivilizationType() const { return m_iCivilizationType; }
+	LeaderHeadTypes getLeaderType() const { return static_cast<LeaderHeadTypes>(m_iLeaderType); }
+	CivilizationTypes getCivilizationType() const { return static_cast<CivilizationTypes>(m_iCivilizationType); }
 	
 	bool isNoFoodPopulationGrowth() const { return m_bNoFoodPopulationGrowth; }
 
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
-	int getElysiumPlotChangeAxis() const { return m_iElysiumPlotChangeAxis; } // FfH2 - Armageddon Counter - Positive ( N > 0)
-	int getGehennaPlotChangeAxis() const { return m_iGehennaPlotChangeAxis; } // FfH2 - Armageddon Counter - Negative ( N < 0)
+	PlotChangeAxisTypes getElysiumPlotChangeAxis() const { return static_cast<PlotChangeAxisTypes>(m_iElysiumPlotChangeAxis); } // FfH2 - Armageddon Counter - Positive ( N > 0)
+	PlotChangeAxisTypes getGehennaPlotChangeAxis() const { return static_cast<PlotChangeAxisTypes>(m_iGehennaPlotChangeAxis); } // FfH2 - Armageddon Counter - Negative ( N < 0)
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	
 	// XANA: 10-19-2025 FfH Civilization Bonus Yield Changes for AdvancedCiv
@@ -74,8 +74,8 @@ protected:
 	int m_iCivilizationType;
 	
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
-	int m_iElysiumTerrainAxis;
-	int m_iGehennaTerrainAxis;
+	int m_iElysiumPlotChangeAxis;
+	int m_iGehennaPlotChangeAxis;
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	
 	bool m_bNoFoodPopulationGrowth;
