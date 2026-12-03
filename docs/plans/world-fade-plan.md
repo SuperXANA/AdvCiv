@@ -176,18 +176,33 @@ branches, not from the plot-timer work.
   appear, hover text shows the stages, a war visibly slows the fade, a save
   and reload keeps timers, and map regeneration leaves no stale terrain.
 
-## Still open
+## Resolved by XANA (2026-12-03, second round)
 
-1. D7 reading: are Windigo Winter, Daybreaker's Noon and Everfree Overgrowth
-   each selectable by name, with Random rolling among them? Can Random also
-   roll "no climate"?
-2. D4 reading: terraforming magic was not selected. This plan exports the
-   per-plot functions but builds no spells or units.
-3. The strife rule for Daybreaker's Noon and Everfree Overgrowth. Windigos:
-   wars slow the thaw, peace speeds it.
-4. Branch names for both repos.
-5. Whether the Q14 build repairs go on the new branch or a separate one.
-6. The option's name. Equus already honours the game's Climate setting, so the
-   new option needs a distinct label.
-7. Whether a spell's temporary terrain laid over a world-fade plot ends the
-   world fade on that plot (simplest) or lets it resume afterwards.
+1. **Climates.** The option is named "Age of the World". Its values are the
+   default "no magical climate", Windigo Winter, Daybreaker's Noon, Everfree
+   Overgrowth and Random. Random rolls among all four, including the default.
+   The magical climate only controls the temporary plot changes; the game's
+   ordinary Climate setting (Temperate, Rocky and so on) still decides the map
+   that is revealed when the timers run out.
+2. **Terraforming magic.** No spell system exists in the DLL yet, so none is
+   built here. The per-plot functions are exported for it. The future spell
+   model follows Ashes of Erebus (`black-imperator/aoedev`).
+3. **Fade rules per climate.** Windigo Winter: wars slow the thaw, peace
+   speeds it. Daybreaker's Noon: the heat lingers while one civilization
+   leads the rest in score; war and peace do not matter. Everfree Overgrowth:
+   no strife rule, the rate is rolled at random every turn.
+4. **Branches.** `PlotChangeAxisWorldFade` in AdvCiv, off
+   `PlotTimerDraft-ChatGPT`. `PyEquusStartingAges` in MLPCiv, off
+   `PyEquusExpandedMap`.
+5. **Build repairs** are the first commit on the new branch; feature commits
+   follow. Validation uses the `dll-build` workflow: after the feature code is
+   written, one further commit adds `.github/workflows/auto-dll-build.yml`
+   from `dll-build` with the three provenance pins filled in (base = pinned
+   1.14, feature = the feature commit just written, workflow = the `dll-build`
+   commit copied). That workflow compiles whatever is in `CvGameCoreDLL/`, so
+   the same commit also has to bring the pinned 1.14 sources the overlay does
+   not carry.
+6. **Option label:** "Age of the World".
+7. **Spell over winter.** A spell's temporary terrain laid on a world-fade
+   plot ends the world fade on that plot for good, as the Windigos' banishment
+   did in canon. When the spell expires the true terrain returns.
