@@ -462,9 +462,9 @@ int /* CivilizationTypes */ CyCity::getCivilizationType()
 	return m_pCity ? m_pCity->getCivilizationType() : NO_CIVILIZATION;
 }
 
-int /* LeaderHeadTypes */ CyCity::getPersonalityType()
+int /* LeaderPersonalityTypes */ CyCity::getPersonalityType()
 {
-	return m_pCity ? m_pCity->getPersonalityType() : NO_LEADER;
+	return m_pCity ? m_pCity->getPersonalityType() : NO_LEADERPERSONALITY;
 }
 
 int /* ArtStyleTypes */ CyCity::getArtStyleType()

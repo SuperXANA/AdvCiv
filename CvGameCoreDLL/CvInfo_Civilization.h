@@ -105,16 +105,27 @@ protected:
 };
 
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-//  class : CvLeaderHeadInfo
+//  class : CvLeaderPersonalityInfo
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-class CvLeaderHeadInfo : public CvInfoBase
+/*	mlp.personality: AI behavior data cut from CvLeaderHeadInfo, so that a leader
+	can have several personality variants (LEADERPERSONALITY_... types defined in
+	CIV4LeaderPersonalityInfos.xml and listed by the leaders in
+	CIV4LeaderHeadInfos.xml). Which variant a player uses gets decided by
+	CvPlayer::changePersonalityType and is stored (and saved) at CvPlayer.
+	The getters have kept their names, so that
+	GC.getInfo(kPlayer.getPersonalityType()).getBaseAttitude() etc. work as before.
+	XML data not set by a personality element itself is inherited from its
+	ParentPersonality if it names one, otherwise from LEADERPERSONALITY_DEFAULTS.
+	(See CvXMLLoadUtility::SetGlobalClassInfo.) */
+class CvLeaderPersonalityInfo : public CvInfoBase
 {
 	typedef CvInfoBase base_t;
 	friend class UWAI; // advc.104x (for applyPersonalityWeight)
-public: // advc: All the const functions are exposed to Python except those added by mods
-	CvLeaderHeadInfo();
-	CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther); // advc.xmldefault
-	~CvLeaderHeadInfo();
+public: // The const functions are exposed to Python
+	CvLeaderPersonalityInfo();
+	// advc.xmldefault: Also used for inheriting from a named parent
+	CvLeaderPersonalityInfo(CvLeaderPersonalityInfo const& kOther);
+	~CvLeaderPersonalityInfo();
 
 	int getWonderConstructRand() const { return m_iWonderConstructRand; }
 	int getBaseAttitude() const { return m_iBaseAttitude; }
@@ -197,16 +208,10 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getPermanentAllianceRefuseAttitudeThreshold() const { return m_iPermanentAllianceRefuseAttitudeThreshold; }
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
-	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
-	ReligionTypes getFavoriteReligion() const { return m_eFavoriteReligion; }
 	int getFreedomAppreciation() const { return m_iFreedomAppreciation; }
 	int getLoveOfPeace() const { return m_iLoveOfPeace; } // advc.104
 
-	const TCHAR* getArtDefineTag() const;
-
 	// Array access:
-
-	bool hasTrait(int i) const;
 
 	int getFlavorValue(int i) const;
 	int getContactRand(int i) const;
@@ -216,15 +221,8 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getNoWarAttitudeProb(int i) const;
 	int getUnitAIWeightModifier(int i) const;
 	int getImprovementWeightModifier(int i) const;
-	int getDiploPeaceIntroMusicScriptIds(int i) const;
-	int getDiploPeaceMusicScriptIds(int i) const;
-	int getDiploWarIntroMusicScriptIds(int i) const;
-	int getDiploWarMusicScriptIds(int i) const;
 
 	// (not exposed to Python)
-	DllExport const CvArtInfoLeaderhead* getArtInfo() const;
-	const TCHAR* getLeaderHead() const;
-	const TCHAR* getButton() const;
 	#if ENABLE_XML_FILE_CACHE
 	void read(FDataStreamBase* stream);
 	void write(FDataStreamBase* stream);
@@ -232,8 +230,14 @@ public: // advc: All the const functions are exposed to Python except those adde
 	bool read(CvXMLLoadUtility* pXML);
 
 protected:
+	/*	True if copy-constructed, i.e. from the defaults type or from a
+		named parent. Absent XML elements then leave the copied data alone.
+		Needs to be declared before m_iWonderConstructRand (see copy-ctor). */
+	bool m_bInherited;
 	/*	advc.xmldefault (note): The copy-ctor relies on m_iWonderConstructRand
-		being the first data member */
+		being the first of the data members that get copied and on all data
+		members after it being either primitive or arrays that the copy-ctor
+		re-allocates. I.e. don't add strings or STL containers below. */
 	/*	Also note: Data members added here should also be added to the list
 		in UWAI::applyPersonalityWeight */
 	int m_iWonderConstructRand;
@@ -318,12 +322,6 @@ protected:
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
 	int m_iLoveOfPeace; // advc.104
-	CivicTypes m_eFavoriteCivic;
-	ReligionTypes m_eFavoriteReligion;
-
-	CvString m_szArtDefineTag;
-
-	bool* m_pbTraits;
 
 	/*	Caveat: UWAI::applyPersonalityWeight depends on these being implemented
 		as int arrays */
@@ -335,14 +333,96 @@ protected:
 	int* m_piNoWarAttitudeProb;
 	int* m_piUnitAIWeightModifier;
 	int* m_piImprovementWeightModifier;
+
+	void readInt(CvXMLLoadUtility& kXML, int& r, TCHAR const* szName,
+			int iDefault = MIN_INT) const;
+	void readAttitude(CvXMLLoadUtility& kXML, int& r, TCHAR const* szName) const;
+};
+
+//++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+//  class : CvLeaderHeadInfo
+//++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+/*	mlp.personality: The AI behavior data has moved into CvLeaderPersonalityInfo.
+	What remains here is the leader's identity - text, art, music, traits,
+	favorite civic and religion - and the list of personality variants. */
+class CvLeaderHeadInfo : public CvInfoBase
+{
+	typedef CvInfoBase base_t;
+	friend class UWAI; // advc.104x (for applyPersonalityWeight)
+public: // advc: All the const functions are exposed to Python except those added by mods
+	CvLeaderHeadInfo();
+	CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther); // advc.xmldefault
+	~CvLeaderHeadInfo();
+
+	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
+	ReligionTypes getFavoriteReligion() const { return m_eFavoriteReligion; }
+	// <mlp.personality> (exposed to Python)
+	int getNumPersonalities() const { return (int)m_aeiPersonalities.size(); }
+	LeaderPersonalityTypes getPersonality(int i) const;
+	int getPersonalityWeight(int i) const;
+	// The personality listed first; NO_LEADERPERSONALITY if none are listed.
+	LeaderPersonalityTypes getDefaultPersonality() const;
+	bool isPersonality(LeaderPersonalityTypes ePersonality) const;
+	/*	Leaders whose personalities this leader can additionally receive
+		when the Random Personalities option is enabled. If there are none,
+		then the personalities of all leaders are eligible. */
+	int getNumRandomPersonalityLeaders() const
+	{
+		return (int)m_aeiRandomPersonalityLeaders.size();
+	}
+	LeaderHeadTypes getRandomPersonalityLeader(int i) const;
+	int getRandomPersonalityLeaderWeight(int i) const;
+	// Wrappers for Python (which has no converter for LeaderPersonalityTypes)
+	int pyGetPersonality(int i) const { return getPersonality(i); }
+	int pyGetDefaultPersonality() const { return getDefaultPersonality(); }
+	bool pyIsPersonality(int iPersonality) const
+	{
+		return isPersonality(static_cast<LeaderPersonalityTypes>(iPersonality));
+	}
+	int pyGetRandomPersonalityLeader(int i) const { return getRandomPersonalityLeader(i); }
+	// </mlp.personality>
+
+	const TCHAR* getArtDefineTag() const;
+
+	// Array access:
+
+	bool hasTrait(int i) const;
+
+	int getDiploPeaceIntroMusicScriptIds(int i) const;
+	int getDiploPeaceMusicScriptIds(int i) const;
+	int getDiploWarIntroMusicScriptIds(int i) const;
+	int getDiploWarMusicScriptIds(int i) const;
+
+	// (not exposed to Python)
+	DllExport const CvArtInfoLeaderhead* getArtInfo() const;
+	const TCHAR* getLeaderHead() const;
+	const TCHAR* getButton() const;
+	#if ENABLE_XML_FILE_CACHE
+	void read(FDataStreamBase* stream);
+	void write(FDataStreamBase* stream);
+	#endif
+	bool read(CvXMLLoadUtility* pXML);
+	// mlp.personality: Leader types aren't known in the first pass
+	bool readPass2(CvXMLLoadUtility* pXML);
+
+protected:
+	/*	mlp.personality (note): The copy-ctor copies these one by one;
+		data members added here need to be added there too. */
+	CivicTypes m_eFavoriteCivic;
+	ReligionTypes m_eFavoriteReligion;
+
+	CvString m_szArtDefineTag;
+
+	bool* m_pbTraits;
+
 	int* m_piDiploPeaceIntroMusicScriptIds;
 	int* m_piDiploPeaceMusicScriptIds;
 	int* m_piDiploWarIntroMusicScriptIds;
 	int* m_piDiploWarMusicScriptIds;
-	// <advc.xmldefault>
-	static CvXMLLoadUtility* m_pXML;
-	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);
-	// </advc.xmldefault>
+	// <mlp.personality> (type, weight) in XML order
+	std::vector<std::pair<LeaderPersonalityTypes,int> > m_aeiPersonalities;
+	std::vector<std::pair<LeaderHeadTypes,int> > m_aeiRandomPersonalityLeaders;
+	// </mlp.personality>
 };
 
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

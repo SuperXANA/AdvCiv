@@ -272,8 +272,12 @@ def changePersonality( playerIdx, newPersonality = -1 ) :
 		iBestValue = 0
 		newPersonality = -1
 
-		for iI in range(0,gc.getNumLeaderHeadInfos()) :
-			if (not iI == gc.getDefineINT("BARBARIAN_LEADER")) :
+		# <mlp.personality> Personalities are no longer leader types
+		#for iI in range(0,gc.getNumLeaderHeadInfos()) :
+		#	if (not iI == gc.getDefineINT("BARBARIAN_LEADER")) :
+		barbLeader = gc.getLeaderHeadInfo(gc.getDefineINT("BARBARIAN_LEADER"))
+		for iI in range(0,gc.getNumLeaderPersonalityInfos()) :
+			if (not barbLeader.isPersonality(iI)) : # </mlp.personality>
 				iValue = (1 + game.getSorenRandNum(10000, "Choosing Personality"))
 
 				for iJ in range(0,gc.getMAX_CIV_PLAYERS()) :
@@ -285,7 +289,7 @@ def changePersonality( playerIdx, newPersonality = -1 ) :
 					iBestValue = iValue
 					newPersonality = iI
 
-	if (newPersonality >= 0 and newPersonality < gc.getNumLeaderHeadInfos()) :
+	if (newPersonality >= 0 and newPersonality < gc.getNumLeaderPersonalityInfos()) : # mlp.personality: was getNumLeaderHeadInfos
 		player.setPersonalityType(newPersonality)
 
 def changeHuman( newHumanIdx, oldHumanIdx ) :

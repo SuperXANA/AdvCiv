@@ -892,8 +892,9 @@ public:
 	{
 		return GC.getInitCore().getLeader(getID());
 	}
-	LeaderHeadTypes getPersonalityType() const { return m_ePersonalityType; }										// Exposed to Python
-	void setPersonalityType(LeaderHeadTypes eNewValue);																// Exposed to Python
+	// mlp.personality: Was LeaderHeadTypes; see CvLeaderPersonalityInfo.
+	LeaderPersonalityTypes getPersonalityType() const { return m_ePersonalityType; }								// Exposed to Python
+	void setPersonalityType(LeaderPersonalityTypes eNewValue);														// Exposed to Python
 
 	DllExport EraTypes getCurrentEra() const { return m_eCurrentEra; }												// Exposed to Python
 	void setCurrentEra(EraTypes eNewValue);
@@ -1593,7 +1594,7 @@ protected:  // <advc.210>
 	bool m_bScoreboardExpanded; // advc.085
 	bool m_bRandomWBStart; // advc.027
 
-	LeaderHeadTypes m_ePersonalityType; // advc (tbd.): Move to CvPlayerAI
+	LeaderPersonalityTypes m_ePersonalityType; // advc (tbd.): Move to CvPlayerAI
 	EraTypes m_eCurrentEra;
 	ReligionTypes m_eLastStateReligion;
 	PlayerTypes m_eParent;

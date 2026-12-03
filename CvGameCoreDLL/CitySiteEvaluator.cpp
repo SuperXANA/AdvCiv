@@ -38,7 +38,7 @@ CitySiteEvaluator::CitySiteEvaluator(CvPlayerAI const& kPlayer, int iMinRivalRan
 	// advc.031e: No longer use StartingLoc logic for normalization
 	FAssert(!bNormalize || !bStartingLoc);
 
-	CvLeaderHeadInfo const* pPersonality = NULL;
+	CvLeaderPersonalityInfo const* pPersonality = NULL;
 	CvCivilization const& kCiv = kPlayer.getCivilization();
 	if (!m_bStartingLoc && !m_bNormalize)
 	{

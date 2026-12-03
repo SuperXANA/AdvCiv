@@ -153,8 +153,8 @@ void CvPlayerAI::AI_init()
 // advc.104: Body cut from AI_init
 void CvPlayerAI::AI_updatePersonality()
 {
-	FAssert(getPersonalityType() != NO_LEADER);
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	FAssert(getPersonalityType() != NO_LEADERPERSONALITY);
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	AI_setPeaceWeight(kPersonality.getBasePeaceWeight() +
 			SyncRandNum(kPersonality.getPeaceWeightRand()));
 	// advc.120 (note): The next AI_updateCommerceWeights call will set the weight properly
@@ -387,7 +387,7 @@ void CvPlayerAI::AI_doTurnPre()
 {
 	PROFILE_FUNC();
 
-	FAssertMsg(getPersonalityType() != NO_LEADER, "getPersonalityType() is not expected to be equal with NO_LEADER");
+	FAssertMsg(getPersonalityType() != NO_LEADERPERSONALITY, "getPersonalityType() is not expected to be equal with NO_LEADERPERSONALITY");
 	FAssertMsg(getLeaderType() != NO_LEADER, "getLeaderType() is not expected to be equal with NO_LEADER");
 	FAssertMsg(getCivilizationType() != NO_CIVILIZATION, "getCivilizationType() is not expected to be equal with NO_CIVILIZATION");
 	//AI_invalidateCloseBordersAttitude();
@@ -7457,7 +7457,7 @@ DiploCommentTypes CvPlayerAI::AI_getGreeting(PlayerTypes ePlayer) const
 // return true if we are willing to talk to ePlayer
 bool CvPlayerAI::AI_isWillingToTalk(PlayerTypes ePlayer, /* advc.104l: */ bool bAsync) const
 {
-	FAssert(getPersonalityType() != NO_LEADER);
+	FAssert(getPersonalityType() != NO_LEADERPERSONALITY);
 	FAssert(ePlayer != getID());
 	// <advc.104i>
 	if (GET_PLAYER(ePlayer).isActive())
@@ -8037,7 +8037,7 @@ int CvPlayerAI::AI_getSameReligionAttitude(PlayerTypes ePlayer) const
 	int iAttitude = GC.getInfo(getPersonalityType()).getSameReligionAttitudeChange();
 	if (hasHolyCity(getStateReligion()))
 		iAttitude++;
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	// advc.130n: Moved into new function
 	iAttitude += AI_ideologyAttitudeChange(ePlayer, SAME_RELIGION,
 			AI_getSameReligionCounter(ePlayer),
@@ -8056,7 +8056,7 @@ int CvPlayerAI::AI_getDifferentReligionAttitude(PlayerTypes ePlayer) const
 	{
 		return 0;
 	}
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	int iAttitude = kPersonality.getDifferentReligionAttitudeChange();
 	if (hasHolyCity(getStateReligion()))
 		iAttitude--;
@@ -8294,7 +8294,7 @@ void CvPlayerAI::AI_updateExpansionistHate()
 	{
 		if (itOther->getID() == getID())
 			continue;
-		CvLeaderHeadInfo& kPers = GC.getInfo(getPersonalityType());
+		CvLeaderPersonalityInfo& kPers = GC.getInfo(getPersonalityType());
 		scaled r(5 + AI_getPeaceWeight() - kPers.getWarmongerRespect(), 12);
 		scaled rPowRatio(GET_TEAM(getTeam()).getPower(true),
 				GET_TEAM(itOther->getTeam()).getPower(true));
@@ -8318,7 +8318,7 @@ int CvPlayerAI::AI_getShareWarAttitude(PlayerTypes ePlayer) const
 	{
 		return 0;
 	}
-	CvLeaderHeadInfo const& kPers = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPers = GC.getInfo(getPersonalityType());
 	int iDiv = kPers.getShareWarAttitudeDivisor();
 	if(iDiv == 0)
 		return 0;
@@ -8375,7 +8375,7 @@ int CvPlayerAI::AI_getFavoriteCivicAttitude(PlayerTypes ePlayer) const
 	if (eFavCivic != NO_CIVIC &&
 		isCivic(eFavCivic) && GET_PLAYER(ePlayer).isCivic(eFavCivic))
 	{
-		CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+		CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 		return kPersonality.getFavoriteCivicAttitudeChange() +
 				// advc.130n: Moved into new function
 				AI_ideologyAttitudeChange(ePlayer, SAME_CIVIC,
@@ -8547,7 +8547,7 @@ int CvPlayerAI::AI_getFirstImpressionAttitude(PlayerTypes ePlayer) const
 {
 	CvPlayerAI const& kPlayer = GET_PLAYER(ePlayer);
 	CvHandicapInfo const& kTheirHandicap = GC.getInfo(kPlayer.getHandicapType());
-	CvLeaderHeadInfo const& kOurPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kOurPersonality = GC.getInfo(getPersonalityType());
 	int iAttitude = kOurPersonality.getBaseAttitude();
 	iAttitude += kTheirHandicap.getAttitudeChange();
 	if(!kPlayer.isHuman())
@@ -8593,7 +8593,7 @@ int CvPlayerAI::AI_getRankDifferenceAttitude(PlayerTypes ePlayer) const
 	scaled rOutrankBothRatio;
 	// Don't count ranks of unknown civs
 	int iRankDifference = AI_knownRankDifference(ePlayer, rOutrankBothRatio);
-	CvLeaderHeadInfo const& kPers = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPers = GC.getInfo(getPersonalityType());
 	CvGame const& kGame = GC.getGame();
 	int const iOurScore = kGame.getPlayerScore(getID());
 	int const iTheirScore = kGame.getPlayerScore(ePlayer);
@@ -8768,7 +8768,7 @@ PlayerVoteTypes CvPlayerAI::AI_diploVote(const VoteSelectionSubData& kVoteData,
 		return eBestTeam;
 	}
 
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	TeamTypes const eSecretaryGeneral = kGame.getSecretaryGeneral(eVoteSource);
 
 	/*if (!bPropose) {
@@ -13076,7 +13076,7 @@ AttitudeTypes CvPlayerAI::AI_cityTradeAttitudeThresh(CvCity const& kCity,
 {
 	if (bLiberate)
 		return ATTITUDE_FURIOUS;
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	int r = (kCity.getPlot().calculateCulturePercent(getID()) >=
 			GC.getDefineINT(CvGlobals::NATIVE_CITY_CULTURE_THRESH) ? 
 			kPersonality.getNativeCityRefuseAttitudeThreshold() :
@@ -13268,7 +13268,7 @@ DenialTypes CvPlayerAI::AI_stopTradingTrade(TeamTypes eTradeTeam,
 	for (MemberIter it(getTeam()); it.hasNext(); ++it)
 	{
 		// <advc.130f>
-		CvLeaderHeadInfo const& kPersonality = GC.getInfo(it->getPersonalityType());
+		CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(it->getPersonalityType());
 		int iDelta = kPersonality.getStopTradingRefuseAttitudeThreshold() - eAttitude;
 		if(iDelta >= 0) // </advc.130f>
 			return DENIAL_ATTITUDE;
@@ -15107,7 +15107,7 @@ int CvPlayerAI::AI_nukeWeight() const
 	bool const bFirstNuke = (AI_totalUnitAIs(UNITAI_ICBM) <= 0);
 	if (bFirstNuke)
 		iNukeWeight += 67; // </advc.650>
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 
 	// Increase the weight based on how many nukes the world has made & used so far.
 	int iHistory = 2 * GC.getGame().getNukesExploded() +
@@ -15392,7 +15392,7 @@ int CvPlayerAI::AI_nukeDangerDivisor() const
 	if (GC.getGame().isNoNukes())
 		return 15;
 	bool bRemoteDanger = false;
-	CvLeaderHeadInfo const& kOurPers = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kOurPers = GC.getInfo(getPersonalityType());
 	// Vassals can't have nukes b/c of change advc.143b
 	for (PlayerIter<FREE_MAJOR_CIV,KNOWN_POTENTIAL_ENEMY_OF> itRival(getTeam());
 		itRival.hasNext(); ++itRival)
@@ -18142,7 +18142,7 @@ int CvPlayerAI::AI_religionValue(ReligionTypes eReligion) const
 		(depending on personality)
 		less potential boost if we have aspirations of being a religious leader.
 		minimum boost for apostolic palace religion */
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	int iDiplomaticBase = 50 + 5 * range(kPersonality.getSameReligionAttitudeChangeLimit() -
 			kPersonality.getDifferentReligionAttitudeChange(), 0, 10);
 	/*	note. with the default xml, the highest the above number can get is
@@ -19358,7 +19358,7 @@ void CvPlayerAI::AI_doCounter()
 
 	CvGame& kGame = GC.getGame();
 	CvTeamAI const& kOurTeam = GET_TEAM(getTeam());
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	// <advc.130k>
 	scaled rDecayFactor = 1 - GET_TEAM(getTeam()).AI_getDiploDecay();
 	for (PlayerAIIter<MAJOR_CIV,KNOWN_TO> it(getTeam()); it.hasNext(); ++it)
@@ -19652,7 +19652,7 @@ void CvPlayerAI::AI_doMilitary()
 					(iDisbandCount < std::max<int>(1, getCurrentEra()) || isStrike()));
 		}
 	} // K-Mod end
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	int const iAttackOddsChangeRand = kPersonality.getAttackOddsChangeRand();
 	AI_setAttackOddsChange(kPersonality.getBaseAttackOddsChange() +
 			SyncRandNum(iAttackOddsChangeRand) +
@@ -24936,7 +24936,7 @@ bool CvPlayerAI::AI_atVictoryStage3() const
 // advc.115f: In part moved from the AI_calculate...VictoryStage functions
 void CvPlayerAI::AI_updateVictoryWeights()
 {
-	if (getPersonalityType() == NO_LEADER)
+	if (getPersonalityType() == NO_LEADERPERSONALITY)
 		return;
 	EagerEnumMap<VictoryTypes,bool> abValid;
 	EagerEnumMap<VictoryTypes,short> aiWeight;
@@ -24979,7 +24979,7 @@ bool CvPlayerAI::AI_isVictoryValid(VictoryTypes eVictory, int& iWeight) const
 {
 	iWeight = 0;
 	CvGame const& kGame = GC.getGame();
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	bool const bHuman = isHuman();
 	// Let AI assume that humans assign this weight to every valid victory condition
 	int const iHumanWeight = 30;
@@ -25439,7 +25439,8 @@ void CvPlayerAI::AI_updateStrategyHash()
 				// </advc.020>
 				iMissionary += AI_getFlavorValue(FLAVOR_RELIGION) * 6; // up to 60
 
-				CivicTypes eCivic = GC.getInfo(getPersonalityType()).getFavoriteCivic();
+				CivicTypes eCivic = //GC.getInfo(getPersonalityType()).getFavoriteCivic();
+						getFavoriteCivic(); // mlp.personality (cf. advc.130n)
 				if (eCivic != NO_CIVIC &&
 					GC.getInfo(eCivic).isNoNonStateReligionSpread())
 				{

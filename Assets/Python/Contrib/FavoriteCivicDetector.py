@@ -57,7 +57,9 @@ def getFavoriteCivicInfo (iPlayer):
 		if ( pPlayer and (not pPlayer.isNone()) and pPlayer.isAlive() and (not pPlayer.isHuman())
 			 and (not pPlayer.isBarbarian()) and (not pPlayer.isMinorCiv()) ):
 			favorite = FavoriteCivic(iPlayer)
-			favorite.setFavorite(gc.getLeaderHeadInfo(pPlayer.getPersonalityType()).getFavoriteCivic())
+			# mlp.personality: The personality type is no longer a leader type. (And the favorite civic has been tied to the leader type since advc.130n.)
+			#favorite.setFavorite(gc.getLeaderHeadInfo(pPlayer.getPersonalityType()).getFavoriteCivic())
+			favorite.setFavorite(pPlayer.getFavoriteCivic())
 	return favorite
 
 def doUpdate ():

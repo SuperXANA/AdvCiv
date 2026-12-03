@@ -66,6 +66,10 @@ void CyGlobalContextPythonInterface1(python::class_<CyGlobalContext>& x)
 
 		.def("getNumLeaderHeadInfos", &CyGlobalContext::getNumLeaderHeadInfos, "() - Total LeaderHead Infos XML\\Civilizations\\CIV4LeaderHeadInfos.xml")
 		.def("getLeaderHeadInfo", &CyGlobalContext::getLeaderHeadInfo, python::return_value_policy<python::reference_existing_object>(), "(LeaderHeadID) - CvInfo for LeaderHeadID")
+		// <mlp.personality>
+		.def("getNumLeaderPersonalityInfos", &CyGlobalContext::getNumLeaderPersonalityInfos, "() - Total LeaderPersonality Infos XML\\Civilizations\\CIV4LeaderPersonalityInfos.xml")
+		.def("getLeaderPersonalityInfo", &CyGlobalContext::getLeaderPersonalityInfo, python::return_value_policy<python::reference_existing_object>(), "(LeaderPersonalityID) - CvInfo for LeaderPersonalityID")
+		// </mlp.personality>
 
 		.def("getNumTraitInfos", &CyGlobalContext::getNumTraitInfos, "() - Total Civilization Infos XML\\Civilizations\\CIV4TraitInfos.xml")
 		.def("getTraitInfo", &CyGlobalContext::getTraitInfo, python::return_value_policy<python::reference_existing_object>(), "(TraitID) - CvInfo for TraitID")

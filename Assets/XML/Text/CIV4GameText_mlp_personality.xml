@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- mlp.personality: Game text for the leader personality variant system.
+	 English only for now, repeated for the other languages. -->
+<Civ4GameText>
+	<!-- Appended to a leader's name in hover text; %s1 is the Description
+		 of the LeaderPersonalityInfo that the leader is using. -->
+	<TEXT>
+		<Tag>TXT_KEY_MISC_LEADER_PERSONALITY_VARIANT</Tag>
+		<English>, %s1_Personality</English>
+		<French>, %s1_Personality</French>
+		<German>, %s1_Personality</German>
+		<Italian>, %s1_Personality</Italian>
+		<Spanish>, %s1_Personality</Spanish>
+	</TEXT>
+	<!-- Demo data; see CIV4LeaderPersonalityInfos.xml. -->
+	<TEXT>
+		<Tag>TXT_KEY_LEADERPERSONALITY_ALEXANDER</Tag>
+		<English>the Conqueror</English>
+		<French>the Conqueror</French>
+		<German>the Conqueror</German>
+		<Italian>the Conqueror</Italian>
+		<Spanish>the Conqueror</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN</Tag>
+		<English>the Statesman</English>
+		<French>the Statesman</French>
+		<German>the Statesman</German>
+		<Italian>the Statesman</Italian>
+		<Spanish>the Statesman</Spanish>
+	</TEXT>
+</Civ4GameText>

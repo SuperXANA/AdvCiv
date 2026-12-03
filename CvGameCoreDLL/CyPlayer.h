@@ -369,8 +369,8 @@ public:
 	int /* HandicapTypes */ getHandicapType();
 	int /* CivilizationTypes */ getCivilizationType();
 	int /*LeaderHeadTypes*/ getLeaderType();
-	int /*LeaderHeadTypes*/ getPersonalityType();
-	void setPersonalityType(int /*LeaderHeadTypes*/ eNewValue);
+	int /*LeaderPersonalityTypes*/ getPersonalityType();
+	void setPersonalityType(int /*LeaderPersonalityTypes*/ eNewValue);
 	int /*ErasTypes*/ getCurrentEra();
 	void setCurrentEra(int /*EraTypes*/ iNewValue);
 

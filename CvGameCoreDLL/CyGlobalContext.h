@@ -48,6 +48,7 @@ public:
 	CvFeatureInfo* getFeatureInfo(int i) const;
 	CvCivilizationInfo* getCivilizationInfo(int idx) const;
 	CvLeaderHeadInfo* getLeaderHeadInfo(int i) const;
+	CvLeaderPersonalityInfo* getLeaderPersonalityInfo(int i) const; // mlp.personality
 	CvTraitInfo* getTraitInfo(int i) const;
 	CvUnitInfo* getUnitInfo(int i) const;
 	CvSpecialUnitInfo* getSpecialUnitInfo(int i) const;
@@ -164,6 +165,8 @@ public:
 	int getNumPlayableCivilizationInfos() const { return kGlobals.getNumPlayableCivilizationInfos(); }
 	int getNumCivilizatonInfos() const { return kGlobals.getNumCivilizationInfos(); }
 	int getNumLeaderHeadInfos() const { return kGlobals.getNumLeaderHeadInfos(); }
+	// mlp.personality:
+	int getNumLeaderPersonalityInfos() const { return kGlobals.getNumLeaderPersonalityInfos(); }
 	int getNumTraitInfos() const { return kGlobals.getNumTraitInfos(); }
 	int getNumUnitInfos() const { return kGlobals.getNumUnitInfos(); }
 	int getNumSpecialUnitInfos() const { return kGlobals.getNumSpecialUnitInfos(); }

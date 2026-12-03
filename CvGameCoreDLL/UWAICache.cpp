@@ -601,7 +601,7 @@ scaled UWAICache::goldPerProdBuildings()
 	scaled const rMaxNonWonderCount = stats::max(arNonWonderCounts);
 	for (int i = 0; i < iFutureCities; i++)
 		arNonWonderCounts.push_back(rMaxNonWonderCount);
-	CvLeaderHeadInfo const& kOwnerPersonality = GC.getInfo(
+	CvLeaderPersonalityInfo const& kOwnerPersonality = GC.getInfo(
 			kOwner.getPersonalityType());
 	scaled rMedianDesiredBuildings = stats::median(arNonWonderCounts) +
 			scaled::max(0, stats::median(arWonderCounts) -

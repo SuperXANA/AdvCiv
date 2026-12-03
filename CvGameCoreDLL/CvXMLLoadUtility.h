@@ -160,6 +160,9 @@ public:
 	void SetImprovementBonuses(CvImprovementBonusInfo** ppImprovementBonus);
 
 	static int FindInInfoClass(TCHAR const* szType, bool hideAssert = false);
+	/*	mlp.personality: Public wrapper, so that CvInfo classes can report
+		invalid XML data in the same way as this class. */
+	static void reportError(char const* szMessage) { errorMessage(szMessage); }
 
 	#ifdef _USRDLL
 	template <class T>

@@ -2535,7 +2535,7 @@ bool UWAI::Player::amendTensions(PlayerTypes eHuman)
 	FAssert(GET_TEAM(m_eAgent).getLeaderID() == m_eAgent);
 	// Lower contact probabilities in later eras
 	scaled const rEra = GET_PLAYER(m_eAgent).AI_getCurrEraFactor();
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
 	if (GET_PLAYER(m_eAgent).AI_getAttitude(eHuman) <=
 		kPersonality.getDemandTributeAttitudeThreshold())
@@ -2874,7 +2874,7 @@ scaled UWAI::Player::warConfidencePersonal(bool bNaval, bool bTotal,
 		return GET_PLAYER(m_eAgent).trainingModifierFromHandicap() /
 				GET_PLAYER(eTarget).trainingModifierFromHandicap();
 	}
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
 	int const iMaxWarNearbyPR = kPersonality.getMaxWarNearbyPowerRatio();
 	int const iMaxWarDistPR = kPersonality.getMaxWarDistantPowerRatio();
@@ -2994,7 +2994,7 @@ int UWAI::Player::vengefulness() const
 		has the highest value (12) and De Gaulle the lowest (5).
 		BasePeaceWeight (between 0 and 10) now has a dual use; continues to be
 		used for inter-AI diplo modifiers. */
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(kAgent.getPersonalityType());
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(kAgent.getPersonalityType());
 	return std::max(0, kPersonality.getRefuseToTalkWarThreshold()
 			- kPersonality.getBasePeaceWeight());
 }
@@ -3009,7 +3009,7 @@ scaled UWAI::Player::protectiveInstinct() const
 		Persian leaders do that at Cautious, while Pleased is generally more common.
 		Subtract WarMongerRespect to sort out the ones that just like DP
 		because they're fearful, e.g. Boudica or de Gaulle. */
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
 	int iDPVal = 2 * (ATTITUDE_FRIENDLY - kPersonality.
 			getDefensivePactRefuseAttitudeThreshold());
@@ -3022,7 +3022,7 @@ scaled UWAI::Player::diploWeight() const
 {
 	if (GET_PLAYER(m_eAgent).isHuman())
 		return 0;
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
 	int const iCR = kPersonality.getContactRand(CONTACT_TRADE_TECH);
 	if (iCR <= 0 || iCR > 15)

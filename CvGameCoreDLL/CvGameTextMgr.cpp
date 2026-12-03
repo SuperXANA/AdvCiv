@@ -17319,8 +17319,30 @@ void CvGameTextMgr::setProductionHelp(CvWStringBuffer &szBuffer, CvCity const& k
 }
 
 
+/*	mlp.personality: Appends the name of the personality variant that an
+	AI player is using - if that personality has a Description in XML. */
+void CvGameTextMgr::parsePlayerPersonality(CvWStringBuffer &szBuffer, PlayerTypes ePlayer)
+{
+	CvPlayer const& kPlayer = GET_PLAYER(ePlayer);
+	/*	(The personality of a human player only matters during AI Auto Play;
+		would be confusing to show it.) */
+	if (kPlayer.isHuman() || kPlayer.isBarbarian() ||
+		kPlayer.getPersonalityType() == NO_LEADERPERSONALITY)
+	{
+		return;
+	}
+	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(kPlayer.getPersonalityType());
+	if (wcslen(kPersonality.getTextKeyWide()) <= 0)
+		return;
+	szBuffer.append(gDLL->getText("TXT_KEY_MISC_LEADER_PERSONALITY_VARIANT",
+			kPersonality.getTextKeyWide()));
+}
+
 void CvGameTextMgr::parsePlayerTraits(CvWStringBuffer &szBuffer, PlayerTypes ePlayer)
 {
+	/*	mlp.personality: All callers have just appended the leader name;
+		the variant goes in between the name and the traits. */
+	parsePlayerPersonality(szBuffer, ePlayer);
 	bool bFirst = true;
 
 	for (int iTrait = 0; iTrait < GC.getNumTraitInfos(); ++iTrait)
@@ -17368,10 +17390,13 @@ void CvGameTextMgr::parseLeaderHeadHelp(CvWStringBuffer &szBuffer,
 				TEXT_COLOR("COLOR_LIGHT_GREY")));
 		// <advc.007>
 		szBuffer.append(CvWString::format(L"id=%d\n", eThisPlayer));
-		if (GC.getGame().isOption(GAMEOPTION_RANDOM_PERSONALITIES))
+		//if (GC.getGame().isOption(GAMEOPTION_RANDOM_PERSONALITIES))
+		// mlp.personality: Always relevant now; and show the type string.
+		if (kPlayer.getPersonalityType() != NO_LEADERPERSONALITY)
 		{
 			szBuffer.append(L"Personality: ");
-			szBuffer.append(GC.getInfo(kPlayer.getPersonalityType()).getDescription());
+			//szBuffer.append(GC.getInfo(kPlayer.getPersonalityType()).getDescription());
+			szBuffer.append(CvWString(GC.getInfo(kPlayer.getPersonalityType()).getType()));
 			szBuffer.append(NEWLINE);
 		} // </advc.007>
 		CitySiteEvaluator citySiteEval(kPlayer);

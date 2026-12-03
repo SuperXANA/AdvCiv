@@ -120,15 +120,23 @@ void UWAI::applyPersonalityWeight()
 	std::vector<std::vector<int*>*> personalityMatrix;
 	int iMembers = -1;
 	/*	Hack to make this function compatible with unallocated
-		CvLeaderHeadInfo member arrays */
+		CvLeaderPersonalityInfo member arrays */
 	static int aiDevNull[100] = {};
-	FOR_EACH_ENUM(LeaderHead)
+	/*	<mlp.personality> The data has moved from CvLeaderHeadInfo into
+		CvLeaderPersonalityInfo. (Each personality variant counts as one row.) */
+	LeaderHeadTypes const eBarbarianLeader = (LeaderHeadTypes)
+			GC.getInfoTypeForString("LEADER_BARBARIAN", true);
+	FOR_EACH_ENUM(LeaderPersonality)
 	{
-		CvLeaderHeadInfo& kLeader = GC.getInfo(eLoopLeaderHead);
-		if (std::strcmp(kLeader.getType(), "LEADER_BARBARIAN") == 0)
+		if (eBarbarianLeader != NO_LEADER &&
+			GC.getInfo(eBarbarianLeader).isPersonality(eLoopLeaderPersonality))
+		{
 			continue;
-		/*  Basically serialize CvLeaderHeadInfo to avoid writing any more code
-			per member variable than necessary. Tempting to use CvLeaderHeadInfo::
+		}
+		CvLeaderPersonalityInfo& kLeader = GC.getInfo(eLoopLeaderPersonality);
+		// </mlp.personality>
+		/*  Basically serialize CvLeaderPersonalityInfo to avoid writing any more code
+			per member variable than necessary. Tempting to use CvLeaderPersonalityInfo::
 			write(FDataStreamBase*) for this, but some members have to be excluded. */
 		int* aiPrimitiveMembers[]  = {
 			&kLeader.m_iWonderConstructRand,
@@ -213,12 +221,19 @@ void UWAI::applyPersonalityWeight()
 		personalityMatrix.push_back(paiPersonalityVector);
 		FAssert(iMembers == -1 || iMembers == paiPersonalityVector->size());
 		iMembers = (int)paiPersonalityVector->size();
-		if (iWeight == 0) // Clear fav. civic and religion
+	}
+	// <mlp.personality> Moved out of the loop above; these belong to the leader.
+	if (iWeight == 0) // Clear fav. civic and religion
+	{
+		FOR_EACH_ENUM(LeaderHead)
 		{
+			if (eLoopLeaderHead == eBarbarianLeader)
+				continue;
+			CvLeaderHeadInfo& kLeader = GC.getInfo(eLoopLeaderHead);
 			kLeader.m_eFavoriteCivic = NO_CIVIC;
 			kLeader.m_eFavoriteReligion = NO_RELIGION;
 		}
-	}
+	} // </mlp.personality>
 	for (int j = 0; j < iMembers; j++)
 	{
 		std::vector<scaled> arDistrib;

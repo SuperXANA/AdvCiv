@@ -146,6 +146,12 @@ CvLeaderHeadInfo* CyGlobalContext::getLeaderHeadInfo(int i) const
 	return (i>=0 && i<GC.getNumLeaderHeadInfos()) ? &GC.getInfo((LeaderHeadTypes)i) : NULL;
 }
 
+// mlp.personality:
+CvLeaderPersonalityInfo* CyGlobalContext::getLeaderPersonalityInfo(int i) const
+{
+	return (i>=0 && i<GC.getNumLeaderPersonalityInfos()) ? &GC.getInfo((LeaderPersonalityTypes)i) : NULL;
+}
+
 
 CvTraitInfo* CyGlobalContext::getTraitInfo(int i) const
 {

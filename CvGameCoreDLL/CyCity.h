@@ -110,7 +110,7 @@ public:
 	int getBonusYieldRateModifier(int /*YieldTypes*/ eIndex, int /*BonusTypes*/ eBonus);
 	int /* HandicapTypes */ getHandicapType();
 	int /* CivilizationTypes */ getCivilizationType();
-	int /*LeaderHeadTypes*/ getPersonalityType();
+	int /*LeaderPersonalityTypes*/ getPersonalityType();
 	int /*ArtStyleTypes*/ getArtStyleType();
 	int /*CitySizeTypes*/ getCitySizeType();
 

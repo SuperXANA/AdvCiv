@@ -102,7 +102,7 @@ void CyCityPythonInterface1(python::class_<CyCity>& x)
 		.def("getBonusYieldRateModifier", &CyCity::getBonusYieldRateModifier, "int (int /*YieldTypes*/ eIndex, int /*BonusTypes*/ eBonus)")
 		.def("getHandicapType", &CyCity::getHandicapType, "HandicapType () - owners difficulty level")
 		.def("getCivilizationType", &CyCity::getCivilizationType, "CivilizationID () - owners CivilizationID")
-		.def("getPersonalityType", &CyCity::getPersonalityType, "int /*LeaderHeadTypes*/ ()")
+		.def("getPersonalityType", &CyCity::getPersonalityType, "int /*LeaderPersonalityTypes*/ ()")
 		.def("getArtStyleType", &CyCity::getArtStyleType, "int /*ArtStyleTypes*/ ()")
 		.def("getCitySizeType", &CyCity::getCitySizeType, "int /*CitySizeTypes*/ ()")
 

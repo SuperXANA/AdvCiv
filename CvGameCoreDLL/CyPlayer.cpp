@@ -1582,15 +1582,15 @@ int /*LeaderHeadTypes*/ CyPlayer::getLeaderType()
 	return m_pPlayer ? (int) m_pPlayer->getLeaderType() : -1;
 }
 
-int /*LeaderHeadTypes*/ CyPlayer::getPersonalityType()
+int /*LeaderPersonalityTypes*/ CyPlayer::getPersonalityType()
 {
 	return m_pPlayer ? (int) m_pPlayer->getPersonalityType() : -1;
 }
 
-void CyPlayer::setPersonalityType(int /*LeaderHeadTypes*/ eNewValue)
+void CyPlayer::setPersonalityType(int /*LeaderPersonalityTypes*/ eNewValue)
 {
 	if (m_pPlayer)
-		m_pPlayer->setPersonalityType((LeaderHeadTypes) eNewValue);
+		m_pPlayer->setPersonalityType((LeaderPersonalityTypes) eNewValue);
 }
 
 int /*ErasTypes*/ CyPlayer::getCurrentEra()

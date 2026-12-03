@@ -8,6 +8,28 @@
 #include "CvInfo_All.h"
 #include "CvGameAI.h" // advc.104x
 #include "FVariableSystem.h"
+
+
+/*	<mlp.personality> Named-parent inheritance: An info class that names a tag
+	here can have its XML elements copy-constructed from an element of the same
+	class that was loaded earlier, instead of from the ..._DEFAULTS element.
+	Akin to the XMLCopy idea mentioned in SetGlobalClassInfo, but the parent
+	is named through a tag of its own, so that Type remains the element's own.
+	(Requires a proper copy-ctor, so this is opt-in per info class.) */
+namespace
+{
+	template<class T>
+	struct ParentTag
+	{
+		static TCHAR const* name() { return NULL; }
+	};
+	template<>
+	struct ParentTag<CvLeaderPersonalityInfo>
+	{
+		static TCHAR const* name() { return "ParentPersonality"; }
+	};
+} // </mlp.personality>
+
 // <advc> Overwrite the definition in CvGlobals.h b/c a const GC is no use here
 #undef GC
 #define GC CvGlobals::getInstance() // </advc>
@@ -692,7 +714,11 @@ bool CvXMLLoadUtility::LoadPreMenuGlobals()
 	LoadGlobalClassInfo(GC.m_paCivicInfo, "CIV4CivicInfos", "GameInfo", "Civ4CivicInfos/CivicInfos/CivicInfo", false, &CvDLLUtilityIFaceBase::createCivicInfoCacheObject);
 	FOR_EACH_ENUM(VoteSource)
 		GC.getInfo(eLoopVoteSource).readPass3();
-	LoadGlobalClassInfo(GC.m_paLeaderHeadInfo, "CIV4LeaderHeadInfos", "Civilizations", "Civ4LeaderHeadInfos/LeaderHeadInfos/LeaderHeadInfo", false, &CvDLLUtilityIFaceBase::createLeaderHeadInfoCacheObject);
+	/*	<mlp.personality> Personalities first; the leaders refer to them.
+		Two passes for the leaders b/c they can also refer to each other. */
+	LoadGlobalClassInfo(GC.m_paLeaderPersonalityInfo, "CIV4LeaderPersonalityInfos", "Civilizations", "Civ4LeaderPersonalityInfos/LeaderPersonalityInfos/LeaderPersonalityInfo", false);
+	LoadGlobalClassInfo(GC.m_paLeaderHeadInfo, "CIV4LeaderHeadInfos", "Civilizations", "Civ4LeaderHeadInfos/LeaderHeadInfos/LeaderHeadInfo", /*false*/ true, // </mlp.personality>
+			&CvDLLUtilityIFaceBase::createLeaderHeadInfoCacheObject);
 	LoadGlobalClassInfo(GC.m_paColorInfo, "CIV4ColorVals", "Interface", "Civ4ColorVals/ColorVals/ColorVal", false);
 	LoadGlobalClassInfo(GC.m_paPlayerColorInfo, "CIV4PlayerColorInfos", "Interface", "Civ4PlayerColorInfos/PlayerColorInfos/PlayerColorInfo", false);
 	LoadGlobalClassInfo(GC.m_paEffectInfo, "CIV4EffectInfos", "Misc", "Civ4EffectInfos/EffectInfos/EffectInfo", false);
@@ -1260,9 +1286,39 @@ void CvXMLLoadUtility::SetGlobalClassInfo(std::vector<T*>& aInfos, const char* s
 			if (iIndex >= 0)
 				pClassInfo = new T(*aInfos[iIndex]);*/
 		}
-		if (pDefaultClassInfo == NULL)
-			pClassInfo = new T;
-		else pClassInfo = new T(*pDefaultClassInfo);
+		// <mlp.personality> A named parent takes precedence over the defaults
+		if (ParentTag<T>::name() != NULL)
+		{
+			CvString szParent;
+			GetChildXmlValByName(szParent, ParentTag<T>::name(), "");
+			if (!szParent.empty())
+			{
+				int const iParent = GC.getInfoTypeForString(szParent, true);
+				/*	The type map is shared by all info classes; make sure
+					that the type really belongs to this one. */
+				if (iParent >= 0 && iParent < (int)aInfos.size() &&
+					aInfos[iParent]->getType() != NULL &&
+					szParent.compare(aInfos[iParent]->getType()) == 0)
+				{
+					pClassInfo = new T(*aInfos[iParent]);
+				}
+				else
+				{
+					char szMessage[1024];
+					sprintf(szMessage, "%s %s not found. Parents need to be "
+							"defined above the elements that inherit from them.\n"
+							"Current XML file is: %s", ParentTag<T>::name(),
+							szParent.c_str(), GC.getCurrentXMLFile().GetCString());
+					errorMessage(szMessage);
+				}
+			}
+		}
+		if (pClassInfo == NULL)
+		{ // </mlp.personality>
+			if (pDefaultClassInfo == NULL)
+				pClassInfo = new T;
+			else pClassInfo = new T(*pDefaultClassInfo);
+		}
 		// </advc.xmldefault>
 		bool bSuccess = pClassInfo->read(this);
 		if (!bSuccess)

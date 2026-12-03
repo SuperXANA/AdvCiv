@@ -442,9 +442,17 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 	m_eID = eID;
 	updateTeamType();
 	updateHuman();
+	/*	<mlp.personality> Was the leader type. The leader's first-listed
+		personality is what (only) the Barbarians will keep using;
+		changePersonalityType deals with everyone else. */
+	m_ePersonalityType = NO_LEADERPERSONALITY;
 	if (m_eID != NO_PLAYER)
-		m_ePersonalityType = GC.getInitCore().getLeader(m_eID); //??? Is this repeated data???
-	else m_ePersonalityType = NO_LEADER;
+	{
+		LeaderHeadTypes const eLeader = GC.getInitCore().getLeader(m_eID);
+		// (Bounds check just in case that XML hasn't been loaded yet)
+		if (eLeader != NO_LEADER && eLeader < GC.getNumLeaderHeadInfos())
+			m_ePersonalityType = GC.getInfo(eLeader).getDefaultPersonality();
+	} // </mlp.personality>
 	m_eCurrentEra = (EraTypes)0;  //??? Is this repeated data???
 	m_eLastStateReligion = NO_RELIGION;
 	m_eParent = NO_PLAYER;
@@ -631,38 +639,108 @@ void CvPlayer::changePersonalityType()
 {
 	if (isBarbarian())
 		return;
-
-	if (!GC.getGame().isOption(GAMEOPTION_RANDOM_PERSONALITIES))
+	/*	<mlp.personality> Replacing the BtS code, which had either assigned
+		the leader type or - Random Personalities option - any leader type
+		at random. Now it's a weighted roll among LEADERPERSONALITY types:
+		the variants listed by our leader or - Random Personalities -
+		those and the variants of the leaders that our leader lists
+		as RandomPersonalityLeaders, or of all leaders if it lists none. */
+	LeaderHeadTypes const eLeader = getLeaderType();
+	if (eLeader == NO_LEADER)
 	{
-		setPersonalityType(getLeaderType());
+		FErrorMsg("Player without a leader type");
 		return;
 	}
-
-	int iBestValue = 0;
-	LeaderHeadTypes eBestPersonality = NO_LEADER;
-	int const iBARBARIAN_LEADER = GC.getDefineINT("BARBARIAN_LEADER"); // advc.opt
-	FOR_EACH_ENUM2(LeaderHead, eLoopPersonality)
+	CvLeaderHeadInfo const& kLeader = GC.getInfo(eLeader);
+	// Eligible leaders along with multipliers for their personality weights
+	std::vector<std::pair<LeaderHeadTypes,int> > aeiLeaders;
+	if (!GC.getGame().isOption(GAMEOPTION_RANDOM_PERSONALITIES))
+		aeiLeaders.push_back(std::make_pair(eLeader, 1));
+	else if (kLeader.getNumRandomPersonalityLeaders() > 0)
 	{
-		if (eLoopPersonality == iBARBARIAN_LEADER) // XXX minor civ???
-			continue;
-
-		int iValue = 1 + SyncRandNum(10000);
-		for (int i = 0; i < MAX_CIV_PLAYERS; i++)
+		/*	Our own leader counts with a multiplier of 1 unless it lists itself
+			(which allows XML to make our own variants more or less likely). */
+		int iOwnWeight = 1;
+		for (int i = 0; i < kLeader.getNumRandomPersonalityLeaders(); i++)
 		{
-			if (GET_PLAYER((PlayerTypes)i).isAlive())
-			{
-				if (GET_PLAYER((PlayerTypes)i).getPersonalityType() == eLoopPersonality)
-					iValue /= 2;
-			}
+			LeaderHeadTypes const eLoopLeader = kLeader.getRandomPersonalityLeader(i);
+			int const iWeight = kLeader.getRandomPersonalityLeaderWeight(i);
+			if (eLoopLeader == eLeader)
+				iOwnWeight = iWeight;
+			else aeiLeaders.push_back(std::make_pair(eLoopLeader, iWeight));
 		}
-		if (iValue > iBestValue)
+		aeiLeaders.push_back(std::make_pair(eLeader, iOwnWeight));
+	}
+	else
+	{
+		LeaderHeadTypes const eBarbarianLeader = (LeaderHeadTypes)
+				GC.getDefineINT("BARBARIAN_LEADER");
+		FOR_EACH_ENUM(LeaderHead)
 		{
-			iBestValue = iValue;
-			eBestPersonality = eLoopPersonality;
+			if (eLoopLeaderHead != eBarbarianLeader) // XXX minor civ???
+				aeiLeaders.push_back(std::make_pair(eLoopLeaderHead, 1));
 		}
 	}
-	if (eBestPersonality != NO_LEADER)
-		setPersonalityType(eBestPersonality);
+	// Weight per personality; several leaders could share a personality.
+	std::vector<int> aiWeights(GC.getNumLeaderPersonalityInfos(), 0);
+	for (size_t i = 0; i < aeiLeaders.size(); i++)
+	{
+		CvLeaderHeadInfo const& kLoopLeader = GC.getInfo(aeiLeaders[i].first);
+		for (int j = 0; j < kLoopLeader.getNumPersonalities(); j++)
+		{
+			aiWeights[kLoopLeader.getPersonality(j)] +=
+					kLoopLeader.getPersonalityWeight(j) * aeiLeaders[i].second;
+		}
+	}
+	/*	Variants already in use by another player aren't eligible so long as
+		unused ones remain. (BtS had halved the chances of personalities already
+		in use.) Mainly so that players with the same leader get to be
+		different variants of that leader. */
+	std::vector<bool> abTaken(aiWeights.size(), false);
+	for (PlayerIter<CIV_ALIVE> itOther; itOther.hasNext(); ++itOther)
+	{
+		if (itOther->getID() != getID() &&
+			itOther->getPersonalityType() != NO_LEADERPERSONALITY)
+		{
+			abTaken[itOther->getPersonalityType()] = true;
+		}
+	}
+	int iTotalWeight = 0;
+	int iCandidates = 0;
+	for (int iPass = 0; iPass < 2 && iCandidates <= 0; iPass++)
+	{
+		for (size_t i = 0; i < aiWeights.size(); i++)
+		{
+			if (aiWeights[i] > 0 && (iPass > 0 || !abTaken[i]))
+			{
+				iTotalWeight += aiWeights[i];
+				iCandidates++;
+			}
+		}
+		if (iCandidates <= 0) // All taken; ignore that in the second pass.
+			abTaken.assign(abTaken.size(), false);
+	}
+	LeaderPersonalityTypes ePersonality = kLeader.getDefaultPersonality();
+	/*	No need to (and better not to) consume a random number when there
+		is nothing to choose from - as is the case for leaders w/o variants. */
+	if (iCandidates > 0)
+	{
+		int iRoll = (iCandidates == 1 ? 0 : SyncRandNum(iTotalWeight));
+		for (size_t i = 0; i < aiWeights.size(); i++)
+		{
+			if (aiWeights[i] <= 0 || abTaken[i])
+				continue;
+			iRoll -= aiWeights[i];
+			if (iRoll < 0)
+			{
+				ePersonality = static_cast<LeaderPersonalityTypes>(i);
+				break;
+			}
+		}
+	}
+	if (ePersonality != NO_LEADERPERSONALITY)
+		setPersonalityType(ePersonality);
+	else FErrorMsg("No personality found for leader"); // </mlp.personality>
 }
 
 // Reset state of event logic, unit prices.
@@ -9289,8 +9367,14 @@ void CvPlayer::setCivilization(CivilizationTypes eCivilization)
 }
 
 
-void CvPlayer::setPersonalityType(LeaderHeadTypes eNewValue)
+void CvPlayer::setPersonalityType(LeaderPersonalityTypes eNewValue)
 {
+	// mlp.personality: Can't have e.g. a Python caller leave us w/o personality
+	if (eNewValue < 0 || eNewValue >= GC.getNumLeaderPersonalityInfos())
+	{
+		FErrorMsg("Invalid personality type");
+		return;
+	}
 	m_ePersonalityType = eNewValue;
 	AI().AI_updatePersonality(); // advc.104
 }
@@ -14225,6 +14309,17 @@ void CvPlayer::read(FDataStreamBase* pStream)
 
 	pStream->Read((int*)&m_eID);
 	pStream->Read((int*)&m_ePersonalityType);
+	// <mlp.personality> Was a leader type
+	if (uiFlag < 24)
+	{
+		int const iLeader = m_ePersonalityType;
+		m_ePersonalityType = NO_LEADERPERSONALITY;
+		if (iLeader >= 0 && iLeader < GC.getNumLeaderHeadInfos())
+		{
+			m_ePersonalityType = GC.getInfo((LeaderHeadTypes)iLeader).
+					getDefaultPersonality();
+		}
+	} // </mlp.personality>
 	pStream->Read((int*)&m_eCurrentEra);
 	pStream->Read((int*)&m_eLastStateReligion);
 	pStream->Read((int*)&m_eParent);
@@ -14736,7 +14831,8 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	//uiFlag = 20; // advc.912g
 	//uiFlag = 21; // advc.enum: Bugfix in bool-valued ArrayEnumMap
 	//uiFlag = 22; // advc: Bugs fixed with civ-wide special commerce rate cache
-	uiFlag = 23; // advc: Larger EnumMap for religion, corporation count
+	//uiFlag = 23; // advc: Larger EnumMap for religion, corporation count
+	uiFlag = 24; // mlp.personality: m_ePersonalityType is a LeaderPersonalityTypes
 	pStream->Write(uiFlag);
 
 	// <advc.027>

@@ -3312,7 +3312,7 @@ CvCivilization const& CvCity::getCivilization() const
 }
 
 
-LeaderHeadTypes CvCity::getPersonalityType() const
+LeaderPersonalityTypes CvCity::getPersonalityType() const
 {
 	return GET_PLAYER(getOwner()).getPersonalityType();
 }

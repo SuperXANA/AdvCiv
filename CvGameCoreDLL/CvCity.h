@@ -210,7 +210,7 @@ public:
 	HandicapTypes getHandicapType() const;																		// Exposed to Python
 	CivilizationTypes getCivilizationType() const;																// Exposed to Python
 	CvCivilization const& getCivilization() const; // advc.003w
-	LeaderHeadTypes getPersonalityType() const;																	// Exposed to Python
+	LeaderPersonalityTypes getPersonalityType() const; // mlp.personality: was LeaderHeadTypes																	// Exposed to Python
 	DllExport ArtStyleTypes getArtStyleType() const;															// Exposed to Python
 	CitySizeTypes getCitySizeType() const;																		// Exposed to Python
 	DllExport const CvArtInfoBuilding* getBuildingArtInfo(BuildingTypes eBuilding) const;

@@ -399,7 +399,23 @@ bool CvCivilizationInfo::readPass2(CvXMLLoadUtility* pXML)
 	return true;
 }
 
-CvLeaderHeadInfo::CvLeaderHeadInfo() :
+// <advc.xmldefault>
+namespace
+{
+	template<typename T>
+	void allocCopy(T*& pDst, T* pSrc, int iSize)
+	{
+		if (pSrc != NULL)
+		{
+			pDst = new T[iSize];
+			memcpy(pDst, pSrc, iSize * sizeof(T));
+		}
+	}
+} // </advc.xmldefault>
+
+// <mlp.personality> Mostly cut from CvLeaderHeadInfo
+CvLeaderPersonalityInfo::CvLeaderPersonalityInfo() :
+m_bInherited(false),
 m_iWonderConstructRand(0),
 m_iBaseAttitude(0),
 m_iBasePeaceWeight(0),
@@ -483,9 +499,6 @@ m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
 m_iLoveOfPeace(0),
-m_eFavoriteCivic(NO_CIVIC),
-m_eFavoriteReligion(NO_RELIGION),
-m_pbTraits(NULL),
 m_piFlavorValue(NULL),
 m_piContactRand(NULL),
 m_piContactDelay(NULL),
@@ -493,34 +506,22 @@ m_piMemoryDecayRand(NULL),
 m_piMemoryAttitudePercent(NULL),
 m_piNoWarAttitudeProb(NULL),
 m_piUnitAIWeightModifier(NULL),
-m_piImprovementWeightModifier(NULL),
-m_piDiploPeaceIntroMusicScriptIds(NULL),
-m_piDiploPeaceMusicScriptIds(NULL),
-m_piDiploWarIntroMusicScriptIds(NULL),
-m_piDiploWarMusicScriptIds(NULL)
+m_piImprovementWeightModifier(NULL)
 {}
 
-// <advc.xmldefault>
-namespace
+/*	advc.xmldefault: For copying the defaults type.
+	mlp.personality: Or a named parent; see CvXMLLoadUtility::SetGlobalClassInfo. */
+CvLeaderPersonalityInfo::CvLeaderPersonalityInfo(CvLeaderPersonalityInfo const& kOther)
+:	m_bInherited(true)
 {
-	template<typename T>
-	void allocCopy(T*& pDst, T* pSrc, int iSize)
-	{
-		if (pSrc != NULL)
-		{
-			pDst = new T[iSize];
-			memcpy(pDst, pSrc, iSize * sizeof(T));
-		}
-	}
-}
-
-CvLeaderHeadInfo::CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)
-{
-	/*	Better not to memcpy the base class.
-		m_iWonderConstructRand is the first data member of CvLeaderHeadInfo. */
+	/*	Better not to memcpy the base class. (It gets default-constructed;
+		type and text keys are read from XML in any case.)
+		m_iWonderConstructRand is the first data member to be copied;
+		all that follow are ints or int arrays - which get re-allocated below. */
+	size_t const uiOffset = reinterpret_cast<char const*>(&m_iWonderConstructRand) -
+			reinterpret_cast<char const*>(this);
 	memcpy(&m_iWonderConstructRand, &kOther.m_iWonderConstructRand,
-			sizeof(CvLeaderHeadInfo) - sizeof(CvInfoBase));
-	allocCopy(m_pbTraits, kOther.m_pbTraits, GC.getNumTraitInfos());
+			sizeof(CvLeaderPersonalityInfo) - uiOffset);
 	allocCopy(m_piFlavorValue, kOther.m_piFlavorValue, GC.getNumFlavorTypes());
 	allocCopy(m_piContactRand, kOther.m_piContactRand, NUM_CONTACT_TYPES);
 	allocCopy(m_piContactDelay, kOther.m_piContactDelay, NUM_CONTACT_TYPES);
@@ -529,15 +530,10 @@ CvLeaderHeadInfo::CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)
 	allocCopy(m_piNoWarAttitudeProb, kOther.m_piNoWarAttitudeProb, NUM_ATTITUDE_TYPES);
 	allocCopy(m_piUnitAIWeightModifier, kOther.m_piUnitAIWeightModifier, NUM_UNITAI_TYPES);
 	allocCopy(m_piImprovementWeightModifier, kOther.m_piImprovementWeightModifier, GC.getNumImprovementInfos());
-	allocCopy(m_piDiploPeaceIntroMusicScriptIds, kOther.m_piDiploPeaceIntroMusicScriptIds, GC.getNumEraInfos());
-	allocCopy(m_piDiploPeaceMusicScriptIds, kOther.m_piDiploPeaceMusicScriptIds, GC.getNumEraInfos());
-	allocCopy(m_piDiploWarIntroMusicScriptIds, kOther.m_piDiploWarIntroMusicScriptIds, GC.getNumEraInfos());
-	allocCopy(m_piDiploWarMusicScriptIds, kOther.m_piDiploWarMusicScriptIds, GC.getNumEraInfos());
-} // </advc.xmldefault>
+}
 
-CvLeaderHeadInfo::~CvLeaderHeadInfo()
+CvLeaderPersonalityInfo::~CvLeaderPersonalityInfo()
 {
-	SAFE_DELETE_ARRAY(m_pbTraits);
 	SAFE_DELETE_ARRAY(m_piFlavorValue);
 	SAFE_DELETE_ARRAY(m_piContactRand);
 	SAFE_DELETE_ARRAY(m_piContactDelay);
@@ -546,119 +542,58 @@ CvLeaderHeadInfo::~CvLeaderHeadInfo()
 	SAFE_DELETE_ARRAY(m_piNoWarAttitudeProb);
 	SAFE_DELETE_ARRAY(m_piUnitAIWeightModifier);
 	SAFE_DELETE_ARRAY(m_piImprovementWeightModifier);
-	SAFE_DELETE_ARRAY(m_piDiploPeaceIntroMusicScriptIds);
-	SAFE_DELETE_ARRAY(m_piDiploPeaceMusicScriptIds);
-	SAFE_DELETE_ARRAY(m_piDiploWarIntroMusicScriptIds);
-	SAFE_DELETE_ARRAY(m_piDiploWarMusicScriptIds);
 }
 
-const TCHAR* CvLeaderHeadInfo::getButton() const
-{
-	const CvArtInfoLeaderhead * pLeaderheadArtInfo;
-	pLeaderheadArtInfo = getArtInfo();
-	if (pLeaderheadArtInfo != NULL)
-		return pLeaderheadArtInfo->getButton();
-
-	else return NULL;
-}
-
-const TCHAR* CvLeaderHeadInfo::getArtDefineTag() const
-{
-	return m_szArtDefineTag;
-}
-
-bool CvLeaderHeadInfo::hasTrait(int i) const
-{
-	FAssertBounds(0, GC.getNumTraitInfos(), i);
-	return m_pbTraits ? m_pbTraits[i] : false;
-}
-
-int CvLeaderHeadInfo::getFlavorValue(int i) const
+int CvLeaderPersonalityInfo::getFlavorValue(int i) const
 {
 	FAssertBounds(0, GC.getNumFlavorTypes(), i);
-	return m_piFlavorValue ? m_piFlavorValue[i] : 0; // advc.003t
+	return m_piFlavorValue ? m_piFlavorValue[i] : 0;
 }
 
-int CvLeaderHeadInfo::getContactRand(int i) const
+int CvLeaderPersonalityInfo::getContactRand(int i) const
 {
 	FAssertBounds(0, NUM_CONTACT_TYPES, i);
-	return m_piContactRand ? m_piContactRand[i] : 0; // advc.003t: Never contact by default
+	return m_piContactRand ? m_piContactRand[i] : 0;
 }
 
-int CvLeaderHeadInfo::getContactDelay(int i) const
+int CvLeaderPersonalityInfo::getContactDelay(int i) const
 {
 	FAssertBounds(0, NUM_CONTACT_TYPES, i);
-	return m_piContactDelay ? m_piContactDelay[i] : 0; // advc.003t: No delay by default
+	return m_piContactDelay ? m_piContactDelay[i] : 0;
 }
 
-int CvLeaderHeadInfo::getMemoryDecayRand(int i) const
+int CvLeaderPersonalityInfo::getMemoryDecayRand(int i) const
 {
 	FAssertBounds(0, NUM_MEMORY_TYPES, i);
 	return m_piMemoryDecayRand ? m_piMemoryDecayRand[i] : -1;
 }
 
-int CvLeaderHeadInfo::getMemoryAttitudePercent(int i) const
+int CvLeaderPersonalityInfo::getMemoryAttitudePercent(int i) const
 {
 	FAssertBounds(0, NUM_MEMORY_TYPES, i);
-	return m_piMemoryAttitudePercent ? m_piMemoryAttitudePercent[i] : 0; // advc.003t
+	return m_piMemoryAttitudePercent ? m_piMemoryAttitudePercent[i] : 0;
 }
 
-int CvLeaderHeadInfo::getNoWarAttitudeProb(int i) const
+int CvLeaderPersonalityInfo::getNoWarAttitudeProb(int i) const
 {
 	FAssertBounds(0, NUM_ATTITUDE_TYPES, i);
-	return m_piNoWarAttitudeProb ? m_piNoWarAttitudeProb[i] : 0; // advc.003t
+	return m_piNoWarAttitudeProb ? m_piNoWarAttitudeProb[i] : 0;
 }
 
-int CvLeaderHeadInfo::getUnitAIWeightModifier(int i) const
+int CvLeaderPersonalityInfo::getUnitAIWeightModifier(int i) const
 {
 	FAssertBounds(0, NUM_UNITAI_TYPES, i);
-	return m_piUnitAIWeightModifier ? m_piUnitAIWeightModifier[i] : 0; // advc.003t
+	return m_piUnitAIWeightModifier ? m_piUnitAIWeightModifier[i] : 0;
 }
 
-int CvLeaderHeadInfo::getImprovementWeightModifier(int i) const
+int CvLeaderPersonalityInfo::getImprovementWeightModifier(int i) const
 {
 	FAssertBounds(0, GC.getNumImprovementInfos(), i);
-	return m_piImprovementWeightModifier ? m_piImprovementWeightModifier[i] : 0; // advc.003t
-}
-
-int CvLeaderHeadInfo::getDiploPeaceIntroMusicScriptIds(int i) const
-{
-	FAssertBounds(0, GC.getNumEraInfos(), i);
-	return m_piDiploPeaceIntroMusicScriptIds ? m_piDiploPeaceIntroMusicScriptIds[i]
-			// advc.003t: CvLeaderHeadInfo::read sets the music script ids to 0 by default, so 0 works.
-			: 0;
-}
-
-int CvLeaderHeadInfo::getDiploPeaceMusicScriptIds(int i) const
-{
-	FAssertBounds(0, GC.getNumEraInfos(), i);
-	return m_piDiploPeaceMusicScriptIds ? m_piDiploPeaceMusicScriptIds[i] : 0; // advc.003t
-}
-
-int CvLeaderHeadInfo::getDiploWarIntroMusicScriptIds(int i) const
-{
-	FAssertBounds(0, GC.getNumEraInfos(), i);
-	return m_piDiploWarIntroMusicScriptIds ? m_piDiploWarIntroMusicScriptIds[i] : 0; // advc.003t
-}
-
-int CvLeaderHeadInfo::getDiploWarMusicScriptIds(int i) const
-{
-	FAssertBounds(0, GC.getNumEraInfos(), i);
-	return m_piDiploWarMusicScriptIds ? m_piDiploWarMusicScriptIds[i] : 0; // advc.003t
-}
-
-const TCHAR* CvLeaderHeadInfo::getLeaderHead() const
-{
-	const CvArtInfoLeaderhead * pLeaderheadArtInfo;
-	pLeaderheadArtInfo = getArtInfo();
-	if (pLeaderheadArtInfo != NULL)
-		return pLeaderheadArtInfo->getNIF();
-
-	return NULL;
+	return m_piImprovementWeightModifier ? m_piImprovementWeightModifier[i] : 0;
 }
 
 #if ENABLE_XML_FILE_CACHE
-void CvLeaderHeadInfo::read(FDataStreamBase* stream)
+void CvLeaderPersonalityInfo::read(FDataStreamBase* stream)
 {
 	base_t::read(stream);
 	uint uiFlag=0;
@@ -746,12 +681,6 @@ void CvLeaderHeadInfo::read(FDataStreamBase* stream)
 	stream->Read(&m_iVassalPowerModifier);
 	stream->Read(&m_iFreedomAppreciation);
 	stream->Read(&m_iLoveOfPeace); // advc.104
-	stream->Read((int*)&m_eFavoriteCivic);
-	stream->Read((int*)&m_eFavoriteReligion);
-	stream->ReadString(m_szArtDefineTag);
-	SAFE_DELETE_ARRAY(m_pbTraits);
-	m_pbTraits = new bool[GC.getNumTraitInfos()];
-	stream->Read(GC.getNumTraitInfos(), m_pbTraits);
 	SAFE_DELETE_ARRAY(m_piFlavorValue);
 	m_piFlavorValue = new int[GC.getNumFlavorTypes()];
 	stream->Read(GC.getNumFlavorTypes(), m_piFlavorValue);
@@ -766,11 +695,7 @@ void CvLeaderHeadInfo::read(FDataStreamBase* stream)
 	stream->Read(NUM_MEMORY_TYPES, m_piMemoryDecayRand);
 	SAFE_DELETE_ARRAY(m_piMemoryAttitudePercent);
 	m_piMemoryAttitudePercent = new int[NUM_MEMORY_TYPES];
-	// <advc.104i>
-	int iNumMemoryTypesToRead = NUM_MEMORY_TYPES;
-	iNumMemoryTypesToRead--;
-	m_piMemoryAttitudePercent[iNumMemoryTypesToRead] = 0;
-	stream->Read(iNumMemoryTypesToRead, m_piMemoryAttitudePercent); // </advc.104i>
+	stream->Read(NUM_MEMORY_TYPES, m_piMemoryAttitudePercent);
 	SAFE_DELETE_ARRAY(m_piNoWarAttitudeProb);
 	m_piNoWarAttitudeProb = new int[NUM_ATTITUDE_TYPES];
 	stream->Read(NUM_ATTITUDE_TYPES, m_piNoWarAttitudeProb);
@@ -780,21 +705,9 @@ void CvLeaderHeadInfo::read(FDataStreamBase* stream)
 	SAFE_DELETE_ARRAY(m_piImprovementWeightModifier);
 	m_piImprovementWeightModifier = new int[GC.getNumImprovementInfos()];
 	stream->Read(GC.getNumImprovementInfos(), m_piImprovementWeightModifier);
-	SAFE_DELETE_ARRAY(m_piDiploPeaceIntroMusicScriptIds);
-	m_piDiploPeaceIntroMusicScriptIds = new int[GC.getNumEraInfos()];
-	stream->Read(GC.getNumEraInfos(), m_piDiploPeaceIntroMusicScriptIds);
-	SAFE_DELETE_ARRAY(m_piDiploPeaceMusicScriptIds);
-	m_piDiploPeaceMusicScriptIds = new int[GC.getNumEraInfos()];
-	stream->Read(GC.getNumEraInfos(), m_piDiploPeaceMusicScriptIds);
-	SAFE_DELETE_ARRAY(m_piDiploWarIntroMusicScriptIds);
-	m_piDiploWarIntroMusicScriptIds = new int[GC.getNumEraInfos()];
-	stream->Read(GC.getNumEraInfos(), m_piDiploWarIntroMusicScriptIds);
-	SAFE_DELETE_ARRAY(m_piDiploWarMusicScriptIds);
-	m_piDiploWarMusicScriptIds = new int[GC.getNumEraInfos()];
-	stream->Read(GC.getNumEraInfos(), m_piDiploWarMusicScriptIds);
 }
 
-void CvLeaderHeadInfo::write(FDataStreamBase* stream)
+void CvLeaderPersonalityInfo::write(FDataStreamBase* stream)
 {
 	base_t::write(stream);
 	uint uiFlag = 0;
@@ -882,10 +795,6 @@ void CvLeaderHeadInfo::write(FDataStreamBase* stream)
 	stream->Write(m_iVassalPowerModifier);
 	stream->Write(m_iFreedomAppreciation);
 	stream->Write(m_iLoveOfPeace); // advc.104
-	stream->Write(m_eFavoriteCivic);
-	stream->Write(m_eFavoriteReligion);
-	stream->WriteString(m_szArtDefineTag);
-	stream->Write(GC.getNumTraitInfos(), m_pbTraits);
 	stream->Write(GC.getNumFlavorTypes(), m_piFlavorValue);
 	stream->Write(NUM_CONTACT_TYPES, m_piContactRand);
 	stream->Write(NUM_CONTACT_TYPES, m_piContactDelay);
@@ -894,10 +803,386 @@ void CvLeaderHeadInfo::write(FDataStreamBase* stream)
 	stream->Write(NUM_ATTITUDE_TYPES, m_piNoWarAttitudeProb);
 	stream->Write(NUM_UNITAI_TYPES, m_piUnitAIWeightModifier);
 	stream->Write(GC.getNumImprovementInfos(), m_piImprovementWeightModifier);
+}
+#endif
+
+bool CvLeaderPersonalityInfo::read(CvXMLLoadUtility* pXML)
+{
+	if (!base_t::read(pXML))
+		return false;
+	CvXMLLoadUtility& kXML = *pXML;
+	/*	(The ParentPersonality element has already been handled by
+		CvXMLLoadUtility::SetGlobalClassInfo - through the copy-ctor.) */
+
+	readInt(kXML, m_iWonderConstructRand, "iWonderConstructRand");
+	readInt(kXML, m_iBaseAttitude, "iBaseAttitude");
+	readInt(kXML, m_iBasePeaceWeight, "iBasePeaceWeight");
+	readInt(kXML, m_iPeaceWeightRand, "iPeaceWeightRand");
+	readInt(kXML, m_iWarmongerRespect, "iWarmongerRespect");
+	readInt(kXML, m_iEspionageWeight, "iEspionageWeight");
+	readInt(kXML, m_iRefuseToTalkWarThreshold, "iRefuseToTalkWarThreshold");
+	readInt(kXML, m_iNoTechTradeThreshold, "iNoTechTradeThreshold");
+	readInt(kXML, m_iTechTradeKnownPercent, "iTechTradeKnownPercent");
+	readInt(kXML, m_iMaxGoldTradePercent, "iMaxGoldTradePercent");
+	readInt(kXML, m_iMaxGoldPerTurnTradePercent, "iMaxGoldPerTurnTradePercent");
+	// BETTER_BTS_AI_MOD, Victory Strategy AI, 03/21/10, jdog5000: START
+	/*	advc: Default value changed from 0 to 30, and XML schema now also
+		optional in XML schema. Also set by advc.default, but I want this
+		to be optional even for mod-mods that don't use advc.default. */
+	readInt(kXML, m_iCultureVictoryWeight, "iCultureVictoryWeight", 30);
+	readInt(kXML, m_iSpaceVictoryWeight, "iSpaceVictoryWeight", 30);
+	readInt(kXML, m_iConquestVictoryWeight, "iConquestVictoryWeight", 30);
+	readInt(kXML, m_iDominationVictoryWeight, "iDominationVictoryWeight", 30);
+	readInt(kXML, m_iDiplomacyVictoryWeight, "iDiplomacyVictoryWeight", 30);
+	// BETTER_BTS_AI_MOD: END
+	readInt(kXML, m_iMaxWarRand, "iMaxWarRand");
+	readInt(kXML, m_iMaxWarNearbyPowerRatio, "iMaxWarNearbyPowerRatio");
+	readInt(kXML, m_iMaxWarDistantPowerRatio, "iMaxWarDistantPowerRatio");
+	readInt(kXML, m_iMaxWarMinAdjacentLandPercent, "iMaxWarMinAdjacentLandPercent");
+	readInt(kXML, m_iLimitedWarRand, "iLimitedWarRand");
+	readInt(kXML, m_iLimitedWarPowerRatio, "iLimitedWarPowerRatio");
+	readInt(kXML, m_iDogpileWarRand, "iDogpileWarRand");
+	readInt(kXML, m_iMakePeaceRand, "iMakePeaceRand");
+	readInt(kXML, m_iDeclareWarTradeRand, "iDeclareWarTradeRand");
+	readInt(kXML, m_iDemandRebukedSneakProb, "iDemandRebukedSneakProb");
+	readInt(kXML, m_iDemandRebukedWarProb, "iDemandRebukedWarProb");
+	readInt(kXML, m_iRazeCityProb, "iRazeCityProb");
+	readInt(kXML, m_iBuildUnitProb, "iBuildUnitProb");
+	readInt(kXML, m_iBaseAttackOddsChange, "iBaseAttackOddsChange");
+	readInt(kXML, m_iAttackOddsChangeRand, "iAttackOddsChangeRand");
+	readInt(kXML, m_iWorseRankDifferenceAttitudeChange, "iWorseRankDifferenceAttitudeChange");
+	readInt(kXML, m_iBetterRankDifferenceAttitudeChange, "iBetterRankDifferenceAttitudeChange");
+	readInt(kXML, m_iCloseBordersAttitudeChange, "iCloseBordersAttitudeChange");
+	readInt(kXML, m_iLostWarAttitudeChange, "iLostWarAttitudeChange");
+	readInt(kXML, m_iAtWarAttitudeDivisor, "iAtWarAttitudeDivisor");
+	readInt(kXML, m_iAtWarAttitudeChangeLimit, "iAtWarAttitudeChangeLimit");
+	readInt(kXML, m_iAtPeaceAttitudeDivisor, "iAtPeaceAttitudeDivisor");
+	readInt(kXML, m_iAtPeaceAttitudeChangeLimit, "iAtPeaceAttitudeChangeLimit");
+	readInt(kXML, m_iSameReligionAttitudeChange, "iSameReligionAttitudeChange");
+	readInt(kXML, m_iSameReligionAttitudeDivisor, "iSameReligionAttitudeDivisor");
+	readInt(kXML, m_iSameReligionAttitudeChangeLimit, "iSameReligionAttitudeChangeLimit");
+	readInt(kXML, m_iDifferentReligionAttitudeChange, "iDifferentReligionAttitudeChange");
+	readInt(kXML, m_iDifferentReligionAttitudeDivisor, "iDifferentReligionAttitudeDivisor");
+	readInt(kXML, m_iDifferentReligionAttitudeChangeLimit, "iDifferentReligionAttitudeChangeLimit");
+	readInt(kXML, m_iBonusTradeAttitudeDivisor, "iBonusTradeAttitudeDivisor");
+	readInt(kXML, m_iBonusTradeAttitudeChangeLimit, "iBonusTradeAttitudeChangeLimit");
+	readInt(kXML, m_iOpenBordersAttitudeDivisor, "iOpenBordersAttitudeDivisor");
+	readInt(kXML, m_iOpenBordersAttitudeChangeLimit, "iOpenBordersAttitudeChangeLimit");
+	readInt(kXML, m_iDefensivePactAttitudeDivisor, "iDefensivePactAttitudeDivisor");
+	readInt(kXML, m_iDefensivePactAttitudeChangeLimit, "iDefensivePactAttitudeChangeLimit");
+	readInt(kXML, m_iShareWarAttitudeChange, "iShareWarAttitudeChange");
+	readInt(kXML, m_iShareWarAttitudeDivisor, "iShareWarAttitudeDivisor");
+	readInt(kXML, m_iShareWarAttitudeChangeLimit, "iShareWarAttitudeChangeLimit");
+	readInt(kXML, m_iFavoriteCivicAttitudeChange, "iFavoriteCivicAttitudeChange");
+	readInt(kXML, m_iFavoriteCivicAttitudeDivisor, "iFavoriteCivicAttitudeDivisor");
+	readInt(kXML, m_iFavoriteCivicAttitudeChangeLimit, "iFavoriteCivicAttitudeChangeLimit");
+	readInt(kXML, m_iVassalPowerModifier, "iVassalPowerModifier");
+	readInt(kXML, m_iFreedomAppreciation, "iFreedomAppreciation");
+	readInt(kXML, m_iLoveOfPeace, "iLoveOfPeace", 0); // advc.104
+	FAssertMsg(m_iLoveOfPeace >= 0, "Should use WarUtilityAspect::Bellicosity instead"); // advc.104
+
+	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
+		so that missing elements are tolerated if the attitude threshold
+		was already set by the copy-constructor. */
+	readAttitude(kXML, m_iDemandTributeAttitudeThreshold,
+			"DemandTributeAttitudeThreshold");
+	readAttitude(kXML, m_iNoGiveHelpAttitudeThreshold,
+			"NoGiveHelpAttitudeThreshold");
+	readAttitude(kXML, m_iTechRefuseAttitudeThreshold,
+			"TechRefuseAttitudeThreshold");
+	// <advc.ctr>
+	readAttitude(kXML, m_iCityRefuseAttitudeThreshold,
+			"CityRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iNativeCityRefuseAttitudeThreshold,
+			"NativeCityRefuseAttitudeThreshold");
+	// </advc.ctr>
+	readAttitude(kXML, m_iStrategicBonusRefuseAttitudeThreshold,
+			"StrategicBonusRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iHappinessBonusRefuseAttitudeThreshold,
+			"HappinessBonusRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iHealthBonusRefuseAttitudeThreshold,
+			"HealthBonusRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iMapRefuseAttitudeThreshold,
+			"MapRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iDeclareWarRefuseAttitudeThreshold,
+			"DeclareWarRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iDeclareWarThemRefuseAttitudeThreshold,
+			"DeclareWarThemRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iStopTradingRefuseAttitudeThreshold,
+			"StopTradingRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iStopTradingThemRefuseAttitudeThreshold,
+			"StopTradingThemRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iAdoptCivicRefuseAttitudeThreshold,
+			"AdoptCivicRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iConvertReligionRefuseAttitudeThreshold,
+			"ConvertReligionRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iOpenBordersRefuseAttitudeThreshold,
+			"OpenBordersRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iDefensivePactRefuseAttitudeThreshold,
+			"DefensivePactRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iPermanentAllianceRefuseAttitudeThreshold,
+			"PermanentAllianceRefuseAttitudeThreshold");
+	readAttitude(kXML, m_iVassalRefuseAttitudeThreshold,
+			"VassalRefuseAttitudeThreshold");
+
+	pXML->SetVariableListTagPair(&m_piFlavorValue, "Flavors", GC.getNumFlavorTypes());
+	pXML->SetVariableListTagPair(&m_piContactRand, "ContactRands", NUM_CONTACT_TYPES);
+	pXML->SetVariableListTagPair(&m_piContactDelay, "ContactDelays", NUM_CONTACT_TYPES);
+	pXML->SetVariableListTagPair(&m_piMemoryDecayRand, "MemoryDecays", NUM_MEMORY_TYPES);
+	pXML->SetVariableListTagPair(&m_piMemoryAttitudePercent, "MemoryAttitudePercents", NUM_MEMORY_TYPES);
+	pXML->SetVariableListTagPair(&m_piNoWarAttitudeProb, "NoWarAttitudeProbs", NUM_ATTITUDE_TYPES);
+	pXML->SetVariableListTagPair(&m_piUnitAIWeightModifier, "UnitAIWeightModifiers", NUM_UNITAI_TYPES);
+	pXML->SetVariableListTagPair(&m_piImprovementWeightModifier, "ImprovementWeightModifiers", GC.getNumImprovementInfos());
+	// <advc.xmldefault>
+	#ifdef FASSERT_ENABLE
+	if (!isDefaultsType())
+	{
+		if (m_piContactRand != NULL)
+		{
+			FOR_EACH_ENUM(Contact)
+				FAssert(m_piContactRand[eLoopContact] >= 0);
+		}
+		FAssert(m_piContactDelay == NULL || m_piContactRand[CONTACT_PEACE_TREATY] >= 0);
+		FAssert(m_piMemoryAttitudePercent == NULL || m_piMemoryAttitudePercent[MEMORY_TRADED_TECH_TO_US] != -1);
+	}
+	#endif // </advc.xmldefault>
+	return true;
+}
+
+/*	advc.xmldefault: If the element isn't found, keep the data set by the
+	copy-ctor. (mlp.personality: Had only done that for nonzero data,
+	but, when inheriting from a named parent, 0 should be inherited too.) */
+void CvLeaderPersonalityInfo::readInt(CvXMLLoadUtility& kXML, int& r,
+	TCHAR const* szName, int iDefault) const
+{
+	if (m_bInherited)
+		iDefault = r;
+	kXML.GetChildXmlValByName(&r, szName, iDefault);
+}
+
+/*	Attitude thresholds have always been optional in the DLL (unless
+	the defaults type had set them to ATTITUDE_FURIOUS, i.e. to 0). */
+void CvLeaderPersonalityInfo::readAttitude(CvXMLLoadUtility& kXML, int& r,
+	TCHAR const* szName) const
+{
+	CvString szTextVal;
+	kXML.GetChildXmlValByName(szTextVal, szName, "");
+	if (!szTextVal.IsEmpty())
+		r = CvXMLLoadUtility::FindInInfoClass(szTextVal);
+} // </mlp.personality>
+
+CvLeaderHeadInfo::CvLeaderHeadInfo() :
+m_eFavoriteCivic(NO_CIVIC),
+m_eFavoriteReligion(NO_RELIGION),
+m_pbTraits(NULL),
+m_piDiploPeaceIntroMusicScriptIds(NULL),
+m_piDiploPeaceMusicScriptIds(NULL),
+m_piDiploWarIntroMusicScriptIds(NULL),
+m_piDiploWarMusicScriptIds(NULL)
+{}
+
+/*	advc.xmldefault: For copying the defaults type.
+	mlp.personality: No longer through memcpy - which mustn't be used on
+	the personality lists (nor, strictly speaking, on the art tag). */
+CvLeaderHeadInfo::CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)
+:	m_eFavoriteCivic(kOther.m_eFavoriteCivic),
+	m_eFavoriteReligion(kOther.m_eFavoriteReligion),
+	m_szArtDefineTag(kOther.m_szArtDefineTag),
+	m_pbTraits(NULL),
+	m_piDiploPeaceIntroMusicScriptIds(NULL),
+	m_piDiploPeaceMusicScriptIds(NULL),
+	m_piDiploWarIntroMusicScriptIds(NULL),
+	m_piDiploWarMusicScriptIds(NULL),
+	m_aeiPersonalities(kOther.m_aeiPersonalities),
+	m_aeiRandomPersonalityLeaders(kOther.m_aeiRandomPersonalityLeaders)
+{
+	allocCopy(m_pbTraits, kOther.m_pbTraits, GC.getNumTraitInfos());
+	allocCopy(m_piDiploPeaceIntroMusicScriptIds, kOther.m_piDiploPeaceIntroMusicScriptIds, GC.getNumEraInfos());
+	allocCopy(m_piDiploPeaceMusicScriptIds, kOther.m_piDiploPeaceMusicScriptIds, GC.getNumEraInfos());
+	allocCopy(m_piDiploWarIntroMusicScriptIds, kOther.m_piDiploWarIntroMusicScriptIds, GC.getNumEraInfos());
+	allocCopy(m_piDiploWarMusicScriptIds, kOther.m_piDiploWarMusicScriptIds, GC.getNumEraInfos());
+}
+
+CvLeaderHeadInfo::~CvLeaderHeadInfo()
+{
+	SAFE_DELETE_ARRAY(m_pbTraits);
+	SAFE_DELETE_ARRAY(m_piDiploPeaceIntroMusicScriptIds);
+	SAFE_DELETE_ARRAY(m_piDiploPeaceMusicScriptIds);
+	SAFE_DELETE_ARRAY(m_piDiploWarIntroMusicScriptIds);
+	SAFE_DELETE_ARRAY(m_piDiploWarMusicScriptIds);
+}
+
+// <mlp.personality>
+LeaderPersonalityTypes CvLeaderHeadInfo::getPersonality(int i) const
+{
+	FAssertBounds(0, getNumPersonalities(), i);
+	return m_aeiPersonalities[i].first;
+}
+
+int CvLeaderHeadInfo::getPersonalityWeight(int i) const
+{
+	FAssertBounds(0, getNumPersonalities(), i);
+	return m_aeiPersonalities[i].second;
+}
+
+LeaderPersonalityTypes CvLeaderHeadInfo::getDefaultPersonality() const
+{
+	if (m_aeiPersonalities.empty())
+		return NO_LEADERPERSONALITY;
+	return m_aeiPersonalities[0].first;
+}
+
+bool CvLeaderHeadInfo::isPersonality(LeaderPersonalityTypes ePersonality) const
+{
+	for (size_t i = 0; i < m_aeiPersonalities.size(); i++)
+	{
+		if (m_aeiPersonalities[i].first == ePersonality)
+			return true;
+	}
+	return false;
+}
+
+LeaderHeadTypes CvLeaderHeadInfo::getRandomPersonalityLeader(int i) const
+{
+	FAssertBounds(0, getNumRandomPersonalityLeaders(), i);
+	return m_aeiRandomPersonalityLeaders[i].first;
+}
+
+int CvLeaderHeadInfo::getRandomPersonalityLeaderWeight(int i) const
+{
+	FAssertBounds(0, getNumRandomPersonalityLeaders(), i);
+	return m_aeiRandomPersonalityLeaders[i].second;
+} // </mlp.personality>
+
+const TCHAR* CvLeaderHeadInfo::getButton() const
+{
+	const CvArtInfoLeaderhead * pLeaderheadArtInfo;
+	pLeaderheadArtInfo = getArtInfo();
+	if (pLeaderheadArtInfo != NULL)
+		return pLeaderheadArtInfo->getButton();
+
+	else return NULL;
+}
+
+const TCHAR* CvLeaderHeadInfo::getArtDefineTag() const
+{
+	return m_szArtDefineTag;
+}
+
+bool CvLeaderHeadInfo::hasTrait(int i) const
+{
+	FAssertBounds(0, GC.getNumTraitInfos(), i);
+	return m_pbTraits ? m_pbTraits[i] : false;
+}
+
+int CvLeaderHeadInfo::getDiploPeaceIntroMusicScriptIds(int i) const
+{
+	FAssertBounds(0, GC.getNumEraInfos(), i);
+	return m_piDiploPeaceIntroMusicScriptIds ? m_piDiploPeaceIntroMusicScriptIds[i]
+			// advc.003t: CvLeaderHeadInfo::read sets the music script ids to 0 by default, so 0 works.
+			: 0;
+}
+
+int CvLeaderHeadInfo::getDiploPeaceMusicScriptIds(int i) const
+{
+	FAssertBounds(0, GC.getNumEraInfos(), i);
+	return m_piDiploPeaceMusicScriptIds ? m_piDiploPeaceMusicScriptIds[i] : 0; // advc.003t
+}
+
+int CvLeaderHeadInfo::getDiploWarIntroMusicScriptIds(int i) const
+{
+	FAssertBounds(0, GC.getNumEraInfos(), i);
+	return m_piDiploWarIntroMusicScriptIds ? m_piDiploWarIntroMusicScriptIds[i] : 0; // advc.003t
+}
+
+int CvLeaderHeadInfo::getDiploWarMusicScriptIds(int i) const
+{
+	FAssertBounds(0, GC.getNumEraInfos(), i);
+	return m_piDiploWarMusicScriptIds ? m_piDiploWarMusicScriptIds[i] : 0; // advc.003t
+}
+
+const TCHAR* CvLeaderHeadInfo::getLeaderHead() const
+{
+	const CvArtInfoLeaderhead * pLeaderheadArtInfo;
+	pLeaderheadArtInfo = getArtInfo();
+	if (pLeaderheadArtInfo != NULL)
+		return pLeaderheadArtInfo->getNIF();
+
+	return NULL;
+}
+
+#if ENABLE_XML_FILE_CACHE
+void CvLeaderHeadInfo::read(FDataStreamBase* stream)
+{
+	base_t::read(stream);
+	uint uiFlag=0;
+	stream->Read(&uiFlag);
+
+	stream->Read((int*)&m_eFavoriteCivic);
+	stream->Read((int*)&m_eFavoriteReligion);
+	stream->ReadString(m_szArtDefineTag);
+	SAFE_DELETE_ARRAY(m_pbTraits);
+	m_pbTraits = new bool[GC.getNumTraitInfos()];
+	stream->Read(GC.getNumTraitInfos(), m_pbTraits);
+	SAFE_DELETE_ARRAY(m_piDiploPeaceIntroMusicScriptIds);
+	m_piDiploPeaceIntroMusicScriptIds = new int[GC.getNumEraInfos()];
+	stream->Read(GC.getNumEraInfos(), m_piDiploPeaceIntroMusicScriptIds);
+	SAFE_DELETE_ARRAY(m_piDiploPeaceMusicScriptIds);
+	m_piDiploPeaceMusicScriptIds = new int[GC.getNumEraInfos()];
+	stream->Read(GC.getNumEraInfos(), m_piDiploPeaceMusicScriptIds);
+	SAFE_DELETE_ARRAY(m_piDiploWarIntroMusicScriptIds);
+	m_piDiploWarIntroMusicScriptIds = new int[GC.getNumEraInfos()];
+	stream->Read(GC.getNumEraInfos(), m_piDiploWarIntroMusicScriptIds);
+	SAFE_DELETE_ARRAY(m_piDiploWarMusicScriptIds);
+	m_piDiploWarMusicScriptIds = new int[GC.getNumEraInfos()];
+	stream->Read(GC.getNumEraInfos(), m_piDiploWarMusicScriptIds);
+	// <mlp.personality>
+	{
+		int iSize;
+		stream->Read(&iSize);
+		m_aeiPersonalities.resize(iSize);
+		for (int i = 0; i < iSize; i++)
+		{
+			stream->Read((int*)&m_aeiPersonalities[i].first);
+			stream->Read(&m_aeiPersonalities[i].second);
+		}
+		stream->Read(&iSize);
+		m_aeiRandomPersonalityLeaders.resize(iSize);
+		for (int i = 0; i < iSize; i++)
+		{
+			stream->Read((int*)&m_aeiRandomPersonalityLeaders[i].first);
+			stream->Read(&m_aeiRandomPersonalityLeaders[i].second);
+		}
+	} // </mlp.personality>
+}
+
+void CvLeaderHeadInfo::write(FDataStreamBase* stream)
+{
+	base_t::write(stream);
+	uint uiFlag = 0;
+	stream->Write(uiFlag);
+
+	stream->Write(m_eFavoriteCivic);
+	stream->Write(m_eFavoriteReligion);
+	stream->WriteString(m_szArtDefineTag);
+	stream->Write(GC.getNumTraitInfos(), m_pbTraits);
 	stream->Write(GC.getNumEraInfos(), m_piDiploPeaceIntroMusicScriptIds);
 	stream->Write(GC.getNumEraInfos(), m_piDiploPeaceMusicScriptIds);
 	stream->Write(GC.getNumEraInfos(), m_piDiploWarIntroMusicScriptIds);
 	stream->Write(GC.getNumEraInfos(), m_piDiploWarMusicScriptIds);
+	// <mlp.personality>
+	stream->Write(getNumPersonalities());
+	for (int i = 0; i < getNumPersonalities(); i++)
+	{
+		stream->Write(m_aeiPersonalities[i].first);
+		stream->Write(m_aeiPersonalities[i].second);
+	}
+	stream->Write(getNumRandomPersonalityLeaders());
+	for (int i = 0; i < getNumRandomPersonalityLeaders(); i++)
+	{
+		stream->Write(m_aeiRandomPersonalityLeaders[i].first);
+		stream->Write(m_aeiRandomPersonalityLeaders[i].second);
+	} // </mlp.personality>
 }
 #endif
 
@@ -914,168 +1199,99 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->GetChildXmlValByName(m_szArtDefineTag, "ArtDefineTag",
 			// advc.xmldefault:
 			m_szArtDefineTag.empty() ? NULL : m_szArtDefineTag.c_str());
-	/*	advc.xmldefault: Redirect the CvXMLLoadUtility::GetChildXmlValByName
-		calls through CvLeaderHeadInfo::GetChildXmlValByName. */
-	m_pXML = pXML;
-	GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");
-	GetChildXmlValByName(m_iBaseAttitude, "iBaseAttitude");
-	GetChildXmlValByName(m_iBasePeaceWeight, "iBasePeaceWeight");
-	GetChildXmlValByName(m_iPeaceWeightRand, "iPeaceWeightRand");
-	GetChildXmlValByName(m_iWarmongerRespect, "iWarmongerRespect");
-	GetChildXmlValByName(m_iEspionageWeight, "iEspionageWeight");
-	GetChildXmlValByName(m_iRefuseToTalkWarThreshold, "iRefuseToTalkWarThreshold");
-	GetChildXmlValByName(m_iNoTechTradeThreshold, "iNoTechTradeThreshold");
-	GetChildXmlValByName(m_iTechTradeKnownPercent, "iTechTradeKnownPercent");
-	GetChildXmlValByName(m_iMaxGoldTradePercent, "iMaxGoldTradePercent");
-	GetChildXmlValByName(m_iMaxGoldPerTurnTradePercent, "iMaxGoldPerTurnTradePercent");
-	// BETTER_BTS_AI_MOD, Victory Strategy AI, 03/21/10, jdog5000: START
-	/*	advc: Default value changed from 0 to 30, and XML schema now also
-		optional in XML schema. Also set by advc.default, but I want this
-		to be optional even for mod-mods that don't use advc.default. */
-	GetChildXmlValByName(m_iCultureVictoryWeight, "iCultureVictoryWeight", 30);
-	GetChildXmlValByName(m_iSpaceVictoryWeight, "iSpaceVictoryWeight", 30);
-	GetChildXmlValByName(m_iConquestVictoryWeight, "iConquestVictoryWeight", 30);
-	GetChildXmlValByName(m_iDominationVictoryWeight, "iDominationVictoryWeight", 30);
-	GetChildXmlValByName(m_iDiplomacyVictoryWeight, "iDiplomacyVictoryWeight", 30);
-	// BETTER_BTS_AI_MOD: END
-	GetChildXmlValByName(m_iMaxWarRand, "iMaxWarRand");
-	GetChildXmlValByName(m_iMaxWarNearbyPowerRatio, "iMaxWarNearbyPowerRatio");
-	GetChildXmlValByName(m_iMaxWarDistantPowerRatio, "iMaxWarDistantPowerRatio");
-	GetChildXmlValByName(m_iMaxWarMinAdjacentLandPercent, "iMaxWarMinAdjacentLandPercent");
-	GetChildXmlValByName(m_iLimitedWarRand, "iLimitedWarRand");
-	GetChildXmlValByName(m_iLimitedWarPowerRatio, "iLimitedWarPowerRatio");
-	GetChildXmlValByName(m_iDogpileWarRand, "iDogpileWarRand");
-	GetChildXmlValByName(m_iMakePeaceRand, "iMakePeaceRand");
-	GetChildXmlValByName(m_iDeclareWarTradeRand, "iDeclareWarTradeRand");
-	GetChildXmlValByName(m_iDemandRebukedSneakProb, "iDemandRebukedSneakProb");
-	GetChildXmlValByName(m_iDemandRebukedWarProb, "iDemandRebukedWarProb");
-	GetChildXmlValByName(m_iRazeCityProb, "iRazeCityProb");
-	GetChildXmlValByName(m_iBuildUnitProb, "iBuildUnitProb");
-	GetChildXmlValByName(m_iBaseAttackOddsChange, "iBaseAttackOddsChange");
-	GetChildXmlValByName(m_iAttackOddsChangeRand, "iAttackOddsChangeRand");
-	GetChildXmlValByName(m_iWorseRankDifferenceAttitudeChange, "iWorseRankDifferenceAttitudeChange");
-	GetChildXmlValByName(m_iBetterRankDifferenceAttitudeChange, "iBetterRankDifferenceAttitudeChange");
-	GetChildXmlValByName(m_iCloseBordersAttitudeChange, "iCloseBordersAttitudeChange");
-	GetChildXmlValByName(m_iLostWarAttitudeChange, "iLostWarAttitudeChange");
-	GetChildXmlValByName(m_iAtWarAttitudeDivisor, "iAtWarAttitudeDivisor");
-	GetChildXmlValByName(m_iAtWarAttitudeChangeLimit, "iAtWarAttitudeChangeLimit");
-	GetChildXmlValByName(m_iAtPeaceAttitudeDivisor, "iAtPeaceAttitudeDivisor");
-	GetChildXmlValByName(m_iAtPeaceAttitudeChangeLimit, "iAtPeaceAttitudeChangeLimit");
-	GetChildXmlValByName(m_iSameReligionAttitudeChange, "iSameReligionAttitudeChange");
-	GetChildXmlValByName(m_iSameReligionAttitudeDivisor, "iSameReligionAttitudeDivisor");
-	GetChildXmlValByName(m_iSameReligionAttitudeChangeLimit, "iSameReligionAttitudeChangeLimit");
-	GetChildXmlValByName(m_iDifferentReligionAttitudeChange, "iDifferentReligionAttitudeChange");
-	GetChildXmlValByName(m_iDifferentReligionAttitudeDivisor, "iDifferentReligionAttitudeDivisor");
-	GetChildXmlValByName(m_iDifferentReligionAttitudeChangeLimit, "iDifferentReligionAttitudeChangeLimit");
-	GetChildXmlValByName(m_iBonusTradeAttitudeDivisor, "iBonusTradeAttitudeDivisor");
-	GetChildXmlValByName(m_iBonusTradeAttitudeChangeLimit, "iBonusTradeAttitudeChangeLimit");
-	GetChildXmlValByName(m_iOpenBordersAttitudeDivisor, "iOpenBordersAttitudeDivisor");
-	GetChildXmlValByName(m_iOpenBordersAttitudeChangeLimit, "iOpenBordersAttitudeChangeLimit");
-	GetChildXmlValByName(m_iDefensivePactAttitudeDivisor, "iDefensivePactAttitudeDivisor");
-	GetChildXmlValByName(m_iDefensivePactAttitudeChangeLimit, "iDefensivePactAttitudeChangeLimit");
-	GetChildXmlValByName(m_iShareWarAttitudeChange, "iShareWarAttitudeChange");
-	GetChildXmlValByName(m_iShareWarAttitudeDivisor, "iShareWarAttitudeDivisor");
-	GetChildXmlValByName(m_iShareWarAttitudeChangeLimit, "iShareWarAttitudeChangeLimit");
-	GetChildXmlValByName(m_iFavoriteCivicAttitudeChange, "iFavoriteCivicAttitudeChange");
-	GetChildXmlValByName(m_iFavoriteCivicAttitudeDivisor, "iFavoriteCivicAttitudeDivisor");
-	GetChildXmlValByName(m_iFavoriteCivicAttitudeChangeLimit, "iFavoriteCivicAttitudeChangeLimit");
-	GetChildXmlValByName(m_iVassalPowerModifier, "iVassalPowerModifier");
-	GetChildXmlValByName(m_iFreedomAppreciation, "iFreedomAppreciation");
-	GetChildXmlValByName(m_iLoveOfPeace, "iLoveOfPeace", 0); // advc.104
-	FAssertMsg(m_iLoveOfPeace >= 0, "Should use WarUtilityAspect::Bellicosity instead"); // advc.104
-
-	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
-		so that missing elements are tolerated if the attitude threshold
-		was already set by the copy-constructor. */
-	pXML->SetInfoIDFromChildXmlVal(m_iDemandTributeAttitudeThreshold,
-			"DemandTributeAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iNoGiveHelpAttitudeThreshold,
-			"NoGiveHelpAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iTechRefuseAttitudeThreshold,
-			"TechRefuseAttitudeThreshold");
-	// <advc.ctr>
-	pXML->SetInfoIDFromChildXmlVal(m_iCityRefuseAttitudeThreshold,
-			"CityRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iNativeCityRefuseAttitudeThreshold,
-			"NativeCityRefuseAttitudeThreshold");
-	// </advc.ctr>
-	pXML->SetInfoIDFromChildXmlVal(m_iStrategicBonusRefuseAttitudeThreshold,
-			"StrategicBonusRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iHappinessBonusRefuseAttitudeThreshold,
-			"HappinessBonusRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iHealthBonusRefuseAttitudeThreshold,
-			"HealthBonusRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iMapRefuseAttitudeThreshold,
-			"MapRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iDeclareWarRefuseAttitudeThreshold,
-			"DeclareWarRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iDeclareWarThemRefuseAttitudeThreshold,
-			"DeclareWarThemRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iStopTradingRefuseAttitudeThreshold,
-			"StopTradingRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iStopTradingThemRefuseAttitudeThreshold,
-			"StopTradingThemRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iAdoptCivicRefuseAttitudeThreshold,
-			"AdoptCivicRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iConvertReligionRefuseAttitudeThreshold,
-			"ConvertReligionRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iOpenBordersRefuseAttitudeThreshold,
-			"OpenBordersRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iDefensivePactRefuseAttitudeThreshold,
-			"DefensivePactRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iPermanentAllianceRefuseAttitudeThreshold,
-			"PermanentAllianceRefuseAttitudeThreshold");
-	pXML->SetInfoIDFromChildXmlVal(m_iVassalRefuseAttitudeThreshold,
-			"VassalRefuseAttitudeThreshold");
+	// <mlp.personality>
+	{
+		std::vector<std::pair<LeaderPersonalityTypes,int> > aeiPersonalities;
+		{	// (No two tag pair iterators should exist in the same scope)
+			CvXMLLoadUtility::XMLTagPairIterator<int> it(*pXML, "Personalities");
+			for (std::pair<int,int> iiPair = it.next(); iiPair.first != -1;
+				iiPair = it.next())
+			{
+				if (iiPair.first >= GC.getNumLeaderPersonalityInfos() ||
+					iiPair.second <= 0)
+				{
+					char szMessage[1024];
+					sprintf(szMessage, "%s: Personalities need to be "
+							"LEADERPERSONALITY types with a positive iWeight.\n"
+							"Current XML file is: %s", m_szType.c_str(),
+							GC.getCurrentXMLFile().GetCString());
+					CvXMLLoadUtility::reportError(szMessage);
+					continue;
+				}
+				aeiPersonalities.push_back(std::make_pair(
+						static_cast<LeaderPersonalityTypes>(iiPair.first),
+						iiPair.second));
+			}
+		}
+		// Replace - don't merge with - a list copied from the defaults type
+		if (!aeiPersonalities.empty())
+			m_aeiPersonalities.swap(aeiPersonalities);
+		if (m_aeiPersonalities.empty() && !isDefaultsType())
+		{
+			char szMessage[1024];
+			sprintf(szMessage, "%s doesn't list any Personalities. Every leader "
+					"needs at least one.\nCurrent XML file is: %s",
+					m_szType.c_str(), GC.getCurrentXMLFile().GetCString());
+			CvXMLLoadUtility::reportError(szMessage);
+			// So that the game can at least be started
+			if (GC.getNumLeaderPersonalityInfos() > 0)
+			{
+				m_aeiPersonalities.push_back(std::make_pair(
+						static_cast<LeaderPersonalityTypes>(0), 1));
+			}
+		}
+	} // </mlp.personality>
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteReligion,
 			"FavoriteReligion");
 
 	pXML->SetVariableListTagPair(&m_pbTraits, "Traits", GC.getNumTraitInfos());
-	pXML->SetVariableListTagPair(&m_piFlavorValue, "Flavors", GC.getNumFlavorTypes());
-	pXML->SetVariableListTagPair(&m_piContactRand, "ContactRands", NUM_CONTACT_TYPES);
-	pXML->SetVariableListTagPair(&m_piContactDelay, "ContactDelays", NUM_CONTACT_TYPES);
-	pXML->SetVariableListTagPair(&m_piMemoryDecayRand, "MemoryDecays", NUM_MEMORY_TYPES);
-	pXML->SetVariableListTagPair(&m_piMemoryAttitudePercent, "MemoryAttitudePercents", NUM_MEMORY_TYPES);
-	pXML->SetVariableListTagPair(&m_piNoWarAttitudeProb, "NoWarAttitudeProbs", NUM_ATTITUDE_TYPES);
-	pXML->SetVariableListTagPair(&m_piUnitAIWeightModifier, "UnitAIWeightModifiers", NUM_UNITAI_TYPES);
-	pXML->SetVariableListTagPair(&m_piImprovementWeightModifier, "ImprovementWeightModifiers", GC.getNumImprovementInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploPeaceIntroMusicScriptIds, "DiplomacyIntroMusicPeace", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploPeaceMusicScriptIds, "DiplomacyMusicPeace", GC.getNumEraInfos());
 	// <advc.xmldefault>
 	#ifdef FASSERT_ENABLE
-	if (!isDefaultsType())
+	if (!isDefaultsType() && m_piDiploPeaceMusicScriptIds != NULL)
 	{
-		if (m_piContactRand != NULL)
-		{
-			FOR_EACH_ENUM(Contact)
-				FAssert(m_piContactRand[eLoopContact] >= 0);
-		}
-		FAssert(m_piContactDelay == NULL || m_piContactRand[CONTACT_PEACE_TREATY] >= 0);
-		FAssert(m_piMemoryAttitudePercent == NULL || m_piMemoryAttitudePercent[MEMORY_TRADED_TECH_TO_US] != -1);
-		if (m_piDiploPeaceMusicScriptIds != NULL)
-		{
-			FOR_EACH_ENUM(Era)
-				FAssert(m_piDiploPeaceMusicScriptIds[eLoopEra] >= 0);
-		}
+		FOR_EACH_ENUM(Era)
+			FAssert(m_piDiploPeaceMusicScriptIds[eLoopEra] >= 0);
 	}
 	#endif // </advc.xmldefault>
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarIntroMusicScriptIds, "DiplomacyIntroMusicWar", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarMusicScriptIds, "DiplomacyMusicWar", GC.getNumEraInfos());
 
-	m_pXML = NULL; // advc.xmldefault
 	return true;
 }
-// <advc.xmldefault>
-CvXMLLoadUtility* CvLeaderHeadInfo::m_pXML = NULL;
 
-void CvLeaderHeadInfo::GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault)
+/*	mlp.personality: The leaders listed here can be defined further down in
+	the XML file, so this can't happen in the first pass. */
+bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 {
-	if (r != 0) // If child not found, keep the data set by the copy-ctor.
-		iDefault = r;
-	m_pXML->GetChildXmlValByName(&r, szName, iDefault);
-} // </advc.xmldefault>
+	std::vector<std::pair<LeaderHeadTypes,int> > aeiLeaders;
+	{
+		CvXMLLoadUtility::XMLTagPairIterator<int> it(*pXML, "RandomPersonalityLeaders");
+		for (std::pair<int,int> iiPair = it.next(); iiPair.first != -1;
+			iiPair = it.next())
+		{
+			if (iiPair.first >= GC.getNumLeaderHeadInfos() || iiPair.second < 0)
+			{
+				char szMessage[1024];
+				sprintf(szMessage, "%s: RandomPersonalityLeaders need to be "
+						"LEADER types with a non-negative iWeight.\n"
+						"Current XML file is: %s", m_szType.c_str(),
+						GC.getCurrentXMLFile().GetCString());
+				CvXMLLoadUtility::reportError(szMessage);
+				continue;
+			}
+			if (iiPair.second == 0) // Allow 0 for readability; same as omitting.
+				continue;
+			aeiLeaders.push_back(std::make_pair(
+					static_cast<LeaderHeadTypes>(iiPair.first), iiPair.second));
+		}
+	}
+	m_aeiRandomPersonalityLeaders.swap(aeiLeaders);
+	return true;
+}
 
 CvTraitInfo::CvTraitInfo() :
 m_iHealth(0),

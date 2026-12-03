@@ -643,7 +643,9 @@ class SevoPediaMain(CvPediaScreen.CvPediaScreen):
 		# <advc.004y>
 		r = self.getSortedList(gc.getNumLeaderHeadInfos(), gc.getLeaderHeadInfo)
 		# Barbs should be in position 0, but use WonderConstructRand to confirm.
-		if len(r) > 0 and gc.getLeaderHeadInfo(r[0][1]).getWonderConstructRand() <= 0:
+		#if len(r) > 0 and gc.getLeaderHeadInfo(r[0][1]).getWonderConstructRand() <= 0:
+		# mlp.personality: WonderConstructRand has moved to CvLeaderPersonalityInfo
+		if len(r) > 0 and r[0][1] == gc.getDefineINT("BARBARIAN_LEADER"):
 			r.pop(0)
 		return r # </advc.004y>
 
