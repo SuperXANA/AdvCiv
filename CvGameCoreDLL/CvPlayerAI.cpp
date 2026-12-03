@@ -20,6 +20,9 @@
 #include "CvInfo_Civics.h"
 #include "BBAILog.h"
 #include "CvPopupInfo.h"
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+#include "PlotTempChangeMap.h"
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 //#define GREATER_FOUND_RANGE			(5)
 #define CIVIC_CHANGE_DELAY				(20) // was 25
@@ -1060,6 +1063,11 @@ bool CvPlayerAI::AI_willOfferPeace(PlayerTypes eTo) const
 
 void CvPlayerAI::AI_updateFoundValues(bool bStarting)  // advc: refactored
 {
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	Every revealed plot gets evaluated below; one view for the whole map
+		is cheaper than one per site. See AI_foundValue. */
+	RealPlotView realView;
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	PROFILE_FUNC();
 	// <advc.303>
 	if(isBarbarian())
@@ -2777,6 +2785,12 @@ int CvPlayerAI::AI_calculateEspionageWeight() const
 short CvPlayerAI::AI_foundValue(int iX, int iY, int iMinRivalRange, bool bStartingLoc,
 	bool bNormalize) const // advc.031e
 {
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	A city site is judged by what the land will be once a temporary change
+		has faded, not by the snow that lies on it now. The view only needs to
+		reach as far as the evaluator looks at terrain around the site. */
+	RealPlotView realView(GC.getMap().getPlot(iX, iY), CITY_PLOTS_RADIUS + 2);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	CitySiteEvaluator eval(*this, iMinRivalRange, bStartingLoc, /* advc.031e: */ bNormalize);
 	return eval.evaluate(iX, iY);
 }

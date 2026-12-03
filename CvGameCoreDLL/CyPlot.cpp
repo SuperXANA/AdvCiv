@@ -1066,3 +1066,106 @@ void CyPlot::setScriptData(std::string szNewValue)
 	if (m_pPlot)
 		m_pPlot->setScriptData(szNewValue.c_str());
 }
+
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+int CyPlot::getRealTerrainType()
+{
+	return m_pPlot ? m_pPlot->getRealTerrainType() : -1;
+}
+
+int CyPlot::getRealFeatureType()
+{
+	return m_pPlot ? m_pPlot->getRealFeatureType() : -1;
+}
+
+bool CyPlot::isTempTerrain()
+{
+	return m_pPlot ? m_pPlot->isTempTerrain() : false;
+}
+
+bool CyPlot::isTempFeature()
+{
+	return m_pPlot ? m_pPlot->isTempFeature() : false;
+}
+
+int CyPlot::getTempTerrainTimer()
+{
+	return m_pPlot ? m_pPlot->getTempTerrainTimer() : 0;
+}
+
+int CyPlot::getTempFeatureTimer()
+{
+	return m_pPlot ? m_pPlot->getTempFeatureTimer() : 0;
+}
+
+void CyPlot::setTempTerrainType(int eNewValue, int iTimer)
+{
+	if (m_pPlot)
+		m_pPlot->setTempTerrainType((TerrainTypes)eNewValue, iTimer);
+}
+
+void CyPlot::setTempFeatureType(int eNewValue, int iVariety, int iTimer)
+{
+	if (m_pPlot)
+		m_pPlot->setTempFeatureType((FeatureTypes)eNewValue, iVariety, iTimer);
+}
+
+void CyPlot::setTempBonusType(int eNewValue, int iTimer)
+{
+	if (m_pPlot)
+		m_pPlot->setTempBonusType((BonusTypes)eNewValue, iTimer);
+}
+
+void CyPlot::setTempImprovementType(int eNewValue, int iTimer)
+{
+	if (m_pPlot)
+		m_pPlot->setTempImprovementType((ImprovementTypes)eNewValue, iTimer);
+}
+
+void CyPlot::setTempRouteType(int eNewValue, int iTimer)
+{
+	if (m_pPlot)
+		m_pPlot->setTempRouteType((RouteTypes)eNewValue, iTimer);
+}
+
+void CyPlot::changeTempTerrainTimer(int iChange)
+{
+	if (m_pPlot)
+		m_pPlot->changeTempTerrainTimer(iChange);
+}
+
+void CyPlot::changeTempFeatureTimer(int iChange)
+{
+	if (m_pPlot)
+		m_pPlot->changeTempFeatureTimer(iChange);
+}
+
+void CyPlot::clearTempTerrain()
+{
+	if (m_pPlot)
+		m_pPlot->clearTempTerrain();
+}
+
+void CyPlot::clearTempFeature()
+{
+	if (m_pPlot)
+		m_pPlot->clearTempFeature();
+}
+
+void CyPlot::setPermanentTerrainType(int eNewValue, bool bRecalculate, bool bRebuildGraphics)
+{
+	if (m_pPlot)
+		m_pPlot->setPermanentTerrainType((TerrainTypes)eNewValue, bRecalculate, bRebuildGraphics);
+}
+
+void CyPlot::setPermanentFeatureType(int eNewValue, int iVariety)
+{
+	if (m_pPlot)
+		m_pPlot->setPermanentFeatureType((FeatureTypes)eNewValue, iVariety);
+}
+
+bool CyPlot::applyPlotChangeAxis(int eAxis, int iDepth, int iStageTurns)
+{
+	return m_pPlot ? m_pPlot->applyPlotChangeAxis((PlotChangeAxisTypes)eAxis, iDepth, iStageTurns) : false;
+}
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ

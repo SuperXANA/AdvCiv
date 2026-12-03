@@ -265,6 +265,27 @@ public:
 	std::string getScriptData() const;
 	void setScriptData(std::string szNewValue);
 
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	int /*TerrainTypes*/ getRealTerrainType();
+	int /*FeatureTypes*/ getRealFeatureType();
+	bool isTempTerrain();
+	bool isTempFeature();
+	int getTempTerrainTimer();
+	int getTempFeatureTimer();
+	void setTempTerrainType(int /*TerrainTypes*/ eNewValue, int iTimer);
+	void setTempFeatureType(int /*FeatureTypes*/ eNewValue, int iVariety, int iTimer);
+	void setTempBonusType(int /*BonusTypes*/ eNewValue, int iTimer);
+	void setTempImprovementType(int /*ImprovementTypes*/ eNewValue, int iTimer);
+	void setTempRouteType(int /*RouteTypes*/ eNewValue, int iTimer);
+	void changeTempTerrainTimer(int iChange);
+	void changeTempFeatureTimer(int iChange);
+	void clearTempTerrain();
+	void clearTempFeature();
+	void setPermanentTerrainType(int /*TerrainTypes*/ eNewValue, bool bRecalculate, bool bRebuildGraphics);
+	void setPermanentFeatureType(int /*FeatureTypes*/ eNewValue, int iVariety);
+	bool applyPlotChangeAxis(int /*PlotChangeAxisTypes*/ eAxis, int iDepth, int iStageTurns);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+
 private:
 	CvPlot* m_pPlot;
 };

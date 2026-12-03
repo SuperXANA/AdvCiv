@@ -843,6 +843,53 @@ public:
 	void changeTempImprovementTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;
 	void changeTempRouteTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	The terrain and feature that the plot has underneath any temporary
+		change. Same as getTerrainType and getFeatureType when no change is
+		active. (The AI and Python need these, so the note above about
+		getters no longer holds for the terrain and feature layers.) */
+	TerrainTypes getRealTerrainType() const;
+	FeatureTypes getRealFeatureType() const;
+	int getRealFeatureVariety() const;
+	bool isTempTerrain() const { return (getTempTerrainTimer() > 0); }
+	bool isTempFeature() const { return (getTempFeatureTimer() > 0); }
+	// Turns left in the current stage; 0 if no change is active
+	int getTempTerrainTimer() const;
+	int getTempFeatureTimer() const;
+	// End the change at once and bring the real terrain or feature back
+	void clearTempTerrain();
+	void clearTempFeature();
+	/*	For changes that are meant to last, e.g. global warming or permanent
+		terraforming: writes to the real layer while a temporary change is
+		active, so that the change survives the expiry of the temporary one. */
+	void setPermanentTerrainType(TerrainTypes eNewValue, bool bRecalculate = true,
+			bool bRebuildGraphics = true);
+	void setPermanentFeatureType(FeatureTypes eNewValue, int iVariety = -1);
+	/*	Moves the plot iDepth steps along eAxis, away from its real state, and
+		lets it come back one step every iStageTurns turns. Returns true if
+		terrain or feature changed. Water plots are left alone. */
+	bool applyPlotChangeAxis(PlotChangeAxisTypes eAxis, int iDepth, int iStageTurns);
+	// What this plot shows iDepth steps along eAxis, given its real state
+	TerrainTypes getAxisTerrain(PlotChangeAxisTypes eAxis, int iDepth,
+			TerrainTypes eReal) const;
+	FeatureTypes getAxisFeature(PlotChangeAxisTypes eAxis, int iDepth,
+			FeatureTypes eReal, TerrainTypes eRealTerrain) const;
+	/*	Called by setTerrainType and setFeatureType before they write. A write
+		that doesn't come from the temporary-change code (a worker chopping a
+		forest, a city being founded, the WorldBuilder) is meant to last, so
+		the temporary change on that layer is forgotten; otherwise its expiry
+		would bring back what the game has just removed. */
+	void noteTerrainSet(TerrainTypes eNewValue);
+	void noteFeatureSet(FeatureTypes eNewValue);
+	/*	Only for RealPlotView (PlotTempChangeMap.h): overwrites the stored
+		values without any of the updates that the regular setters do. */
+	void setTempChangeView(TerrainTypes eTerrain, FeatureTypes eFeature, int iVariety)
+	{
+		m_eTerrainType = static_cast<char>(eTerrain);
+		m_eFeatureType = static_cast<char>(eFeature);
+		m_iFeatureVariety = static_cast<short>(iVariety);
+	}
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 protected:
 	/*	advc (note): Should keep the data members in an order that optimizes

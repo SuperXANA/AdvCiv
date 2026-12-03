@@ -259,6 +259,15 @@ void CvGame::setInitialItems()
 				d->setInitialGameTurn(getGameTurn());
 		} // </advc.251>
 	} // </advc.250c>
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	Lets the map script lay temporary plot changes over the finished map,
+		e.g. a winter that thaws over the first hundred turns. This has to
+		come after the starting plots have been chosen and normalized: both
+		steps judge sites by the terrain they find, and normalization writes
+		terrain that a later expiry would undo. A script that doesn't define
+		the function is simply not called. */
+	GC.getPythonCaller()->callMapFunction("applyStartingPlotChanges");
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	for (PlayerAIIter<CIV_ALIVE> it; it.hasNext(); ++it)
 		it->AI_updateFoundValues();
 	// <advc.tsl>
@@ -6433,6 +6442,13 @@ void CvGame::doGlobalWarming()
 		CvPlot* pPlot = getRandGWPlot(2);
 		if (pPlot == NULL)
 			continue;
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+		/*	Global warming reads and writes the visible terrain. On a plot
+			under a temporary change it would judge the wrong terrain, and
+			whatever it wrote would be undone when the change runs out. */
+		if (pPlot->isTempTerrain() || pPlot->isTempFeature())
+			continue;
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 		// <advc.055>
 		TerrainTypes const eTerrain = pPlot->getTerrainType();
 		FeatureTypes const eFeature = pPlot->getFeatureType();

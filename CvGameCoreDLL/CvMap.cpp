@@ -29,6 +29,7 @@
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 #include "PlotTempChangeMap.h"
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
+#include "CvGamePlay.h" // XANA: 12-03-2026 World Fade: for PlayerIter
 
 
 CvMap::CvMap()
@@ -303,6 +304,12 @@ void CvMap::erasePlots()
 {
 	for (int i = 0; i < numPlots(); i++)
 		plotByIndex(i)->erase();
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	Map regeneration reuses the plots. Timers and originals recorded for
+		the old map would otherwise be applied to the new one. */
+	if (m_pTempChangesMap != NULL)
+		m_pTempChangesMap->reset();
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	resetPlotExtraData(); // advc.004j
 	m_replayTexture.clear(); // advc.106n
 }
@@ -349,13 +356,121 @@ void CvMap::doTurn()
 	//PROFILE("CvMap::doTurn()"); // advc.003o
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	PlotTempChangeMap& kTempChangesMap = getPlotTempChangeMap();
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	// How far the whole-map change moves this turn: 0, 1 or 2 ticks
+	int const iWorldTicks = kTempChangesMap.doWorldFadeTurn();
+	PlotChangeAxisTypes const eWorldAxis = kTempChangesMap.getWorldAxis();
+	bool bAnyChangeLeft = false;
+	bool bWorldChangeLeft = false;
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	for (int i = 0; i < numPlots(); i++)
 	{
-		getPlotByIndex(i).doTurn();
-		kTempChangesMap.update(getPlotByIndex(i));
+		CvPlot& kPlot = getPlotByIndex(i);
+		kPlot.doTurn();
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+		if (kTempChangesMap.update(kPlot, iWorldTicks))
+		{
+			bAnyChangeLeft = true;
+			if (eWorldAxis != NO_PLOT_CHANGE_AXIS &&
+				(kTempChangesMap.getTerrainAxis(kPlot) == eWorldAxis ||
+				kTempChangesMap.getFeatureAxis(kPlot) == eWorldAxis))
+			{
+				bWorldChangeLeft = true;
+			}
+		}
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	}
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	kTempChangesMap.setAnyTerrainOrFeatureChange(bAnyChangeLeft);
+	// The last plot has come back: the world's change is over.
+	if (eWorldAxis != NO_PLOT_CHANGE_AXIS && !bWorldChangeLeft)
+		kTempChangesMap.setWorldAxis(NO_PLOT_CHANGE_AXIS);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 }
+
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+/*	The stage length of each plot grows with its distance from the nearest
+	starting plot, so the change recedes outward from where the civs live.
+	Plots close to a starting plot (the hearth) can be given a smaller depth,
+	so that a capital isn't left without food on the first turns. */
+int CvMap::applyWorldPlotChangeAxis(PlotChangeAxisTypes eAxis, int iTurnsPercent)
+{
+	if (eAxis == NO_PLOT_CHANGE_AXIS)
+		return 0;
+	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(eAxis);
+	CvGame const& kGame = GC.getGame();
+	std::vector<CvPlot const*> apHearths;
+	for (PlayerIter<CIV_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
+	{
+		if (itPlayer->getStartingPlot() != NULL)
+			apHearths.push_back(itPlayer->getStartingPlot());
+	}
+	// Tech pace, as elsewhere in AdvCiv: 100 on Normal, 150 on Epic etc.
+	int const iSpeedPercent = kGame.getSpeedPercent();
+	int iChanged = 0;
+	FOR_EACH_ENUM(PlotNum)
+	{
+		CvPlot& kPlot = getPlotByIndex(eLoopPlotNum);
+		if (kPlot.isWater())
+			continue;
+		// With no starting plots at all, treat every plot as far away
+		int iHearthDist = MAX_INT;
+		for (size_t i = 0; i < apHearths.size(); i++)
+		{
+			iHearthDist = std::min(iHearthDist,
+					stepDistance(&kPlot, apHearths[i]));
+		}
+		bool const bHearth = (iHearthDist <= kAxis.getHearthRadius());
+		int const iDepth = (bHearth ? kAxis.getHearthDepth() : kAxis.getWorldDepth());
+		if (iDepth <= 0)
+			continue;
+		int iTurns = kAxis.getStageTurnsMax();
+		if (iHearthDist != MAX_INT)
+		{
+			iTurns = kAxis.getStageTurnsBase() +
+					(iHearthDist * kAxis.getStageTurnsPerDistancePercent()) / 100;
+		}
+		if (kAxis.getStageTurnsJitter() > 0)
+		{	// Map setup has its own random number generator
+			iTurns += (kGame.isFinalInitialized() ?
+					SyncRandNum(kAxis.getStageTurnsJitter() + 1) :
+					MapRandNum(kAxis.getStageTurnsJitter() + 1));
+		}
+		iTurns = std::min(iTurns, kAxis.getStageTurnsMax());
+		/*	Scale by game speed and by the caller's percentage in one go and
+			round to nearest, so that two truncations don't add up. The
+			clamps keep the product well inside an int. */
+		iTurns = (range(iTurns, 1, 1000) * range(iSpeedPercent, 1, 1000) *
+				range(iTurnsPercent, 1, 1000) + 5000) / 10000;
+		iTurns = range(iTurns, 1, MAX_SHORT);
+		if (kPlot.applyPlotChangeAxis(eAxis, iDepth, iTurns))
+			iChanged++;
+	}
+	getPlotTempChangeMap().setWorldAxis(iChanged > 0 ? eAxis : NO_PLOT_CHANGE_AXIS);
+	/*	During game setup, the graphics don't exist yet. Later, one rebuild
+		for the whole map is far cheaper than one per plot. */
+	if (iChanged > 0 && GC.IsGraphicsInitialized())
+	{
+		gDLL->getEngineIFace()->RebuildAllPlots();
+		gDLL->getEngineIFace()->SetDirty(MinimapTexture_DIRTY_BIT, true);
+		gDLL->getEngineIFace()->SetDirty(GlobeTexture_DIRTY_BIT, true);
+	}
+	return iChanged;
+}
+
+
+PlotChangeAxisTypes CvMap::getWorldPlotChangeAxis() const
+{
+	return getPlotTempChangeMap().getWorldAxis();
+}
+
+
+int CvMap::getWorldFadeRate() const
+{
+	return getPlotTempChangeMap().getWorldFadeRate();
+}
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 
 void CvMap::updateFlagSymbols()
@@ -1338,7 +1453,7 @@ void CvMap::read(FDataStreamBase* pStream)
 	} // </advc.106n>
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	if (uiFlag >= 8)
-		m_pTempChangesMap->read(pStream);
+		m_pTempChangesMap->read(pStream, /* XANA: 12-03-2026 World Fade */ uiFlag >= 9);
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 }
 
@@ -1355,7 +1470,8 @@ void CvMap::write(FDataStreamBase* pStream)
 	//uiFlag = 6; // advc.108c
 	//uiFlag = 7; // advc.enum: Extra plot yields, costs moved from CvGame
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
-	uiFlag = 8; // Temporary plot-change maps appended to the map stream.
+	//uiFlag = 8; // Temporary plot-change maps appended to the map stream.
+	uiFlag = 9; // XANA: 12-03-2026 World Fade: staged changes and world fade state
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	pStream->Write(uiFlag);
 

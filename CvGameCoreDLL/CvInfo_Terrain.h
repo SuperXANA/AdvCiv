@@ -90,6 +90,49 @@ public:
 	BonusTypes getReplacementBonus(int i) const;
 	ImprovementTypes getReplacementImprovement(int i) const;
 	RouteTypes getReplacementRoute(int i) const;
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	One step along the axis can also take a feature away (flood plains
+		under frost) or grow one on a plot that has none (the Everfree forest).
+		Neither can be said with the replacement tables above: an empty entry
+		there means "no rule", not "becomes nothing", and the tables are
+		indexed by the feature that is already on the plot. */
+	bool isFeatureRemoved(int i) const; // i: FeatureTypes
+	FeatureTypes getTerrainFeatureGrowth(int i) const; // i: TerrainTypes
+	// Chance in percent that a plot without a feature takes part in the growth
+	int getFeatureGrowthPercent() const { return m_iFeatureGrowthPercent; }
+
+	/*	How a whole-map change along this axis is laid out. Depth counts the
+		steps along the axis; each step lasts one stage and is undone when
+		the stage runs out. */
+	int getWorldDepth() const { return m_iWorldDepth; }
+	// Plots within the hearth radius of a starting plot get this depth instead
+	int getHearthDepth() const { return m_iHearthDepth; }
+	int getHearthRadius() const { return m_iHearthRadius; }
+	/*	Turns per stage on Normal speed:
+		base + distance to the nearest starting plot * percent / 100
+		+ a random 0..jitter, and never more than the maximum. */
+	int getStageTurnsBase() const { return m_iStageTurnsBase; }
+	int getStageTurnsPerDistancePercent() const { return m_iStageTurnsPerDistancePercent; }
+	int getStageTurnsJitter() const { return m_iStageTurnsJitter; }
+	int getStageTurnsMax() const { return m_iStageTurnsMax; }
+
+	/*	How fast a whole-map change fades, in percent of one timer tick per
+		game turn. 100 means that the timers run at their normal pace. */
+	int getFadeRateBase() const { return m_iFadeRateBase; }
+	/*	Added in proportion to the share of major teams that are at war:
+		-60 means 40% of the base pace when every team is fighting. */
+	int getFadeRateWarModifier() const { return m_iFadeRateWarModifier; }
+	// Added when no major team is at war
+	int getFadeRatePeaceBonus() const { return m_iFadeRatePeaceBonus; }
+	/*	Added in proportion to how far the leading civ's score is ahead of
+		the average of the others: -50 means half a tick less per turn when
+		the leader has double the average. */
+	int getFadeRateScoreLeadModifier() const { return m_iFadeRateScoreLeadModifier; }
+	// A fresh random amount between minus and plus this is added every turn
+	int getFadeRateRandom() const { return m_iFadeRateRandom; }
+	int getFadeRateMin() const { return m_iFadeRateMin; }
+	int getFadeRateMax() const { return m_iFadeRateMax; }
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 	bool read(CvXMLLoadUtility* pXML);
 
@@ -99,6 +142,25 @@ protected:
 	BonusTypes* m_paeReplacementBonusTypes;
 	ImprovementTypes* m_paeReplacementImprovementTypes;
 	RouteTypes* m_paeReplacementRouteTypes;
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	bool* m_pabFeatureRemoved;
+	FeatureTypes* m_paeTerrainFeatureGrowthTypes;
+	int m_iFeatureGrowthPercent;
+	int m_iWorldDepth;
+	int m_iHearthDepth;
+	int m_iHearthRadius;
+	int m_iStageTurnsBase;
+	int m_iStageTurnsPerDistancePercent;
+	int m_iStageTurnsJitter;
+	int m_iStageTurnsMax;
+	int m_iFadeRateBase;
+	int m_iFadeRateWarModifier;
+	int m_iFadeRatePeaceBonus;
+	int m_iFadeRateScoreLeadModifier;
+	int m_iFadeRateRandom;
+	int m_iFadeRateMin;
+	int m_iFadeRateMax;
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 };
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 

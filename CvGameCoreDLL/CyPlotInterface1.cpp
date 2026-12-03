@@ -254,6 +254,30 @@ void CyPlotPythonInterface1(python::class_<CyPlot>& x)
 		.def("getScriptData", &CyPlot::getScriptData, "str () - Get stored custom data")
 		.def("setScriptData", &CyPlot::setScriptData, "void (str) - Set stored custom data")
 	;
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	A statement of its own: the chain above is already about as long as
+		the compiler will take in one expression. */
+	x
+		.def("getRealTerrainType", &CyPlot::getRealTerrainType, "int () - the terrain underneath any temporary change")
+		.def("getRealFeatureType", &CyPlot::getRealFeatureType, "int () - the feature underneath any temporary change")
+		.def("isTempTerrain", &CyPlot::isTempTerrain, "bool ()")
+		.def("isTempFeature", &CyPlot::isTempFeature, "bool ()")
+		.def("getTempTerrainTimer", &CyPlot::getTempTerrainTimer, "int () - turns left in the current stage")
+		.def("getTempFeatureTimer", &CyPlot::getTempFeatureTimer, "int () - turns left in the current stage")
+		.def("setTempTerrainType", &CyPlot::setTempTerrainType, "void (TerrainTypes eNewValue, int iTimer)")
+		.def("setTempFeatureType", &CyPlot::setTempFeatureType, "void (FeatureTypes eNewValue, int iVariety, int iTimer)")
+		.def("setTempBonusType", &CyPlot::setTempBonusType, "void (BonusTypes eNewValue, int iTimer)")
+		.def("setTempImprovementType", &CyPlot::setTempImprovementType, "void (ImprovementTypes eNewValue, int iTimer)")
+		.def("setTempRouteType", &CyPlot::setTempRouteType, "void (RouteTypes eNewValue, int iTimer)")
+		.def("changeTempTerrainTimer", &CyPlot::changeTempTerrainTimer, "void (int iChange)")
+		.def("changeTempFeatureTimer", &CyPlot::changeTempFeatureTimer, "void (int iChange)")
+		.def("clearTempTerrain", &CyPlot::clearTempTerrain, "void () - ends the change; the real terrain returns")
+		.def("clearTempFeature", &CyPlot::clearTempFeature, "void () - ends the change; the real feature returns")
+		.def("setPermanentTerrainType", &CyPlot::setPermanentTerrainType, "void (TerrainTypes eNewValue, bool bRecalculate, bool bRebuildGraphics) - survives the end of a temporary change")
+		.def("setPermanentFeatureType", &CyPlot::setPermanentFeatureType, "void (FeatureTypes eNewValue, int iVariety) - survives the end of a temporary change")
+		.def("applyPlotChangeAxis", &CyPlot::applyPlotChangeAxis, "bool (PlotChangeAxisTypes eAxis, int iDepth, int iStageTurns)")
+	;
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 	// advc.enum: For CyMap::syncRandPlot
 	python::enum_<int>("RandPlotTypes")

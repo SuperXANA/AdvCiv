@@ -12,6 +12,9 @@ class FDataStreamBase;
 class PlotTempChangeMap
 {
 public:
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	PlotTempChangeMap();
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	void reset()
 	{
 		m_RealTerrainTypeMap.reset();
@@ -33,8 +36,22 @@ public:
 		m_TempBonusTimerMap.reset();
 		m_TempImprovementTimerMap.reset();
 		m_TempRouteTimerMap.reset();
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+		m_TerrainAxisMap.reset();
+		m_FeatureAxisMap.reset();
+		m_TerrainDepthMap.reset();
+		m_FeatureDepthMap.reset();
+		m_TerrainStageTurnsMap.reset();
+		m_FeatureStageTurnsMap.reset();
+		m_eWorldAxis = NO_PLOT_CHANGE_AXIS;
+		m_iWorldFadeProgress = 0;
+		m_iWorldFadeRate = 100;
+		m_bAnyTerrainOrFeatureChange = false;
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	}
-	void read(FDataStreamBase* pStream)
+	/*	XANA: 12-03-2026 bStageData says whether the stream has the staged-change
+		data that map save flag 9 added. */
+	void read(FDataStreamBase* pStream, bool bStageData)
 	{
 		m_RealTerrainTypeMap.read(pStream);
 		m_RealFeatureTypeMap.read(pStream);
@@ -55,6 +72,25 @@ public:
 		m_TempBonusTimerMap.read(pStream);
 		m_TempImprovementTimerMap.read(pStream);
 		m_TempRouteTimerMap.read(pStream);
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+		if (bStageData)
+		{
+			m_TerrainAxisMap.read(pStream);
+			m_FeatureAxisMap.read(pStream);
+			m_TerrainDepthMap.read(pStream);
+			m_FeatureDepthMap.read(pStream);
+			m_TerrainStageTurnsMap.read(pStream);
+			m_FeatureStageTurnsMap.read(pStream);
+			int iWorldAxis = NO_PLOT_CHANGE_AXIS;
+			pStream->Read(&iWorldAxis);
+			m_eWorldAxis = static_cast<PlotChangeAxisTypes>(iWorldAxis);
+			pStream->Read(&m_iWorldFadeProgress);
+			pStream->Read(&m_iWorldFadeRate);
+		}
+		/*	Not saved. Assume that there are changes; the first pass over the
+			plots in CvMap::doTurn sets this right. */
+		m_bAnyTerrainOrFeatureChange = true;
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	}
 	void write(FDataStreamBase* pStream) const
 	{
@@ -77,6 +113,17 @@ public:
 		m_TempBonusTimerMap.write(pStream);
 		m_TempImprovementTimerMap.write(pStream);
 		m_TempRouteTimerMap.write(pStream);
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+		m_TerrainAxisMap.write(pStream);
+		m_FeatureAxisMap.write(pStream);
+		m_TerrainDepthMap.write(pStream);
+		m_FeatureDepthMap.write(pStream);
+		m_TerrainStageTurnsMap.write(pStream);
+		m_FeatureStageTurnsMap.write(pStream);
+		pStream->Write(static_cast<int>(m_eWorldAxis));
+		pStream->Write(m_iWorldFadeProgress);
+		pStream->Write(m_iWorldFadeRate);
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	}
 	TerrainTypes getRealTerrainType(CvPlot const& kPlot) const
 	{
@@ -143,9 +190,77 @@ public:
 	void changeTempImprovementTimer(CvPlot const& kPlot, int iChange);
 	void changeTempRouteTimer(CvPlot const& kPlot, int iChange);
 	
-	void update(CvPlot& kPlot);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	A staged change remembers which axis caused it, how many steps along
+		that axis the plot is away from its real state (the depth) and how
+		many turns each step lasts. A plain timed change, as set through
+		CvPlot::setTempTerrainType, has no axis and depth 0. */
+	/*	What the temporary-change code last put on the plot. CvPlot compares
+		against these to tell its own writes from everybody else's. */
+	TerrainTypes getTempTerrainType(CvPlot const& kPlot) const
+	{
+		return m_TempTerrainTypeMap.get(kPlot.plotNum());
+	}
+	FeatureTypes getTempFeatureType(CvPlot const& kPlot) const
+	{
+		return m_TempFeatureTypeMap.get(kPlot.plotNum());
+	}
+	PlotChangeAxisTypes getTerrainAxis(CvPlot const& kPlot) const
+	{
+		return m_TerrainAxisMap.get(kPlot.plotNum());
+	}
+	PlotChangeAxisTypes getFeatureAxis(CvPlot const& kPlot) const
+	{
+		return m_FeatureAxisMap.get(kPlot.plotNum());
+	}
+	int getTerrainDepth(CvPlot const& kPlot) const
+	{
+		return m_TerrainDepthMap.get(kPlot.plotNum());
+	}
+	int getFeatureDepth(CvPlot const& kPlot) const
+	{
+		return m_FeatureDepthMap.get(kPlot.plotNum());
+	}
+	void setTerrainStage(CvPlot const& kPlot, PlotChangeAxisTypes eAxis, int iDepth, int iStageTurns);
+	void setFeatureStage(CvPlot const& kPlot, PlotChangeAxisTypes eAxis, int iDepth, int iStageTurns);
+	// Forget the change on this layer without touching the plot itself
+	void endTerrainChange(CvPlot const& kPlot);
+	void endFeatureChange(CvPlot const& kPlot);
+
+	/*	The whole-map change, if any. Plots whose change was caused by this
+		axis count down at the world's pace (see doWorldFadeTurn) rather than
+		by one per turn. */
+	PlotChangeAxisTypes getWorldAxis() const { return m_eWorldAxis; }
+	void setWorldAxis(PlotChangeAxisTypes eAxis);
+	// Percent of one timer tick per turn, as of the latest turn
+	int getWorldFadeRate() const { return m_iWorldFadeRate; }
+	/*	Works out this turn's pace and returns how many ticks the
+		whole-map change advances by (usually 1, sometimes 0 or 2). */
+	int doWorldFadeTurn();
+	bool isAnyTerrainOrFeatureChange() const { return m_bAnyTerrainOrFeatureChange; }
+	void setAnyTerrainOrFeatureChange(bool b) { m_bAnyTerrainOrFeatureChange = b; }
+
+	/*	Counts the timers of kPlot down and applies what runs out.
+		Returns true if the plot still has a terrain or feature change. */
+	bool update(CvPlot& kPlot, int iWorldTicks = 1);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 private:
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	ArrayEnumMap<PlotNumTypes,PlotChangeAxisTypes> m_TerrainAxisMap;
+	ArrayEnumMap<PlotNumTypes,PlotChangeAxisTypes> m_FeatureAxisMap;
+	ArrayEnumMap<PlotNumTypes,int,char> m_TerrainDepthMap;
+	ArrayEnumMap<PlotNumTypes,int,char> m_FeatureDepthMap;
+	ArrayEnumMap<PlotNumTypes,int,short> m_TerrainStageTurnsMap;
+	ArrayEnumMap<PlotNumTypes,int,short> m_FeatureStageTurnsMap;
+	PlotChangeAxisTypes m_eWorldAxis;
+	int m_iWorldFadeProgress; // percent; carries the remainder from turn to turn
+	int m_iWorldFadeRate;
+	bool m_bAnyTerrainOrFeatureChange; // not saved
+	void tickTerrain(CvPlot& kPlot);
+	void tickFeature(CvPlot& kPlot);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+
 	ArrayEnumMap<PlotNumTypes,TerrainTypes> m_RealTerrainTypeMap;
 	ArrayEnumMap<PlotNumTypes,FeatureTypes> m_RealFeatureTypeMap;
 	ArrayEnumMap<PlotNumTypes,int,short> m_RealFeatureVarietyMap;
@@ -235,5 +350,41 @@ private:
 };
 
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
+
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+/*	While an object of this class exists, the plots it covers show their real
+	terrain and feature to every reader, as if no temporary change were there.
+	This is for code that judges what a plot will be worth in the long run,
+	namely the AI's city-site evaluation: a site under a hundred turns of
+	snow is still a fine site. Nothing but the three stored values is touched:
+	no yields, visibility, plot groups or graphics are updated, and the
+	destructor puts the visible values back. So this must not be kept alive
+	across anything that changes plots.
+	The default constructor covers the whole map; the other one only the plots
+	within iRange of kCenter. Views don't nest: while one exists, a further
+	one does nothing. */
+class RealPlotView
+{
+public:
+	RealPlotView();
+	RealPlotView(CvPlot const& kCenter, int iRange);
+	~RealPlotView();
+private:
+	struct SavedPlot
+	{
+		CvPlot* pPlot;
+		TerrainTypes eTerrain;
+		FeatureTypes eFeature;
+		int iVariety;
+	};
+	std::vector<SavedPlot> m_aSaved;
+	bool m_bOutermost;
+	static bool m_bActive;
+	void cover(CvPlot& kPlot);
+	// not copyable
+	RealPlotView(RealPlotView const&);
+	RealPlotView& operator=(RealPlotView const&);
+};
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 #endif	// CVPLOTCHANGEMAP_H

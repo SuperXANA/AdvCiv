@@ -3630,25 +3630,106 @@ void CvGameTextMgr::setPlotHelp(CvWStringBuffer& szString, CvPlot const& kPlot)
 	
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	PlotTempChangeMap const& kTempChangesMap = GC.getMap().getPlotTempChangeMap();
+	// XANA: 12-03-2026 World Fade: each line on its own row, staged changes
+	// show their next step and what lies underneath, and an original that
+	// was empty (no feature, no resource ...) no longer gets looked up.
 	if (kTempChangesMap.getTempTerrainTimer(kPlot) > 0)
 	{
-		szString.append(gDLL->getText("TXT_KEY_PLOT_TERRAIN_BECOMES_TURNS", GC.getInfo(kTempChangesMap.getRealTerrainType(kPlot)).getDescription(), kTempChangesMap.getTempTerrainTimer(kPlot)));
+		TerrainTypes const eReal = kPlot.getRealTerrainType();
+		PlotChangeAxisTypes const eAxis = kTempChangesMap.getTerrainAxis(kPlot);
+		int const iDepth = kTempChangesMap.getTerrainDepth(kPlot);
+		TerrainTypes eNext = eReal;
+		if (eAxis != NO_PLOT_CHANGE_AXIS && iDepth > 1)
+			eNext = kPlot.getAxisTerrain(eAxis, iDepth - 1, eReal);
+		szString.append(NEWLINE);
+		szString.append(gDLL->getText("TXT_KEY_PLOT_TERRAIN_BECOMES_TURNS", GC.getInfo(eNext).getDescription(), kTempChangesMap.getTempTerrainTimer(kPlot)));
+		if (eNext != eReal)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_REAL_STATE", GC.getInfo(eReal).getDescription()));
+		}
 	}
 	if (kTempChangesMap.getTempFeatureTimer(kPlot) > 0)
 	{
-		szString.append(gDLL->getText("TXT_KEY_PLOT_FEATURE_BECOMES_TURNS", GC.getInfo(kTempChangesMap.getRealFeatureType(kPlot).first).getDescription(), kTempChangesMap.getTempFeatureTimer(kPlot)));
+		FeatureTypes const eReal = kPlot.getRealFeatureType();
+		PlotChangeAxisTypes const eAxis = kTempChangesMap.getFeatureAxis(kPlot);
+		int const iDepth = kTempChangesMap.getFeatureDepth(kPlot);
+		FeatureTypes eNext = eReal;
+		if (eAxis != NO_PLOT_CHANGE_AXIS && iDepth > 1)
+			eNext = kPlot.getAxisFeature(eAxis, iDepth - 1, eReal, kPlot.getRealTerrainType());
+		if (eNext != NO_FEATURE)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_FEATURE_BECOMES_TURNS", GC.getInfo(eNext).getDescription(), kTempChangesMap.getTempFeatureTimer(kPlot)));
+		}
+		else if (kPlot.isFeature())
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_TEMP_VANISHES_TURNS", GC.getInfo(kPlot.getFeatureType()).getDescription(), kTempChangesMap.getTempFeatureTimer(kPlot)));
+		}
+		if (eNext != eReal && eReal != NO_FEATURE)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_REAL_STATE", GC.getInfo(eReal).getDescription()));
+		}
 	}
 	if (kTempChangesMap.getTempBonusTimer(kPlot) > 0)
 	{
-		szString.append(gDLL->getText("TXT_KEY_PLOT_BONUS_BECOMES_TURNS", GC.getInfo(kTempChangesMap.getRealBonusType(kPlot)).getDescription(), kTempChangesMap.getTempBonusTimer(kPlot)));
+		BonusTypes const eReal = kTempChangesMap.getRealBonusType(kPlot);
+		BonusTypes const eCurrent = kPlot.getBonusType(GC.getGame().getActiveTeam());
+		if (eReal != NO_BONUS)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_BONUS_BECOMES_TURNS", GC.getInfo(eReal).getDescription(), kTempChangesMap.getTempBonusTimer(kPlot)));
+		}
+		else if (eCurrent != NO_BONUS)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_TEMP_VANISHES_TURNS", GC.getInfo(eCurrent).getDescription(), kTempChangesMap.getTempBonusTimer(kPlot)));
+		}
 	}
 	if (kTempChangesMap.getTempImprovementTimer(kPlot) > 0)
 	{
-		szString.append(gDLL->getText("TXT_KEY_PLOT_IMPROVEMENT_BECOMES_TURNS", GC.getInfo(kTempChangesMap.getRealImprovementType(kPlot)).getDescription(), kTempChangesMap.getTempImprovementTimer(kPlot)));
+		ImprovementTypes const eReal = kTempChangesMap.getRealImprovementType(kPlot);
+		if (eReal != NO_IMPROVEMENT)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_IMPROVEMENT_BECOMES_TURNS", GC.getInfo(eReal).getDescription(), kTempChangesMap.getTempImprovementTimer(kPlot)));
+		}
+		else if (kPlot.isImproved())
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_TEMP_VANISHES_TURNS", GC.getInfo(kPlot.getImprovementType()).getDescription(), kTempChangesMap.getTempImprovementTimer(kPlot)));
+		}
 	}
 	if (kTempChangesMap.getTempRouteTimer(kPlot) > 0)
 	{
-		szString.append(gDLL->getText("TXT_KEY_PLOT_ROUTE_BECOMES_TURNS", GC.getInfo(kTempChangesMap.getRealRouteType(kPlot)).getDescription(), kTempChangesMap.getTempRouteTimer(kPlot)));
+		RouteTypes const eReal = kTempChangesMap.getRealRouteType(kPlot);
+		if (eReal != NO_ROUTE)
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_ROUTE_BECOMES_TURNS", GC.getInfo(eReal).getDescription(), kTempChangesMap.getTempRouteTimer(kPlot)));
+		}
+		else if (kPlot.isRoute())
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_TEMP_VANISHES_TURNS", GC.getInfo(kPlot.getRouteType()).getDescription(), kTempChangesMap.getTempRouteTimer(kPlot)));
+		}
+	}
+	/*	A plot that is part of the world's change also says which change that
+		is and how fast it is fading right now, since the turn counts above
+		assume the normal pace of 100%. */
+	{
+		PlotChangeAxisTypes const eWorldAxis = kTempChangesMap.getWorldAxis();
+		if (eWorldAxis != NO_PLOT_CHANGE_AXIS &&
+			((kTempChangesMap.getTempTerrainTimer(kPlot) > 0 &&
+			kTempChangesMap.getTerrainAxis(kPlot) == eWorldAxis) ||
+			(kTempChangesMap.getTempFeatureTimer(kPlot) > 0 &&
+			kTempChangesMap.getFeatureAxis(kPlot) == eWorldAxis)))
+		{
+			szString.append(NEWLINE);
+			szString.append(gDLL->getText("TXT_KEY_PLOT_WORLD_FADE", GC.getInfo(eWorldAxis).getDescription(), kTempChangesMap.getWorldFadeRate()));
+		}
 	}
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 }

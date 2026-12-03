@@ -62,6 +62,11 @@ public:
 	SeaLevelTypes getSeaLevel();
 	int getNumCustomMapOptions();
 	CustomMapOptionTypes getCustomMapOption(int iOption);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	int applyWorldPlotChangeAxis(int /*PlotChangeAxisTypes*/ eAxis, int iTurnsPercent);
+	int /*PlotChangeAxisTypes*/ getWorldPlotChangeAxis();
+	int getWorldFadeRate();
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	std::wstring getNonDefaultCustomMapOptionDesc(int iOption); // advc.190b
 	std::wstring getSettingsString(); // advc.savem
 	int getNumBonuses(int /* BonusTypes */ eIndex);

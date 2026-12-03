@@ -2055,6 +2055,23 @@ void CvPlot::setMaxVisibilityRangeCache()
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 void CvPlot::setTempTerrainType(TerrainTypes eNewValue, int iTimer)
 {
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	A change with no turns to run would stay for good while leaving a
+		stale original on record. And a change across the land/water line
+		makes setTerrainType change the plot type, which wipes the plot. */
+	if (eNewValue == NO_TERRAIN || iTimer <= 0 ||
+		GC.getInfo(eNewValue).isWater() != isWater())
+	{
+		FErrorMsg("Invalid temporary terrain change");
+		return;
+	}
+	// Asking for the real terrain back is the same as ending the change
+	if (isTempTerrain() && eNewValue == getRealTerrainType())
+	{
+		clearTempTerrain();
+		return;
+	}
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	if (eNewValue != getTerrainType())
 	{
 		PlotTempChangeMap& kTempChangesMap = GC.getMap().getPlotTempChangeMap();
@@ -2067,6 +2084,13 @@ void CvPlot::setTempTerrainType(TerrainTypes eNewValue, int iTimer)
 		
 		kTempChangesMap.setTempTerrainType(kPlot, eNewValue);
 		kTempChangesMap.setTempTerrainTimer(kPlot, iTimer);
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+		/*	A plain timed change takes the plot out of any staged change it
+			was part of. That is how a spell ends the world's winter on a
+			plot for good: when the spell's timer runs out, the real terrain
+			returns. */
+		kTempChangesMap.setTerrainStage(kPlot, NO_PLOT_CHANGE_AXIS, 0, 0);
+		// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 		
 		setTerrainType(eNewValue);
 	}
@@ -2074,6 +2098,19 @@ void CvPlot::setTempTerrainType(TerrainTypes eNewValue, int iTimer)
 
 void CvPlot::setTempFeatureType(FeatureTypes eFeature, int iVariety, int iTimer)
 {
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	if (iTimer <= 0)
+	{
+		FErrorMsg("Invalid temporary feature change");
+		return;
+	}
+	if (isTempFeature() && eFeature == getRealFeatureType() &&
+		(iVariety < 0 || eFeature == NO_FEATURE || iVariety == getRealFeatureVariety()))
+	{
+		clearTempFeature();
+		return;
+	}
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	// XANA: 10-31-2026 Honor explicit temporary feature variety changes (ChatGPT)
 	if (eFeature != getFeatureType() ||
 		(eFeature != NO_FEATURE && iVariety >= 0 && iVariety != getFeatureVariety() &&
@@ -2089,6 +2126,8 @@ void CvPlot::setTempFeatureType(FeatureTypes eFeature, int iVariety, int iTimer)
 		
 		kTempChangesMap.setTempFeatureType(kPlot, eFeature, iVariety);
 		kTempChangesMap.setTempFeatureTimer(kPlot, iTimer);
+		// XANA: 12-03-2026 World Fade: see setTempTerrainType
+		kTempChangesMap.setFeatureStage(kPlot, NO_PLOT_CHANGE_AXIS, 0, 0);
 		
 		setFeatureType(eFeature, iVariety);
 	}
@@ -2189,6 +2228,256 @@ void CvPlot::changeTempRouteTimer(int iChange, bool bIgnoreNoPlotTempChange) con
 	GC.getMap().getPlotTempChangeMap().changeTempRouteTimer(*this, iChange);
 }
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
+
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+TerrainTypes CvPlot::getRealTerrainType() const
+{
+	PlotTempChangeMap const& kTempChanges = GC.getMap().getPlotTempChangeMap();
+	if (kTempChanges.getTempTerrainTimer(*this) > 0)
+	{
+		TerrainTypes const eReal = kTempChanges.getRealTerrainType(*this);
+		if (eReal != NO_TERRAIN)
+			return eReal;
+	}
+	return getTerrainType();
+}
+
+
+FeatureTypes CvPlot::getRealFeatureType() const
+{
+	PlotTempChangeMap const& kTempChanges = GC.getMap().getPlotTempChangeMap();
+	if (kTempChanges.getTempFeatureTimer(*this) > 0)
+		return kTempChanges.getRealFeatureType(*this).first; // NO_FEATURE is a valid original
+	return getFeatureType();
+}
+
+
+int CvPlot::getRealFeatureVariety() const
+{
+	PlotTempChangeMap const& kTempChanges = GC.getMap().getPlotTempChangeMap();
+	if (kTempChanges.getTempFeatureTimer(*this) > 0)
+		return kTempChanges.getRealFeatureType(*this).second;
+	return getFeatureVariety();
+}
+
+
+int CvPlot::getTempTerrainTimer() const
+{
+	return GC.getMap().getPlotTempChangeMap().getTempTerrainTimer(*this);
+}
+
+
+int CvPlot::getTempFeatureTimer() const
+{
+	return GC.getMap().getPlotTempChangeMap().getTempFeatureTimer(*this);
+}
+
+
+void CvPlot::clearTempTerrain()
+{
+	if (!isTempTerrain())
+		return;
+	TerrainTypes const eReal = getRealTerrainType();
+	GC.getMap().getPlotTempChangeMap().endTerrainChange(*this);
+	setTerrainType(eReal);
+}
+
+
+void CvPlot::clearTempFeature()
+{
+	if (!isTempFeature())
+		return;
+	FeatureTypes const eReal = getRealFeatureType();
+	int const iVariety = getRealFeatureVariety();
+	GC.getMap().getPlotTempChangeMap().endFeatureChange(*this);
+	setFeatureType(eReal, iVariety);
+}
+
+
+void CvPlot::setPermanentTerrainType(TerrainTypes eNewValue, bool bRecalculate,
+	bool bRebuildGraphics)
+{
+	if (isTempTerrain() && eNewValue != NO_TERRAIN)
+	{
+		/*	A temporary change never crosses the land/water line, so if the
+			lasting one does, the temporary one has to go first. */
+		if (GC.getInfo(eNewValue).isWater() != isWater())
+			clearTempTerrain();
+		else
+		{	/*	The plot keeps showing its temporary terrain. A staged change
+				will work out its remaining steps from the new real terrain. */
+			GC.getMap().getPlotTempChangeMap().setRealTerrainType(*this, eNewValue);
+			return;
+		}
+	}
+	setTerrainType(eNewValue, bRecalculate, bRebuildGraphics);
+}
+
+
+void CvPlot::setPermanentFeatureType(FeatureTypes eNewValue, int iVariety)
+{
+	if (isTempFeature())
+	{
+		GC.getMap().getPlotTempChangeMap().setRealFeatureType(*this, eNewValue, iVariety);
+		return;
+	}
+	setFeatureType(eNewValue, iVariety);
+}
+
+void CvPlot::noteTerrainSet(TerrainTypes eNewValue)
+{
+	if (!GC.getMap().hasPlotTempChangeMap()) // the map is being torn down or set up
+		return;
+	PlotTempChangeMap& kTempChanges = GC.getMap().getPlotTempChangeMap();
+	if (kTempChanges.getTempTerrainTimer(*this) > 0 &&
+		kTempChanges.getTempTerrainType(*this) != eNewValue)
+	{
+		kTempChanges.endTerrainChange(*this);
+	}
+}
+
+
+void CvPlot::noteFeatureSet(FeatureTypes eNewValue)
+{
+	if (!GC.getMap().hasPlotTempChangeMap())
+		return;
+	PlotTempChangeMap& kTempChanges = GC.getMap().getPlotTempChangeMap();
+	if (kTempChanges.getTempFeatureTimer(*this) > 0 &&
+		kTempChanges.getTempFeatureType(*this) != eNewValue)
+	{
+		kTempChanges.endFeatureChange(*this);
+	}
+}
+
+/*	Walks up to iDepth steps along the axis' terrain table, starting from the
+	real terrain. The walk stops early where the table has no further entry,
+	so a plot that can only take one step (Tundra to Snow, say) simply shows
+	that one step for all stages. A step across the land/water line is never
+	taken; see setTempTerrainType. */
+TerrainTypes CvPlot::getAxisTerrain(PlotChangeAxisTypes eAxis, int iDepth,
+	TerrainTypes eReal) const
+{
+	if (eAxis == NO_PLOT_CHANGE_AXIS || eReal == NO_TERRAIN)
+		return eReal;
+	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(eAxis);
+	TerrainTypes eStaged = eReal;
+	for (int i = 0; i < iDepth; i++)
+	{
+		TerrainTypes const eNext = kAxis.getReplacementTerrain(eStaged);
+		if (eNext == NO_TERRAIN || eNext == eStaged ||
+			GC.getInfo(eNext).isWater() != isWater())
+		{
+			break;
+		}
+		eStaged = eNext;
+	}
+	return eStaged;
+}
+
+/*	The same for the feature. One step can replace the feature, take it away
+	or, on a plot that has none, grow the one that the axis names for the real
+	terrain. A step is only taken if the resulting feature can stand on this
+	plot as far as things that don't change are concerned (real terrain,
+	hills, rivers, peak). That keeps the walk the same every time it is
+	repeated for the same plot, which the staged expiry relies on. */
+FeatureTypes CvPlot::getAxisFeature(PlotChangeAxisTypes eAxis, int iDepth,
+	FeatureTypes eReal, TerrainTypes eRealTerrain) const
+{
+	if (eAxis == NO_PLOT_CHANGE_AXIS)
+		return eReal;
+	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(eAxis);
+	FeatureTypes eStaged = eReal;
+	for (int i = 0; i < iDepth; i++)
+	{
+		FeatureTypes eNext = NO_FEATURE;
+		if (eStaged == NO_FEATURE)
+		{
+			if (eRealTerrain != NO_TERRAIN)
+				eNext = kAxis.getTerrainFeatureGrowth(eRealTerrain);
+			if (eNext == NO_FEATURE)
+				break; // nothing grows here
+		}
+		else if (!kAxis.isFeatureRemoved(eStaged))
+		{
+			eNext = kAxis.getReplacementFeature(eStaged);
+			if (eNext == NO_FEATURE || eNext == eStaged)
+				break; // no rule for this feature
+		}
+		if (eNext != NO_FEATURE)
+		{
+			CvFeatureInfo const& kNext = GC.getInfo(eNext);
+			if (isPeak() || isWater() ||
+				(eRealTerrain != NO_TERRAIN && !kNext.isTerrain(eRealTerrain)) ||
+				(kNext.isRequiresFlatlands() && isHills()) ||
+				(kNext.isNoRiver() && isRiver()) ||
+				(kNext.isRequiresRiver() && !isRiver()))
+			{
+				break;
+			}
+		}
+		eStaged = eNext;
+	}
+	return eStaged;
+}
+
+
+bool CvPlot::applyPlotChangeAxis(PlotChangeAxisTypes eAxis, int iDepth, int iStageTurns)
+{
+	if (eAxis == NO_PLOT_CHANGE_AXIS || iDepth <= 0 || iStageTurns <= 0 || isWater())
+		return false;
+	PlotTempChangeMap& kTempChanges = GC.getMap().getPlotTempChangeMap();
+	/*	Always start from the real state, so that an axis laid over an earlier
+		temporary change replaces that change instead of adding to it. */
+	TerrainTypes const eRealTerrain = getRealTerrainType();
+	FeatureTypes const eRealFeature = getRealFeatureType();
+	int const iRealVariety = getRealFeatureVariety();
+	TerrainTypes const eTerrain = getAxisTerrain(eAxis, iDepth, eRealTerrain);
+	FeatureTypes eFeature = getAxisFeature(eAxis, iDepth, eRealFeature, eRealTerrain);
+	if (eRealFeature == NO_FEATURE && eFeature != NO_FEATURE)
+	{
+		/*	Growth onto an empty plot. Not every plot takes part, and a plot
+			with a city or with something else in the way doesn't either.
+			This is decided once, here; the stages that follow only repeat
+			the walk along the axis. */
+		int const iPercent = GC.getInfo(eAxis).getFeatureGrowthPercent();
+		// Map setup has its own random number generator
+		int const iRoll = (GC.getGame().isFinalInitialized() ?
+				SyncRandNum(100) : MapRandNum(100));
+		if (iRoll >= iPercent || isCity() ||
+			(!isTempFeature() && !canHaveFeature(
+			getAxisFeature(eAxis, 1, NO_FEATURE, eRealTerrain))))
+		{
+			eFeature = NO_FEATURE;
+		}
+	}
+	bool bChanged = false;
+	if (eTerrain != eRealTerrain)
+	{
+		if (!isTempTerrain())
+			kTempChanges.setRealTerrainType(*this, eRealTerrain);
+		kTempChanges.setTempTerrainType(*this, eTerrain);
+		kTempChanges.setTempTerrainTimer(*this, iStageTurns);
+		kTempChanges.setTerrainStage(*this, eAxis, iDepth, iStageTurns);
+		setTerrainType(eTerrain);
+		bChanged = true;
+	}
+	else if (isTempTerrain())
+		clearTempTerrain(); // the axis leaves this terrain alone
+	if (eFeature != eRealFeature)
+	{
+		if (!isTempFeature())
+			kTempChanges.setRealFeatureType(*this, eRealFeature, iRealVariety);
+		kTempChanges.setTempFeatureType(*this, eFeature, -1);
+		kTempChanges.setTempFeatureTimer(*this, iStageTurns);
+		kTempChanges.setFeatureStage(*this, eAxis, iDepth, iStageTurns);
+		setFeatureType(eFeature, -1);
+		bChanged = true;
+	}
+	else if (isTempFeature())
+		clearTempFeature();
+	return bChanged;
+}
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 void CvPlot::updateSeeFromSight(bool bIncrement, bool bUpdatePlotGroups)
 {
@@ -4666,6 +4955,7 @@ void CvPlot::setTerrainType(TerrainTypes eNewValue, bool bRecalculate, bool bReb
 	if (bUpdateSight)
 		updateSeeFromSight(false, true);
 
+	noteTerrainSet(eNewValue); // XANA: 12-03-2026 World Fade
 	m_eTerrainType = eNewValue;
 
 	updateImpassable(); // advc.opt
@@ -4720,6 +5010,7 @@ void CvPlot::setFeatureType(FeatureTypes eNewValue, int iVariety)
 	if (bUpdateSight)
 		updateSeeFromSight(false, true);
 
+	noteFeatureSet(eNewValue); // XANA: 12-03-2026 World Fade
 	m_eFeatureType = eNewValue;
 	m_iFeatureVariety = iVariety;
 
@@ -5299,8 +5590,16 @@ bool CvPlot::isHabitable(bool bIgnoreSea) const
 {
 	if (getTerrainType() == NO_TERRAIN) // Can be called during map gen
 		return false;
-	if (calculateNatureYield(YIELD_FOOD, NO_TEAM, false, true) <= 0)
-		return false;
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	Land that is only barren for the time being still counts. Otherwise a
+		world under snow would have no barbarians and no fish shelves. The
+		view must end before the recursion below, since views don't nest. */
+	{
+		RealPlotView realView(*this, 0);
+		if (calculateNatureYield(YIELD_FOOD, NO_TEAM, false, true) <= 0)
+			return false;
+	}
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	if (!isWater() || isLake())
 		return true;
 	if (bIgnoreSea)
@@ -7070,6 +7369,13 @@ void CvPlot::setScriptData(const char* szNewValue)
 void CvPlot::doFeature()
 {
 	PROFILE_FUNC();
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	A plot under a temporary change is left out of natural growth and
+		decay: what would grow or wither here depends on a terrain and a
+		feature that are about to go away again. */
+	if (isTempTerrain() || isTempFeature())
+		return;
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 	if (isFeature())
 	{
@@ -7096,7 +7402,10 @@ void CvPlot::doFeature()
 			int iProbability = 0;
 			FOR_EACH_ORTH_ADJ_PLOT(*this)
 			{
-				if (pAdj->getFeatureType() != eLoopFeature)
+				/*	XANA: 12-03-2026 World Fade: only a neighbor's real feature
+					spreads. A wood that is there for a while mustn't seed
+					woods that stay. */
+				if (pAdj->getRealFeatureType() != eLoopFeature)
 					continue;
 				if (pAdj->isImproved())
 				{

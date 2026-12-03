@@ -171,6 +171,25 @@ CustomMapOptionTypes CyMap::getCustomMapOption(int iOption)
 {
 	return m_kMap.getCustomMapOption(iOption);
 }
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+int CyMap::applyWorldPlotChangeAxis(int eAxis, int iTurnsPercent)
+{
+	// Python gets the id from gc.getInfoTypeForString, which says -1 for an unknown name
+	if (eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos())
+		return 0;
+	return m_kMap.applyWorldPlotChangeAxis((PlotChangeAxisTypes)eAxis, iTurnsPercent);
+}
+
+int CyMap::getWorldPlotChangeAxis()
+{
+	return m_kMap.getWorldPlotChangeAxis();
+}
+
+int CyMap::getWorldFadeRate()
+{
+	return m_kMap.getWorldFadeRate();
+}
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 // advc.190b:
 std::wstring CyMap::getNonDefaultCustomMapOptionDesc(int iOption)
 {

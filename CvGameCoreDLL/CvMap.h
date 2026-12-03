@@ -563,7 +563,18 @@ public: // advc: made several functions const
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 	PlotTempChangeMap const& getPlotTempChangeMap() const { return *m_pTempChangesMap; }
 	PlotTempChangeMap& getPlotTempChangeMap() { return *m_pTempChangesMap; }
+	// XANA: 12-03-2026 World Fade: false between CvMap::uninit and the end of reset
+	bool hasPlotTempChangeMap() const { return (m_pTempChangesMap != NULL); }
 	// XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	/*	Lays a staged change along eAxis over all land and makes it the
+		world's change, whose pace the axis' fade-rate rules then govern.
+		iTurnsPercent scales the stage lengths that the axis gives in XML.
+		Returns the number of plots that were changed.						// Exposed to Python */
+	int applyWorldPlotChangeAxis(PlotChangeAxisTypes eAxis, int iTurnsPercent = 100);
+	PlotChangeAxisTypes getWorldPlotChangeAxis() const;							// Exposed to Python
+	int getWorldFadeRate() const;												// Exposed to Python
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	/*	<advc.002a> Set through BUG options, but I worry that accessing those
 		while redrawing the minimap plot for plot would be too slow.
 		Let BUG cache the settings here whenever they change. */

@@ -52,6 +52,11 @@ void CyMapPythonInterface()
 		.def("getSeaLevel", &CyMap::getSeaLevel, "SeaLevelTypes () - sealevel of the world")
 
 		.def("getNumCustomMapOptions", &CyMap::getNumCustomMapOptions, "int () - number of custom map settings")
+		/* XANA: 12-03-2026 World Fade */
+		.def("applyWorldPlotChangeAxis", &CyMap::applyWorldPlotChangeAxis, "int (PlotChangeAxisTypes eAxis, int iTurnsPercent) - lays a staged change over all land; returns the number of plots changed")
+		.def("getWorldPlotChangeAxis", &CyMap::getWorldPlotChangeAxis, "int () - the whole-map change that is fading, or -1")
+		.def("getWorldFadeRate", &CyMap::getWorldFadeRate, "int () - percent of the normal pace")
+		/* XANA: 12-03-2026 World Fade */
 		.def("getCustomMapOption", &CyMap::getCustomMapOption, "CustomMapOptionTypes () - user defined map setting at this option id")
 		// advc.190b:
 		.def("getNonDefaultCustomMapOptionDesc", &CyMap::getNonDefaultCustomMapOptionDesc, "wstring (int)")

@@ -123,7 +123,26 @@ m_paeReplacementTerrainTypes(NULL),
 m_paeReplacementFeatureTypes(NULL),
 m_paeReplacementBonusTypes(NULL),
 m_paeReplacementImprovementTypes(NULL),
-m_paeReplacementRouteTypes(NULL)
+m_paeReplacementRouteTypes(NULL),
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+m_pabFeatureRemoved(NULL),
+m_paeTerrainFeatureGrowthTypes(NULL),
+m_iFeatureGrowthPercent(100),
+m_iWorldDepth(1),
+m_iHearthDepth(1),
+m_iHearthRadius(0),
+m_iStageTurnsBase(10),
+m_iStageTurnsPerDistancePercent(0),
+m_iStageTurnsJitter(0),
+m_iStageTurnsMax(50),
+m_iFadeRateBase(100),
+m_iFadeRateWarModifier(0),
+m_iFadeRatePeaceBonus(0),
+m_iFadeRateScoreLeadModifier(0),
+m_iFadeRateRandom(0),
+m_iFadeRateMin(0),
+m_iFadeRateMax(200)
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 {}
 
 CvPlotChangeAxisInfo::~CvPlotChangeAxisInfo()
@@ -133,7 +152,25 @@ CvPlotChangeAxisInfo::~CvPlotChangeAxisInfo()
 	SAFE_DELETE_ARRAY(m_paeReplacementBonusTypes);
 	SAFE_DELETE_ARRAY(m_paeReplacementImprovementTypes);
 	SAFE_DELETE_ARRAY(m_paeReplacementRouteTypes);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	SAFE_DELETE_ARRAY(m_pabFeatureRemoved);
+	SAFE_DELETE_ARRAY(m_paeTerrainFeatureGrowthTypes);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 }
+
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+bool CvPlotChangeAxisInfo::isFeatureRemoved(int i) const
+{
+	FAssertBounds(0, GC.getNumFeatureInfos(), i);
+	return m_pabFeatureRemoved ? m_pabFeatureRemoved[i] : false;
+}
+
+FeatureTypes CvPlotChangeAxisInfo::getTerrainFeatureGrowth(int i) const
+{
+	FAssertBounds(0, GC.getNumTerrainInfos(), i);
+	return m_paeTerrainFeatureGrowthTypes ? m_paeTerrainFeatureGrowthTypes[i] : NO_FEATURE;
+}
+// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 TerrainTypes CvPlotChangeAxisInfo::getReplacementTerrain(int i) const
 {
@@ -241,6 +278,43 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		}
 		SAFE_DELETE_ARRAY(pszClassNames);
 	}
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+	// Pairs of a feature and 1: one step along the axis takes that feature away
+	pXML->SetVariableListTagPair(&m_pabFeatureRemoved, "FeatureRemovals", GC.getNumFeatureInfos());
+	// Pairs of a terrain and the feature that one step grows on its empty plots
+	pXML->SetVariableListTagPair(&pszClassNames, "TerrainFeatureGrowths", GC.getNumTerrainInfos());
+	if (pszClassNames != NULL)
+	{
+		m_paeTerrainFeatureGrowthTypes = new FeatureTypes[GC.getNumTerrainInfos()];
+		FOR_EACH_ENUM(Terrain)
+		{
+			if (!pszClassNames[eLoopTerrain].isEmpty())
+			{
+				m_paeTerrainFeatureGrowthTypes[eLoopTerrain] = static_cast<FeatureTypes>(pXML->FindInInfoClass(pszClassNames[eLoopTerrain]));
+			}
+			else m_paeTerrainFeatureGrowthTypes[eLoopTerrain] = NO_FEATURE;
+		}
+		SAFE_DELETE_ARRAY(pszClassNames);
+	}
+	/*	All of these are optional. Passing the current value as the default
+		keeps the constructor's value when a tag is absent and tells the
+		loader not to treat the absence as an error. */
+	pXML->GetChildXmlValByName(&m_iFeatureGrowthPercent, "iFeatureGrowthPercent", m_iFeatureGrowthPercent);
+	pXML->GetChildXmlValByName(&m_iWorldDepth, "iWorldDepth", m_iWorldDepth);
+	pXML->GetChildXmlValByName(&m_iHearthDepth, "iHearthDepth", m_iHearthDepth);
+	pXML->GetChildXmlValByName(&m_iHearthRadius, "iHearthRadius", m_iHearthRadius);
+	pXML->GetChildXmlValByName(&m_iStageTurnsBase, "iStageTurnsBase", m_iStageTurnsBase);
+	pXML->GetChildXmlValByName(&m_iStageTurnsPerDistancePercent, "iStageTurnsPerDistancePercent", m_iStageTurnsPerDistancePercent);
+	pXML->GetChildXmlValByName(&m_iStageTurnsJitter, "iStageTurnsJitter", m_iStageTurnsJitter);
+	pXML->GetChildXmlValByName(&m_iStageTurnsMax, "iStageTurnsMax", m_iStageTurnsMax);
+	pXML->GetChildXmlValByName(&m_iFadeRateBase, "iFadeRateBase", m_iFadeRateBase);
+	pXML->GetChildXmlValByName(&m_iFadeRateWarModifier, "iFadeRateWarModifier", m_iFadeRateWarModifier);
+	pXML->GetChildXmlValByName(&m_iFadeRatePeaceBonus, "iFadeRatePeaceBonus", m_iFadeRatePeaceBonus);
+	pXML->GetChildXmlValByName(&m_iFadeRateScoreLeadModifier, "iFadeRateScoreLeadModifier", m_iFadeRateScoreLeadModifier);
+	pXML->GetChildXmlValByName(&m_iFadeRateRandom, "iFadeRateRandom", m_iFadeRateRandom);
+	pXML->GetChildXmlValByName(&m_iFadeRateMin, "iFadeRateMin", m_iFadeRateMin);
+	pXML->GetChildXmlValByName(&m_iFadeRateMax, "iFadeRateMax", m_iFadeRateMax);
+	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	
 	return true;
 }
