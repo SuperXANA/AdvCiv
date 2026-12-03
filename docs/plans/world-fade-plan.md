@@ -1,9 +1,17 @@
 # World Fade plan: starting the Equus map under a temporary climate
 
 Prepared 2026-12-03 on `PlotTimerDraft-ChatGPT` (AdvCiv overlay) with the
-`PyEquusExpandedMap` branch of MLPCiv read alongside. Nothing in this plan has
-been implemented. Compile problems listed here were found by reading the
-source; no compiler was run.
+`PyEquusExpandedMap` branch of MLPCiv read alongside.
+
+**Status (2026-12-03, later the same day):** implemented on
+`PlotChangeAxisWorldFade` (AdvCiv) and `PyEquusStartingAges` (MLPCiv). What
+was built, what the MSVC 7.1 build and the host tests showed and what still
+needs a playtest is in `docs/reviews/world-fade-2026-12-03.md`. The text below
+is the plan as written before the work; where the two differ, the review is
+right. Two differences worth knowing: global warming skips plots under a
+temporary change instead of writing to their real layer, and the AI reads the
+real map through a scoped view (`RealPlotView`) rather than through a new
+parameter on `calculateNatureYield`.
 
 ## Goal
 
