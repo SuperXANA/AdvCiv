@@ -31,7 +31,7 @@ ASan/UBSan.
 
 | Test | Result |
 |---|---|
-| `tests/world-fade/check.py` | 366 checks: axis walk, two-stage expiry, world pass with hearth, speed scaling, war/score/random pace, plain timer over a world plot, lasting changes, real view, save round trip, outside writes, cities over hidden features |
+| `tests/world-fade/check.py` | 356 checks: axis walk, two-stage expiry, world pass with hearth, speed scaling, war/score/random pace, plain timer over a world plot, lasting changes, real view, save round trip, outside writes, cities over hidden features |
 | `tests/plot-timers/check.py` | pass |
 | `tests/plot-restoration/check.py` | 3,744 sequences |
 | `tests/plot-variety/check.py` | 1,975 sequences, negative control detected |
