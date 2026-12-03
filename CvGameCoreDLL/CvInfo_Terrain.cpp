@@ -214,7 +214,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		m_paeReplacementTerrainTypes = new TerrainTypes[GC.getNumTerrainInfos()];
 		FOR_EACH_ENUM(Terrain)
 		{
-			if (!pszClassNames[eLoopTerrain].isEmpty())
+			if (!pszClassNames[eLoopTerrain].empty())
 			{
 				m_paeReplacementTerrainTypes[eLoopTerrain] = static_cast<TerrainTypes>(pXML->FindInInfoClass(pszClassNames[eLoopTerrain]));
 			}
@@ -228,7 +228,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		m_paeReplacementFeatureTypes = new FeatureTypes[GC.getNumFeatureInfos()];
 		FOR_EACH_ENUM(Feature)
 		{
-			if (!pszClassNames[eLoopFeature].isEmpty())
+			if (!pszClassNames[eLoopFeature].empty())
 			{
 				m_paeReplacementFeatureTypes[eLoopFeature] = static_cast<FeatureTypes>(pXML->FindInInfoClass(pszClassNames[eLoopFeature]));
 			}
@@ -242,7 +242,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		m_paeReplacementBonusTypes = new BonusTypes[GC.getNumBonusInfos()];
 		FOR_EACH_ENUM(Bonus)
 		{
-			if (!pszClassNames[eLoopBonus].isEmpty())
+			if (!pszClassNames[eLoopBonus].empty())
 			{
 				m_paeReplacementBonusTypes[eLoopBonus] = static_cast<BonusTypes>(pXML->FindInInfoClass(pszClassNames[eLoopBonus]));
 			}
@@ -256,7 +256,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		m_paeReplacementImprovementTypes = new ImprovementTypes[GC.getNumImprovementInfos()];
 		FOR_EACH_ENUM(Improvement)
 		{
-			if (!pszClassNames[eLoopImprovement].isEmpty())
+			if (!pszClassNames[eLoopImprovement].empty())
 			{
 				m_paeReplacementImprovementTypes[eLoopImprovement] = static_cast<ImprovementTypes>(pXML->FindInInfoClass(pszClassNames[eLoopImprovement]));
 			}
@@ -270,7 +270,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		m_paeReplacementRouteTypes = new RouteTypes[GC.getNumRouteInfos()];
 		FOR_EACH_ENUM(Route)
 		{
-			if (!pszClassNames[eLoopRoute].isEmpty())
+			if (!pszClassNames[eLoopRoute].empty())
 			{
 				m_paeReplacementRouteTypes[eLoopRoute] = static_cast<RouteTypes>(pXML->FindInInfoClass(pszClassNames[eLoopRoute]));
 			}
@@ -288,7 +288,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		m_paeTerrainFeatureGrowthTypes = new FeatureTypes[GC.getNumTerrainInfos()];
 		FOR_EACH_ENUM(Terrain)
 		{
-			if (!pszClassNames[eLoopTerrain].isEmpty())
+			if (!pszClassNames[eLoopTerrain].empty())
 			{
 				m_paeTerrainFeatureGrowthTypes[eLoopTerrain] = static_cast<FeatureTypes>(pXML->FindInInfoClass(pszClassNames[eLoopTerrain]));
 			}
