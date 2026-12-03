@@ -29,6 +29,94 @@ jobs:
     env:
       BUILD_TOKEN: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.configuration }}-${{ github.sha }}
 
+      # Host-side backup of the RAM disk workspace, shared by two steps:
+      #  * "Prepare CvGameCoreDLL Sources" runs it BEFORE the source sync, so the
+      #    previous build's files are archived before rsync overwrites them.
+      #  * "Back Up Finished Build" runs it right after a build, while the
+      #    DLL/PDB still exist (the cleanup step wipes them afterwards).
+      # The RAM disk is one shared directory per builder, so without this every
+      # build silently replaces the sources, logs and binaries of the one before.
+      #
+      # The caller prepends one line, "$NewBuildKey = '<key>'":
+      #  * non-empty: back up the old contents, scrub them, then stamp the
+      #    workspace as belonging to the build that is about to be synced in.
+      #  * empty: back up only; the workspace stays owned by the current build.
+      #
+      # The backup folder is named after the build that PRODUCED the files, not
+      # the build that is about to replace them. That name comes from a stamp
+      # file kept in the workspace, because an incoming job cannot otherwise
+      # know which ref/commit the files already on the RAM disk belong to.
+      PS_BACKUP_CODE: |
+        $ErrorActionPreference = 'Stop'
+        Set-StrictMode -Version 2.0
+        try {
+          $root = 'R:\CvGameCoreDLL'
+          $projectDir = Join-Path $root 'Project'
+          $backupRoot = 'C:\Civ4SDK\Civ4BuildBackups'
+          $stampPath = Join-Path $projectDir 'build-backup-stamp.txt'
+          if (-not (Test-Path -LiteralPath $projectDir -PathType Container)) {
+            throw ('Builder workspace ' + $projectDir + ' is missing; backup refused.')
+          }
+          # A running compiler holds files open and is still writing outputs.
+          $busy = @(Get-Process cl,link,nmake,MSBuild,fastdep -ErrorAction SilentlyContinue)
+          if ($busy.Count -ne 0) {
+            throw 'Windows builder is still compiling; backup refused.'
+          }
+          # Which build owns the files currently on the RAM disk? The key ends up
+          # in a path, so anything outside a strict character set is rejected.
+          $key = $null
+          if (Test-Path -LiteralPath $stampPath -PathType Leaf) {
+            $key = ([string](@(Get-Content -LiteralPath $stampPath) + '')[0]).Trim()
+            if ($key -notmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,159}$') { $key = $null }
+          }
+          if (-not $key) {
+            # No usable stamp: files left by a build from before this backup
+            # existed. Keep them anyway, under a timestamped name.
+            $sourceExtensions = @('.c', '.cpp', '.h', '.inl')
+            $leftovers = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { -not $_.PSIsContainer -and $sourceExtensions -contains $_.Extension.ToLowerInvariant() })
+            if ($leftovers.Count -ne 0) {
+              $key = 'unstamped_' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + 'Z'
+            }
+          }
+          if ($key) {
+            $dest = Join-Path $backupRoot $key
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            # Copy sources, Project files, logs, DLL and PDB. Compiler
+            # intermediates are skipped: they are rebuilt by every build and are
+            # by far the largest files, so keeping them would fill C: quickly.
+            # Never add /MIR or /PURGE here: the same folder is topped up twice
+            # (after the build and again before the next sync), and by the second
+            # pass the cleanup step has already removed the DLL from the RAM disk.
+            & robocopy.exe $root $dest /E /COPY:DAT /R:2 /W:2 /XJ /XF *.obj *.pch *.ilk *.idb /NP /NFL /NDL /NJH
+            # Robocopy exit codes are a bit mask; 8 and above mean a failed copy.
+            if ($LASTEXITCODE -ge 8) {
+              throw ('Backup to ' + $dest + ' failed (robocopy exit code ' + $LASTEXITCODE + ').')
+            }
+            [Console]::WriteLine('Backed up ' + $root + ' to ' + $dest)
+          } else {
+            [Console]::WriteLine('Nothing to back up in ' + $root)
+          }
+          if ($NewBuildKey) {
+            # Everything from the previous build is now safe on C:. Remove its
+            # outputs and logs so that, if this job dies before its own build
+            # starts, they are not later archived under this job's name.
+            foreach ($dir in @('Release', 'Debug', 'temp_files', 'obj')) {
+              $outputDir = Join-Path $projectDir $dir
+              if (Test-Path -LiteralPath $outputDir) { Remove-Item -LiteralPath $outputDir -Recurse -Force }
+            }
+            foreach ($name in @('Build.log', 'JustErrors.log', 'JustWarnings.log', 'BuildTiming.log', 'codex-build-log-token.txt')) {
+              $stalePath = Join-Path $projectDir $name
+              if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
+            }
+            Set-Content -LiteralPath $stampPath -Encoding ASCII $NewBuildKey
+            [Console]::WriteLine('Workspace stamped for build ' + $NewBuildKey)
+          }
+          exit 0
+        } catch {
+          [Console]::Error.WriteLine($_.Exception.Message)
+          exit 1
+        }
+
     steps:
     - name: Resolve Dedicated Windows Server IP
       shell: bash
@@ -117,7 +205,32 @@ jobs:
             exit 1
           fi
           printf 'Verified Windows builder: %s (%s)\n' "$WINDOWS_HOST" "$WINDOWS_IP"
-          
+
+          # Name under which THIS build's files will be archived later on:
+          # ref name for readability, commit for identity, configuration because
+          # Release and Debug can land on the same builder, and run id/attempt so
+          # that a re-run never merges into an earlier attempt's folder.
+          # The feature commit is preferred when the workflow has one filled in;
+          # the placeholder value falls back to the commit being built.
+          KEY_SHA="$FEATURE_COMMIT_SHA"
+          if [[ ! "$KEY_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            KEY_SHA="$GITHUB_SHA"
+          fi
+          # The ref part is capped so the Windows path stays well below 260 chars.
+          BUILD_KEY=$(printf '%s' "${SAFE_REF_NAME:0:60}_${KEY_SHA}_${CONFIG}_run${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            | tr -c 'A-Za-z0-9._-' '_')
+
+          # Archive whatever the previous build left on the RAM disk before the
+          # rsync passes below delete and overwrite it. A failed backup stops the
+          # job here, so nothing is ever replaced without a copy on C:.
+          BACKUP_ENCODED=$({ printf "\$NewBuildKey = '%s'\n" "$BUILD_KEY"; printf '%s' "$PS_BACKUP_CODE"; } \
+            | iconv -t UTF-16LE | base64 -w 0)
+          if ! ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
+            "powershell.exe -EncodedCommand $BACKUP_ENCODED"; then
+            echo '::error::Backup of the previous build workspace failed; source sync refused.'
+            exit 1
+          fi
+
           # Delete stale top-level source files only. Excluded directories and
           # machine-local Project files are protected from this delete pass.
           rsync -avz --checksum --delete --blocking-io \
@@ -181,7 +294,8 @@ jobs:
           # Add commit hashes to build provenence log file
           printf '%s\n' "commit=${{ github.sha }}" "configuration=$CONFIG" "compiler=_MSC_VER_1310" "base=$BASE_COMMIT_SHA" "feature_source=$FEATURE_COMMIT_SHA" "workflow_source=$WORKFLOW_COMMIT_SHA" > build-provenance.txt
           printf '%s\n' "runner=${{ runner.name }}" "windows_host=$WINDOWS_HOST" "windows_ip=$WINDOWS_IP" \
-            "run_id=$GITHUB_RUN_ID" "run_attempt=$GITHUB_RUN_ATTEMPT" "build_token=$BUILD_TOKEN" >> build-provenance.txt
+            "run_id=$GITHUB_RUN_ID" "run_attempt=$GITHUB_RUN_ATTEMPT" "build_token=$BUILD_TOKEN" \
+            "host_backup_dir=C:\\Civ4SDK\\Civ4BuildBackups\\$BUILD_KEY" >> build-provenance.txt
           # Add hash verification to build provenance
           {
             printf '%s\n' 'source_hash_algorithm=SHA256' \
@@ -381,9 +495,23 @@ jobs:
           ./artifacts/*.log
         if-no-files-found: error
 
-    - name: Clean Up RAM Disk Build Files
+    # Runs after the uploads so a backup problem can never block the artifacts.
+    - name: Back Up Finished Build on Windows Builder
+      id: backup_build
       if: ${{ always() && steps.build.outputs.build_started == 'true' }}
-      
+      shell: bash
+      run: |
+          set -euo pipefail
+          # Empty key = back up only; the workspace keeps this build's stamp.
+          ENCODED_SCRIPT=$({ printf '%s\n' "\$NewBuildKey = ''"; printf '%s' "$PS_BACKUP_CODE"; } \
+            | iconv -t UTF-16LE | base64 -w 0)
+          ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" "powershell.exe -EncodedCommand $ENCODED_SCRIPT"
+
+    # Skipped when the backup above failed: the DLL/PDB then stay on the RAM
+    # disk, and the next job's pre-sync backup gets another chance to save them.
+    - name: Clean Up RAM Disk Build Files
+      if: ${{ always() && steps.build.outputs.build_started == 'true' && steps.backup_build.outcome == 'success' }}
+
       shell: bash
       env:
           # YAML automatically preserves this multi-line string exactly as written
