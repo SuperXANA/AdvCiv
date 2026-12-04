@@ -11374,18 +11374,63 @@
         "source_branch": "PlotChangeAxisWorldFade",
         "source_sha": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
         "selected_corrected_source": "d906365258d22a0eb611976478a25071bf29ea2c",
-        "verification": "366 host checks, existing repeat/variety/lifecycle host checks. Full overlay restores 510 baseline paths and includes 355 root compile inputs.",
+        "verification": "366 host cases plus verified native Release and Debug builds. No compiler correction required. Installed XML and Civ IV gameplay and save/reload are still unverified.",
         "native_run": {
           "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47260568595",
           "tested_candidate": "9df8ecae4eb541162a90550e88620e824fe5187c",
           "Release": 144798691969,
           "Debug": 144798692597,
-          "status": "queued_no_runner_assigned",
-          "artifacts_verified": false
+          "status": "completed",
+          "artifacts_verified": true,
+          "conclusion": "success",
+          "attempt": 1,
+          "completed_at": "2026-12-04T03:54:00Z",
+          "compiler": "MSVC 7.1 / _MSC_VER == 1310",
+          "configurations": {
+            "Release": {
+              "job_id": 144798691969,
+              "dll_artifact_id": 15806627885,
+              "source_artifact_id": 15806822629,
+              "msbuild_warnings": 0,
+              "msbuild_errors": 0,
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "bytes": 6615040,
+                "sha256": "163153603a5151e9d47c4bb08ddd0d674bd6acbbbe3773d28394a73566248228"
+              },
+              "builder_output_hashes_verified": true,
+              "root_input_count": 355,
+              "source_manifest_sha256": "4b77aff8ab00b02bc85614fbc5611f159e424c605c72d27c33105498d120670c"
+            },
+            "Debug": {
+              "job_id": 144798692597,
+              "dll_artifact_id": 15807682944,
+              "source_artifact_id": 15807797697,
+              "msbuild_warnings": 0,
+              "msbuild_errors": 0,
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "bytes": 25419776,
+                "sha256": "f5987a5b3285e4434bfbd5161cde9447043030f6c82f3624b65bae534ee6692a"
+              },
+              "builder_output_hashes_verified": true,
+              "root_input_count": 355,
+              "source_manifest_sha256": "4b77aff8ab00b02bc85614fbc5611f159e424c605c72d27c33105498d120670c",
+              "pdb": {
+                "bytes": 71306240,
+                "sha256": "a955d84c33ba3c1db8b0563a141cb87823a77cccc0ddd973ebba1ef92a761bd5"
+              }
+            }
+          },
+          "verification": "Downloaded and unpacked all four ZIPs. Read both actual MSBuild Build.log files. All 355 inputs match the expected and Windows source manifests for both jobs. Checked builder output checksums and PE32 x86 DLL headers. No Civ IV runtime validation."
         },
         "date": "2026-12-03"
       },
-      "followup_inventory_head": "9df8ecae4eb541162a90550e88620e824fe5187c"
+      "followup_inventory_head": "9df8ecae4eb541162a90550e88620e824fe5187c",
+      "tested_code_sha": "9df8ecae4eb541162a90550e88620e824fe5187c",
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47260568595",
+      "native_verification": "MSVC 7.1 Release and Debug passed. Actual logs and artifacts verified.",
+      "next_action": "Test installed paired MLPCiv map/XML and run a fresh-game several-turn save/reload before gameplay readiness."
     },
     {
       "branch": "PortalMist-ChatGPT",
@@ -15865,14 +15910,55 @@
         "source_branch": "PlotChangeAxisWorldFade",
         "source_sha": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
         "selected_corrected_source": "d906365258d22a0eb611976478a25071bf29ea2c",
-        "verification": "366 host checks, existing repeat/variety/lifecycle host checks. Full overlay restores 510 baseline paths and includes 355 root compile inputs.",
+        "verification": "366 host cases plus verified native Release and Debug builds. No compiler correction required. Installed XML and Civ IV gameplay and save/reload are still unverified.",
         "native_run": {
           "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47260568595",
           "tested_candidate": "9df8ecae4eb541162a90550e88620e824fe5187c",
           "Release": 144798691969,
           "Debug": 144798692597,
-          "status": "queued_no_runner_assigned",
-          "artifacts_verified": false
+          "status": "completed",
+          "artifacts_verified": true,
+          "conclusion": "success",
+          "attempt": 1,
+          "completed_at": "2026-12-04T03:54:00Z",
+          "compiler": "MSVC 7.1 / _MSC_VER == 1310",
+          "configurations": {
+            "Release": {
+              "job_id": 144798691969,
+              "dll_artifact_id": 15806627885,
+              "source_artifact_id": 15806822629,
+              "msbuild_warnings": 0,
+              "msbuild_errors": 0,
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "bytes": 6615040,
+                "sha256": "163153603a5151e9d47c4bb08ddd0d674bd6acbbbe3773d28394a73566248228"
+              },
+              "builder_output_hashes_verified": true,
+              "root_input_count": 355,
+              "source_manifest_sha256": "4b77aff8ab00b02bc85614fbc5611f159e424c605c72d27c33105498d120670c"
+            },
+            "Debug": {
+              "job_id": 144798692597,
+              "dll_artifact_id": 15807682944,
+              "source_artifact_id": 15807797697,
+              "msbuild_warnings": 0,
+              "msbuild_errors": 0,
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "bytes": 25419776,
+                "sha256": "f5987a5b3285e4434bfbd5161cde9447043030f6c82f3624b65bae534ee6692a"
+              },
+              "builder_output_hashes_verified": true,
+              "root_input_count": 355,
+              "source_manifest_sha256": "4b77aff8ab00b02bc85614fbc5611f159e424c605c72d27c33105498d120670c",
+              "pdb": {
+                "bytes": 71306240,
+                "sha256": "a955d84c33ba3c1db8b0563a141cb87823a77cccc0ddd973ebba1ef92a761bd5"
+              }
+            }
+          },
+          "verification": "Downloaded and unpacked all four ZIPs. Read both actual MSBuild Build.log files. All 355 inputs match the expected and Windows source manifests for both jobs. Checked builder output checksums and PE32 x86 DLL headers. No Civ IV runtime validation."
         }
       },
       "PortalMist-ChatGPT": {
