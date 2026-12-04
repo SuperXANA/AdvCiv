@@ -1178,10 +1178,12 @@ int CyGame::getNumPortals()
 
 bool CyGame::spawnPortal(int iX, int iY, int /*PlayerTypes*/ eCalibrateFor, bool bForce)
 {
+	if (eCalibrateFor < NO_PLAYER || eCalibrateFor >= MAX_PLAYERS)
+		return false;
 	if (!GC.getMap().isPlot(iX, iY))
 		return false;
 	return m_kGame.getPortals().spawnPortal(GC.getMap().getPlot(iX, iY),
-			(PlayerTypes)eCalibrateFor, bForce);
+			static_cast<PlayerTypes>(eCalibrateFor), bForce);
 }
 
 bool CyGame::removePortal(int iX, int iY)
@@ -1193,10 +1195,12 @@ bool CyGame::removePortal(int iX, int iY)
 
 bool CyGame::recalibratePortal(int iX, int iY, int /*PlayerTypes*/ eCalibrateFor)
 {
+	if (eCalibrateFor < NO_PLAYER || eCalibrateFor >= MAX_PLAYERS)
+		return false;
 	if (!GC.getMap().isPlot(iX, iY))
 		return false;
 	return m_kGame.getPortals().recalibrate(GC.getMap().getPlot(iX, iY),
-			(PlayerTypes)eCalibrateFor);
+			static_cast<PlayerTypes>(eCalibrateFor));
 } // </mlp.portal>
 // advc.250b:
 std::wstring CyGame::SPaHPointsForSettingsScreen()

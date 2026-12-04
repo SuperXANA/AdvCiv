@@ -463,6 +463,8 @@ CvPortalLeaderInfo const* PortalNetwork::getLeaderInfo(LeaderHeadTypes eLeader) 
 
 bool PortalNetwork::spawnPortal(CvPlot& kPlot, PlayerTypes eCalibrateFor, bool bForce)
 {
+	if (eCalibrateFor < NO_PLAYER || eCalibrateFor >= MAX_PLAYERS)
+		return false;
 	FeatureTypes const eFeature = getPortalFeature();
 	if (eFeature == NO_FEATURE || !isValidSite(kPlot, bForce))
 		return false;
@@ -485,6 +487,8 @@ bool PortalNetwork::removePortal(CvPlot& kPlot)
 
 bool PortalNetwork::recalibrate(CvPlot const& kPlot, PlayerTypes eCalibrateFor)
 {
+	if (eCalibrateFor < NO_PLAYER || eCalibrateFor >= MAX_PLAYERS)
+		return false;
 	int const iPortal = findPortal(kPlot.getX(), kPlot.getY());
 	if (iPortal < 0)
 		return false;
