@@ -11653,7 +11653,30 @@
             "job_id": 144883285273,
             "attempt": 1,
             "result": "Interrupted during MSBuild",
-            "evidence": "[Runner shutdown](https://github.com/SuperXANA/AdvCiv/actions/runs/47286179192/job/144883285273). GitHub job log says the runner received a shutdown signal. No Build.log or Debug artifact from attempt 1."
+            "evidence": "[Runner shutdown](https://github.com/SuperXANA/AdvCiv/actions/runs/47286179192/job/144883285273). GitHub job log says the runner received a shutdown signal. No Build.log or Debug artifact from attempt 1.",
+            "runner_interruption": {
+              "classification": "runner_infrastructure_interruption_no_compiler_verdict",
+              "runner_name": "civ4-build-runner-2",
+              "github_job_conclusion": "failure",
+              "last_successful_step": "Prepare CvGameCoreDLL Sources & Hash Verification",
+              "interrupted_step": "Build DLL via MSBuild",
+              "github_step_conclusion": "cancelled",
+              "msbuild_started_at_utc": "2026-12-04T07:10:10Z",
+              "shutdown_signal_at_utc": "2026-12-04T07:10:12.6980398Z",
+              "shutdown_log": "The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.",
+              "cancellation_at_utc": "2026-12-04T07:10:25.3713247Z",
+              "cancellation_log": "The operation was canceled.",
+              "observed_sequence": "Source preparation passed. The runner logged shutdown after MSBuild began. Compilation output continued briefly, then the operation was cancelled and orphan SSH was terminated. Build.log collection, diagnostics and DLL upload were skipped. No compiler verdict was captured.",
+              "shutdown_trigger": "Not established. The GitHub log gives possible explanations, not the cause of this incident.",
+              "retry": {
+                "attempt": 2,
+                "job_id": 144888464133,
+                "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47286179192/job/144888464133",
+                "runner_name": "civ4-build-runner",
+                "head_sha": "6ecc705cce808ef7b4c05ca5626581486a8d175e",
+                "result": "Verified MSVC 7.1 Debug pass on the same SHA using a different GitHub runner. Release had already passed in attempt 1."
+              }
+            }
           },
           {
             "configuration": "Release",
@@ -11792,6 +11815,11 @@
     "retired_branch": "dll-build-debug",
     "qualification": "Use the current named workflow and populate pinned overlay provenance; do not recreate a separate Debug branch.",
     "source_sha": "1cc8c3d24e9fe15126485de0b9e6604167caac36",
+    "runner_interruption_policy": [
+      "Check attempt-specific job metadata and logs, not just the latest run badge or a top-level failure. If a runner shutdown is logged during MSBuild and no compiler verdict is available, classify the attempt as a runner infrastructure interruption, not a source or compiler failure. Record the exact SHA, attempt, job, runner, last successful step, cancelled step, and missing artifacts.",
+      "Check self-hosted runner availability and service or host logs around the shutdown timestamp to determine why it stopped. GitHub's shutdown signal alone does not establish who or what stopped it. If validation is still outstanding once a runner is available, retry only the interrupted configuration on the same pinned SHA and retain passing sibling evidence.",
+      "Verify the retry's actual MSBuild Build.log, matching source manifest and DLL checksums before marking native validation passed. Preserve the interrupted attempt as history. Do not rerun this already-verified Portal SHA merely because the first Debug job is marked failed. A successful retry on another runner does not verify that the original runner recovered."
+    ],
     "artifact_log_policy": "Download produced artifacts and inspect extracted MSBuild Build.log; explicitly report artifact/download absence. Do not infer compiler output solely from GitHub shell output when artifact logs are available.",
     "resolved_assistant_correction": {
       "finding": "WORKFLOW-20261101-10",
@@ -16465,7 +16493,30 @@
           "job_id": 144883285273,
           "attempt": 1,
           "result": "Interrupted during MSBuild",
-          "evidence": "[Runner shutdown](https://github.com/SuperXANA/AdvCiv/actions/runs/47286179192/job/144883285273). GitHub job log says the runner received a shutdown signal. No Build.log or Debug artifact from attempt 1."
+          "evidence": "[Runner shutdown](https://github.com/SuperXANA/AdvCiv/actions/runs/47286179192/job/144883285273). GitHub job log says the runner received a shutdown signal. No Build.log or Debug artifact from attempt 1.",
+          "runner_interruption": {
+            "classification": "runner_infrastructure_interruption_no_compiler_verdict",
+            "runner_name": "civ4-build-runner-2",
+            "github_job_conclusion": "failure",
+            "last_successful_step": "Prepare CvGameCoreDLL Sources & Hash Verification",
+            "interrupted_step": "Build DLL via MSBuild",
+            "github_step_conclusion": "cancelled",
+            "msbuild_started_at_utc": "2026-12-04T07:10:10Z",
+            "shutdown_signal_at_utc": "2026-12-04T07:10:12.6980398Z",
+            "shutdown_log": "The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.",
+            "cancellation_at_utc": "2026-12-04T07:10:25.3713247Z",
+            "cancellation_log": "The operation was canceled.",
+            "observed_sequence": "Source preparation passed. The runner logged shutdown after MSBuild began. Compilation output continued briefly, then the operation was cancelled and orphan SSH was terminated. Build.log collection, diagnostics and DLL upload were skipped. No compiler verdict was captured.",
+            "shutdown_trigger": "Not established. The GitHub log gives possible explanations, not the cause of this incident.",
+            "retry": {
+              "attempt": 2,
+              "job_id": 144888464133,
+              "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47286179192/job/144888464133",
+              "runner_name": "civ4-build-runner",
+              "head_sha": "6ecc705cce808ef7b4c05ca5626581486a8d175e",
+              "result": "Verified MSVC 7.1 Debug pass on the same SHA using a different GitHub runner. Release had already passed in attempt 1."
+            }
+          }
         },
         {
           "configuration": "Release",
