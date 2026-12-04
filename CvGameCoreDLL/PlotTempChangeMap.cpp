@@ -336,6 +336,8 @@ void PlotTempChangeMap::endFeatureChange(CvPlot const& kPlot)
 
 void PlotTempChangeMap::setWorldAxis(PlotChangeAxisTypes eAxis)
 {
+	if (eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos())
+		eAxis = NO_PLOT_CHANGE_AXIS;
 	m_eWorldAxis = eAxis;
 	m_iWorldFadeProgress = 0;
 	m_iWorldFadeRate = (eAxis == NO_PLOT_CHANGE_AXIS ? 100 :

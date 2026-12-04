@@ -396,7 +396,7 @@ void CvMap::doTurn()
 	so that a capital isn't left without food on the first turns. */
 int CvMap::applyWorldPlotChangeAxis(PlotChangeAxisTypes eAxis, int iTurnsPercent)
 {
-	if (eAxis == NO_PLOT_CHANGE_AXIS)
+	if (eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos())
 		return 0;
 	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(eAxis);
 	CvGame const& kGame = GC.getGame();

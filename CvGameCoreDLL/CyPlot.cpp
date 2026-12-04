@@ -1166,6 +1166,8 @@ void CyPlot::setPermanentFeatureType(int eNewValue, int iVariety)
 
 bool CyPlot::applyPlotChangeAxis(int eAxis, int iDepth, int iStageTurns)
 {
-	return m_pPlot ? m_pPlot->applyPlotChangeAxis((PlotChangeAxisTypes)eAxis, iDepth, iStageTurns) : false;
+	if (m_pPlot == NULL || eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos())
+		return false;
+	return m_pPlot->applyPlotChangeAxis(static_cast<PlotChangeAxisTypes>(eAxis), iDepth, iStageTurns);
 }
 // XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ

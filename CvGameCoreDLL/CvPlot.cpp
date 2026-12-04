@@ -2357,7 +2357,7 @@ void CvPlot::noteFeatureSet(FeatureTypes eNewValue)
 TerrainTypes CvPlot::getAxisTerrain(PlotChangeAxisTypes eAxis, int iDepth,
 	TerrainTypes eReal) const
 {
-	if (eAxis == NO_PLOT_CHANGE_AXIS || eReal == NO_TERRAIN)
+	if (eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos() || eReal == NO_TERRAIN)
 		return eReal;
 	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(eAxis);
 	TerrainTypes eStaged = eReal;
@@ -2383,7 +2383,7 @@ TerrainTypes CvPlot::getAxisTerrain(PlotChangeAxisTypes eAxis, int iDepth,
 FeatureTypes CvPlot::getAxisFeature(PlotChangeAxisTypes eAxis, int iDepth,
 	FeatureTypes eReal, TerrainTypes eRealTerrain) const
 {
-	if (eAxis == NO_PLOT_CHANGE_AXIS)
+	if (eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos())
 		return eReal;
 	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(eAxis);
 	FeatureTypes eStaged = eReal;
@@ -2423,7 +2423,8 @@ FeatureTypes CvPlot::getAxisFeature(PlotChangeAxisTypes eAxis, int iDepth,
 
 bool CvPlot::applyPlotChangeAxis(PlotChangeAxisTypes eAxis, int iDepth, int iStageTurns)
 {
-	if (eAxis == NO_PLOT_CHANGE_AXIS || iDepth <= 0 || iStageTurns <= 0 || isWater())
+	if (eAxis < 0 || eAxis >= GC.getNumPlotChangeAxisInfos() ||
+		iDepth <= 0 || iStageTurns <= 0 || isWater())
 		return false;
 	PlotTempChangeMap& kTempChanges = GC.getMap().getPlotTempChangeMap();
 	/*	Always start from the real state, so that an axis laid over an earlier

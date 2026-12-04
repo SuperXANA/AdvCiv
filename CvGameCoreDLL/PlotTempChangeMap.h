@@ -83,9 +83,13 @@ public:
 			m_FeatureStageTurnsMap.read(pStream);
 			int iWorldAxis = NO_PLOT_CHANGE_AXIS;
 			pStream->Read(&iWorldAxis);
-			m_eWorldAxis = static_cast<PlotChangeAxisTypes>(iWorldAxis);
 			pStream->Read(&m_iWorldFadeProgress);
 			pStream->Read(&m_iWorldFadeRate);
+			// Consume the complete record before falling back to normal timer ticks.
+			if (iWorldAxis < 0 || iWorldAxis >= GC.getNumPlotChangeAxisInfos())
+				setWorldAxis(NO_PLOT_CHANGE_AXIS);
+			else
+				m_eWorldAxis = static_cast<PlotChangeAxisTypes>(iWorldAxis);
 		}
 		/*	Not saved. Assume that there are changes; the first pass over the
 			plots in CvMap::doTurn sets this right. */

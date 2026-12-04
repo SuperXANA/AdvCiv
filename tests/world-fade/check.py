@@ -15,6 +15,7 @@ static void resetWorld()
 {
     GC.game = CvGame();
     GC.bGraphics = false;
+    GC.iAxisCount = NUM_AXES;
     g_agents = Agents();
     for (int i = 0; i < NUM_FEATURES; i++) GC.aFeature[i] = CvFeatureInfo();
     // Winter: every land terrain one step colder; jungle thins out, flood plains freeze over
@@ -55,6 +56,28 @@ static int g_iChecks = 0;
 
 int main()
 {
+    // Axis ordinals can remain in local state from a larger XML table.
+    {
+        resetWorld(); CvMap m; CvPlot& p = m.plots[0];
+        land(m, 0, T_GRASS, F_JUNGLE);
+        m.getPlotTempChangeMap().setWorldAxis(AXIS_NOON);
+        FDataStreamBase stream;
+        m.getPlotTempChangeMap().write(&stream);
+        GC.iAxisCount = 1;
+        CHECK(!p.applyPlotChangeAxis(AXIS_NOON, 2, 3));
+        CHECK(m.applyWorldPlotChangeAxis(AXIS_NOON) == 0);
+        CHECK(p.getAxisTerrain(AXIS_NOON, 2, T_GRASS) == T_GRASS);
+        CHECK(p.getAxisFeature(AXIS_NOON, 2, F_JUNGLE, T_GRASS) == F_JUNGLE);
+        CHECK(p.terrain == T_GRASS && p.feature == F_JUNGLE);
+        CHECK(GC.game.iSyncRolls == 0 && GC.game.iMapRolls == 0);
+        PlotTempChangeMap loaded;
+        loaded.read(&stream, true);
+        CHECK(loaded.getWorldAxis() == NO_PLOT_CHANGE_AXIS);
+        CHECK(loaded.getWorldFadeRate() == 100 && loaded.doWorldFadeTurn() == 1);
+        m.getPlotTempChangeMap().setWorldAxis(AXIS_NOON);
+        CHECK(m.getWorldPlotChangeAxis() == NO_PLOT_CHANGE_AXIS);
+        CHECK(p.applyPlotChangeAxis(AXIS_WINTER, 2, 3));
+    }
     // --- A. Walking the axis from the real terrain; the walk saturates.
     {
         resetWorld(); CvMap m; CvPlot& p = m.plots[0];

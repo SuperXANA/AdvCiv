@@ -236,13 +236,15 @@ struct Globals
     CvMap* pMap; CvGame game; bool bGraphics;
     TerrainInfo aTerrain[NUM_TERRAINS]; CvFeatureInfo aFeature[NUM_FEATURES];
     CvPlotChangeAxisInfo aAxis[NUM_AXES];
-    Globals() : pMap(NULL), bGraphics(false) { aTerrain[TERRAIN_WATER].bWater = true; }
+    int iAxisCount;
+    Globals() : pMap(NULL), bGraphics(false), iAxisCount(NUM_AXES) { aTerrain[TERRAIN_WATER].bWater = true; }
     CvMap& getMap() { assert(pMap != NULL); return *pMap; }
     CvGame& getGame() { return game; }
     bool IsGraphicsInitialized() const { return bGraphics; }
     TerrainInfo const& getInfo(TerrainTypes e) const { assert(e >= 0 && e < NUM_TERRAINS); return aTerrain[e]; }
     CvFeatureInfo const& getInfo(FeatureTypes e) const { assert(e >= 0 && e < NUM_FEATURES); return aFeature[e]; }
-    CvPlotChangeAxisInfo const& getInfo(PlotChangeAxisTypes e) const { assert(e >= 0 && e < NUM_AXES); return aAxis[e]; }
+    int getNumPlotChangeAxisInfos() const { return iAxisCount; }
+    CvPlotChangeAxisInfo const& getInfo(PlotChangeAxisTypes e) const { assert(e >= 0 && e < iAxisCount); return aAxis[e]; }
 };
 extern Globals GC;
 #define SyncRandNum(iNum) GC.getGame().syncRand(iNum)
@@ -464,11 +466,12 @@ def run(checks_cpp, announce=None):
                    "globals.cpp", "checks.cpp"]
         subprocess.run(
             ["g++", "-std=c++03", "-Wall", "-Wextra", "-Werror", "-pedantic",
-             "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g",
+             "-fno-exceptions", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g",
              "-I" + str(tmp)] + [str(tmp / s) for s in sources] +
             ["-o", str(tmp / "checks")], check=True)
-        env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1",
-                   UBSAN_OPTIONS="halt_on_error=1")
+        env = dict(os.environ)
+        env.setdefault("ASAN_OPTIONS", "detect_leaks=1")
+        env.setdefault("UBSAN_OPTIONS", "halt_on_error=1")
         subprocess.run([str(tmp / "checks")], check=True, env=env)
     if announce:
         print(announce)
