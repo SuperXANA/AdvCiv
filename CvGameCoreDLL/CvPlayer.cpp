@@ -14462,14 +14462,6 @@ void CvPlayer::read(FDataStreamBase* pStream)
 			m_abEverSeenDemographics.read(pStream);
 		else m_abEverSeenDemographics.readArray<bool>(pStream);
 	}
-	// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
-	// (Older savegames have no armory data; both maps then stay empty.)
-	if (uiFlag >= 24)
-	{
-		m_aiEquipmentCount.read(pStream);
-		m_aiEquipmentInUseCount.read(pStream);
-	}
-	// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
 	else if(isBarbarian()) // Once all players have been loaded
 	{
 		for (PlayerIter<CIV_ALIVE> itSpyPlayer; itSpyPlayer.hasNext(); ++itSpyPlayer)
@@ -14482,6 +14474,14 @@ void CvPlayer::read(FDataStreamBase* pStream)
 			}
 		}
 	} // </advc.091>
+	// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
+	// (Older savegames have no armory data; both maps then stay empty.)
+	if (uiFlag >= 24)
+	{
+		m_aiEquipmentCount.read(pStream);
+		m_aiEquipmentInUseCount.read(pStream);
+	}
+	// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
 	if (uiFlag >= 16)
 	{
 		if (uiFlag >= 21)
