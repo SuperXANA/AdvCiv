@@ -49,11 +49,22 @@ struct Globals {
     int getNumUnitInfos()const{return tables[4].size();}
 }GC;
 struct CvXMLLoadUtility {
-    std::string type;bool present;int scalarReads;void* cursor;
-    CvXMLLoadUtility():present(true),scalarReads(0),cursor(this){}
+    std::string type;bool present;int scalarReads;int missingMandatory;int fieldMask;bool notPreferred;void* cursor;
+    CvXMLLoadUtility():present(true),scalarReads(0),missingMandatory(0),fieldMask(7),notPreferred(false),cursor(this){}
     bool GetChildXmlValByName(CvString& out,char const*){out=present?type:"";return present;}
-    void GetChildXmlValByName(int* out,char const*){++scalarReads;*out=37;}
-    void GetChildXmlValByName(bool* out,char const* tag){++scalarReads;*out=std::strcmp(tag,"bPreferredChoice")==0;}
+    bool GetChildXmlValByName(int* out,char const*,int value=INT_MIN){
+        ++scalarReads;
+        if(fieldMask&1){*out=37;return true;}
+        if(value==INT_MIN){++missingMandatory;value=0;}
+        *out=value;return false;
+    }
+    bool GetChildXmlValByName(bool* out,char const* tag,bool mandatory=true,bool value=false){
+        ++scalarReads;
+        bool preferred=std::strcmp(tag,"bPreferredChoice")==0;
+        if(fieldMask&(preferred?2:4)){*out=preferred||notPreferred;return true;}
+        if(mandatory)++missingMandatory;
+        *out=value;return false;
+    }
     void SetInfoIDFromChildXmlVal(int& out,char const*){out=present?GC.getInfoTypeForString(type.c_str()):-1;}
 };
 '''
@@ -103,8 +114,27 @@ template<class R> void collisionOnly(int category){int count=0;
     }
     assert(count>0);
 }
+template<class R> int optionalFields(int category){
+    GC.setup((1-category+6)%6);
+    int cases=0;
+    for(int mask=0;mask<8;++mask){
+        CvXMLLoadUtility xml;xml.type=key(category,0);xml.notPreferred=true;R row;
+        assert(row.read(&xml)&&percent(row)==37&&row.isPreferredChoice()&&row.isNotPreferredChoice());
+        xml.fieldMask=mask;
+        assert(row.read(&xml)&&id(row)==0);
+        assert(xml.missingMandatory==0);
+        assert(percent(row)==((mask&1)?37:0));
+        assert(row.isPreferredChoice()==bool(mask&2));
+        assert(row.isNotPreferredChoice()==bool(mask&4));
+        ++cases;
+    }
+    return cases;
+}
 int main(){int cases=check<TechPreferenceData>(0)+check<EventPreferenceData>(1)+check<UnitCombatPreferenceData>(2)+check<UnitClassPreferenceData>(3)+check<UnitPreferenceData>(4);
     assert(assertions>0);std::cout<<cases<<" preference-category record cases passed\n";
+    int optional=optionalFields<TechPreferenceData>(0)+optionalFields<EventPreferenceData>(1)+
+        optionalFields<UnitCombatPreferenceData>(2)+optionalFields<UnitClassPreferenceData>(3)+optionalFields<UnitPreferenceData>(4);
+    std::cout<<optional<<" optional-scalar presence cases passed\n";
 }
 '''
 specs=[('TechTypes','iTech','TechType','Tech'),('EventTypes','iEvent','Event','Event'),
@@ -116,10 +146,22 @@ for index,(enum,field,tag,category) in enumerate(specs):
     old='pXML->SetInfoIDFromChildXmlVal(%s, "%s");'%(field,tag)
     assert guard in source
     variants.append((category+'-untyped-key',source.replace(guard,old),index))
+# Restore one mandatory default at a time while holding the remaining fixes in place.
+optional_controls=[('int-default',r'(GetChildXmlValByName\(&iTechValueModifierPercent, "[^"]+"), 0\);'),
+                   ('preferred-default',r'(GetChildXmlValByName\(&bPreferredChoice, "[^"]+"), false, false\);'),
+                   ('not-preferred-default',r'(GetChildXmlValByName\(&bNotPreferredChoice, "[^"]+"), false, false\);')]
+for name,pattern in optional_controls:
+    body,n=re.subn(pattern,r'\1);',source,count=1)
+    assert n==1,name
+    variants.append((name,body,-1))
 with tempfile.TemporaryDirectory() as directory:
     p=Path(directory)
     for name,body,index in variants:
-        ending=suffix if index is None else suffix[:suffix.rindex('int main(){')]+'int main(){collisionOnly<%s>(%d);}\n'%(records[index],index)
+        ending=suffix
+        if index is not None:
+            ending=suffix[:suffix.rindex('int main(){')]
+            ending+=('int main(){optionalFields<TechPreferenceData>(0);}\n' if index==-1 else
+                     'int main(){collisionOnly<%s>(%d);}\n'%(records[index],index))
         (p/'check.cpp').write_text(prefix+header+'\n'+body+'\n'+ending)
         subprocess.run(['g++','-std=c++03','-fno-exceptions','-Wall','-Wextra','-Werror','-pedantic',
                         '-fsanitize=address,undefined','-g',str(p/'check.cpp'),'-o',str(p/'check')],check=True)
@@ -130,4 +172,6 @@ with tempfile.TemporaryDirectory() as directory:
             print(r.stdout.strip())
         else:
             assert body!=source and r.returncode!=0,name
+            expected='xml.missingMandatory==0' if index==-1 else '!row.read(&xml)&&id(row)==-1'
+            assert expected in r.stderr,r.stderr
             print('Negative control detected: '+name)

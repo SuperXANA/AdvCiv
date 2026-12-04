@@ -65,9 +65,9 @@ bool TechPreferenceData::read(CvXMLLoadUtility* pXML)
 	// Caller already positioned the XML cursor on this preference record.
 	if (!readPreferenceInfoID<TechTypes>(pXML, iTech, "TechType", GC.getNumTechInfos()))
 		return false;
-	pXML->GetChildXmlValByName(&iTechValueModifierPercent, "iTechValueModifierPercent");
-	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice");
-	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice");
+	pXML->GetChildXmlValByName(&iTechValueModifierPercent, "iTechValueModifierPercent", 0);
+	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice", false, false);
+	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice", false, false);
 	return true;
 }
 // XANA: 04-26-2025 Favorite Technologies for Advanced Civ
@@ -99,9 +99,9 @@ bool EventPreferenceData::read(CvXMLLoadUtility* pXML)
 	// Caller already positioned the XML cursor on this preference record.
 	if (!readPreferenceInfoID<EventTypes>(pXML, iEvent, "Event", GC.getNumEventInfos()))
 		return false;
-	pXML->GetChildXmlValByName(&iEventValueModifierPercent, "iEventValueModifierPercent");
-	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice");
-	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice");
+	pXML->GetChildXmlValByName(&iEventValueModifierPercent, "iEventValueModifierPercent", 0);
+	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice", false, false);
+	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice", false, false);
 	return true;
 }
 // XANA: 09-05-2026 Event Preferences for AI Decision-Making Process
@@ -133,9 +133,9 @@ bool UnitCombatPreferenceData::read(CvXMLLoadUtility* pXML)
 	// Caller already positioned the XML cursor on this preference record.
 	if (!readPreferenceInfoID<UnitCombatTypes>(pXML, iUnitCombat, "UnitCombatType", GC.getNumUnitCombatInfos()))
 		return false;
-	pXML->GetChildXmlValByName(&iUnitValueModifierPercent, "iUnitValueModifierPercent");
-	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice");
-	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice");
+	pXML->GetChildXmlValByName(&iUnitValueModifierPercent, "iUnitValueModifierPercent", 0);
+	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice", false, false);
+	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice", false, false);
 	return true;
 }
 
@@ -164,9 +164,9 @@ bool UnitClassPreferenceData::read(CvXMLLoadUtility* pXML)
 	// Caller already positioned the XML cursor on this preference record.
 	if (!readPreferenceInfoID<UnitClassTypes>(pXML, iUnitClass, "UnitClassType", GC.getNumUnitClassInfos()))
 		return false;
-	pXML->GetChildXmlValByName(&iUnitValueModifierPercent, "iUnitValueModifierPercent");
-	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice");
-	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice");
+	pXML->GetChildXmlValByName(&iUnitValueModifierPercent, "iUnitValueModifierPercent", 0);
+	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice", false, false);
+	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice", false, false);
 	return true;
 }
 
@@ -195,9 +195,9 @@ bool UnitPreferenceData::read(CvXMLLoadUtility* pXML)
 	// Caller already positioned the XML cursor on this preference record.
 	if (!readPreferenceInfoID<UnitTypes>(pXML, iUnit, "UnitType", GC.getNumUnitInfos()))
 		return false;
-	pXML->GetChildXmlValByName(&iUnitValueModifierPercent, "iUnitValueModifierPercent");
-	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice");
-	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice");
+	pXML->GetChildXmlValByName(&iUnitValueModifierPercent, "iUnitValueModifierPercent", 0);
+	pXML->GetChildXmlValByName(&bPreferredChoice, "bPreferredChoice", false, false);
+	pXML->GetChildXmlValByName(&bNotPreferredChoice, "bNotPreferredChoice", false, false);
 	return true;
 }
 // XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type
