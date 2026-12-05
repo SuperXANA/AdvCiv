@@ -589,6 +589,7 @@ void PortalNetwork::calibrate(Portal& kPortal, PlayerTypes eCalibrateFor)
 		else eCalibrateFor = closestMajorCiv(kPlot);
 	}
 	std::vector<int> aiWeights(iWorlds, 0);
+	int const iMaxWeight = CvRandom::getRange();
 	int iTotalWeight = 0;
 	if (eCalibrateFor != NO_PLAYER)
 	{
@@ -597,14 +598,26 @@ void PortalNetwork::calibrate(Portal& kPortal, PlayerTypes eCalibrateFor)
 		{
 			FOR_EACH_ENUM(PortalWorld)
 			{
-				aiWeights[eLoopPortalWorld] = std::max(0,
+				int const iWeight = std::max(0,
 						pInfo->getWorldWeight(eLoopPortalWorld));
-				iTotalWeight += aiWeights[eLoopPortalWorld];
+				// Reject the pool before either addition or the RNG can overflow.
+				if (iWeight > iMaxWeight - iTotalWeight)
+				{
+					FAssertMsg(false, "Portal Mist world weights exceed the synchronized RNG range");
+					return; // The portal is still uncalibrated.
+				}
+				aiWeights[eLoopPortalWorld] = iWeight;
+				iTotalWeight += iWeight;
 			}
 		}
 	}
 	if (iTotalWeight <= 0)
 	{	// A leader without ties to any particular world: Any world will do.
+		if (iWorlds > iMaxWeight)
+		{
+			FAssertMsg(false, "Portal Mist world count exceeds the synchronized RNG range");
+			return;
+		}
 		aiWeights.assign(iWorlds, 1);
 		iTotalWeight = iWorlds;
 	}
@@ -956,6 +969,11 @@ UnitTypes PortalNetwork::chooseUnit(Portal const& kPortal, PlayerTypes eForPlaye
 		if (bMissingTech)
 			continue;
 		// </XANA 12-05-2026: ChatGPT Portal unit technology prerequisites>
+		if (iWeight > CvRandom::getRange() - iTotalWeight)
+		{
+			FAssertMsg(false, "Portal Mist unit weights exceed the synchronized RNG range");
+			return NO_UNIT;
+		}
 		aeUnits.push_back(eUnit);
 		aiWeights.push_back(iWeight);
 		iTotalWeight += iWeight;

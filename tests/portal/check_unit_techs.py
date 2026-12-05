@@ -14,6 +14,7 @@ PRELUDE = r'''
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <climits>
 #include <vector>
 enum UnitTypes { NO_UNIT = -1, UNIT_0, UNIT_1, UNIT_2, UNIT_3,
     BARB_0, BARB_1, BARB_2, BARB_3 };
@@ -62,6 +63,7 @@ struct Globals {
 } GC;
 CvPlayer players[3];
 CvTeam teams[3];
+struct CvRandom { static int getRange() { return USHRT_MAX; } };
 int rngCalls, rngBound, wantedRoll;
 int draw(int n) { ++rngCalls; rngBound = n;
     if (n <= 0 || wantedRoll < 0 || wantedRoll >= n) std::abort();
