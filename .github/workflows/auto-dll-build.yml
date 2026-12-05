@@ -4,7 +4,7 @@ name: Automated Civ4 DLL Build
 # This strips away all default write access except for what is explicitly defined here.
 permissions:
   contents: read
-  actions: write
+  actions: read
 
 on:
   push:
@@ -22,11 +22,124 @@ jobs:
     runs-on: civ4-dll-build # Use local virtual machine for building
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         configuration: [Release, Debug]
     
+    env:
+      BUILD_TOKEN: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.configuration }}-${{ github.sha }}
+
+      # Host-side backup of the RAM disk workspace, shared by two steps:
+      #  * "Prepare CvGameCoreDLL Sources" runs it BEFORE the source sync, so the
+      #    previous build's files are archived before rsync overwrites them.
+      #  * "Back Up Finished Build" runs it right after a build, while the
+      #    DLL/PDB still exist (the cleanup step wipes them afterwards).
+      # The RAM disk is one shared directory per builder, so without this every
+      # build silently replaces the sources, logs and binaries of the one before.
+      #
+      # The caller prepends one line, "$NewBuildKey = '<key>'":
+      #  * non-empty: back up the old contents, scrub them, then stamp the
+      #    workspace as belonging to the build that is about to be synced in.
+      #  * empty: back up only; the workspace stays owned by the current build.
+      #
+      # The backup folder is named after the build that PRODUCED the files, not
+      # the build that is about to replace them. That name comes from a stamp
+      # file kept in the workspace, because an incoming job cannot otherwise
+      # know which ref/commit the files already on the RAM disk belong to.
+      PS_BACKUP_CODE: |
+        $ErrorActionPreference = 'Stop'
+        Set-StrictMode -Version 2.0
+        try {
+          $root = 'R:\CvGameCoreDLL'
+          $projectDir = Join-Path $root 'Project'
+          $backupRoot = 'C:\Civ4SDK\Civ4BuildBackups'
+          $stampPath = Join-Path $projectDir 'build-backup-stamp.txt'
+          if (-not (Test-Path -LiteralPath $projectDir -PathType Container)) {
+            throw ('Builder workspace ' + $projectDir + ' is missing; backup refused.')
+          }
+          # A running compiler holds files open and is still writing outputs.
+          $busy = @(Get-Process cl,link,nmake,MSBuild,fastdep -ErrorAction SilentlyContinue)
+          if ($busy.Count -ne 0) {
+            throw 'Windows builder is still compiling; backup refused.'
+          }
+          # Which build owns the files currently on the RAM disk? The key ends up
+          # in a path, so anything outside a strict character set is rejected.
+          $key = $null
+          if (Test-Path -LiteralPath $stampPath -PathType Leaf) {
+            $key = ([string](@(Get-Content -LiteralPath $stampPath) + '')[0]).Trim()
+            if ($key -notmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,159}$') { $key = $null }
+          }
+          if (-not $key) {
+            # No usable stamp: files left by a build from before this backup
+            # existed. Keep them anyway, under a timestamped name.
+            $sourceExtensions = @('.c', '.cpp', '.h', '.inl')
+            $leftovers = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { -not $_.PSIsContainer -and $sourceExtensions -contains $_.Extension.ToLowerInvariant() })
+            if ($leftovers.Count -ne 0) {
+              $key = 'unstamped_' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + 'Z'
+            }
+          }
+          if ($key) {
+            $dest = Join-Path $backupRoot $key
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            # Copy sources, Project files, logs, DLL and PDB. Compiler
+            # intermediates are skipped: they are rebuilt by every build and are
+            # by far the largest files, so keeping them would fill C: quickly.
+            # Never add /MIR or /PURGE here: the same folder is topped up twice
+            # (after the build and again before the next sync), and by the second
+            # pass the cleanup step has already removed the DLL from the RAM disk.
+            & robocopy.exe $root $dest /E /COPY:DAT /R:2 /W:2 /XJ /XF *.obj *.pch *.ilk *.idb /NP /NFL /NDL /NJH
+            # Robocopy exit codes are a bit mask; 8 and above mean a failed copy.
+            if ($LASTEXITCODE -ge 8) {
+              throw ('Backup to ' + $dest + ' failed (robocopy exit code ' + $LASTEXITCODE + ').')
+            }
+            [Console]::WriteLine('Backed up ' + $root + ' to ' + $dest)
+          } else {
+            [Console]::WriteLine('Nothing to back up in ' + $root)
+          }
+          if ($NewBuildKey) {
+            # Everything from the previous build is now safe on C:. Remove its
+            # outputs and logs so that, if this job dies before its own build
+            # starts, they are not later archived under this job's name.
+            foreach ($dir in @('Release', 'Debug', 'temp_files', 'obj')) {
+              $outputDir = Join-Path $projectDir $dir
+              if (Test-Path -LiteralPath $outputDir) { Remove-Item -LiteralPath $outputDir -Recurse -Force }
+            }
+            foreach ($name in @('Build.log', 'JustErrors.log', 'JustWarnings.log', 'BuildTiming.log', 'codex-build-log-token.txt')) {
+              $stalePath = Join-Path $projectDir $name
+              if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
+            }
+            Set-Content -LiteralPath $stampPath -Encoding ASCII $NewBuildKey
+            [Console]::WriteLine('Workspace stamped for build ' + $NewBuildKey)
+          }
+          exit 0
+        } catch {
+          [Console]::Error.WriteLine($_.Exception.Message)
+          exit 1
+        }
+
     steps:
+    - name: Resolve Dedicated Windows Server IP
+      shell: bash
+      run: |
+            RUNNER_NAME="${{ runner.name }}"
+            echo "Job picked up by runner: $RUNNER_NAME"
+            if [ "$RUNNER_NAME" = "civ4-build-runner" ]; then
+              TARGET_IP="192.168.2.252"
+              EXPECTED_HOST="CIV4-BUILD-SYS"
+            elif [ "$RUNNER_NAME" = "civ4-build-runner-2" ]; then
+              TARGET_IP="192.168.2.238"
+              EXPECTED_HOST="CIV4-BUILD-SYS2"
+            else
+              echo "::error::Unexpected runner name '$RUNNER_NAME'. Aborting build."
+              exit 1
+            fi
+            # Export for all subsequent bash build steps
+            echo "WINDOWS_IP=$TARGET_IP" >> "$GITHUB_ENV"
+            echo "EXPECTED_WINDOWS_HOST=$EXPECTED_HOST" >> "$GITHUB_ENV"
+            # Artifact names may not contain a forward slash, but branch names can
+            # (e.g. claude/EquipmentTradesDraft), so use a dash in its place.
+            echo "SAFE_REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
+            
     - name: Checkout Code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -40,14 +153,14 @@ jobs:
           
           # YAML automatically preserves this string exactly as written
           # add feature commit SHA here
-          FEATURE_COMMIT_SHA: cf97766d59822b81772d0ab50a80dba139d8a787
+          FEATURE_COMMIT_SHA: 44ceb026d195e09da0266adc332f948b3aacb62d
           
           # YAML automatically preserves this string exactly as written
           # add workflow commit SHA here
-          WORKFLOW_COMMIT_SHA: a9d225d2e9e5a44a47d5f357bd3f6dbc9017807a
+          WORKFLOW_COMMIT_SHA: 60974194bd02d49e9acd81d31e6d929d921fcb6c
           
           # YAML automatically preserves this multi-line string exactly as written
-          HASH_SCRIPT: |
+          PS_CODE: |
             $ErrorActionPreference = 'Stop'
             Set-StrictMode -Version 2.0
             try {
@@ -82,14 +195,50 @@ jobs:
           # Set configuration based on matrix (Using standard Bash syntax)
           CONFIG="${{ matrix.configuration }}"
           
+          # Refuse to overwrite an already compiling Windows workspace.
+          PREFLIGHT_SCRIPT='$ErrorActionPreference = "Stop"; $busy = @(Get-Process cl,link,nmake,MSBuild,fastdep -ErrorAction SilentlyContinue); if ($busy.Count -ne 0) { throw "Windows builder is already compiling; source sync refused." }; Write-Output $env:COMPUTERNAME'
+          PREFLIGHT_ENCODED=$(printf '%s' "$PREFLIGHT_SCRIPT" | iconv -t UTF-16LE | base64 -w 0)
+          WINDOWS_HOST=$(ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
+            "powershell.exe -EncodedCommand $PREFLIGHT_ENCODED" | tr -d '\r\n')
+          if [[ "${WINDOWS_HOST^^}" != "$EXPECTED_WINDOWS_HOST" ]]; then
+            echo "::error::Expected Windows builder $EXPECTED_WINDOWS_HOST, reached '$WINDOWS_HOST'."
+            exit 1
+          fi
+          printf 'Verified Windows builder: %s (%s)\n' "$WINDOWS_HOST" "$WINDOWS_IP"
+
+          # Name under which THIS build's files will be archived later on:
+          # ref name for readability, commit for identity, configuration because
+          # Release and Debug can land on the same builder, and run id/attempt so
+          # that a re-run never merges into an earlier attempt's folder.
+          # The feature commit is preferred when the workflow has one filled in;
+          # the placeholder value falls back to the commit being built.
+          KEY_SHA="$FEATURE_COMMIT_SHA"
+          if [[ ! "$KEY_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            KEY_SHA="$GITHUB_SHA"
+          fi
+          # The ref part is capped so the Windows path stays well below 260 chars.
+          BUILD_KEY=$(printf '%s' "${SAFE_REF_NAME:0:60}_${KEY_SHA}_${CONFIG}_run${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            | tr -c 'A-Za-z0-9._-' '_')
+
+          # Archive whatever the previous build left on the RAM disk before the
+          # rsync passes below delete and overwrite it. A failed backup stops the
+          # job here, so nothing is ever replaced without a copy on C:.
+          BACKUP_ENCODED=$({ printf "\$NewBuildKey = '%s'\n" "$BUILD_KEY"; printf '%s' "$PS_BACKUP_CODE"; } \
+            | iconv -t UTF-16LE | base64 -w 0)
+          if ! ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
+            "powershell.exe -EncodedCommand $BACKUP_ENCODED"; then
+            echo '::error::Backup of the previous build workspace failed; source sync refused.'
+            exit 1
+          fi
+
           # Delete stale top-level source files only. Excluded directories and
           # machine-local Project files are protected from this delete pass.
           rsync -avz --checksum --delete --blocking-io \
           -e "ssh -o IPQoS=throughput" \
           --include='/*.cpp' --include='/*.h' --include='/*.inl' --include='/*.c' \
           --exclude='/*' \
-          ./CvGameCoreDLL/ Administrator@192.168.2.252:"/cygdrive/r/cvgamecoredll"
-
+          ./CvGameCoreDLL/ Administrator@$WINDOWS_IP:"/cygdrive/r/cvgamecoredll"
+          
           # Sync the complete pinned-base-plus-feature source overlay into the Windows Server's RAM Disk workspace.
           rsync -avz --checksum --blocking-io \
           -e "ssh -o IPQoS=throughput" \
@@ -97,10 +246,10 @@ jobs:
           --exclude='/.git/*' \
           --exclude='/.github/*' \
           --include='*/' --include='*' --include='*.cpp' --include='*.h' --include='*.inl' --include='*.c' --exclude='*/' --exclude='*' \
-          ./CvGameCoreDLL/ Administrator@192.168.2.252:"/cygdrive/r/cvgamecoredll"
-
+          ./CvGameCoreDLL/ Administrator@$WINDOWS_IP:"/cygdrive/r/cvgamecoredll"
+          
           # Enable sha256sum hashing of DLL sources
-          # Hash the same root source scope as the existing filename-only check.
+          # Verify root game sources and the exact native test input.
           # Run after rsync, but before invoking the compiler.
           # Prerequisite: the enclosing workflow already uses set -euo pipefail.
           rm -f expected-sources.txt actual-sources.txt source-hashes.diff \
@@ -108,7 +257,7 @@ jobs:
           printf '%s\n' 'scope=root:.c,.cpp,.h,.inl' 'algorithm=SHA256' \
             'status=collecting' > source-verification.txt
           echo 'source_verification_started=true' >> "$GITHUB_OUTPUT"
-
+          
           (
             cd CvGameCoreDLL
             # Include symlinks in discovery so they cannot silently evade verification.
@@ -123,18 +272,17 @@ jobs:
               sha256sum -- "$file"
               done
           ) | LC_ALL=C sort -k2 > expected-sources.txt
-
           test -s expected-sources.txt
           
           # Encode the command for PowerShell
-          ENCODED_SCRIPT_FOR_HASH_CALCULATION=$(echo -n "$HASH_SCRIPT" | iconv -t UTF-16LE | base64 -w 0)
-
+          ENCODED_SCRIPT=$(echo -n "$PS_CODE" | iconv -t UTF-16LE | base64 -w 0)
+          
           # Enumerate and hash the Windows files independently. Only the MANIFEST's CR characters are removed; source bytes are never altered.
-          ssh -o IPQoS=throughput Administrator@192.168.2.252 \
-          "powershell.exe -EncodedCommand $ENCODED_SCRIPT_FOR_HASH_CALCULATION" \
+          ssh -o IPQoS=throughput Administrator@$WINDOWS_IP \
+          "powershell.exe -EncodedCommand $ENCODED_SCRIPT" \
           | tr -d '\r' | LC_ALL=C sort -k2 > actual-sources.txt
-
           test -s actual-sources.txt
+          
           if ! diff -u expected-sources.txt actual-sources.txt > source-hashes.diff; then
             printf '%s\n' 'status=failed' >> source-verification.txt
             cat source-hashes.diff
@@ -142,9 +290,12 @@ jobs:
             exit 1
           fi
           printf '%s\n' 'status=passed' >> source-verification.txt
+          
           # Add commit hashes to build provenence log file
           printf '%s\n' "commit=${{ github.sha }}" "configuration=$CONFIG" "compiler=_MSC_VER_1310" "base=$BASE_COMMIT_SHA" "feature_source=$FEATURE_COMMIT_SHA" "workflow_source=$WORKFLOW_COMMIT_SHA" > build-provenance.txt
-
+          printf '%s\n' "runner=${{ runner.name }}" "windows_host=$WINDOWS_HOST" "windows_ip=$WINDOWS_IP" \
+            "run_id=$GITHUB_RUN_ID" "run_attempt=$GITHUB_RUN_ATTEMPT" "build_token=$BUILD_TOKEN" \
+            "host_backup_dir=C:\\Civ4SDK\\Civ4BuildBackups\\$BUILD_KEY" >> build-provenance.txt
           # Add hash verification to build provenance
           {
             printf '%s\n' 'source_hash_algorithm=SHA256' \
@@ -155,7 +306,7 @@ jobs:
             printf 'actual_sources_manifest_sha256=%s\n' \
             "$(sha256sum actual-sources.txt | cut -d ' ' -f 1)"
           } >> build-provenance.txt
-
+          
     - name: Build DLL via MSBuild
       id: build
       shell: bash
@@ -179,7 +330,7 @@ jobs:
               if (Test-Path -LiteralPath $logPath) { Remove-Item -LiteralPath $logPath -Force }
             }
             # Correlate failure logs with this exact invocation, including reruns.
-            Set-Content -LiteralPath (Join-Path $projectDir "codex-build-log-token.txt") -Encoding ASCII '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.configuration }}-${{ github.sha }}'
+            Set-Content -LiteralPath (Join-Path $projectDir "codex-build-log-token.txt") -Encoding ASCII '${{ env.BUILD_TOKEN }}'
             # rsync preserves runner timestamps; the VM clock can lag behind it.
             # Fresh outputs are already removed, so source-only mtime normalization
             # cannot hide stale objects and does not change verified file contents.
@@ -214,7 +365,9 @@ jobs:
             $projectDir = "R:\CvGameCoreDLL\Project"
             # Run vcvarsall, change directory, and build all in ONE cmd session.
             # No need to import env vars into PowerShell.
-            $buildCmd = "call `"$vcvarsall`" x86 && cd /d `"$projectDir`" && nmake /f codex-toolset-check.mk TARGET=$cfg codex_compiler_check /NOLOGO && msbuild AdvCiv.vcxproj /p:Configuration=$cfg -t:Rebuild -fl1 -flp1:logfile=Build.log -fl2 -fl3 -flp2:logfile=JustErrors.log;errorsonly -flp3:logfile=JustWarnings.log"
+            $buildCmd = "call `"$vcvarsall`" x86 && cd /d `"$projectDir`" && nmake /f codex-toolset-check.mk TARGET=$cfg codex_compiler_check /NOLOGO && msbuild AdvCiv.vcxproj /p:Configuration=$cfg -t:Rebuild -fl1 -flp1:logfile=Build.log -fl2 -fl3 -flp2:logfile=JustErrors.log;errorsonly -flp3:logfile=JustWarnings.log;warningsonly"
+            $buildExit = 0
+            $failedStage = 'Compiler probe or MSBuild'
             try {
               cmd.exe /c $buildCmd
               $buildExit = $LASTEXITCODE
@@ -222,7 +375,7 @@ jobs:
               Remove-Item $probeSource, $probeMake, (Join-Path $projectDir "codex-toolset-check.obj") -Force -ErrorAction SilentlyContinue
             }
             if ($buildExit -ne 0) {
-              Write-Error "MSBuild compilation process encountered errors."
+              Write-Error "$failedStage failed with exit code $buildExit." -ErrorAction Continue
               exit $buildExit
             }
             Write-Output "Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1)."
@@ -237,9 +390,10 @@ jobs:
           echo "build_started=true" >> "$GITHUB_OUTPUT"
           
           # Connect to local Windows Server builder virtual machine and start the build remotely
-          ssh Administrator@192.168.2.252 "powershell.exe -Command \"& ([scriptblock]::Create([System.Text.Encoding]::Unicode.GetString([System.Convert]::FromBase64String('$ENCODED_SCRIPT')))) -cfg '$CONFIG'\""
+          ssh Administrator@$WINDOWS_IP "powershell.exe -Command \"& ([scriptblock]::Create([System.Text.Encoding]::Unicode.GetString([System.Convert]::FromBase64String('$ENCODED_SCRIPT')))) -cfg '$CONFIG'\""
      
     - name: Copy Build Log files Over To Linux
+      id: copy_logs
       if: ${{ always() && steps.build.outputs.build_started == 'true' }}
       shell: bash
       run: |
@@ -251,27 +405,25 @@ jobs:
         mkdir -p artifacts
         rm -f ./artifacts/*.log
         
-        EXPECTED_LOG_TOKEN='${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.configuration }}-${{ github.sha }}'
-        REMOTE_LOG_TOKEN=$(ssh -o IPQoS=throughput Administrator@192.168.2.252 \
+        REMOTE_LOG_TOKEN=$(ssh -o IPQoS=throughput Administrator@$WINDOWS_IP \
           'cat /cygdrive/r/cvgamecoredll/project/codex-build-log-token.txt' | tr -d '\r\n')
-        if [ "$REMOTE_LOG_TOKEN" != "$EXPECTED_LOG_TOKEN" ]; then
+        if [ "$REMOTE_LOG_TOKEN" != "$BUILD_TOKEN" ]; then
           echo '::error::Current build log token is missing or mismatched; refusing stale logs.'
           exit 1
         fi
         
         # Get the build log that MSBUild created - local build with updated msbuild cmd verified that these were created in source R:/CvGameCoreDLL/Project
         for LOG in Build.log JustErrors.log JustWarnings.log BuildTiming.log; do
-          if ! scp "Administrator@192.168.2.252:/cygdrive/r/cvgamecoredll/project/$LOG" ./artifacts/; then
+          if ! scp "Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/project/$LOG" ./artifacts/; then
             echo "::warning::No current $LOG could be copied."
           fi
         done
-        test -s ./artifacts/Build.log
-
+        
     - name: Upload Build Artifacts Always on Failure
       if: ${{ always() && steps.build.outcome == 'failure' && steps.build.outputs.build_started == 'true' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: compilation-failure-artifacts-${{ matrix.configuration }}-${{ github.ref_name }}-${{ github.sha }}
+        name: compilation-failure-artifacts-${{ matrix.configuration }}-${{ env.SAFE_REF_NAME }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
         path: |
           ./artifacts/*.log
         if-no-files-found: error
@@ -281,7 +433,7 @@ jobs:
       if: ${{ always() && steps.prepare_sources.outputs.source_verification_started == 'true' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: source-verification-${{ matrix.configuration }}-${{ github.ref_name }}-${{ github.sha }}
+        name: source-verification-${{ matrix.configuration }}-${{ env.SAFE_REF_NAME }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
         path: |
           ./expected-sources.txt
           ./actual-sources.txt
@@ -292,7 +444,7 @@ jobs:
         
     - name: Copy DLL files Over To Linux
       id: copy_dll
-      if: ${{ always() && steps.build.outcome == 'success' }}
+      if: ${{ always() && steps.build.outcome == 'success' && steps.copy_logs.outcome == 'success' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -301,35 +453,65 @@ jobs:
         
         # Copy files so upload-artifact can upload them
         mkdir -p artifacts
-
         # Remove earlier local binaries before starting a new transfer.
-        rm -f ./artifacts/CvGameCoreDLL.dll ./artifacts/CvGameCoreDLL.pdb
+        rm -f ./artifacts/CvGameCoreDLL.dll ./artifacts/CvGameCoreDLL.pdb ./artifacts/output-checksums.txt
         
         # Get the game DLL file - known-working source location
-        scp Administrator@192.168.2.252:/cygdrive/r/cvgamecoredll/project/$CONFIG/CvGameCoreDLL.dll ./artifacts/CvGameCoreDLL.dll
+        scp Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/project/$CONFIG/CvGameCoreDLL.dll ./artifacts/CvGameCoreDLL.dll
         # Get the PDB file if this is a Debug build - known-working source location
         if [ "$CONFIG" = "Debug" ]; then
-          scp Administrator@192.168.2.252:/cygdrive/r/cvgamecoredll/project/temp_files/$CONFIG/CvGameCoreDLL.pdb ./artifacts/CvGameCoreDLL.pdb
+          scp Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/project/temp_files/$CONFIG/CvGameCoreDLL.pdb ./artifacts/CvGameCoreDLL.pdb
           test -s ./artifacts/CvGameCoreDLL.pdb
         fi
         
         test -s ./artifacts/CvGameCoreDLL.dll
+        # Hash the same DLL, symbols and logs on the builder and in the upload directory.
+        remote_files=("$CONFIG/CvGameCoreDLL.dll")
+        if [[ "$CONFIG" == Debug ]]; then
+          remote_files+=("temp_files/$CONFIG/CvGameCoreDLL.pdb")
+        fi
+        for log in Build.log JustErrors.log JustWarnings.log BuildTiming.log; do
+          if [[ -f "artifacts/$log" ]]; then
+            remote_files+=("$log")
+          fi
+        done
+        
+        ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
+          "cd /cygdrive/r/cvgamecoredll/project && test \"\$(tr -d '\r\n' < codex-build-log-token.txt)\" = '$BUILD_TOKEN' && sha256sum -b -- ${remote_files[*]}" \
+          | tr -d '\r' | sed -E 's@^([[:xdigit:]]{64}) [ *](.*/)?([^/]+)$@\1  \3@' > artifacts/output-checksums.txt
+        test -s artifacts/output-checksums.txt
+        (cd artifacts && sha256sum -c output-checksums.txt)
         
     - name: Upload Compiled DLL Artifact
       if: ${{ always() && steps.copy_dll.outcome == 'success' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       
       with:
-        name: CvGameCoreDLL-${{ matrix.configuration }}-${{ github.ref_name }}-${{ github.sha }}
+        name: CvGameCoreDLL-${{ matrix.configuration }}-${{ env.SAFE_REF_NAME }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
         path: |
           ./artifacts/CvGameCoreDLL.dll
           ./artifacts/CvGameCoreDLL.pdb
+          ./artifacts/output-checksums.txt
           ./artifacts/*.log
         if-no-files-found: error
 
-    - name: Clean Up RAM Disk Build Files
+    # Runs after the uploads so a backup problem can never block the artifacts.
+    - name: Back Up Finished Build on Windows Builder
+      id: backup_build
       if: ${{ always() && steps.build.outputs.build_started == 'true' }}
-      
+      shell: bash
+      run: |
+          set -euo pipefail
+          # Empty key = back up only; the workspace keeps this build's stamp.
+          ENCODED_SCRIPT=$({ printf '%s\n' "\$NewBuildKey = ''"; printf '%s' "$PS_BACKUP_CODE"; } \
+            | iconv -t UTF-16LE | base64 -w 0)
+          ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" "powershell.exe -EncodedCommand $ENCODED_SCRIPT"
+
+    # Skipped when the backup above failed: the DLL/PDB then stay on the RAM
+    # disk, and the next job's pre-sync backup gets another chance to save them.
+    - name: Clean Up RAM Disk Build Files
+      if: ${{ always() && steps.build.outputs.build_started == 'true' && steps.backup_build.outcome == 'success' }}
+
       shell: bash
       env:
           # YAML automatically preserves this multi-line string exactly as written
@@ -337,6 +519,15 @@ jobs:
             $ErrorActionPreference = "Stop"
             Write-Output "Scrubbing workspace build artifacts..."
             Set-Location "R:\CvGameCoreDLL\Project"
+            $logToken = "codex-build-log-token.txt"
+            if (!(Test-Path -LiteralPath $logToken) -or
+                (Get-Content -LiteralPath $logToken) -ne '${{ env.BUILD_TOKEN }}') {
+              throw 'Build token missing or mismatched; workspace cleanup refused.'
+            }
+            $busy = @(Get-Process cl,link,nmake,MSBuild,fastdep -ErrorAction SilentlyContinue)
+            if ($busy.Count -ne 0) {
+              throw 'Windows builder is still compiling; workspace cleanup refused.'
+            }
             $cleanupDirs = @("Release", "Debug", "temp_files", "obj")
             foreach ($dir in $cleanupDirs) {
               if (Test-Path $dir) {
@@ -344,17 +535,16 @@ jobs:
                 Write-Output "Successfully wiped: $dir"
               }
             }
-            $logToken = "codex-build-log-token.txt"
-            Remove-Item -LiteralPath "R:\CvGameCoreDLL\Project\$logToken" -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $logToken -Force
             Write-Output "Successfully wiped: $logToken"
       run: |
           # Encode the command for PowerShell
           ENCODED_SCRIPT=$(echo -n "$PS_CODE" | iconv -t UTF-16LE | base64 -w 0)
           
           # Execute remotely over SSH
-          ssh Administrator@192.168.2.252 "powershell -EncodedCommand $ENCODED_SCRIPT"
+          ssh Administrator@$WINDOWS_IP "powershell -EncodedCommand $ENCODED_SCRIPT"
           
           # Clean up the pulled local data on the Linux orchestrator VM so subsequent runs start completely fresh without old DLL state.
           rm -f ./artifacts/CvGameCoreDLL.dll ./artifacts/CvGameCoreDLL.pdb  ./artifacts/*.log \
             ./build-provenance.txt ./expected-sources.txt ./actual-sources.txt \
-           ./source-hashes.diff ./source-verification.txt
+           ./source-hashes.diff ./source-verification.txt ./artifacts/output-checksums.txt
