@@ -224,6 +224,8 @@ public:
 	public:
 		XMLTagPairIterator(CvXMLLoadUtility& kUtil, TCHAR const* szRootTagName);
 		std::pair<int,T> next();
+		// Also return the original key for callers that need to verify its info class.
+		std::pair<int,T> next(CvString* pszKey);
 	private:
 		int m_iSiblingIndex;
 		int m_iSiblings;

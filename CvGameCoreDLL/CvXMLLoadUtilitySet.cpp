@@ -1816,6 +1816,12 @@ CvXMLLoadUtility::XMLTagPairIterator<T>::XMLTagPairIterator(
 template<typename T>
 std::pair<int,T> CvXMLLoadUtility::XMLTagPairIterator<T>::next()
 {
+	return next(NULL);
+}
+
+template<typename T>
+std::pair<int,T> CvXMLLoadUtility::XMLTagPairIterator<T>::next(CvString* pszKey)
+{
 	std::pair<int,T> nextPair(noPair());
 	bool const bTO_ENUM = enum_traits<T>::is_enum;
 	if (bTO_ENUM)
@@ -1829,6 +1835,8 @@ std::pair<int,T> CvXMLLoadUtility::XMLTagPairIterator<T>::next()
 			int iKey = getGlobalEnumFromString(m_acTextVal);
 			if (iKey >= 0)
 			{
+				if (pszKey != NULL)
+					*pszKey = m_acTextVal;
 				T tVal;
 				if (bTO_ENUM) // advc: New - support for (enum,enum) pairs
 				{

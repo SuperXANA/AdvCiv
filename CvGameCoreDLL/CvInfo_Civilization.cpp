@@ -1204,10 +1204,15 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		std::vector<std::pair<LeaderPersonalityTypes,int> > aeiPersonalities;
 		{	// (No two tag pair iterators should exist in the same scope)
 			CvXMLLoadUtility::XMLTagPairIterator<int> it(*pXML, "Personalities");
-			for (std::pair<int,int> iiPair = it.next(); iiPair.first != -1;
-				iiPair = it.next())
+			CvString szKey;
+			for (std::pair<int,int> iiPair = it.next(&szKey); iiPair.first != -1;
+				iiPair = it.next(&szKey))
 			{
-				if (iiPair.first >= GC.getNumLeaderPersonalityInfos() ||
+				// The global type map shares numeric indices between info classes.
+				TCHAR const* szType = (iiPair.first >= 0 &&
+						iiPair.first < GC.getNumLeaderPersonalityInfos()) ?
+						GC.getInfo(static_cast<LeaderPersonalityTypes>(iiPair.first)).getType() : NULL;
+				if (szType == NULL || szKey.compare(szType) != 0 ||
 					iiPair.second <= 0)
 				{
 					char szMessage[1024];
@@ -1270,10 +1275,14 @@ bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 	std::vector<std::pair<LeaderHeadTypes,int> > aeiLeaders;
 	{
 		CvXMLLoadUtility::XMLTagPairIterator<int> it(*pXML, "RandomPersonalityLeaders");
-		for (std::pair<int,int> iiPair = it.next(); iiPair.first != -1;
-			iiPair = it.next())
+		CvString szKey;
+		for (std::pair<int,int> iiPair = it.next(&szKey); iiPair.first != -1;
+			iiPair = it.next(&szKey))
 		{
-			if (iiPair.first >= GC.getNumLeaderHeadInfos() || iiPair.second < 0)
+			TCHAR const* szType = (iiPair.first >= 0 &&
+					iiPair.first < GC.getNumLeaderHeadInfos()) ?
+					GC.getInfo(static_cast<LeaderHeadTypes>(iiPair.first)).getType() : NULL;
+			if (szType == NULL || szKey.compare(szType) != 0 || iiPair.second < 0)
 			{
 				char szMessage[1024];
 				sprintf(szMessage, "%s: RandomPersonalityLeaders need to be "
