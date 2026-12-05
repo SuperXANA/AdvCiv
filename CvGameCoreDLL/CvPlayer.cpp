@@ -106,6 +106,9 @@ bool CvPlayer::initOtherData()
 	SlotStatus eStatus = GC.getInitCore().getSlotStatus(getID());
 	if (eStatus != SS_TAKEN && eStatus != SS_COMPUTER)
 		return false;
+	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
+	updateGameplayMechanicCache();
+	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 	initAlerts(); // advc.210
 	setAlive(true);
 	changePersonalityType(); // advc.003q: Use BBAI subroutine
@@ -439,7 +442,7 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 	m_bScoreboardExpanded = false; // advc.085
 	m_bRandomWBStart = false; // advc.027
 	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
-	m_bNoFoodPopulationGrowth = false; // m_bFallow - FfH2
+	resetGameplayMechanicCache();
 	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 
 	m_eID = eID;
@@ -478,9 +481,6 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 			GET_PLAYER(eLoopPlayer).m_aiGoldPerTurnByPlayer.resetVal(getID());
 			GET_PLAYER(eLoopPlayer).m_abEverSeenDemographics.resetVal(getID()); // advc.091
 		}
-		// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
-		updateGameplayMechanicCache();
-		// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 	}
 	m_aiEspionageSpendingWeightAgainstTeam.reset();
 	if (!bConstructorCall && getTeam() != NO_TEAM)
@@ -543,12 +543,6 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 		m_aVote.clear();
 		m_aUnitExtraCosts.clear();
 		m_triggersFired.clear();
-		// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
-		m_aaiBonusYieldChanges.reset(); // m_ppiBonusYieldChanges - FfH2
-		m_aaiTerrainYieldChanges.reset(); // m_ppiTerrainYieldChanges - FfH2
-		m_aaiTerrainRiverYieldChanges.reset(); // m_ppiTerrainYieldChanges - FfH2
-		m_aaiFeatureYieldChanges.reset(); // m_ppiFeatureChanges - FfH2
-		// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 		clearMessageCopies(); // advc.106b
 	}
 
@@ -19737,6 +19731,15 @@ bool CvPlayer::showGoodyOnResourceLayer() const
 void CvPlayer::updateGameplayMechanicCache()
 {
 	resetGameplayMechanicCache();
+	if (getID() < 0 || getID() >= MAX_PLAYERS)
+		return;
+	LeaderHeadTypes const eLeader = getLeaderType();
+	CivilizationTypes const eCivilization = getCivilizationType();
+	if (eLeader < 0 || eLeader >= GC.getNumLeaderHeadInfos() ||
+		eCivilization < 0 || eCivilization >= GC.getNumCivilizationInfos())
+	{
+		return; // A slot without both identities is not a wildcard player.
+	}
 	initGameplayMechanicCache();
 }
 
@@ -20517,23 +20520,17 @@ void CvPlayer::initGameplayMechanicCache()
 
 void CvPlayer::resetGameplayMechanicCache()
 {
-	// m_bFallow - FfH2
-	if (m_bNoFoodPopulationGrowth)
-	{
-		m_bNoFoodPopulationGrowth = false;
-	}
+	m_bNoFoodPopulationGrowth = false; // m_bFallow - FfH2
 	
-	// m_ppiBonusYieldChanges - FfH2
-	m_aaiBonusYieldChanges.reset();
+	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
+	m_aaiBonusYieldChanges.reset(); // m_ppiBonusYieldChanges - FfH2
 	
-	// m_ppiTerrainYieldChanges - FfH2
-	m_aaiTerrainYieldChanges.reset();
+	m_aaiTerrainYieldChanges.reset(); // m_ppiTerrainYieldChanges - FfH2
 	
-	// m_ppiTerrainYieldChanges - FfH2
-	m_aaiTerrainRiverYieldChanges.reset();
+	m_aaiTerrainRiverYieldChanges.reset(); // m_ppiTerrainYieldChanges - FfH2
 	
-	// m_ppiFeatureYieldChanges - FfH2
-	m_aaiFeatureYieldChanges.reset();
+	m_aaiFeatureYieldChanges.reset(); // m_ppiFeatureChanges - FfH2
+	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 }
 // XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 

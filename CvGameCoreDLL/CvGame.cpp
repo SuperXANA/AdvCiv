@@ -9436,6 +9436,12 @@ void CvGame::onAllGameDataRead()
 		m_iCivTeamsEverAlive = countCivTeamsEverAlive();
 	// </advc.opt>
 	GC.getAgents().gameStart(true); // advc.agent
+	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
+	// Reconstruct the derived cache only after player identity has been restored.
+	// Keep defeated players ready for reactivation without another reset.
+	for (PlayerIter<EVER_ALIVE> it; it.hasNext(); ++it)
+		it->updateGameplayMechanicCache();
+	// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 	// <advc.250a> Cf. CvInitCore::read
 	if (m_uiSaveFlag <= 1)
 	{
