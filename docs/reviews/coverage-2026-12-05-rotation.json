@@ -58,7 +58,7 @@
     },
     {
       "branch": "ColonyLeaderBuild-ChatGPT",
-      "head": "0f2524fe87c48177f3f54f13783d3c7e4a515832"
+      "head": "246441f00e54d9026de647c99a0feaf4c712d52c"
     },
     {
       "branch": "CustomAIDiplomacyComments",
@@ -238,7 +238,7 @@
     },
     {
       "branch": "PlotChangeAxisWorldFade-ChatGPT",
-      "head": "1d39e8484b71d07d59a1e40f983371a844d635d8"
+      "head": "bbc0b5afdaedebea1c033b41ef1b59368abf6663"
     },
     {
       "branch": "PortalMist-ChatGPT",
@@ -383,31 +383,87 @@
       },
       "build": {
         "run_id": 47540150006,
-        "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540150006",
+        "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540150006",
         "tested_commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
-        "status": "queued",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "attempt": 1,
-        "jobs": [
-          {
-            "id": 145736360722,
-            "name": "build-dll (Release)",
-            "status": "queued",
-            "runner": null
+        "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+        "configurations": {
+          "Release": {
+            "job_id": 145736360722,
+            "runner": "civ4-build-runner",
+            "started_at": "2026-12-05T16:40:53Z",
+            "completed_at": "2026-12-05T16:45:34Z",
+            "artifact_id": 15943080291,
+            "source_artifact_id": 15943090455,
+            "archive_sha256": "57d378c5048956f02a07610669a4afdf44818c36be7bfa796792728b9ad99e34",
+            "source_archive_sha256": "e3db707c0da4864708e4f3c091c025e0c2a283aea107510a2f18346ea627dc95",
+            "build_log_sha256": "c477b93778559a11a629b0de441fa04530a44e2c45fc25e6deed1bca5106e7ee",
+            "warnings": 0,
+            "errors": 0,
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 6565888,
+              "sha256": "2b8c82054597b7a38b48d415c148d550f88aaab99153e1b6312b87bf0662cf64"
+            },
+            "root_source_count": 349,
+            "source_manifest_sha256": "2b383e24d32316a6df572733e14e7f8f238d0cc8d12dedd5a7ec0e4915a1ee8a",
+            "provenance": {
+              "commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+              "configuration": "Release",
+              "compiler": "_MSC_VER_1310",
+              "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+              "feature_source": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
+              "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+              "run_id": "47540150006",
+              "run_attempt": "1"
+            }
           },
-          {
-            "id": 145736360931,
-            "name": "build-dll (Debug)",
-            "status": "queued",
-            "runner": null
+          "Debug": {
+            "job_id": 145736360931,
+            "runner": "civ4-build-runner-2",
+            "started_at": "2026-12-05T16:40:59Z",
+            "completed_at": "2026-12-05T16:45:23Z",
+            "artifact_id": 15942199761,
+            "source_artifact_id": 15942826118,
+            "archive_sha256": "cecec38373ea0911c7a992a7a8059cc7cc3c478f6af5e888f4bfb163c22bf067",
+            "source_archive_sha256": "016b870491553c8c490ff66f69000b990d487d30729e05b76307d61b8aa0a375",
+            "build_log_sha256": "66b9fb923421b399989c4e8577600c7faecf8519ddc2190217de516fb17aad7d",
+            "warnings": 0,
+            "errors": 0,
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 25194496,
+              "sha256": "3c2ac81de6a9b34a55907bef205111c18da390156c477781f89dbe3d04a85200"
+            },
+            "root_source_count": 349,
+            "source_manifest_sha256": "2b383e24d32316a6df572733e14e7f8f238d0cc8d12dedd5a7ec0e4915a1ee8a",
+            "provenance": {
+              "commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+              "configuration": "Debug",
+              "compiler": "_MSC_VER_1310",
+              "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+              "feature_source": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
+              "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+              "run_id": "47540150006",
+              "run_attempt": "1"
+            },
+            "pdb": {
+              "bytes": 70634496,
+              "sha256": "0147012167663549df09e322c711dc2bddb4503919de174046ed6dbf30a80b31",
+              "identity_matches_dll": true,
+              "rsds_guid": "c6cd8833-275a-457a-b302-fe3aeff49e05",
+              "age": 1
+            }
           }
-        ],
-        "actual_Build_log_verified": false,
-        "DLL_verified": false,
-        "artifacts_observed": 0,
-        "last_observed_utc": "2026-12-05T16:14:30Z"
+        },
+        "actual_Build_log_verified": true,
+        "DLL_verified": true,
+        "artifacts_verified": true,
+        "runtime": "Not run."
       },
-      "next_action": "Follow the existing matrix. Verify in-game splitEmpire and matching XML before feature adoption.",
+      "next_action": "Verify installed XML and colony selection in Civ IV. No repeat native build needed for unchanged code.",
       "build_preparation": {
         "baseline": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
         "corrected_feature": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
@@ -417,8 +473,8 @@
         "baseline_only_DLL_unchanged": 357,
         "workflow_exact_except_three_provenance_pins": true
       },
-      "native_verification": "blocked_before_MSBuild_runner_assignment",
-      "report_commit": "0f2524fe87c48177f3f54f13783d3c7e4a515832",
+      "native_verification": "verified_Release_Debug_MSVC_7_1",
+      "report_commit": "246441f00e54d9026de647c99a0feaf4c712d52c",
       "report_path": "docs/reviews/colony-typed-leader-2026-12-05.md"
     },
     {
@@ -468,18 +524,87 @@
       },
       "build": {
         "run_id": 47540387224,
-        "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540387224",
+        "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540387224",
         "tested_commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
-        "status": "pending",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "attempt": 1,
-        "jobs": [],
-        "actual_Build_log_verified": false,
-        "DLL_verified": false,
-        "artifacts_observed": 0,
-        "last_observed_utc": "2026-12-05T16:14:30Z"
+        "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+        "configurations": {
+          "Release": {
+            "job_id": 145747947900,
+            "runner": "civ4-build-runner-2",
+            "started_at": "2026-12-05T16:45:36Z",
+            "completed_at": "2026-12-05T16:50:16Z",
+            "artifact_id": 15942482794,
+            "source_artifact_id": 15942502850,
+            "archive_sha256": "fa11d5faf8efa231000a05a79a18f7734311005d6df9ca391a5ca529f83c57a8",
+            "source_archive_sha256": "ba10054ff0b58edd81eae7e32fa5d9940047d977ad2033d0162568859583f630",
+            "build_log_sha256": "f48431851a5cf7264a6c4f7fc5aac692da656b42b7295c09ea469a6c113e6673",
+            "warnings": 0,
+            "errors": 0,
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 6615040,
+              "sha256": "d0e2565d834487167cb3bc86a66513ffe2087a995f11f63a20855f8b82fb7e38"
+            },
+            "root_source_count": 355,
+            "source_manifest_sha256": "85bd1478c7e3f4b8d4e3b378ceecbf74ba1aba81f283916b64483e47cf7ef1a5",
+            "provenance": {
+              "commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+              "configuration": "Release",
+              "compiler": "_MSC_VER_1310",
+              "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+              "feature_source": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
+              "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+              "run_id": "47540387224",
+              "run_attempt": "1"
+            }
+          },
+          "Debug": {
+            "job_id": 145747948244,
+            "runner": "civ4-build-runner",
+            "started_at": "2026-12-05T16:45:36Z",
+            "completed_at": "2026-12-05T16:50:03Z",
+            "artifact_id": 15943300095,
+            "source_artifact_id": 15941839863,
+            "archive_sha256": "607fbb7befa9169eb5c01da87ee5c71ec50347f2d948f4b1c5c15f87f9dc7ed4",
+            "source_archive_sha256": "786edc30f523dcddc8b16f402192e070e080269ddf984b8fcdc5bec17e93e53f",
+            "build_log_sha256": "f39bf1f1e14bd98ad9c1dc3d720a85830a2fdd5b4db9eb3f442b930f5e951863",
+            "warnings": 0,
+            "errors": 0,
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 25423872,
+              "sha256": "be602ea73e83a42d0d6e2dbdb2575b9aa7cc13fd857658e492946ba69f66c946"
+            },
+            "root_source_count": 355,
+            "source_manifest_sha256": "85bd1478c7e3f4b8d4e3b378ceecbf74ba1aba81f283916b64483e47cf7ef1a5",
+            "provenance": {
+              "commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+              "configuration": "Debug",
+              "compiler": "_MSC_VER_1310",
+              "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+              "feature_source": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
+              "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+              "run_id": "47540387224",
+              "run_attempt": "1"
+            },
+            "pdb": {
+              "bytes": 71306240,
+              "sha256": "181bd9cb7e3bf48cf9fbef4ad7a3a0fd26f72a035631347a75433aa998288a26",
+              "identity_matches_dll": true,
+              "rsds_guid": "5f485ed4-b494-4a2c-958d-21ba829141ba",
+              "age": 1
+            }
+          }
+        },
+        "actual_Build_log_verified": true,
+        "DLL_verified": true,
+        "artifacts_verified": true,
+        "runtime": "Not run."
       },
-      "next_action": "Follow the existing matrix. Verify actual XML defaults and same-DLL game save/reload pending.",
+      "next_action": "Verify installed axis XML, live staged world behavior and same-DLL save/reload. No repeat native build needed for unchanged code.",
       "build_preparation": {
         "baseline": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
         "corrected_feature": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
@@ -489,7 +614,7 @@
         "baseline_only_DLL_unchanged": 342,
         "workflow_exact_except_three_provenance_pins": true
       },
-      "native_verification": "blocked_before_MSBuild_runner_assignment",
+      "native_verification": "verified_Release_Debug_MSVC_7_1",
       "report_path": "docs/reviews/world-fade-axis-defaults-2026-12-05.md"
     }
   ],
@@ -509,50 +634,175 @@
     "scope": "Applies to all ledger entries with pending gameplay/save-load operational verification. Existing serialized fields still require a correct round trip."
   },
   "stop_gate_satisfied": false,
-  "pending_native_runs": [
+  "pending_native_runs": [],
+  "user_ref_mutations": [],
+  "assistant_consolidations": [],
+  "new_builds": [
     {
       "run_id": 47540150006,
-      "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540150006",
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540150006",
       "tested_commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
-      "status": "queued",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "attempt": 1,
-      "jobs": [
-        {
-          "id": 145736360722,
-          "name": "build-dll (Release)",
-          "status": "queued",
-          "runner": null
+      "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+      "configurations": {
+        "Release": {
+          "job_id": 145736360722,
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T16:40:53Z",
+          "completed_at": "2026-12-05T16:45:34Z",
+          "artifact_id": 15943080291,
+          "source_artifact_id": 15943090455,
+          "archive_sha256": "57d378c5048956f02a07610669a4afdf44818c36be7bfa796792728b9ad99e34",
+          "source_archive_sha256": "e3db707c0da4864708e4f3c091c025e0c2a283aea107510a2f18346ea627dc95",
+          "build_log_sha256": "c477b93778559a11a629b0de441fa04530a44e2c45fc25e6deed1bca5106e7ee",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 6565888,
+            "sha256": "2b8c82054597b7a38b48d415c148d550f88aaab99153e1b6312b87bf0662cf64"
+          },
+          "root_source_count": 349,
+          "source_manifest_sha256": "2b383e24d32316a6df572733e14e7f8f238d0cc8d12dedd5a7ec0e4915a1ee8a",
+          "provenance": {
+            "commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540150006",
+            "run_attempt": "1"
+          }
         },
-        {
-          "id": 145736360931,
-          "name": "build-dll (Debug)",
-          "status": "queued",
-          "runner": null
+        "Debug": {
+          "job_id": 145736360931,
+          "runner": "civ4-build-runner-2",
+          "started_at": "2026-12-05T16:40:59Z",
+          "completed_at": "2026-12-05T16:45:23Z",
+          "artifact_id": 15942199761,
+          "source_artifact_id": 15942826118,
+          "archive_sha256": "cecec38373ea0911c7a992a7a8059cc7cc3c478f6af5e888f4bfb163c22bf067",
+          "source_archive_sha256": "016b870491553c8c490ff66f69000b990d487d30729e05b76307d61b8aa0a375",
+          "build_log_sha256": "66b9fb923421b399989c4e8577600c7faecf8519ddc2190217de516fb17aad7d",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 25194496,
+            "sha256": "3c2ac81de6a9b34a55907bef205111c18da390156c477781f89dbe3d04a85200"
+          },
+          "root_source_count": 349,
+          "source_manifest_sha256": "2b383e24d32316a6df572733e14e7f8f238d0cc8d12dedd5a7ec0e4915a1ee8a",
+          "provenance": {
+            "commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540150006",
+            "run_attempt": "1"
+          },
+          "pdb": {
+            "bytes": 70634496,
+            "sha256": "0147012167663549df09e322c711dc2bddb4503919de174046ed6dbf30a80b31",
+            "identity_matches_dll": true,
+            "rsds_guid": "c6cd8833-275a-457a-b302-fe3aeff49e05",
+            "age": 1
+          }
         }
-      ],
-      "actual_Build_log_verified": false,
-      "DLL_verified": false,
-      "artifacts_observed": 0,
-      "last_observed_utc": "2026-12-05T16:14:30Z"
+      },
+      "actual_Build_log_verified": true,
+      "DLL_verified": true,
+      "artifacts_verified": true,
+      "runtime": "Not run."
     },
     {
       "run_id": 47540387224,
-      "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540387224",
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540387224",
       "tested_commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
-      "status": "pending",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "attempt": 1,
-      "jobs": [],
-      "actual_Build_log_verified": false,
-      "DLL_verified": false,
-      "artifacts_observed": 0,
-      "last_observed_utc": "2026-12-05T16:14:30Z"
+      "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+      "configurations": {
+        "Release": {
+          "job_id": 145747947900,
+          "runner": "civ4-build-runner-2",
+          "started_at": "2026-12-05T16:45:36Z",
+          "completed_at": "2026-12-05T16:50:16Z",
+          "artifact_id": 15942482794,
+          "source_artifact_id": 15942502850,
+          "archive_sha256": "fa11d5faf8efa231000a05a79a18f7734311005d6df9ca391a5ca529f83c57a8",
+          "source_archive_sha256": "ba10054ff0b58edd81eae7e32fa5d9940047d977ad2033d0162568859583f630",
+          "build_log_sha256": "f48431851a5cf7264a6c4f7fc5aac692da656b42b7295c09ea469a6c113e6673",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 6615040,
+            "sha256": "d0e2565d834487167cb3bc86a66513ffe2087a995f11f63a20855f8b82fb7e38"
+          },
+          "root_source_count": 355,
+          "source_manifest_sha256": "85bd1478c7e3f4b8d4e3b378ceecbf74ba1aba81f283916b64483e47cf7ef1a5",
+          "provenance": {
+            "commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540387224",
+            "run_attempt": "1"
+          }
+        },
+        "Debug": {
+          "job_id": 145747948244,
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T16:45:36Z",
+          "completed_at": "2026-12-05T16:50:03Z",
+          "artifact_id": 15943300095,
+          "source_artifact_id": 15941839863,
+          "archive_sha256": "607fbb7befa9169eb5c01da87ee5c71ec50347f2d948f4b1c5c15f87f9dc7ed4",
+          "source_archive_sha256": "786edc30f523dcddc8b16f402192e070e080269ddf984b8fcdc5bec17e93e53f",
+          "build_log_sha256": "f39bf1f1e14bd98ad9c1dc3d720a85830a2fdd5b4db9eb3f442b930f5e951863",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 25423872,
+            "sha256": "be602ea73e83a42d0d6e2dbdb2575b9aa7cc13fd857658e492946ba69f66c946"
+          },
+          "root_source_count": 355,
+          "source_manifest_sha256": "85bd1478c7e3f4b8d4e3b378ceecbf74ba1aba81f283916b64483e47cf7ef1a5",
+          "provenance": {
+            "commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540387224",
+            "run_attempt": "1"
+          },
+          "pdb": {
+            "bytes": 71306240,
+            "sha256": "181bd9cb7e3bf48cf9fbef4ad7a3a0fd26f72a035631347a75433aa998288a26",
+            "identity_matches_dll": true,
+            "rsds_guid": "5f485ed4-b494-4a2c-958d-21ba829141ba",
+            "age": 1
+          }
+        }
+      },
+      "actual_Build_log_verified": true,
+      "DLL_verified": true,
+      "artifacts_verified": true,
+      "runtime": "Not run."
     }
   ],
-  "user_ref_mutations": [],
-  "assistant_consolidations": [],
-  "new_builds": [],
   "related_authoring_check": {
     "branch": "CivicScrollDraft-ChatGPT",
     "prior_record_carried_forward": true,
@@ -595,8 +845,184 @@
     }
   ],
   "runner_blocker": {
-    "observed": "Colony Leader Release and Debug are queued with no assigned runner and no steps. World Fade is pending behind the shared workflow concurrency group.",
-    "not_established": "The underlying cause and runner status cannot be confirmed through the available GitHub runner endpoint. Neither build reached Microsoft compiler execution.",
-    "followup": "Follow both existing runs through terminal status; do not duplicate. Download and extract produced artifacts; inspect actual MSBuild Build.log and verify exact pins and DLL contents."
+    "resolved": true,
+    "observation": "After the user restarted the self-hosted runners, both already-submitted runs were assigned and completed on their original attempt. No duplicate run or workflow change was needed.",
+    "cause": "Unconfirmed. Job-dispatch delay was observed, but Actions build records do not establish runner listener connectivity before assignment."
+  },
+  "resolved_native_runs": [
+    {
+      "run_id": 47540150006,
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540150006",
+      "tested_commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+      "status": "completed",
+      "conclusion": "success",
+      "attempt": 1,
+      "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+      "configurations": {
+        "Release": {
+          "job_id": 145736360722,
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T16:40:53Z",
+          "completed_at": "2026-12-05T16:45:34Z",
+          "artifact_id": 15943080291,
+          "source_artifact_id": 15943090455,
+          "archive_sha256": "57d378c5048956f02a07610669a4afdf44818c36be7bfa796792728b9ad99e34",
+          "source_archive_sha256": "e3db707c0da4864708e4f3c091c025e0c2a283aea107510a2f18346ea627dc95",
+          "build_log_sha256": "c477b93778559a11a629b0de441fa04530a44e2c45fc25e6deed1bca5106e7ee",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 6565888,
+            "sha256": "2b8c82054597b7a38b48d415c148d550f88aaab99153e1b6312b87bf0662cf64"
+          },
+          "root_source_count": 349,
+          "source_manifest_sha256": "2b383e24d32316a6df572733e14e7f8f238d0cc8d12dedd5a7ec0e4915a1ee8a",
+          "provenance": {
+            "commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540150006",
+            "run_attempt": "1"
+          }
+        },
+        "Debug": {
+          "job_id": 145736360931,
+          "runner": "civ4-build-runner-2",
+          "started_at": "2026-12-05T16:40:59Z",
+          "completed_at": "2026-12-05T16:45:23Z",
+          "artifact_id": 15942199761,
+          "source_artifact_id": 15942826118,
+          "archive_sha256": "cecec38373ea0911c7a992a7a8059cc7cc3c478f6af5e888f4bfb163c22bf067",
+          "source_archive_sha256": "016b870491553c8c490ff66f69000b990d487d30729e05b76307d61b8aa0a375",
+          "build_log_sha256": "66b9fb923421b399989c4e8577600c7faecf8519ddc2190217de516fb17aad7d",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 25194496,
+            "sha256": "3c2ac81de6a9b34a55907bef205111c18da390156c477781f89dbe3d04a85200"
+          },
+          "root_source_count": 349,
+          "source_manifest_sha256": "2b383e24d32316a6df572733e14e7f8f238d0cc8d12dedd5a7ec0e4915a1ee8a",
+          "provenance": {
+            "commit": "1052076b386dea620863f3fea137adad2f5dcfc9",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "d29c27c34c5bfc3e15125f5ceba9ae0c93c241de",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540150006",
+            "run_attempt": "1"
+          },
+          "pdb": {
+            "bytes": 70634496,
+            "sha256": "0147012167663549df09e322c711dc2bddb4503919de174046ed6dbf30a80b31",
+            "identity_matches_dll": true,
+            "rsds_guid": "c6cd8833-275a-457a-b302-fe3aeff49e05",
+            "age": 1
+          }
+        }
+      },
+      "actual_Build_log_verified": true,
+      "DLL_verified": true,
+      "artifacts_verified": true,
+      "runtime": "Not run.",
+      "previous_status": "queued"
+    },
+    {
+      "run_id": 47540387224,
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47540387224",
+      "tested_commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+      "status": "completed",
+      "conclusion": "success",
+      "attempt": 1,
+      "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+      "configurations": {
+        "Release": {
+          "job_id": 145747947900,
+          "runner": "civ4-build-runner-2",
+          "started_at": "2026-12-05T16:45:36Z",
+          "completed_at": "2026-12-05T16:50:16Z",
+          "artifact_id": 15942482794,
+          "source_artifact_id": 15942502850,
+          "archive_sha256": "fa11d5faf8efa231000a05a79a18f7734311005d6df9ca391a5ca529f83c57a8",
+          "source_archive_sha256": "ba10054ff0b58edd81eae7e32fa5d9940047d977ad2033d0162568859583f630",
+          "build_log_sha256": "f48431851a5cf7264a6c4f7fc5aac692da656b42b7295c09ea469a6c113e6673",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 6615040,
+            "sha256": "d0e2565d834487167cb3bc86a66513ffe2087a995f11f63a20855f8b82fb7e38"
+          },
+          "root_source_count": 355,
+          "source_manifest_sha256": "85bd1478c7e3f4b8d4e3b378ceecbf74ba1aba81f283916b64483e47cf7ef1a5",
+          "provenance": {
+            "commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540387224",
+            "run_attempt": "1"
+          }
+        },
+        "Debug": {
+          "job_id": 145747948244,
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T16:45:36Z",
+          "completed_at": "2026-12-05T16:50:03Z",
+          "artifact_id": 15943300095,
+          "source_artifact_id": 15941839863,
+          "archive_sha256": "607fbb7befa9169eb5c01da87ee5c71ec50347f2d948f4b1c5c15f87f9dc7ed4",
+          "source_archive_sha256": "786edc30f523dcddc8b16f402192e070e080269ddf984b8fcdc5bec17e93e53f",
+          "build_log_sha256": "f39bf1f1e14bd98ad9c1dc3d720a85830a2fdd5b4db9eb3f442b930f5e951863",
+          "warnings": 0,
+          "errors": 0,
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 25423872,
+            "sha256": "be602ea73e83a42d0d6e2dbdb2575b9aa7cc13fd857658e492946ba69f66c946"
+          },
+          "root_source_count": 355,
+          "source_manifest_sha256": "85bd1478c7e3f4b8d4e3b378ceecbf74ba1aba81f283916b64483e47cf7ef1a5",
+          "provenance": {
+            "commit": "1d39e8484b71d07d59a1e40f983371a844d635d8",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "1e1dd8833faab6f58f1236424bdcedefa60377ef",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47540387224",
+            "run_attempt": "1"
+          },
+          "pdb": {
+            "bytes": 71306240,
+            "sha256": "181bd9cb7e3bf48cf9fbef4ad7a3a0fd26f72a035631347a75433aa998288a26",
+            "identity_matches_dll": true,
+            "rsds_guid": "5f485ed4-b494-4a2c-958d-21ba829141ba",
+            "age": 1
+          }
+        }
+      },
+      "actual_Build_log_verified": true,
+      "DLL_verified": true,
+      "artifacts_verified": true,
+      "runtime": "Not run.",
+      "previous_status": "pending"
+    }
+  ],
+  "native_followup": {
+    "previous_ledger_commit": "bbc0b5afdaedebea1c033b41ef1b59368abf6663",
+    "both_runs_verified": true,
+    "new_runs_triggered": 0,
+    "archive_count": 8,
+    "actual_MSBuild_logs_read": 4,
+    "qualification": "Native build evidence only. Runtime and existing independent review gates are unchanged."
   }
 }
