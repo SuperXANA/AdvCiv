@@ -1057,8 +1057,26 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_iVassalRefuseAttitudeThreshold,
 			"VassalRefuseAttitudeThreshold");
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	pXML->SetInfoIDFromChildXmlVal(m_iShareRelativeProgressCooperationAttitudeThreshold,
-			"ShareRelativeProgressCooperationAttitudeThreshold");
+	{
+		CvString szThreshold;
+		if (pXML->GetChildXmlValByName(szThreshold,
+				"ShareRelativeProgressCooperationAttitudeThreshold", "") &&
+				!szThreshold.empty())
+		{
+			int iThreshold = NO_ATTITUDE;
+			if (szThreshold != "NONE")
+			{
+				int const iType = GC.getInfoTypeForString(szThreshold.c_str(), true);
+				// A registered type with the same numeric ID may belong to another table.
+				TCHAR const* szCanonical = (iType >= 0 && iType < NUM_ATTITUDE_TYPES) ?
+						GC.getInfo(static_cast<AttitudeTypes>(iType)).getType() : NULL;
+				if (szCanonical != NULL && szThreshold == szCanonical)
+					iThreshold = iType;
+				else FAssertMsg(false, "Expected an attitude type in ShareRelativeProgressCooperationAttitudeThreshold");
+			}
+			m_iShareRelativeProgressCooperationAttitudeThreshold = iThreshold;
+		}
+	}
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
