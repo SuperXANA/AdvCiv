@@ -242,7 +242,7 @@
     },
     {
       "branch": "PortalMist-ChatGPT",
-      "head": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da"
+      "head": "ef88c5d7f1f90eee444ea9dfb19b811703e3133a"
     },
     {
       "branch": "PreferenceFrameworkDraft-ChatGPT",
@@ -384,7 +384,7 @@
         "problem": "Only primary technology checked; Maceman and Infantry can appear while an additional required technology is missing.",
         "correction": "Check all getPrereqAndTechs entries against the same recipient team before pool insertion.",
         "completed": "Published scoped C++03 correction and extracted regression.",
-        "native_status": "Pending self-hosted runner allocation; neither MSBuild configuration has started."
+        "native_status": "MSVC 7.1 Release and Debug passed with zero warnings/errors; actual logs and all four artifact archives verified."
       },
       "host_verification": {
         "script": "tests/portal/check_unit_techs.py",
@@ -416,9 +416,103 @@
         ]
       },
       "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459",
-      "native_verification": "queued_no_new_Build_log_or_DLL_artifacts",
+      "native_verification": "verified_Release_and_Debug_MSVC_7_1",
       "runtime_verification": "Not run. Applies to save_runtime_validation_policy.",
-      "next_action": "Follow run47508107459 when a self-hosted runner is assigned. Download and unzip all produced artifacts, inspect actual Build.log and exact-source provenance; repair recoverable compiler errors, stop on documented CvPlot object-size guard. Do not queue a duplicate run."
+      "next_action": "Verify portal recruit/raider eligibility and fresh-game save/reload in Civ IV with matching feature XML. No duplicate native build is needed for this unchanged tested source.",
+      "build": {
+        "id": 47508107459,
+        "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459",
+        "tested_commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+        "attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "compiler": "MSVC 7.1 / _MSC_VER == 1310",
+        "configurations": {
+          "Release": {
+            "job_id": 145636917889,
+            "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/job/145636917889",
+            "runner": "civ4-build-runner",
+            "started_at": "2026-12-05T10:20:52Z",
+            "completed_at": "2026-12-05T10:25:59Z",
+            "conclusion": "success",
+            "dll_artifact_id": 15927774272,
+            "source_artifact_id": 15927838690,
+            "msbuild": {
+              "warnings": 0,
+              "errors": 0,
+              "actual_build_log_read": true,
+              "build_log_sha256": "0dba545f2b8b45a7b38ebc2a77232fdd04d875895a05a98ae97394a564e81d88"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 6602752,
+              "sha256": "6c6bc223d042bcfd49215f11f61edb938149ec415924d63f0b1a31613b074283"
+            },
+            "archive_sha256": "36d144e8cd63c7f65fda738d5314aabec28de7f19194f87e6f85779f1e49107a",
+            "source_archive_sha256": "0449dc89854f728a653efa44adcc976c27095171ac96b24a26a9e83fc2608db1",
+            "source_manifest_sha256": "70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45",
+            "root_input_count": 353,
+            "output_checksums_verified": true,
+            "source_provenance": {
+              "commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+              "configuration": "Release",
+              "compiler": "_MSC_VER_1310",
+              "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+              "feature_source": "301956e2ee888560fbe6936a02d1b541211acdd0",
+              "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+              "run_id": "47508107459",
+              "run_attempt": "1",
+              "windows_host": "CIV4-BUILD-SYS"
+            }
+          },
+          "Debug": {
+            "job_id": 145636918141,
+            "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/job/145636918141",
+            "runner": "civ4-build-runner-2",
+            "started_at": "2026-12-05T10:20:53Z",
+            "completed_at": "2026-12-05T10:26:05Z",
+            "conclusion": "success",
+            "dll_artifact_id": 15928122604,
+            "source_artifact_id": 15928192276,
+            "msbuild": {
+              "warnings": 0,
+              "errors": 0,
+              "actual_build_log_read": true,
+              "build_log_sha256": "b336a07269b0d4ca00175efa1ab4c3be4d726aa281af5aa98671c79b20f17856"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 25337856,
+              "sha256": "f1355534dc670d1ac89b743922f28b61ea3f5b405501d4d15861d827748002e3"
+            },
+            "archive_sha256": "1c0bc29d9b5cc9d7d862cbe07af0f87a4c691ebf5a4b058c258a88bee4f3adea",
+            "source_archive_sha256": "4436b81af88ecca972ba7ae796cb18a3f0f860b2bce6f453f3202bd3d5b8a396",
+            "source_manifest_sha256": "70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45",
+            "root_input_count": 353,
+            "output_checksums_verified": true,
+            "source_provenance": {
+              "commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+              "configuration": "Debug",
+              "compiler": "_MSC_VER_1310",
+              "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+              "feature_source": "301956e2ee888560fbe6936a02d1b541211acdd0",
+              "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+              "run_id": "47508107459",
+              "run_attempt": "1",
+              "windows_host": "CIV4-BUILD-SYS2"
+            },
+            "pdb": {
+              "bytes": 70913024,
+              "sha256": "cf02920e1579c3975a438a3e1575237d8cd390b9844d8e1494e9593de16c9d24",
+              "rsds_guid": "20426fc4-4452-40c7-9c73-37ce348cd853",
+              "age": 1,
+              "identity_matches_dll": true
+            }
+          }
+        },
+        "verification": "Downloaded, SHA-256/size checked and extracted all four ZIPs; compared every extracted member to ZIP content. Read both actual MSBuild Build.log files. Verified353 root input names against exact tested tree, expected/actual manifests and provenance pins for each configuration. Independently checked the four Portal source Git blob IDs and SHA-256s. Only PortalNetwork.cpp differs from the prior exact-source manifest. Verified builder output checksums, PE32 x86 DLLs and Debug DLL/PDB identity.",
+        "runtime_verification": "Not run."
+      }
     },
     {
       "branch": "LeaderPersonalityVariantSystem-ChatGPT",
@@ -461,38 +555,231 @@
   "assistant_consolidations": [],
   "new_builds": [
     {
+      "id": 47508107459,
+      "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459",
       "tested_commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
-      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459",
-      "status": "queued",
-      "conclusion": null
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "compiler": "MSVC 7.1 / _MSC_VER == 1310",
+      "configurations": {
+        "Release": {
+          "job_id": 145636917889,
+          "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/job/145636917889",
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T10:20:52Z",
+          "completed_at": "2026-12-05T10:25:59Z",
+          "conclusion": "success",
+          "dll_artifact_id": 15927774272,
+          "source_artifact_id": 15927838690,
+          "msbuild": {
+            "warnings": 0,
+            "errors": 0,
+            "actual_build_log_read": true,
+            "build_log_sha256": "0dba545f2b8b45a7b38ebc2a77232fdd04d875895a05a98ae97394a564e81d88"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 6602752,
+            "sha256": "6c6bc223d042bcfd49215f11f61edb938149ec415924d63f0b1a31613b074283"
+          },
+          "archive_sha256": "36d144e8cd63c7f65fda738d5314aabec28de7f19194f87e6f85779f1e49107a",
+          "source_archive_sha256": "0449dc89854f728a653efa44adcc976c27095171ac96b24a26a9e83fc2608db1",
+          "source_manifest_sha256": "70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45",
+          "root_input_count": 353,
+          "output_checksums_verified": true,
+          "source_provenance": {
+            "commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "301956e2ee888560fbe6936a02d1b541211acdd0",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47508107459",
+            "run_attempt": "1",
+            "windows_host": "CIV4-BUILD-SYS"
+          }
+        },
+        "Debug": {
+          "job_id": 145636918141,
+          "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/job/145636918141",
+          "runner": "civ4-build-runner-2",
+          "started_at": "2026-12-05T10:20:53Z",
+          "completed_at": "2026-12-05T10:26:05Z",
+          "conclusion": "success",
+          "dll_artifact_id": 15928122604,
+          "source_artifact_id": 15928192276,
+          "msbuild": {
+            "warnings": 0,
+            "errors": 0,
+            "actual_build_log_read": true,
+            "build_log_sha256": "b336a07269b0d4ca00175efa1ab4c3be4d726aa281af5aa98671c79b20f17856"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 25337856,
+            "sha256": "f1355534dc670d1ac89b743922f28b61ea3f5b405501d4d15861d827748002e3"
+          },
+          "archive_sha256": "1c0bc29d9b5cc9d7d862cbe07af0f87a4c691ebf5a4b058c258a88bee4f3adea",
+          "source_archive_sha256": "4436b81af88ecca972ba7ae796cb18a3f0f860b2bce6f453f3202bd3d5b8a396",
+          "source_manifest_sha256": "70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45",
+          "root_input_count": 353,
+          "output_checksums_verified": true,
+          "source_provenance": {
+            "commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "301956e2ee888560fbe6936a02d1b541211acdd0",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47508107459",
+            "run_attempt": "1",
+            "windows_host": "CIV4-BUILD-SYS2"
+          },
+          "pdb": {
+            "bytes": 70913024,
+            "sha256": "cf02920e1579c3975a438a3e1575237d8cd390b9844d8e1494e9593de16c9d24",
+            "rsds_guid": "20426fc4-4452-40c7-9c73-37ce348cd853",
+            "age": 1,
+            "identity_matches_dll": true
+          }
+        }
+      },
+      "verification": "Downloaded, SHA-256/size checked and extracted all four ZIPs; compared every extracted member to ZIP content. Read both actual MSBuild Build.log files. Verified353 root input names against exact tested tree, expected/actual manifests and provenance pins for each configuration. Independently checked the four Portal source Git blob IDs and SHA-256s. Only PortalNetwork.cpp differs from the prior exact-source manifest. Verified builder output checksums, PE32 x86 DLLs and Debug DLL/PDB identity.",
+      "runtime_verification": "Not run."
     }
   ],
-  "pending_native_runs": [
+  "pending_native_runs": [],
+  "resolved_native_runs": [
     {
       "id": 47508107459,
-      "tested_commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
       "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459",
-      "status": "queued",
-      "conclusion": null,
-      "jobs": [
-        {
-          "id": 145636917889,
-          "name": "build-dll (Release)",
-          "status": "queued",
-          "runner_name": "",
-          "conclusion": null
+      "tested_commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "compiler": "MSVC 7.1 / _MSC_VER == 1310",
+      "configurations": {
+        "Release": {
+          "job_id": 145636917889,
+          "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/job/145636917889",
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T10:20:52Z",
+          "completed_at": "2026-12-05T10:25:59Z",
+          "conclusion": "success",
+          "dll_artifact_id": 15927774272,
+          "source_artifact_id": 15927838690,
+          "msbuild": {
+            "warnings": 0,
+            "errors": 0,
+            "actual_build_log_read": true,
+            "build_log_sha256": "0dba545f2b8b45a7b38ebc2a77232fdd04d875895a05a98ae97394a564e81d88"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 6602752,
+            "sha256": "6c6bc223d042bcfd49215f11f61edb938149ec415924d63f0b1a31613b074283"
+          },
+          "archive_sha256": "36d144e8cd63c7f65fda738d5314aabec28de7f19194f87e6f85779f1e49107a",
+          "source_archive_sha256": "0449dc89854f728a653efa44adcc976c27095171ac96b24a26a9e83fc2608db1",
+          "source_manifest_sha256": "70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45",
+          "root_input_count": 353,
+          "output_checksums_verified": true,
+          "source_provenance": {
+            "commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "301956e2ee888560fbe6936a02d1b541211acdd0",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47508107459",
+            "run_attempt": "1",
+            "windows_host": "CIV4-BUILD-SYS"
+          }
         },
-        {
-          "id": 145636918141,
-          "name": "build-dll (Debug)",
-          "status": "queued",
-          "runner_name": "",
-          "conclusion": null
+        "Debug": {
+          "job_id": 145636918141,
+          "job_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/job/145636918141",
+          "runner": "civ4-build-runner-2",
+          "started_at": "2026-12-05T10:20:53Z",
+          "completed_at": "2026-12-05T10:26:05Z",
+          "conclusion": "success",
+          "dll_artifact_id": 15928122604,
+          "source_artifact_id": 15928192276,
+          "msbuild": {
+            "warnings": 0,
+            "errors": 0,
+            "actual_build_log_read": true,
+            "build_log_sha256": "b336a07269b0d4ca00175efa1ab4c3be4d726aa281af5aa98671c79b20f17856"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "bytes": 25337856,
+            "sha256": "f1355534dc670d1ac89b743922f28b61ea3f5b405501d4d15861d827748002e3"
+          },
+          "archive_sha256": "1c0bc29d9b5cc9d7d862cbe07af0f87a4c691ebf5a4b058c258a88bee4f3adea",
+          "source_archive_sha256": "4436b81af88ecca972ba7ae796cb18a3f0f860b2bce6f453f3202bd3d5b8a396",
+          "source_manifest_sha256": "70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45",
+          "root_input_count": 353,
+          "output_checksums_verified": true,
+          "source_provenance": {
+            "commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+            "feature_source": "301956e2ee888560fbe6936a02d1b541211acdd0",
+            "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+            "run_id": "47508107459",
+            "run_attempt": "1",
+            "windows_host": "CIV4-BUILD-SYS2"
+          },
+          "pdb": {
+            "bytes": 70913024,
+            "sha256": "cf02920e1579c3975a438a3e1575237d8cd390b9844d8e1494e9593de16c9d24",
+            "rsds_guid": "20426fc4-4452-40c7-9c73-37ce348cd853",
+            "age": 1,
+            "identity_matches_dll": true
+          }
         }
-      ],
-      "verification_blocker": "GitHub has not assigned a self-hosted runner to either job. Cause of runner unavailability is not established. No compiler errors or native success observed.",
-      "do_not_duplicate": true,
-      "last_observed_at_utc": "2026-12-05T10:17:33Z"
+      },
+      "verification": "Downloaded, SHA-256/size checked and extracted all four ZIPs; compared every extracted member to ZIP content. Read both actual MSBuild Build.log files. Verified353 root input names against exact tested tree, expected/actual manifests and provenance pins for each configuration. Independently checked the four Portal source Git blob IDs and SHA-256s. Only PortalNetwork.cpp differs from the prior exact-source manifest. Verified builder output checksums, PE32 x86 DLLs and Debug DLL/PDB identity.",
+      "runtime_verification": "Not run.",
+      "previous_queue_state": {
+        "id": 47508107459,
+        "tested_commit": "e84a31bf8243d6e82ba81fab359fa00b07f4a9da",
+        "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459",
+        "status": "queued",
+        "conclusion": null,
+        "jobs": [
+          {
+            "id": 145636917889,
+            "name": "build-dll (Release)",
+            "status": "queued",
+            "runner_name": "",
+            "conclusion": null
+          },
+          {
+            "id": 145636918141,
+            "name": "build-dll (Debug)",
+            "status": "queued",
+            "runner_name": "",
+            "conclusion": null
+          }
+        ],
+        "verification_blocker": "GitHub has not assigned a self-hosted runner to either job. Cause of runner unavailability is not established. No compiler errors or native success observed.",
+        "do_not_duplicate": true,
+        "last_observed_at_utc": "2026-12-05T10:17:33Z"
+      }
     }
-  ]
+  ],
+  "native_followup": {
+    "date": "2026-12-05",
+    "previous_ledger_commit": "ef88c5d7f1f90eee444ea9dfb19b811703e3133a",
+    "runner_allocation_blocker_resolved": true,
+    "code_changes_needed": false,
+    "run": 47508107459,
+    "conclusion": "success",
+    "new_builds_triggered": 0,
+    "qualification": "Existing attempt 1 resumed after runner connection recovery. Both assigned runners completed. The reason GitHub had lost runner connectivity is not established."
+  }
 }

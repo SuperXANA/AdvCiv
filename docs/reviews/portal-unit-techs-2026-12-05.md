@@ -12,8 +12,23 @@ The [host regression](https://github.com/SuperXANA/AdvCiv/blob/301956e2ee888560f
 
 ## Native verification
 
-[Run 47508107459](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459) tests exact commit [e84a31b](https://github.com/SuperXANA/AdvCiv/commit/e84a31bf8243d6e82ba81fab359fa00b07f4a9da). Prepared from complete 1.14 commit `5970334b64a875b5cdb370c94fc9a98db4eacda6`, overlaid with selected feature commit `301956e2ee888560fbe6936a02d1b541211acdd0`. Every one of the 872 baseline files is retained; 353 root source inputs are present. The actual workflow from `dll-build` commit `60974194bd02d49e9acd81d31e6d929d921fcb6c` is copied exactly except the three provenance pins. The only DLL source delta from previously tested Portal head `6ecc705` is `PortalNetwork.cpp`.
+[Run 47508107459](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459), attempt 1, completed successfully on exact commit [e84a31b](https://github.com/SuperXANA/AdvCiv/commit/e84a31bf8243d6e82ba81fab359fa00b07f4a9da): `e84a31bf8243d6e82ba81fab359fa00b07f4a9da`.
 
-Current result: **queued**, with no runner assigned to Release job `145636917889` or Debug job `145636918141`. Neither has started MSBuild. No new `Build.log`, compiler verdict or DLL artifact is available. Runner availability is not established; this is not a compiler failure. Follow this run rather than creating a duplicate. Native success of the earlier Portal build does not validate this correction.
+Prepared from complete 1.14 commit `5970334b64a875b5cdb370c94fc9a98db4eacda6`, overlaid with selected feature commit `301956e2ee888560fbe6936a02d1b541211acdd0`. Every one of the 872 baseline files is retained; 353 root source inputs are present. The actual workflow from `dll-build` commit `60974194bd02d49e9acd81d31e6d929d921fcb6c` is copied exactly except the three provenance pins. The only DLL source delta from previously tested Portal head `6ecc705` is `PortalNetwork.cpp`.
 
-Civ IV gameplay remains unverified. In particular, exercise both a portal recruit and a raid with an additional unit technology missing and then known.
+| Configuration | Actual MSBuild result | Verified artifacts |
+|---|---|---|
+| Release | MSVC 7.1; 0 warnings, 0 errors | [DLL and Build.log](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/artifacts/15927774272) · [source verification](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/artifacts/15927838690) |
+| Debug | MSVC 7.1; 0 warnings, 0 errors | [DLL, PDB and Build.log](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/artifacts/15928122604) · [source verification](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459/artifacts/15928192276) |
+
+All four ZIP sizes and SHA-256 digests matched GitHub metadata. Each archive was extracted and its file contents compared. Both actual MSBuild `Build.log` files were read; each shows `PortalNetwork.cpp` compiling and a successful Rebuild with zero warnings/errors. The Release job used `civ4-build-runner`; Debug used `civ4-build-runner-2`.
+
+Both expected/Windows source manifests matched all 353 root names in the exact tested tree. Their SHA-256 is `70dfc142f35c914c19562e5e3c3ae9fba95fbf14707f85887699654156537e45`. All commit, configuration, run/attempt and compiler provenance fields match. The four Portal source files were independently checked against their Git blob IDs and SHA-256s. Comparing the previous Portal manifest confirms only `PortalNetwork.cpp` changed.
+
+The downloaded logs and binaries match the builder's output checksums. Both DLLs are PE32 x86:
+
+- Release: 6,602,752 bytes; SHA-256 `6c6bc223d042bcfd49215f11f61edb938149ec415924d63f0b1a31613b074283`.
+- Debug: 25,337,856 bytes; SHA-256 `f1355534dc670d1ac89b743922f28b61ea3f5b405501d4d15861d827748002e3`.
+- Debug PDB: 70,913,024 bytes; SHA-256 `cf02920e1579c3975a438a3e1575237d8cd390b9844d8e1494e9593de16c9d24`. Its MSF7 identity matches the DLL's RSDS GUID `20426fc4-4452-40c7-9c73-37ce348cd853`, age 1.
+
+The earlier runner-allocation blocker is resolved. No compiler correction or duplicate build was required. This result validates the DLL build, not Civ IV gameplay. Exercise both a portal recruit and a raid with an additional unit technology missing and then known.
