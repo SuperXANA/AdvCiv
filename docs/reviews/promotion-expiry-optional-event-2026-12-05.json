@@ -1,0 +1,118 @@
+{
+  "branch": "PromotionExpiryDraft-ChatGPT",
+  "tested_commit": "ff6465747f5639557c7086313571230bd3e09c3f",
+  "reviewed_source_commit": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+  "feature_snapshot": "79457c486f724cc9e3e487647a11acaa750ca3a3",
+  "run_id": 47559325433,
+  "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47559325433",
+  "status": "completed",
+  "conclusion": "success",
+  "attempt": 1,
+  "pins": {
+    "commit": "ff6465747f5639557c7086313571230bd3e09c3f",
+    "feature_source": "79457c486f724cc9e3e487647a11acaa750ca3a3",
+    "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "compiler": "_MSC_VER_1310"
+  },
+  "retains_all_872_baseline_files": true,
+  "workflow_only_three_pins_changed": true,
+  "root_source_count": 349,
+  "independent_source_hashes": {
+    "CvGameTextMgr.cpp": "8f4768634031a579d4c8537e58ca6e1daab467ea9539bd5773be6e9f8bc89959",
+    "CvInfo_RandomEvent.cpp": "3b372d42150c72956532425ab6e7ac4966ce52a5fbf0afce9c32abdbb6304989",
+    "CvInfo_RandomEvent.h": "736082bf6a2bea8898cf9e1e5142f3ce26d7e207d5ac08853e30d7d91bfc09b8",
+    "CvInfo_Unit.cpp": "e512bb163f5f8c176cfd8f526b5ea857b48c5ab73d4ebdfb61cc182eb4ab3f17",
+    "CvInfo_Unit.h": "2d4c6894a53657f0e68ac734860a4c11b409b2e18206d1f249bb1eb39deb08d3",
+    "CvUnit.cpp": "f29e2067d781e2381bc01121db4784c5ef875bf361e5608936b641287e4bbd8e",
+    "CvUnit.h": "c3d0859bdc7f7e380b4e332f3b277bf89f91dc6efbe7b943da63a2272f175fcf"
+  },
+  "archives": [
+    {
+      "id": 15949992128,
+      "name": "source-verification-Release-PromotionExpiryDraft-ChatGPT-ff6465747f5639557c7086313571230bd3e09c3f-attempt-1",
+      "archive_sha256": "db2d7b294b09583225b76a654dc234711a78ab601e5c58fd5eff3e64562129e0",
+      "source_count": 349,
+      "source_manifest_sha256": "2dc9d00364eda7323438095257fff544b8fa872cdf49525f4f5c919acc0c5d4d",
+      "verified_git_source_hashes": 7
+    },
+    {
+      "id": 15949708220,
+      "name": "CvGameCoreDLL-Release-PromotionExpiryDraft-ChatGPT-ff6465747f5639557c7086313571230bd3e09c3f-attempt-1",
+      "archive_sha256": "197d17fa5e0d0d4add4f864e415be0c4033180039e4ec06e5941845376a2cb09",
+      "msbuild_warnings": 0,
+      "msbuild_errors": 0,
+      "output_checksums": {
+        "CvGameCoreDLL.dll": "f309a446853d4e7611f495dec9a3657e42e26b7c1bcc5e8fd32a684d6f21c8df",
+        "Build.log": "2a8b39eb8a46c23694a140e9a2cc9ce1e9cffbe5de862b8e3827c3500de319f6",
+        "JustErrors.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "JustWarnings.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "BuildTiming.log": "a52affef0d7c76edea382d4e3bc207efcffc563ab9e404573937b634b3305094"
+      },
+      "dll": {
+        "format": "PE32 x86 DLL",
+        "bytes": 6569984,
+        "sha256": "f309a446853d4e7611f495dec9a3657e42e26b7c1bcc5e8fd32a684d6f21c8df"
+      }
+    },
+    {
+      "id": 15948973915,
+      "name": "CvGameCoreDLL-Debug-PromotionExpiryDraft-ChatGPT-ff6465747f5639557c7086313571230bd3e09c3f-attempt-1",
+      "archive_sha256": "b0f2ce9b330b1ed066169008c423b7f9de60e52bebc080b7bf79a39dcaebac47",
+      "msbuild_warnings": 0,
+      "msbuild_errors": 0,
+      "output_checksums": {
+        "CvGameCoreDLL.dll": "1cf66d0112cce5e22129fd94cad5751d9cb3768aeed2ade86cd005e0f7ee18fc",
+        "CvGameCoreDLL.pdb": "830006b0e20399a4be800cbb73a56f61f16bbd05b6d99b5b4623003c4600fc0a",
+        "Build.log": "eb137efe1b4ae0add955fc707d71def4a4b3c9830bdf073fbd1d32e5378e789d",
+        "JustErrors.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "JustWarnings.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "BuildTiming.log": "110bdb82b5de559e60ae71cf3762629e9122d69167cfd021b8e0c45cd659e323"
+      },
+      "dll": {
+        "format": "PE32 x86 DLL",
+        "bytes": 25206784,
+        "sha256": "1cf66d0112cce5e22129fd94cad5751d9cb3768aeed2ade86cd005e0f7ee18fc"
+      },
+      "pdb": {
+        "bytes": 70675456,
+        "sha256": "830006b0e20399a4be800cbb73a56f61f16bbd05b6d99b5b4623003c4600fc0a"
+      }
+    },
+    {
+      "id": 15948889235,
+      "name": "source-verification-Debug-PromotionExpiryDraft-ChatGPT-ff6465747f5639557c7086313571230bd3e09c3f-attempt-1",
+      "archive_sha256": "ef481694448ccf8506b775997b58572b3a1bff64968d6d6f71055b680552d6cf",
+      "source_count": 349,
+      "source_manifest_sha256": "2dc9d00364eda7323438095257fff544b8fa872cdf49525f4f5c919acc0c5d4d",
+      "verified_git_source_hashes": 7
+    }
+  ],
+  "jobs": [
+    {
+      "id": 145799107746,
+      "name": "build-dll (Debug)",
+      "runner_name": "civ4-build-runner",
+      "started_at": "2026-12-05T19:35:49Z",
+      "completed_at": "2026-12-05T19:39:53Z",
+      "conclusion": "success",
+      "compiler_probe": "2026-12-05T19:39:34.5892026Z Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1)."
+    },
+    {
+      "id": 145799107876,
+      "name": "build-dll (Release)",
+      "runner_name": "civ4-build-runner-2",
+      "started_at": "2026-12-05T19:31:33Z",
+      "completed_at": "2026-12-05T19:35:48Z",
+      "conclusion": "success",
+      "compiler_probe": "2026-12-05T19:35:37.3445681Z Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1)."
+    }
+  ],
+  "debug_symbols": {
+    "guid": "e49b3950-dd97-46a9-9607-fdee8420c1bb",
+    "age": 1,
+    "embedded_path": "R:\\CvGameCoreDLL\\Project\\temp_files\\Debug\\CvGameCoreDLL.pdb",
+    "matching": true
+  },
+  "runtime_verified": false
+}
