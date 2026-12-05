@@ -1091,7 +1091,53 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarIntroMusicScriptIds, "DiplomacyIntroMusicWar", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarMusicScriptIds, "DiplomacyMusicWar", GC.getNumEraInfos());
 	// XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type
-	pXML->SetVariableListTagPair(&m_piUnitCombatWeights, "FavoriteUnitCombats", GC.getNumUnitCombatInfos());
+	int const iNumUnitCombats = GC.getNumUnitCombatInfos();
+	FXml* pParser = pXML->GetXML();
+	CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+	if (iNumUnitCombats > 0 && kParser.SetToChildByTagName(pParser, "FavoriteUnitCombats"))
+	{
+		if (kParser.SetToChild(pParser))
+		{
+			do
+			{
+				if (!pXML->SkipToNextVal())
+					break;
+				CvString szUnitCombat;
+				if (!pXML->GetChildXmlValByName(szUnitCombat, "UnitCombatType", ""))
+				{
+					FAssertMsg(false, "Missing UnitCombatType in FavoriteUnitCombats");
+					continue;
+				}
+				if (szUnitCombat.empty() || szUnitCombat == "NONE")
+					continue;
+				int const iUnitCombat = GC.getInfoTypeForString(szUnitCombat.c_str(), true);
+				if (iUnitCombat < 0 || iUnitCombat >= iNumUnitCombats)
+				{
+					FAssertMsg(false, "Invalid unit-combat type in FavoriteUnitCombats");
+					continue;
+				}
+				TCHAR const* szType = GC.getInfo(static_cast<UnitCombatTypes>(iUnitCombat)).getType();
+				if (szType == NULL || szUnitCombat != szType)
+				{
+					FAssertMsg(false, "Expected a unit-combat type in FavoriteUnitCombats");
+					continue;
+				}
+				int iWeight = 0;
+				if (!pXML->GetChildXmlValByName(&iWeight, "iFavoriteUnitCombatWeight", 0))
+				{
+					FAssertMsg(false, "Missing or invalid iFavoriteUnitCombatWeight");
+					continue;
+				}
+				// An explicit zero can clear an inherited weight.
+				if (m_piUnitCombatWeights == NULL && iWeight != 0)
+					pXML->InitList(&m_piUnitCombatWeights, iNumUnitCombats);
+				if (m_piUnitCombatWeights != NULL)
+					m_piUnitCombatWeights[iUnitCombat] = iWeight;
+			} while (kParser.NextSibling(pParser));
+			kParser.SetToParent(pParser);
+		}
+		kParser.SetToParent(pParser);
+	}
 	// XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type
 
 	m_pXML = NULL; // advc.xmldefault
