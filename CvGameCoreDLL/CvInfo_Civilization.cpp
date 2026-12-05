@@ -1006,9 +1006,9 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iDifferentReligionAttitudeDivisor, "iDifferentReligionAttitudeDivisor");
 	GetChildXmlValByName(m_iDifferentReligionAttitudeChangeLimit, "iDifferentReligionAttitudeChangeLimit");
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
-	GetChildXmlValByName(m_iHateReligionAttitudeChange, "iHateReligionAttitudeChange");
-	GetChildXmlValByName(m_iHateReligionAttitudeDivisor, "iHateReligionAttitudeDivisor");
-	GetChildXmlValByName(m_iHateReligionAttitudeChangeLimit, "iHateReligionAttitudeChangeLimit");
+	GetChildXmlValByName(m_iHateReligionAttitudeChange, "iHateReligionAttitudeChange", 0);
+	GetChildXmlValByName(m_iHateReligionAttitudeDivisor, "iHateReligionAttitudeDivisor", 0);
+	GetChildXmlValByName(m_iHateReligionAttitudeChangeLimit, "iHateReligionAttitudeChangeLimit", 0);
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
 	GetChildXmlValByName(m_iBonusTradeAttitudeDivisor, "iBonusTradeAttitudeDivisor");
 	GetChildXmlValByName(m_iBonusTradeAttitudeChangeLimit, "iBonusTradeAttitudeChangeLimit");
@@ -1023,9 +1023,9 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iFavoriteCivicAttitudeDivisor, "iFavoriteCivicAttitudeDivisor");
 	GetChildXmlValByName(m_iFavoriteCivicAttitudeChangeLimit, "iFavoriteCivicAttitudeChangeLimit");
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
-	GetChildXmlValByName(m_iHateCivicAttitudeChange, "iHateCivicAttitudeChange");
-	GetChildXmlValByName(m_iHateCivicAttitudeDivisor, "iHateCivicAttitudeDivisor");
-	GetChildXmlValByName(m_iHateCivicAttitudeChangeLimit, "iHateCivicAttitudeChangeLimit");
+	GetChildXmlValByName(m_iHateCivicAttitudeChange, "iHateCivicAttitudeChange", 0);
+	GetChildXmlValByName(m_iHateCivicAttitudeDivisor, "iHateCivicAttitudeDivisor", 0);
+	GetChildXmlValByName(m_iHateCivicAttitudeChangeLimit, "iHateCivicAttitudeChangeLimit", 0);
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
 	GetChildXmlValByName(m_iVassalPowerModifier, "iVassalPowerModifier");
 	GetChildXmlValByName(m_iFreedomAppreciation, "iFreedomAppreciation");
