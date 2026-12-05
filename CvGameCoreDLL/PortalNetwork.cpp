@@ -915,6 +915,20 @@ UnitTypes PortalNetwork::chooseUnit(Portal const& kPortal, PlayerTypes eForPlaye
 		TechTypes const eTech = kUnit.getPrereqAndTech();
 		if (eTech != NO_TECH && !kTechTeam.isHasTech(eTech))
 			continue;
+		// <XANA 12-05-2026: ChatGPT Portal unit technology prerequisites>
+		// Additional required techs apply to recruits and raiders alike.
+		bool bMissingTech = false;
+		for (int i = 0; i < kUnit.getNumPrereqAndTechs(); i++)
+		{
+			if (!kTechTeam.isHasTech(kUnit.getPrereqAndTechs(i)))
+			{
+				bMissingTech = true;
+				break;
+			}
+		}
+		if (bMissingTech)
+			continue;
+		// </XANA 12-05-2026: ChatGPT Portal unit technology prerequisites>
 		aeUnits.push_back(eUnit);
 		aiWeights.push_back(iWeight);
 		iTotalWeight += iWeight;
