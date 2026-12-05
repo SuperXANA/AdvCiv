@@ -41,6 +41,22 @@ class MigrationComments(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "already uses <Personalities>"):
             convert(leaders.replace("<Personalities>", "<Personalities >"))
 
+    def test_commented_root_does_not_supply_schema(self):
+        sample = '<!-- Old root: <Civ4LeaderHeadInfos xmlns="old"> -->\n' + LEADERS.replace(
+            '<Civ4LeaderHeadInfos>', '<Civ4LeaderHeadInfos xmlns="x-schema:CIV4CivilizationsSchema.xml">')
+        leaders, variants, _, _ = convert(sample)
+        self.assertTrue(leaders.startswith("<!-- Old root:"))
+        self.assertEqual(ET.fromstring(variants).tag,
+                         "{x-schema:CIV4CivilizationsSchema.xml}Civ4LeaderPersonalityInfos")
+
+    def test_commented_block_opener_does_not_set_head_boundary(self):
+        sample = LEADERS.replace(
+            "<LeaderHeadInfo>",
+            "<!-- Old opener: <LeaderHeadInfo> --> <LeaderHeadInfo\n        >")
+        leaders, variants, _, _ = convert(sample)
+        self.assertIn("<!-- Old opener: <LeaderHeadInfo> -->", leaders)
+        self.assertEqual(ET.fromstring(variants).findtext(".//Type"), "LEADERPERSONALITY_REAL")
+
 
 if __name__ == "__main__":
     unittest.main()

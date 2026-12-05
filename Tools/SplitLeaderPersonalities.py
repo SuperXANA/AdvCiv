@@ -121,6 +121,7 @@ def parse(text):
                 block = Block()
                 block.start = text.rfind("\n", 0, start) + 1
                 block.depth = len(stack)
+                block.head_end = line_end(end)
                 children = []
             elif block is not None and len(stack) == block.depth + 1:
                 child = (name, start)
@@ -139,7 +140,7 @@ def parse(text):
             children.append((child[0], child[1], end))
             child = None
         elif len(stack) == block.depth:  # the block has ended
-            head_end = line_end(text.find(">", text.find("<LeaderHeadInfo", block.start)) + 1)
+            head_end = block.head_end
             block.head = text[block.start:head_end]
             bound = head_end
             for cname, cstart, cend in children:
@@ -220,13 +221,16 @@ def convert(text):
     leader_out.append(text[pos:])
 
     decl = re.match(r"\s*<\?xml.*?\?>[ \t]*\r?\n", text)
-    root = re.search(r"<Civ4LeaderHeadInfos([^>]*)>", text)
+    # TOKEN consumes complete comments and processing instructions before
+    # looking at tags, so a documented schema example cannot supply attributes.
+    root = next((m for m in TOKEN.finditer(text)
+                 if re.match(r"<Civ4LeaderHeadInfos(?=\s|>)", m.group(0))), None)
     if not root:
         fail("root element Civ4LeaderHeadInfos not found")
     pers_text = "".join((
         decl.group(0) if decl else '<?xml version="1.0"?>' + nl,
         PERSONALITY_FILE_COMMENT.replace("\n", nl),
-        "<Civ4LeaderPersonalityInfos" + root.group(1) + ">" + nl,
+        "<Civ4LeaderPersonalityInfos" + root.group(0)[len("<Civ4LeaderHeadInfos"):] + nl,
         "\t<LeaderPersonalityInfos>" + nl,
         "".join(pers_out),
         "\t</LeaderPersonalityInfos>" + nl,
