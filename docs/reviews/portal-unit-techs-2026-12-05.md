@@ -1,0 +1,19 @@
+# Portal Mist unit technology prerequisites — 2026-12-05
+
+Finding PORTAL-20261205-01. Read-only source: `mlp-portal-mist` at [c3f3970](https://github.com/SuperXANA/AdvCiv/commit/c3f39704d411a7f921a091646147cbc3d5eaf382), co-authored by Claude. Previous assistant head: [6ecc705](https://github.com/SuperXANA/AdvCiv/commit/6ecc705cce808ef7b4c05ca5626581486a8d175e).
+
+[PortalNetwork::chooseUnit, original lines 887–917](https://github.com/SuperXANA/AdvCiv/blob/6ecc705cce808ef7b4c05ca5626581486a8d175e/CvGameCoreDLL/PortalNetwork.cpp#L887) promises units for which the recipient has the technology, but only checks `getPrereqAndTech()`. It omits `getPrereqAndTechs(i)`. [Pinned 1.14's CvPlayer::canTrain](https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/CvGameCoreDLL/CvPlayer.cpp#L5162) checks both.
+
+The supplied world XML includes Maceman and Infantry in recruit and raider pools. Pinned 1.14's Maceman needs Civil Service plus Machinery; Infantry needs Assembly Line plus Rifling. Civil Service is reachable without Machinery and Assembly Line without Rifling. Thus a normally configured portal can select a unit before the recipient knows every required technology.
+
+[Correction 301956e](https://github.com/SuperXANA/AdvCiv/commit/301956e2ee888560fbe6936a02d1b541211acdd0) adds a C++03 loop before candidate insertion. A missing additional technology excludes the candidate. Recruits and raiders both use the same existing recipient technology team. Resource, production, religion and other training requirements retain the original portal behavior; this does not substitute the broader `canTrain` policy. Valid pools retain their ordering, weights and RNG draws. Existing markers and all code outside the 14-line insertion are preserved. No explicit C++ exception syntax is added.
+
+The [host regression](https://github.com/SuperXANA/AdvCiv/blob/301956e2ee888560fbe6936a02d1b541211acdd0/tests/portal/check_unit_techs.py) extracts the actual chooser body and compiles it with `-std=c++03 -pedantic-errors -Wall -Wextra -Werror -fno-exceptions -fsanitize=undefined -fno-sanitize-recover=all`. All 36 cases pass. Two original valid controls pass and four independently run missing-secondary controls fail on the original source. Coverage includes recruits/raiders, absent/known primary and secondary prerequisites, every required secondary prerequisite, recipient-team isolation, empty pools without an RNG draw, and all five boundaries of an unchanged 2:3 weighted choice. These are host results, separate from native DLL validation.
+
+## Native verification
+
+[Run 47508107459](https://github.com/SuperXANA/AdvCiv/actions/runs/47508107459) tests exact commit [e84a31b](https://github.com/SuperXANA/AdvCiv/commit/e84a31bf8243d6e82ba81fab359fa00b07f4a9da). Prepared from complete 1.14 commit `5970334b64a875b5cdb370c94fc9a98db4eacda6`, overlaid with selected feature commit `301956e2ee888560fbe6936a02d1b541211acdd0`. Every one of the 872 baseline files is retained; 353 root source inputs are present. The actual workflow from `dll-build` commit `60974194bd02d49e9acd81d31e6d929d921fcb6c` is copied exactly except the three provenance pins. The only DLL source delta from previously tested Portal head `6ecc705` is `PortalNetwork.cpp`.
+
+Current result: **queued**, with no runner assigned to Release job `145636917889` or Debug job `145636918141`. Neither has started MSBuild. No new `Build.log`, compiler verdict or DLL artifact is available. Runner availability is not established; this is not a compiler failure. Follow this run rather than creating a duplicate. Native success of the earlier Portal build does not validate this correction.
+
+Civ IV gameplay remains unverified. In particular, exercise both a portal recruit and a raid with an additional unit technology missing and then known.
