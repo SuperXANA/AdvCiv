@@ -79,7 +79,9 @@ class Block(object):
 
     def leader_type(self):
         text = self.child_text("Type")
-        m = re.search(r"<Type>\s*([^<\s]+)\s*</Type>", text or "")
+        type_xml = TOKEN.sub(lambda m: "" if m.group(0).startswith("<!--")
+                             else m.group(0), text or "")
+        m = re.search(r"<Type>\s*([^<\s]+)\s*</Type>", type_xml)
         if not m:
             fail("LeaderHeadInfo without a Type near offset %d" % self.start)
         return m.group(1)
@@ -166,9 +168,9 @@ def personality_type(leader_type):
 
 
 def convert(text):
-    if "<Personalities>" in text or "<LeaderPersonalityInfo>" in text:
-        fail("the input already uses <Personalities>; nothing to do")
     blocks = parse(text)
+    if any(block.child_text("Personalities") is not None for block in blocks):
+        fail("the input already uses <Personalities>; nothing to do")
     if not blocks:
         fail("no LeaderHeadInfo elements found")
     nl = "\r\n" if "\r\n" in text else "\n"

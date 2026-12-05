@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Regression tests for comments that contain literal XML examples."""
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools"))
+from SplitLeaderPersonalities import convert
+
+
+LEADERS = """<Civ4LeaderHeadInfos>
+    <LeaderHeadInfos>
+        <LeaderHeadInfo>
+            <!-- Old identifier: <Type>LEADER_OLD</Type> -->
+            <Type>LEADER_REAL</Type>
+            <iBasePeaceWeight>8</iBasePeaceWeight>
+        </LeaderHeadInfo>
+    </LeaderHeadInfos>
+</Civ4LeaderHeadInfos>
+"""
+
+
+class MigrationComments(unittest.TestCase):
+    def test_commented_type_does_not_rename_variant(self):
+        leaders, variants, count, _ = convert(LEADERS)
+        self.assertEqual(count, 1)
+        self.assertIn("<!-- Old identifier: <Type>LEADER_OLD</Type> -->", leaders)
+        expected = "LEADERPERSONALITY_REAL"
+        self.assertEqual(ET.fromstring(leaders).findtext(".//PersonalityType"), expected)
+        self.assertEqual(ET.fromstring(variants).findtext(".//Type"), expected)
+
+    def test_commented_migration_examples_do_not_block_conversion(self):
+        sample = LEADERS.replace(
+            "<LeaderHeadInfos>",
+            "<!-- Examples: <Personalities> and <LeaderPersonalityInfo> -->\n"
+            "    <LeaderHeadInfos>")
+        leaders, _, _, _ = convert(sample)
+        self.assertIn("<!-- Examples: <Personalities> and <LeaderPersonalityInfo> -->",
+                      leaders)
+        with self.assertRaisesRegex(SystemExit, "already uses <Personalities>"):
+            convert(leaders.replace("<Personalities>", "<Personalities >"))
+
+
+if __name__ == "__main__":
+    unittest.main()
