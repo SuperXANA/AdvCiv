@@ -10,6 +10,9 @@ struct TerrainYieldChangeData
 {
 	TerrainYieldChangeData(int iIndex, int iLocationType) : iTerrain(iIndex), iTerrainLocationType(iLocationType),
 	piTerrainChanges(NULL) {}
+	TerrainYieldChangeData(TerrainYieldChangeData const& kOther);
+	TerrainYieldChangeData& operator=(TerrainYieldChangeData const& kOther);
+	~TerrainYieldChangeData();
 	
 	int getTerrainType() const;
 	int getTerrainLocationType() const;
