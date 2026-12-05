@@ -158,6 +158,8 @@ private:
 	bool isValidSite(CvPlot const& kPlot, bool bIgnoreFeature) const;
 	bool spawnRandomPortal();
 	bool fadeRandomPortal();
+	CvCity const* getActiveManagingCity(Portal const& kPortal,
+			CvPlot const& kPlot, PlayerTypes ePlayer) const;
 	void updateLink(Portal& kPortal) const;
 	void updateLinks();
 	void doArrival(Portal const& kPortal);

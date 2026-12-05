@@ -326,12 +326,38 @@ bool PortalNetwork::isTradeUnlocked(Portal const& kPortal) const
 }
 
 
+/* A cached link can go stale before the next turn's updateLinks. Do not
+   select a new managing city here; only reject a link that's been disrupted. */
+CvCity const* PortalNetwork::getActiveManagingCity(Portal const& kPortal,
+	CvPlot const& kPlot, PlayerTypes ePlayer) const
+{
+	if (ePlayer == NO_PLAYER || kPortal.eStatus != PORTAL_ACTIVE ||
+		kPortal.eUser != ePlayer || kPlot.getOwner() != ePlayer ||
+		!kPlot.isPortal() || kPlot.getPlotGroup(ePlayer) == NULL)
+	{
+		return NULL;
+	}
+	CvCity const* pCity = getManagingCity(kPortal);
+	if (pCity == NULL || pCity->isDisorder() ||
+		!kPlot.isSamePlotGroup(pCity->getPlot(), ePlayer) ||
+		kPlot.isVisibleEnemyUnit(ePlayer))
+	{
+		return NULL;
+	}
+	return pCity;
+}
+
+
 int PortalNetwork::countActiveLinks(PlayerTypes ePlayer) const
 {
 	int iLinks = 0;
 	for (size_t i = 0; i < m_portals.size(); i++)
 	{
-		if (m_portals[i].eStatus == PORTAL_ACTIVE && m_portals[i].eUser == ePlayer)
+		Portal const& kPortal = m_portals[i];
+		if (kPortal.eStatus != PORTAL_ACTIVE || kPortal.eUser != ePlayer)
+			continue;
+		CvPlot const& kPlot = GC.getMap().getPlot(kPortal.iX, kPortal.iY);
+		if (getActiveManagingCity(kPortal, kPlot, ePlayer) != NULL)
 			iLinks++;
 	}
 	return iLinks;
@@ -341,8 +367,8 @@ int PortalNetwork::countActiveLinks(PlayerTypes ePlayer) const
 bool PortalNetwork::isLinked(CvPlot const& kPlot, PlayerTypes ePlayer) const
 {
 	Portal const* pPortal = getPortal(kPlot);
-	return (pPortal != NULL && pPortal->eStatus == PORTAL_ACTIVE &&
-			pPortal->eUser == ePlayer);
+	return (pPortal != NULL &&
+			getActiveManagingCity(*pPortal, kPlot, ePlayer) != NULL);
 }
 
 
@@ -374,15 +400,13 @@ int PortalNetwork::getTradeProfit(CvCity const& kCity, Portal const** ppPortal,
 	{
 		Portal const& kPortal = m_portals[i];
 		if (kPortal.eStatus != PORTAL_ACTIVE || kPortal.eUser != eOwner ||
-			!isTradeUnlocked(kPortal) ||
-			/*	The link state is only updated once per game turn. At least
-				don't let trade continue after the plot or city has been lost. */
-			GC.getMap().getPlot(kPortal.iX, kPortal.iY).getOwner() != eOwner)
+			!isTradeUnlocked(kPortal))
 		{
 			continue;
 		}
-		CvCity const* pManagingCity = getManagingCity(kPortal);
-		if (pManagingCity == NULL || pManagingCity->isDisorder())
+		CvPlot const& kPlot = GC.getMap().getPlot(kPortal.iX, kPortal.iY);
+		CvCity const* pManagingCity = getActiveManagingCity(kPortal, kPlot, eOwner);
+		if (pManagingCity == NULL)
 			continue;
 		int iSharePercent = 0;
 		if (pManagingCity->getID() == kCity.getID())
