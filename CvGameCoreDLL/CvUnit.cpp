@@ -367,8 +367,12 @@ void CvUnit::convert(CvUnit* pUnit)
 {
 	FOR_EACH_ENUM(Promotion)
 	{
-		setHasPromotion(eLoopPromotion, pUnit->isHasPromotion(eLoopPromotion) ||
+		bool const bCarryPromotion = pUnit->isHasPromotion(eLoopPromotion);
+		setHasPromotion(eLoopPromotion, bCarryPromotion ||
 				m_pUnitInfo->getFreePromotions(eLoopPromotion));
+		// A carried promotion belongs to the same unit lifetime. Do not start a new timer.
+		if (bCarryPromotion)
+			setPromotionExpireTurn(eLoopPromotion, pUnit->getPromotionExpireTurn(eLoopPromotion));
 	}
 
 	setGameTurnCreated(pUnit->getGameTurnCreated());
