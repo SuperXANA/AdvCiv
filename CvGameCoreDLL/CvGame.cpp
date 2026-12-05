@@ -2027,51 +2027,25 @@ void CvGame::normalizeRemoveBadTerrain()
 				}
 				else iTargetFood = (p.isCoastalLand() ? 2 : 1);
 				// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
-				int iTerrainYieldChanges[NUM_YIELD_TYPES] = {0};
-				{
-					{
-						iTerrainYieldChanges[YIELD_FOOD] = kPlayer.getBonusYieldChanges(p.getBonusType(kPlayer.getTeam()), YIELD_FOOD);
-						{
-							YieldChangeLocationTypes eLocation = NO_YIELD_CHANGE_LOCATION;
-							if (p.isRiver())
-							{
-								eLocation = RIVERSIDE_ONLY;
-							}
-							else
-							{
-								eLocation = INLAND_ONLY;
-							}
-							iTerrainYieldChanges[YIELD_FOOD] += kPlayer.getTerrainYieldChanges(p.getTerrainType(), YIELD_FOOD, eLocation);
-						}
-						iTerrainYieldChanges[YIELD_FOOD] += kPlayer.getFeatureYieldChanges(p.getFeatureType(), YIELD_FOOD);
-					}
-					{
-						iTerrainYieldChanges[YIELD_PRODUCTION] = kPlayer.getBonusYieldChanges(p.getBonusType(kPlayer.getTeam()), YIELD_PRODUCTION);
-						{
-							YieldChangeLocationTypes eLocation = NO_YIELD_CHANGE_LOCATION;
-							if (p.isRiver())
-							{
-								eLocation = RIVERSIDE_ONLY;
-							}
-							else
-							{
-								eLocation = INLAND_ONLY;
-							}
-							iTerrainYieldChanges[YIELD_PRODUCTION] += kPlayer.getTerrainYieldChanges(p.getTerrainType(), YIELD_PRODUCTION, eLocation);
-						}
-						iTerrainYieldChanges[YIELD_PRODUCTION] += kPlayer.getFeatureYieldChanges(p.getFeatureType(), YIELD_PRODUCTION);
-					}
-				}
+				YieldChangeLocationTypes const eLocation = (p.isRiver() ? RIVERSIDE_ONLY : INLAND_ONLY);
+				BonusTypes const eBonus = p.getBonusType(kPlayer.getTeam());
+				FeatureTypes const eFeature = p.getFeatureType();
+				int const iExtraFood = kPlayer.getBonusYieldChanges(eBonus, YIELD_FOOD) +
+						kPlayer.getFeatureYieldChanges(eFeature, YIELD_FOOD);
+				int const iExtraProduction = kPlayer.getBonusYieldChanges(eBonus, YIELD_PRODUCTION) +
+						kPlayer.getFeatureYieldChanges(eFeature, YIELD_PRODUCTION);
 				// XANA: 09-12-2026 Fantasy Gameplay Mechanics Configuration
 				FOR_EACH_ENUM(Terrain)
 				{
 					CvTerrainInfo const& kRepl = GC.getInfo(eLoopTerrain);
 					if (kRepl.isWater())
 						continue;
-					if (kRepl.getYield(YIELD_FOOD) + iTerrainYieldChanges[YIELD_FOOD] == iTargetFood && // advc.108: was >=
-						kRepl.getYield(YIELD_FOOD) +
-						kRepl.getYield(YIELD_PRODUCTION) + 
-						(iTerrainYieldChanges[YIELD_FOOD] + iTerrainYieldChanges[YIELD_PRODUCTION]) == iTargetTotal)
+					int const iFood = kRepl.getYield(YIELD_FOOD) + iExtraFood +
+							kPlayer.getTerrainYieldChanges(eLoopTerrain, YIELD_FOOD, eLocation);
+					int const iProduction = kRepl.getYield(YIELD_PRODUCTION) + iExtraProduction +
+							kPlayer.getTerrainYieldChanges(eLoopTerrain, YIELD_PRODUCTION, eLocation);
+					if (iFood == iTargetFood && // advc.108: was >=
+						iFood + iProduction == iTargetTotal)
 					{
 						if (!p.isFeature() ||
 							GC.getInfo(p.getFeatureType()).isTerrain(eLoopTerrain))
@@ -2327,7 +2301,7 @@ void CvGame::normalizeAddGoodTerrain()
 						{
 							eLocation = INLAND_ONLY;
 						}
-						iTerrainYieldChanges += kPlayer.getTerrainYieldChanges(kPlot.getTerrainType(), YIELD_FOOD, eLocation);
+						iTerrainYieldChanges += kPlayer.getTerrainYieldChanges(eLoopTerrain, YIELD_FOOD, eLocation);
 					}
 					iTerrainYieldChanges += kPlayer.getFeatureYieldChanges(kPlot.getFeatureType(), YIELD_FOOD);
 					if (!kLoopTerrain.isWater() && kLoopTerrain.getYield(YIELD_FOOD) + iTerrainYieldChanges >=
