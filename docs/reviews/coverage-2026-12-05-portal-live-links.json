@@ -1,0 +1,390 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-05",
+  "repository": "SuperXANA/AdvCiv",
+  "extends": {
+    "commit": "9df1cfbcae952dd8827f7a361ed62a63fd69e830",
+    "path": "docs/reviews/coverage-2026-12-05-personality-tag-boundaries.json",
+    "unchanged_rows": "Carry forward all prior source coverage, findings, build evidence and skip/superseded status unless explicitly updated."
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "inventory_count": 83,
+  "observed_heads_before_ledger_write": [
+    {
+      "branch": "1.14",
+      "head": "5970334b64a875b5cdb370c94fc9a98db4eacda6"
+    },
+    {
+      "branch": "AISurvivorSQLiteBuild-ChatGPT",
+      "head": "3520c1e04dbfce039a6dae97a9bd4f4d1a0e4f53"
+    },
+    {
+      "branch": "AISurvivorStatTracking",
+      "head": "f2575de4bb94f561d3e1f0df651489487e3742ae"
+    },
+    {
+      "branch": "AdvancedDiplomacy",
+      "head": "e83ce4c7977daf4193b07d0b94a533bb0338fb11"
+    },
+    {
+      "branch": "CityBonusDiplomacyBuild-ChatGPT",
+      "head": "1fcc051362a4e771b6414f8e7de4cdebf37088c9"
+    },
+    {
+      "branch": "CityBonusLeaderDiplomacyModifiers",
+      "head": "084726f21f44dda2f1e8b4e3906da7ae66ce4759"
+    },
+    {
+      "branch": "CityPopulationDraft-ChatGPT",
+      "head": "f159c2c47de9c8a3b2dca31f02e5abf513d20305"
+    },
+    {
+      "branch": "CityPopulationTrait",
+      "head": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3"
+    },
+    {
+      "branch": "CivicScrollDraft-ChatGPT",
+      "head": "1d65a8d0080ac2ce600a0018a7beaf19b785876a"
+    },
+    {
+      "branch": "CodeMacroHelpers",
+      "head": "d9908667cdc5fddef11a49e3864dfad1ecc47e92"
+    },
+    {
+      "branch": "CodeMacroHelpersBuild-ChatGPT",
+      "head": "a81082c958fb83bd35bfd8d490947cd1a20a2910"
+    },
+    {
+      "branch": "ColonyLeaderBuild-ChatGPT",
+      "head": "246441f00e54d9026de647c99a0feaf4c712d52c"
+    },
+    {
+      "branch": "CustomAIDiplomacyComments",
+      "head": "ca3531fac64b2e70ea66b98745e45733da1f0c37"
+    },
+    {
+      "branch": "CvPartyGroup",
+      "head": "c6b1b14d0263196c497d8dcf85da41982d5ec7af"
+    },
+    {
+      "branch": "DynamicRankDraft-ChatGPT",
+      "head": "e60561ba0e04e1cea2d4b9b12088506e2ffe0dc2"
+    },
+    {
+      "branch": "EquipmentGatesDraft-ChatGPT",
+      "head": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d"
+    },
+    {
+      "branch": "EquipmentTradesSave-ChatGPT",
+      "head": "9f4f4ba036c602bdebb764eefc8ac4f871bac3c8"
+    },
+    {
+      "branch": "FFHEquipmentTypes",
+      "head": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5"
+    },
+    {
+      "branch": "FFHRaceTypes",
+      "head": "a50b62ccd1ec72672c3b8b4814ad03230088ea18"
+    },
+    {
+      "branch": "FFHSpellCreationBuild-ChatGPT",
+      "head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a"
+    },
+    {
+      "branch": "FFHSpellTypes",
+      "head": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e"
+    },
+    {
+      "branch": "FSimpleDataStorage",
+      "head": "1b7de3bc31268786c341238ff9ecc2e25640f27e"
+    },
+    {
+      "branch": "FamilyRelationsBuild-ChatGPT",
+      "head": "8187e666dd4b380bc9f61d0921cd09cfed1fda83"
+    },
+    {
+      "branch": "FavoriteUnitCombatDraft-ChatGPT",
+      "head": "23c04df147b19b98bfa0a71ff1665b5bb39ea8fd"
+    },
+    {
+      "branch": "FirstImpressionDiplomacyModifiers",
+      "head": "cc764ad80e89f751f809998a61a23225254109f2"
+    },
+    {
+      "branch": "FirstImpressionDraft-ChatGPT",
+      "head": "3e2f80ea18e65e5a334f2add86f614dd635424e3"
+    },
+    {
+      "branch": "FreePromotionLoaderBuild-ChatGPT",
+      "head": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4"
+    },
+    {
+      "branch": "GenderCounterDraft-ChatGPT",
+      "head": "f127d03db270afba4c72f0df764b3ec6dec002ff"
+    },
+    {
+      "branch": "GenderSpecificDiplomacy",
+      "head": "80e6ec595041cf335d5437b7bedea4fcaa61622b"
+    },
+    {
+      "branch": "HatedCivicReligionDiplomacy",
+      "head": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785"
+    },
+    {
+      "branch": "HatedDiplomacyDraft-ChatGPT",
+      "head": "0b849f8b9aae6b2f42701c1e7ec7fdf4e488839f"
+    },
+    {
+      "branch": "LLMDiplomacyTextBuild-ChatGPT",
+      "head": "06a80e3e4f1f43d420242209757b5cf5448dd425"
+    },
+    {
+      "branch": "LLMDiplomacyTextGeneration",
+      "head": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e"
+    },
+    {
+      "branch": "LeaderCivilizationDecisionPreferences",
+      "head": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6"
+    },
+    {
+      "branch": "LeaderCivilizationSummoningRandomEvents",
+      "head": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc"
+    },
+    {
+      "branch": "LeaderCivilizationVariantMechanics",
+      "head": "39edf4ca659e806b6fb4bb2de4ab280756829a99"
+    },
+    {
+      "branch": "LeaderFamilyRelations",
+      "head": "ba88a0e713fb21fccff9ae2469164af78544bc2b"
+    },
+    {
+      "branch": "LeaderPersonalityVariantSystem",
+      "head": "092fc12eae758bed5cd49c683a00080beeb74c93"
+    },
+    {
+      "branch": "LeaderPersonalityVariantSystem-ChatGPT",
+      "head": "9df1cfbcae952dd8827f7a361ed62a63fd69e830"
+    },
+    {
+      "branch": "LeaderSpecificColonySplitVassal",
+      "head": "c2c8690c4854482f98ea3ceae2974586e5d1503d"
+    },
+    {
+      "branch": "LeaderSpecificDynamicRankBonusDiplomacy",
+      "head": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e"
+    },
+    {
+      "branch": "LeaderSpecificFavoriteUnitCombats",
+      "head": "799082c323ea44335c66b9714e1a9bb365c12095"
+    },
+    {
+      "branch": "LeaderSpecificMultilayeredAIDecisionEval",
+      "head": "484412d0de7e42e2d310bb39e75340fc5307f597"
+    },
+    {
+      "branch": "LeaderSpecificRebelliousTeamDiplomaticDecisions",
+      "head": "4b24f235ef0056a6dcab56b0dada3dcd0909798d"
+    },
+    {
+      "branch": "LeaderSpecificTeamSizeAttitude",
+      "head": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58"
+    },
+    {
+      "branch": "LeaderSpecificUWAIAspectWeights",
+      "head": "d38c565a981984a7c34417a9d9529fec2bcd7165"
+    },
+    {
+      "branch": "LeaderSpecificVoteActionDiplomacy",
+      "head": "8fcfdd97329279393120aaab34c00dde84e729df"
+    },
+    {
+      "branch": "LeaderTeamSizeBuild-ChatGPT",
+      "head": "3bbbcc80b9b6f97027d41887afb796aeb9b6b3eb"
+    },
+    {
+      "branch": "ObserverMCP",
+      "head": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99"
+    },
+    {
+      "branch": "ObserverMCP-ParallelValidation-ChatGPT",
+      "head": "fba37fe0f75a200a331a5295a9bda23db068ddad"
+    },
+    {
+      "branch": "PartnerDiplomacyBuild-ChatGPT",
+      "head": "9c1a781ea1e3c5bb9336f741d0720bc32d76e9de"
+    },
+    {
+      "branch": "PartnerLeaderCivSpecificDiplomacyText",
+      "head": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0"
+    },
+    {
+      "branch": "PartyWrapperDraft-ChatGPT",
+      "head": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533"
+    },
+    {
+      "branch": "PerUnitCombatFreePromotionTraits",
+      "head": "c122a8c130b6e47760aade7d2d438c798dca8951"
+    },
+    {
+      "branch": "PerUnitCombatUpgradeCostModifers",
+      "head": "3e8418a1b6840192f21af4650dcfce89a8c557d1"
+    },
+    {
+      "branch": "PlotChangeAxisWorldFade",
+      "head": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d"
+    },
+    {
+      "branch": "PlotChangeAxisWorldFade-ChatGPT",
+      "head": "437294b3c802d78a1717c29c82f37e7c633007cb"
+    },
+    {
+      "branch": "PortalMist-ChatGPT",
+      "head": "babace6bd27ccf967008ec49832b70d9aab15076"
+    },
+    {
+      "branch": "PreferenceFrameworkDraft-ChatGPT",
+      "head": "7636a29acb5b51efbb9e7595deb67d725a28d09d"
+    },
+    {
+      "branch": "PromotionAltersUnitHPValues",
+      "head": "d64fade8bb53d8c4bd92521c6a606b323af91025"
+    },
+    {
+      "branch": "PromotionAltersUnitXPValues",
+      "head": "09741c7206588a8fc42b1e62b90c76ecaea13a55"
+    },
+    {
+      "branch": "PromotionExpiryDraft-ChatGPT",
+      "head": "fa812bd1d458a16a04d5515e3d88f0ebc5469400"
+    },
+    {
+      "branch": "PromotionHPDraft-ChatGPT",
+      "head": "0e6edb32daba48b048df5aa3e4f6df4a335bda45"
+    },
+    {
+      "branch": "PromotionTimedExpireTurns",
+      "head": "5f0e1235780e19a81a09aba91234bb0487489fcf"
+    },
+    {
+      "branch": "PromotionXPBuild-ChatGPT",
+      "head": "c89d164e6e864514e1e964ff3e9ae9b519e269c5"
+    },
+    {
+      "branch": "RaceDemographicsDraft-ChatGPT",
+      "head": "45256362feb2b354410ba7d2f8efa23719c0344e"
+    },
+    {
+      "branch": "RealisticAIDecisions",
+      "head": "372d64549f70884fbc86cec7bfbee0a9778bd948"
+    },
+    {
+      "branch": "RenegadeDiplomacyBuild-ChatGPT",
+      "head": "1b7b5fef0f644b2b1c8921abc8dae0034af98068"
+    },
+    {
+      "branch": "ReputationWindowDraft-ChatGPT",
+      "head": "1ae7ec40153adafffa54d07ca325f059db3dff49"
+    },
+    {
+      "branch": "SerializationHelpers",
+      "head": "2be6010dc6787a717c851cd125e005010cf71450"
+    },
+    {
+      "branch": "SerializationHelpersBuild-ChatGPT",
+      "head": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66"
+    },
+    {
+      "branch": "SidSaysDiscoveryBuild-ChatGPT",
+      "head": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b"
+    },
+    {
+      "branch": "SidSaysPatch",
+      "head": "9a554540240cbe5b57a6a58e5b228e0a881b31c7"
+    },
+    {
+      "branch": "SimpleStorageChangeDraft-ChatGPT",
+      "head": "7e80aab1490794d2f19ccef76a8028cdc7efeec6"
+    },
+    {
+      "branch": "SummonCatchupDraft-ChatGPT",
+      "head": "9408469df1c280bc24db9aee750ac972bb77028b"
+    },
+    {
+      "branch": "UWAIWeightsDraft-ChatGPT",
+      "head": "21e4baf145aef96e95f3c17a7e45ba638bad2725"
+    },
+    {
+      "branch": "UniqueCivicsReligions",
+      "head": "d0fc7c0f93320e112903416c17bb2a2030819d60"
+    },
+    {
+      "branch": "UnitCombatUpgradeXML-ChatGPT",
+      "head": "280c2136c8f8ac737275c6290facab7297bb1b13"
+    },
+    {
+      "branch": "UnitStatusEffects",
+      "head": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed"
+    },
+    {
+      "branch": "VoteCounterDraft-ChatGPT",
+      "head": "1733a2b8f67d239ee8a9a2471074a9bb3d87554b"
+    },
+    {
+      "branch": "alert-autofix-1",
+      "head": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b"
+    },
+    {
+      "branch": "dll-build",
+      "head": "60974194bd02d49e9acd81d31e6d929d921fcb6c"
+    },
+    {
+      "branch": "mlp-portal-mist",
+      "head": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+    }
+  ],
+  "source_inventory_delta": "All 83 live refs reconciled against fa812bd1 inventory. Only recorded updates to LeaderPersonalityVariantSystem-ChatGPT and PromotionExpiryDraft-ChatGPT differ. No new original source heads.",
+  "branch_updates": [
+    {
+      "branch": "PortalMist-ChatGPT",
+      "source_branch": "mlp-portal-mist",
+      "source_commit": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "source_provenance": "Claude co-authored",
+      "prior_assistant_commit": "babace6bd27ccf967008ec49832b70d9aab15076",
+      "source_correction": "535886befce5be5d2451d7d9270c124d89413c9e",
+      "finding_id": "PORTAL-20261205-LIVE-LINK",
+      "code_scope": "PortalNetwork.cpp getActiveManagingCity, countActiveLinks, isLinked and getTradeProfit; cached links revalidated on queries, no new global refresh.",
+      "verification": "Original fails the extracted stale-owner regression; corrected C++03/UBSan test and all three earlier Portal Mist regressions pass.",
+      "build_status": "Release native pass at exact source correction, MSVC 7.1; all inputs and downloaded PE32 DLL verified. Debug not rerun. Direct SSH, no Actions URL.",
+      "native_attempts": [
+        {
+          "host": "CIV4-BUILD-SYS",
+          "configuration": "Release",
+          "status": "failed_staging_permission",
+          "warnings": 0,
+          "errors": 2,
+          "diagnostics": "NMAKE U1077: fastdep exit 0x1 (Access is denied); MSB3073 cascading result. DLL not certified."
+        },
+        {
+          "host": "CIV4-BUILD-SYS2",
+          "configuration": "Release",
+          "status": "passed",
+          "warnings": 0,
+          "errors": 0,
+          "compiler_version": "13.10.6030",
+          "duration": "00:04:16.49",
+          "input_count": 366,
+          "input_manifest_sha256": "45b69789496b783a04a6356708783fda87f100016eb9c5ae2ba677ccc8c1c634",
+          "dll_bytes": 6606848,
+          "dll_sha256": "5e35a9161388c894dde1305a61bff7357c4da675b94f82b880418cc44159d581"
+        }
+      ],
+      "runtime_verified": false,
+      "report_path": "docs/reviews/portal-live-links-2026-12-05.md"
+    }
+  ],
+  "stop_gate_satisfied": false,
+  "pending_native_runs": [],
+  "assistant_consolidations": [],
+  "user_ref_mutations": []
+}
