@@ -1,0 +1,706 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-05",
+  "timezone": "America/New_York",
+  "repository": "SuperXANA/AdvCiv",
+  "extends": {
+    "commit": "e477d1694d6954e27d370781496e7de4fa6ab1f4",
+    "path": "docs/reviews/coverage-2026-12-05-rotation.json",
+    "unchanged_rows": "Previous source coverage, build status, and documented skips/superseded refs remain in force for unchanged branches."
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow_sha": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+  "inventory_count": 83,
+  "observed_heads_before_ledger_write": [
+    {
+      "branch": "1.14",
+      "head": "5970334b64a875b5cdb370c94fc9a98db4eacda6"
+    },
+    {
+      "branch": "AISurvivorSQLiteBuild-ChatGPT",
+      "head": "3520c1e04dbfce039a6dae97a9bd4f4d1a0e4f53"
+    },
+    {
+      "branch": "AISurvivorStatTracking",
+      "head": "f2575de4bb94f561d3e1f0df651489487e3742ae"
+    },
+    {
+      "branch": "AdvancedDiplomacy",
+      "head": "e83ce4c7977daf4193b07d0b94a533bb0338fb11"
+    },
+    {
+      "branch": "CityBonusDiplomacyBuild-ChatGPT",
+      "head": "1fcc051362a4e771b6414f8e7de4cdebf37088c9"
+    },
+    {
+      "branch": "CityBonusLeaderDiplomacyModifiers",
+      "head": "084726f21f44dda2f1e8b4e3906da7ae66ce4759"
+    },
+    {
+      "branch": "CityPopulationDraft-ChatGPT",
+      "head": "f159c2c47de9c8a3b2dca31f02e5abf513d20305"
+    },
+    {
+      "branch": "CityPopulationTrait",
+      "head": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3"
+    },
+    {
+      "branch": "CivicScrollDraft-ChatGPT",
+      "head": "1d65a8d0080ac2ce600a0018a7beaf19b785876a"
+    },
+    {
+      "branch": "CodeMacroHelpers",
+      "head": "d9908667cdc5fddef11a49e3864dfad1ecc47e92"
+    },
+    {
+      "branch": "CodeMacroHelpersBuild-ChatGPT",
+      "head": "a81082c958fb83bd35bfd8d490947cd1a20a2910"
+    },
+    {
+      "branch": "ColonyLeaderBuild-ChatGPT",
+      "head": "246441f00e54d9026de647c99a0feaf4c712d52c"
+    },
+    {
+      "branch": "CustomAIDiplomacyComments",
+      "head": "ca3531fac64b2e70ea66b98745e45733da1f0c37"
+    },
+    {
+      "branch": "CvPartyGroup",
+      "head": "c6b1b14d0263196c497d8dcf85da41982d5ec7af"
+    },
+    {
+      "branch": "DynamicRankDraft-ChatGPT",
+      "head": "1c14d776c749047ce573a6d64f7a894c646c18f9"
+    },
+    {
+      "branch": "EquipmentGatesDraft-ChatGPT",
+      "head": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d"
+    },
+    {
+      "branch": "EquipmentTradesSave-ChatGPT",
+      "head": "9f4f4ba036c602bdebb764eefc8ac4f871bac3c8"
+    },
+    {
+      "branch": "FFHEquipmentTypes",
+      "head": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5"
+    },
+    {
+      "branch": "FFHRaceTypes",
+      "head": "a50b62ccd1ec72672c3b8b4814ad03230088ea18"
+    },
+    {
+      "branch": "FFHSpellCreationBuild-ChatGPT",
+      "head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a"
+    },
+    {
+      "branch": "FFHSpellTypes",
+      "head": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e"
+    },
+    {
+      "branch": "FSimpleDataStorage",
+      "head": "1b7de3bc31268786c341238ff9ecc2e25640f27e"
+    },
+    {
+      "branch": "FamilyRelationsBuild-ChatGPT",
+      "head": "8187e666dd4b380bc9f61d0921cd09cfed1fda83"
+    },
+    {
+      "branch": "FavoriteUnitCombatDraft-ChatGPT",
+      "head": "c6d55bf41f3d0e6e5f3a088fcece8001ab165971"
+    },
+    {
+      "branch": "FirstImpressionDiplomacyModifiers",
+      "head": "cc764ad80e89f751f809998a61a23225254109f2"
+    },
+    {
+      "branch": "FirstImpressionDraft-ChatGPT",
+      "head": "dd773ace6f4650cde2d0fe495b5b82d5173be70f"
+    },
+    {
+      "branch": "FreePromotionLoaderBuild-ChatGPT",
+      "head": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4"
+    },
+    {
+      "branch": "GenderCounterDraft-ChatGPT",
+      "head": "f127d03db270afba4c72f0df764b3ec6dec002ff"
+    },
+    {
+      "branch": "GenderSpecificDiplomacy",
+      "head": "80e6ec595041cf335d5437b7bedea4fcaa61622b"
+    },
+    {
+      "branch": "HatedCivicReligionDiplomacy",
+      "head": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785"
+    },
+    {
+      "branch": "HatedDiplomacyDraft-ChatGPT",
+      "head": "5e4e512b351a868ff805d1b373bed01a011ac570"
+    },
+    {
+      "branch": "LLMDiplomacyTextBuild-ChatGPT",
+      "head": "06a80e3e4f1f43d420242209757b5cf5448dd425"
+    },
+    {
+      "branch": "LLMDiplomacyTextGeneration",
+      "head": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e"
+    },
+    {
+      "branch": "LeaderCivilizationDecisionPreferences",
+      "head": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6"
+    },
+    {
+      "branch": "LeaderCivilizationSummoningRandomEvents",
+      "head": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc"
+    },
+    {
+      "branch": "LeaderCivilizationVariantMechanics",
+      "head": "39edf4ca659e806b6fb4bb2de4ab280756829a99"
+    },
+    {
+      "branch": "LeaderFamilyRelations",
+      "head": "ba88a0e713fb21fccff9ae2469164af78544bc2b"
+    },
+    {
+      "branch": "LeaderPersonalityVariantSystem",
+      "head": "092fc12eae758bed5cd49c683a00080beeb74c93"
+    },
+    {
+      "branch": "LeaderPersonalityVariantSystem-ChatGPT",
+      "head": "4abfc2264de6ffb1440692aa931cda721a9e4f0e"
+    },
+    {
+      "branch": "LeaderSpecificColonySplitVassal",
+      "head": "c2c8690c4854482f98ea3ceae2974586e5d1503d"
+    },
+    {
+      "branch": "LeaderSpecificDynamicRankBonusDiplomacy",
+      "head": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e"
+    },
+    {
+      "branch": "LeaderSpecificFavoriteUnitCombats",
+      "head": "799082c323ea44335c66b9714e1a9bb365c12095"
+    },
+    {
+      "branch": "LeaderSpecificMultilayeredAIDecisionEval",
+      "head": "484412d0de7e42e2d310bb39e75340fc5307f597"
+    },
+    {
+      "branch": "LeaderSpecificRebelliousTeamDiplomaticDecisions",
+      "head": "4b24f235ef0056a6dcab56b0dada3dcd0909798d"
+    },
+    {
+      "branch": "LeaderSpecificTeamSizeAttitude",
+      "head": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58"
+    },
+    {
+      "branch": "LeaderSpecificUWAIAspectWeights",
+      "head": "d38c565a981984a7c34417a9d9529fec2bcd7165"
+    },
+    {
+      "branch": "LeaderSpecificVoteActionDiplomacy",
+      "head": "8fcfdd97329279393120aaab34c00dde84e729df"
+    },
+    {
+      "branch": "LeaderTeamSizeBuild-ChatGPT",
+      "head": "3bbbcc80b9b6f97027d41887afb796aeb9b6b3eb"
+    },
+    {
+      "branch": "ObserverMCP",
+      "head": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99"
+    },
+    {
+      "branch": "ObserverMCP-ParallelValidation-ChatGPT",
+      "head": "fba37fe0f75a200a331a5295a9bda23db068ddad"
+    },
+    {
+      "branch": "PartnerDiplomacyBuild-ChatGPT",
+      "head": "9c1a781ea1e3c5bb9336f741d0720bc32d76e9de"
+    },
+    {
+      "branch": "PartnerLeaderCivSpecificDiplomacyText",
+      "head": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0"
+    },
+    {
+      "branch": "PartyWrapperDraft-ChatGPT",
+      "head": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533"
+    },
+    {
+      "branch": "PerUnitCombatFreePromotionTraits",
+      "head": "c122a8c130b6e47760aade7d2d438c798dca8951"
+    },
+    {
+      "branch": "PerUnitCombatUpgradeCostModifers",
+      "head": "3e8418a1b6840192f21af4650dcfce89a8c557d1"
+    },
+    {
+      "branch": "PlotChangeAxisWorldFade",
+      "head": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d"
+    },
+    {
+      "branch": "PlotChangeAxisWorldFade-ChatGPT",
+      "head": "b509766dcb31d1cbf93c869fb31be8bb99b6bef3"
+    },
+    {
+      "branch": "PortalMist-ChatGPT",
+      "head": "babace6bd27ccf967008ec49832b70d9aab15076"
+    },
+    {
+      "branch": "PreferenceFrameworkDraft-ChatGPT",
+      "head": "7636a29acb5b51efbb9e7595deb67d725a28d09d"
+    },
+    {
+      "branch": "PromotionAltersUnitHPValues",
+      "head": "d64fade8bb53d8c4bd92521c6a606b323af91025"
+    },
+    {
+      "branch": "PromotionAltersUnitXPValues",
+      "head": "09741c7206588a8fc42b1e62b90c76ecaea13a55"
+    },
+    {
+      "branch": "PromotionExpiryDraft-ChatGPT",
+      "head": "e93b2b6090cf2baa6146503bc58dc8819f02f0ab"
+    },
+    {
+      "branch": "PromotionHPDraft-ChatGPT",
+      "head": "0e6edb32daba48b048df5aa3e4f6df4a335bda45"
+    },
+    {
+      "branch": "PromotionTimedExpireTurns",
+      "head": "5f0e1235780e19a81a09aba91234bb0487489fcf"
+    },
+    {
+      "branch": "PromotionXPBuild-ChatGPT",
+      "head": "c89d164e6e864514e1e964ff3e9ae9b519e269c5"
+    },
+    {
+      "branch": "RaceDemographicsDraft-ChatGPT",
+      "head": "45256362feb2b354410ba7d2f8efa23719c0344e"
+    },
+    {
+      "branch": "RealisticAIDecisions",
+      "head": "372d64549f70884fbc86cec7bfbee0a9778bd948"
+    },
+    {
+      "branch": "RenegadeDiplomacyBuild-ChatGPT",
+      "head": "1b7b5fef0f644b2b1c8921abc8dae0034af98068"
+    },
+    {
+      "branch": "ReputationWindowDraft-ChatGPT",
+      "head": "1ae7ec40153adafffa54d07ca325f059db3dff49"
+    },
+    {
+      "branch": "SerializationHelpers",
+      "head": "2be6010dc6787a717c851cd125e005010cf71450"
+    },
+    {
+      "branch": "SerializationHelpersBuild-ChatGPT",
+      "head": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66"
+    },
+    {
+      "branch": "SidSaysDiscoveryBuild-ChatGPT",
+      "head": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b"
+    },
+    {
+      "branch": "SidSaysPatch",
+      "head": "9a554540240cbe5b57a6a58e5b228e0a881b31c7"
+    },
+    {
+      "branch": "SimpleStorageChangeDraft-ChatGPT",
+      "head": "7e80aab1490794d2f19ccef76a8028cdc7efeec6"
+    },
+    {
+      "branch": "SummonCatchupDraft-ChatGPT",
+      "head": "9408469df1c280bc24db9aee750ac972bb77028b"
+    },
+    {
+      "branch": "UWAIWeightsDraft-ChatGPT",
+      "head": "21e4baf145aef96e95f3c17a7e45ba638bad2725"
+    },
+    {
+      "branch": "UniqueCivicsReligions",
+      "head": "d0fc7c0f93320e112903416c17bb2a2030819d60"
+    },
+    {
+      "branch": "UnitCombatUpgradeXML-ChatGPT",
+      "head": "1b640023354289ee228400390239b989462bc2ad"
+    },
+    {
+      "branch": "UnitStatusEffects",
+      "head": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed"
+    },
+    {
+      "branch": "VoteCounterDraft-ChatGPT",
+      "head": "1733a2b8f67d239ee8a9a2471074a9bb3d87554b"
+    },
+    {
+      "branch": "alert-autofix-1",
+      "head": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b"
+    },
+    {
+      "branch": "dll-build",
+      "head": "60974194bd02d49e9acd81d31e6d929d921fcb6c"
+    },
+    {
+      "branch": "mlp-portal-mist",
+      "head": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+    }
+  ],
+  "source_inventory_delta": "83 live refs matched the preceding ledger after its documentation commit. No changed user or other AI source heads. Two independent ChatGPT branches received scoped source corrections.",
+  "branch_updates": [
+    {
+      "branch": "PlotChangeAxisWorldFade-ChatGPT",
+      "source_branch": "PlotChangeAxisWorldFade",
+      "reviewed_source_commit": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+      "prior_assistant_commit": "e477d1694d6954e27d370781496e7de4fa6ab1f4",
+      "code_commits": [
+        "beca997e1321d980516884f79dacd927da5c5223",
+        "9008f67a7f26062a6d96ac3c4e3b865b949e1869"
+      ],
+      "tested_commit": "b509766dcb31d1cbf93c869fb31be8bb99b6bef3",
+      "run_id": 47546756259,
+      "coverage": "TerrainYieldChangeData copy/assignment/destruction with omitted and inherited-yield reader behavior; current-plot qualification and candidate yield scoring in both starting terrain normalizers. Scoped no production changes to reset/identity/reconstruction or axis policy.",
+      "finding_ids": [
+        "WORLDFADE-20261205-TERRAIN-OWNERSHIP",
+        "WORLDFADE-20261205-NORMALIZE-TERRAIN"
+      ],
+      "unresolved": "Derived gameplay-mechanic cache lifecycle after reset and same-DLL reload, including initialized identity and pre-normalization timing, remains separate. Prior turn-zero and Ragnarok tag decisions unresolved. No gameplay/XML verification.",
+      "native_verification": {
+        "branch": "PlotChangeAxisWorldFade-ChatGPT",
+        "tested_commit": "b509766dcb31d1cbf93c869fb31be8bb99b6bef3",
+        "source_commit": "9008f67a7f26062a6d96ac3c4e3b865b949e1869",
+        "original_source_commit": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+        "baseline_commit": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow_commit": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+        "run_id": 47546756259,
+        "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47546756259",
+        "attempt": 1,
+        "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+        "result": "Release and Debug passed, 0 warnings and 0 errors each",
+        "configuration": {
+          "Release": {
+            "job_id": 145756986520,
+            "runner": "civ4-build-runner",
+            "started_at": "2026-12-05T17:15:25Z",
+            "completed_at": "2026-12-05T17:19:33Z",
+            "dll_archive": {
+              "id": 15944541057,
+              "name": "CvGameCoreDLL-Release-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+              "archive_sha256": "fd14e5c823e7b027381917a8e8551e47dc0d08606eef32c06f64013c3ac7fa8e",
+              "msbuild_warnings": 0,
+              "msbuild_errors": 0,
+              "output_checksums": {
+                "CvGameCoreDLL.dll": "25eb386fbb0b26d3d15e9074a6d4bbab495bab4ae134ec126fe87945578be0ce",
+                "Build.log": "1789932142175cd4f06684b8706000c86fed6a4f4a587714691cf85a32765a8d",
+                "JustErrors.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "JustWarnings.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "BuildTiming.log": "6ec3eb6b10ae5f7969ba03290aecb426b827df11e4075cfdede6ed8c74b34756"
+              },
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "bytes": 6619136,
+                "sha256": "25eb386fbb0b26d3d15e9074a6d4bbab495bab4ae134ec126fe87945578be0ce"
+              }
+            },
+            "source_archive": {
+              "id": 15944526109,
+              "name": "source-verification-Release-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+              "archive_sha256": "6e3938c4c29e08f475a204c77c6414bc54d72aefa2ff49168954d7d813b1becc",
+              "source_count": 355,
+              "source_manifest_sha256": "abbb8f7a5fda284c458f1a8303214af043652ada41d9e958b316ebf349ee51bb",
+              "verified_git_source_hashes": 26
+            }
+          },
+          "Debug": {
+            "job_id": 145756986752,
+            "runner": "civ4-build-runner",
+            "started_at": "2026-12-05T17:19:34Z",
+            "completed_at": "2026-12-05T17:23:33Z",
+            "dll_archive": {
+              "id": 15944231895,
+              "name": "CvGameCoreDLL-Debug-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+              "archive_sha256": "c4f3437d1402826ed4404f36cc8a47d983bb8601623ce26c758e4c5f9f8541bc",
+              "msbuild_warnings": 0,
+              "msbuild_errors": 0,
+              "output_checksums": {
+                "CvGameCoreDLL.dll": "5131cf82d4788bff4073ef6928a8c18610ef41d014e1bb84b37a1133c1557d3c",
+                "CvGameCoreDLL.pdb": "a8de2f97519f6122b8c8b9429e7cc6065720c6c247b02452b2afece943f6c1e1",
+                "Build.log": "22b254741156dd0fca1839d15b72ef90df695707184d66dc6d06b7daf25acd63",
+                "JustErrors.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "JustWarnings.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "BuildTiming.log": "e883b8addb686b0d3b2204ba0e0821e0fa5a2d9e2468fcd4fc89f8f1e18ce3e9"
+              },
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "bytes": 25423872,
+                "sha256": "5131cf82d4788bff4073ef6928a8c18610ef41d014e1bb84b37a1133c1557d3c"
+              },
+              "pdb": {
+                "bytes": 71314432,
+                "sha256": "a8de2f97519f6122b8c8b9429e7cc6065720c6c247b02452b2afece943f6c1e1"
+              }
+            },
+            "source_archive": {
+              "id": 15944421601,
+              "name": "source-verification-Debug-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+              "archive_sha256": "7c5bf01f3a41ee0611d3751e391c97cadbbb8a05112c6a63f5be9c4d3eb6012b",
+              "source_count": 355,
+              "source_manifest_sha256": "abbb8f7a5fda284c458f1a8303214af043652ada41d9e958b316ebf349ee51bb",
+              "verified_git_source_hashes": 26
+            }
+          }
+        },
+        "debug_symbols": {
+          "guid": "53059a95-f525-4e9b-8e2e-932e935c4aec",
+          "age": 1,
+          "matching": true
+        },
+        "independently_hashed_baseline_different_root_sources": {
+          "CvEnumMacros.h": "bed3cc1d9f489fac5ce90e7c851667cf349711bb5ab659284b8a9d8add035db9",
+          "CvGame.cpp": "79b1fd462767d33c5b871b6babc4ce3f0e63fd3837d53bc5df416245100e7f12",
+          "CvGameCoreDLL.h": "4e53d32233eb8aad8122d88b3f43a669cf48fc3de89087f46d0f2b4a7d85fd49",
+          "CvGameTextMgr.cpp": "40fc80108103a9e9152fd7cec16c0b9c381a72f1980063b04a86590091459055",
+          "CvInfo_GameplayMechanic.cpp": "d53de9a1d6b93716c484a135eb8778ea156b59ababedcc11921f4466f52ae1b5",
+          "CvInfo_GameplayMechanic.h": "f1cdd2c60ada786780a2c2e4ad942eb2e5343d9681f157a3859136642b9b91a4",
+          "CvInfo_Terrain.cpp": "7cfbdced1acca9cd5564db426ea0d7a218f5c9a042e5bcd0a47256ee476f13c1",
+          "CvInfo_Terrain.h": "85382a1c2024ba93e4c2fa9f46b22ce8342f568a87b54e9f30bb8cbfccc1e2f6",
+          "CvMap.cpp": "36a4c4589e67c755c461878be8ac6c3bc156e32ef4c37faa2b87d0a36d7b2674",
+          "CvMap.h": "9289f8c5b0024621d0ca0aedf038544437367e121598d08c8b883758994cb024",
+          "CvPlayer.cpp": "9b0f39782458fcba185448e31af59fdbed2c8a1f23c1effd4252e9c5ab21d739",
+          "CvPlayer.h": "450fd03c2d3b3125ade3564aeca08c28fe79080340ac0f8f49937dc586c0fd15",
+          "CvPlayerAI.cpp": "7dc49a3b1b59b7341cc0f362397888565c9037c9c679f73e7ecbf34868848041",
+          "CvPlot.cpp": "bbb399eae02d6b2b899cca09e8163fb5baee6df9bffed650d3a85f46e518fb71",
+          "CvPlot.h": "162827e6321468c851f39576e9e41f4d75320c49b2aa68155442bb59bb48010c",
+          "CvXMLLoadUtilitySet.cpp": "8240056775b7a4e9b273ef42a7c641b6d55f72d6788ab5b95c5ef30a25e6a231",
+          "CvXMLStructs.cpp": "7ce7fa857b40d77595587f17b4f8c7943db40e92fb98521000d0492f6c50314a",
+          "CvXMLStructs.h": "31c42e668e135e39229dc4ca955f479ddb998cca490b04d4801365167b85b7e7",
+          "CyMap.cpp": "2c61d968357f726b63b699c15b0f2bc36bd65d611b19c62c166a22940e8ee980",
+          "CyMap.h": "2d1b187073028d60c7cdd67d3f42a61589ee0fda0b56197690b976c2f0989009",
+          "CyMapInterface.cpp": "07568aa2bdbe55c31298535b761c9c7d2889d350badb8f9db35694d0f0d19985",
+          "CyPlot.cpp": "b9756bfd840d2fedfb59e571de86bb60279bd663e3221e644e14f259611320d5",
+          "CyPlot.h": "7275af722c8d8fcbc8ca9952dd482c62c34975ed3b88d994ee241b50a5908c9a",
+          "CyPlotInterface1.cpp": "212ba179c5348b8b823840683556da2e68789e771c4def28bd8388f518341599",
+          "PlotTempChangeMap.cpp": "4f88b0fd6c5fc55e31af3e5da4fa24137c56ed81f7c8117275741491a2330ab2",
+          "PlotTempChangeMap.h": "6b851e6929c4bbcd5de30bc1e611b9312bd4cbed2b7a517073cbca62bf3a64cc"
+        },
+        "actual_Build_log_read": true,
+        "game_runtime_verified": false
+      },
+      "report": "docs/reviews/world-fade-terrain-yields-2026-12-05.md"
+    },
+    {
+      "branch": "HatedDiplomacyDraft-ChatGPT",
+      "source_branch": "HatedCivicReligionDiplomacy",
+      "reviewed_source_commit": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+      "prior_assistant_commit": "de790fd226e6768ca83abb3ed1c428a6f9e2b6c0",
+      "code_commits": [
+        "edb443b12144b24338fdd76591b35d3a80497488"
+      ],
+      "tested_commit": "5e4e512b351a868ff805d1b373bed01a011ac570",
+      "run_id": 47546760730,
+      "coverage": "CvLeaderHeadInfo::read six hated civic/religion scalar omissions through native wrapper and shared integer loader. Baseline leader records and XDR lack the tags. No XML or schema authoring, typed string policy, or score changes.",
+      "finding_ids": [
+        "HATED-20261205-OPTIONAL-SCALARS"
+      ],
+      "unresolved": "Game parser/modular override, actual paired schema/profile and diplomacy runtime remain unverified.",
+      "native_verification": "exact_run_monitoring"
+    }
+  ],
+  "save_runtime_validation_policy": {
+    "recorded_date": "2026-11-01",
+    "existing_user_or_assistant_feature_saves": false,
+    "baseline_1_14_saves_have_feature_records": false,
+    "required_runtime_sequence": [
+      "Start a new game with the selected feature DLL",
+      "Play several turns",
+      "Save the game",
+      "Reload that save with the same feature DLL"
+    ],
+    "prior_feature_save_migration_required": false,
+    "uiFlag_qualification": "No historical feature-save formats exist to distinguish or migrate. Do not add uiFlag versioning solely to accommodate hypothetical prior feature saves. Future format changes require an explicit compatibility decision.",
+    "review_documents_update_requested": false,
+    "scope": "Applies to all ledger entries with pending gameplay/save-load operational verification. Existing serialized fields still require a correct round trip."
+  },
+  "stop_gate_satisfied": false,
+  "pending_native_runs": [
+    {
+      "branch": "HatedDiplomacyDraft-ChatGPT",
+      "commit": "5e4e512b351a868ff805d1b373bed01a011ac570",
+      "run_id": 47546760730,
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47546760730",
+      "status": "Debug in progress, Release queued after shared workflow gate"
+    }
+  ],
+  "user_ref_mutations": [],
+  "assistant_consolidations": [],
+  "retained_unresolved": [
+    {
+      "branch": "PlotChangeAxisWorldFade-ChatGPT",
+      "status": "actionable_lifecycle_review_separate",
+      "reviewed_assistant_commit": "e477d1694d6954e27d370781496e7de4fa6ab1f4",
+      "locations": {
+        "CvGameCoreDLL/CvPlayer.cpp": [
+          482,
+          547,
+          14086,
+          14238,
+          14449
+        ],
+        "CvGameCoreDLL/CvInitCore.cpp": [
+          599,
+          625
+        ],
+        "CvGameCoreDLL/CvEventReporter.cpp": [
+          562
+        ],
+        "CvGameCoreDLL/CvGame.cpp": [
+          644,
+          6322,
+          9456,
+          9792
+        ],
+        "CvGameCoreDLL/CvPlot.cpp": [
+          5927,
+          7862
+        ]
+      },
+      "notes": "Reset fills then clears the four yield maps. Player read resets before restoring ID and does not rebuild these derived maps; the existing after-all-DLL-reads hook is a candidate. Reset is also called during pre-read identity clearing, so simply moving the old call within reset would be unsafe. Trace valid-identity initialization, late join, and plot/city yield deltas before changing refresh timing. No format change or hypothetical migration is proposed."
+    }
+  ],
+  "coverage_reconciliation": [
+    {
+      "branch": "PerUnitCombatFreePromotionTraits",
+      "assistant": "FreePromotionLoaderBuild-ChatGPT",
+      "source_commit": "c122a8c130b6e47760aade7d2d438c798dca8951",
+      "assistant_commit": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+      "coverage": "Compared current loader and baseline XML node semantics. Prior wrong-family identifier observation unchanged and already recorded. No authored schema/data/consumer found for a wider integration. No rebuild."
+    },
+    {
+      "branch": "PromotionExpiryDraft-ChatGPT",
+      "reviewed_assistant_commit": "e93b2b6090cf2baa6146503bc58dc8819f02f0ab",
+      "coverage": "Confirmed latest carried-forward authored duration audit continues to cover supplied timers against baseline train percentages; largest authored product is 3200, and all durations remain positive at turn zero. No change to unresolved extreme custom-input policy and no rebuild."
+    }
+  ],
+  "new_builds": [
+    {
+      "branch": "PlotChangeAxisWorldFade-ChatGPT",
+      "tested_commit": "b509766dcb31d1cbf93c869fb31be8bb99b6bef3",
+      "source_commit": "9008f67a7f26062a6d96ac3c4e3b865b949e1869",
+      "original_source_commit": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+      "baseline_commit": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+      "workflow_commit": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+      "run_id": 47546756259,
+      "run_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47546756259",
+      "attempt": 1,
+      "compiler": "MSVC 7.1 (_MSC_VER 1310)",
+      "result": "Release and Debug passed, 0 warnings and 0 errors each",
+      "configuration": {
+        "Release": {
+          "job_id": 145756986520,
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T17:15:25Z",
+          "completed_at": "2026-12-05T17:19:33Z",
+          "dll_archive": {
+            "id": 15944541057,
+            "name": "CvGameCoreDLL-Release-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+            "archive_sha256": "fd14e5c823e7b027381917a8e8551e47dc0d08606eef32c06f64013c3ac7fa8e",
+            "msbuild_warnings": 0,
+            "msbuild_errors": 0,
+            "output_checksums": {
+              "CvGameCoreDLL.dll": "25eb386fbb0b26d3d15e9074a6d4bbab495bab4ae134ec126fe87945578be0ce",
+              "Build.log": "1789932142175cd4f06684b8706000c86fed6a4f4a587714691cf85a32765a8d",
+              "JustErrors.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "JustWarnings.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "BuildTiming.log": "6ec3eb6b10ae5f7969ba03290aecb426b827df11e4075cfdede6ed8c74b34756"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 6619136,
+              "sha256": "25eb386fbb0b26d3d15e9074a6d4bbab495bab4ae134ec126fe87945578be0ce"
+            }
+          },
+          "source_archive": {
+            "id": 15944526109,
+            "name": "source-verification-Release-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+            "archive_sha256": "6e3938c4c29e08f475a204c77c6414bc54d72aefa2ff49168954d7d813b1becc",
+            "source_count": 355,
+            "source_manifest_sha256": "abbb8f7a5fda284c458f1a8303214af043652ada41d9e958b316ebf349ee51bb",
+            "verified_git_source_hashes": 26
+          }
+        },
+        "Debug": {
+          "job_id": 145756986752,
+          "runner": "civ4-build-runner",
+          "started_at": "2026-12-05T17:19:34Z",
+          "completed_at": "2026-12-05T17:23:33Z",
+          "dll_archive": {
+            "id": 15944231895,
+            "name": "CvGameCoreDLL-Debug-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+            "archive_sha256": "c4f3437d1402826ed4404f36cc8a47d983bb8601623ce26c758e4c5f9f8541bc",
+            "msbuild_warnings": 0,
+            "msbuild_errors": 0,
+            "output_checksums": {
+              "CvGameCoreDLL.dll": "5131cf82d4788bff4073ef6928a8c18610ef41d014e1bb84b37a1133c1557d3c",
+              "CvGameCoreDLL.pdb": "a8de2f97519f6122b8c8b9429e7cc6065720c6c247b02452b2afece943f6c1e1",
+              "Build.log": "22b254741156dd0fca1839d15b72ef90df695707184d66dc6d06b7daf25acd63",
+              "JustErrors.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "JustWarnings.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "BuildTiming.log": "e883b8addb686b0d3b2204ba0e0821e0fa5a2d9e2468fcd4fc89f8f1e18ce3e9"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "bytes": 25423872,
+              "sha256": "5131cf82d4788bff4073ef6928a8c18610ef41d014e1bb84b37a1133c1557d3c"
+            },
+            "pdb": {
+              "bytes": 71314432,
+              "sha256": "a8de2f97519f6122b8c8b9429e7cc6065720c6c247b02452b2afece943f6c1e1"
+            }
+          },
+          "source_archive": {
+            "id": 15944421601,
+            "name": "source-verification-Debug-PlotChangeAxisWorldFade-ChatGPT-b509766dcb31d1cbf93c869fb31be8bb99b6bef3-attempt-1",
+            "archive_sha256": "7c5bf01f3a41ee0611d3751e391c97cadbbb8a05112c6a63f5be9c4d3eb6012b",
+            "source_count": 355,
+            "source_manifest_sha256": "abbb8f7a5fda284c458f1a8303214af043652ada41d9e958b316ebf349ee51bb",
+            "verified_git_source_hashes": 26
+          }
+        }
+      },
+      "debug_symbols": {
+        "guid": "53059a95-f525-4e9b-8e2e-932e935c4aec",
+        "age": 1,
+        "matching": true
+      },
+      "independently_hashed_baseline_different_root_sources": {
+        "CvEnumMacros.h": "bed3cc1d9f489fac5ce90e7c851667cf349711bb5ab659284b8a9d8add035db9",
+        "CvGame.cpp": "79b1fd462767d33c5b871b6babc4ce3f0e63fd3837d53bc5df416245100e7f12",
+        "CvGameCoreDLL.h": "4e53d32233eb8aad8122d88b3f43a669cf48fc3de89087f46d0f2b4a7d85fd49",
+        "CvGameTextMgr.cpp": "40fc80108103a9e9152fd7cec16c0b9c381a72f1980063b04a86590091459055",
+        "CvInfo_GameplayMechanic.cpp": "d53de9a1d6b93716c484a135eb8778ea156b59ababedcc11921f4466f52ae1b5",
+        "CvInfo_GameplayMechanic.h": "f1cdd2c60ada786780a2c2e4ad942eb2e5343d9681f157a3859136642b9b91a4",
+        "CvInfo_Terrain.cpp": "7cfbdced1acca9cd5564db426ea0d7a218f5c9a042e5bcd0a47256ee476f13c1",
+        "CvInfo_Terrain.h": "85382a1c2024ba93e4c2fa9f46b22ce8342f568a87b54e9f30bb8cbfccc1e2f6",
+        "CvMap.cpp": "36a4c4589e67c755c461878be8ac6c3bc156e32ef4c37faa2b87d0a36d7b2674",
+        "CvMap.h": "9289f8c5b0024621d0ca0aedf038544437367e121598d08c8b883758994cb024",
+        "CvPlayer.cpp": "9b0f39782458fcba185448e31af59fdbed2c8a1f23c1effd4252e9c5ab21d739",
+        "CvPlayer.h": "450fd03c2d3b3125ade3564aeca08c28fe79080340ac0f8f49937dc586c0fd15",
+        "CvPlayerAI.cpp": "7dc49a3b1b59b7341cc0f362397888565c9037c9c679f73e7ecbf34868848041",
+        "CvPlot.cpp": "bbb399eae02d6b2b899cca09e8163fb5baee6df9bffed650d3a85f46e518fb71",
+        "CvPlot.h": "162827e6321468c851f39576e9e41f4d75320c49b2aa68155442bb59bb48010c",
+        "CvXMLLoadUtilitySet.cpp": "8240056775b7a4e9b273ef42a7c641b6d55f72d6788ab5b95c5ef30a25e6a231",
+        "CvXMLStructs.cpp": "7ce7fa857b40d77595587f17b4f8c7943db40e92fb98521000d0492f6c50314a",
+        "CvXMLStructs.h": "31c42e668e135e39229dc4ca955f479ddb998cca490b04d4801365167b85b7e7",
+        "CyMap.cpp": "2c61d968357f726b63b699c15b0f2bc36bd65d611b19c62c166a22940e8ee980",
+        "CyMap.h": "2d1b187073028d60c7cdd67d3f42a61589ee0fda0b56197690b976c2f0989009",
+        "CyMapInterface.cpp": "07568aa2bdbe55c31298535b761c9c7d2889d350badb8f9db35694d0f0d19985",
+        "CyPlot.cpp": "b9756bfd840d2fedfb59e571de86bb60279bd663e3221e644e14f259611320d5",
+        "CyPlot.h": "7275af722c8d8fcbc8ca9952dd482c62c34975ed3b88d994ee241b50a5908c9a",
+        "CyPlotInterface1.cpp": "212ba179c5348b8b823840683556da2e68789e771c4def28bd8388f518341599",
+        "PlotTempChangeMap.cpp": "4f88b0fd6c5fc55e31af3e5da4fa24137c56ed81f7c8117275741491a2330ab2",
+        "PlotTempChangeMap.h": "6b851e6929c4bbcd5de30bc1e611b9312bd4cbed2b7a517073cbca62bf3a64cc"
+      },
+      "actual_Build_log_read": true,
+      "game_runtime_verified": false
+    }
+  ]
+}
