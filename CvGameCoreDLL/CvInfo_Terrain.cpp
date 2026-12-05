@@ -145,6 +145,48 @@ m_iFadeRateMax(200)
 // XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 {}
 
+namespace
+{
+	template<class T>
+	T* copyAxisList(T const* pList, int iCount)
+	{
+		if (pList == NULL || iCount <= 0)
+			return NULL;
+		T* pCopy = new T[iCount];
+		FAssertMsg(pCopy != NULL, "Could not copy plot change axis defaults");
+		if (pCopy != NULL)
+			std::copy(pList, pList + iCount, pCopy);
+		return pCopy;
+	}
+}
+
+CvPlotChangeAxisInfo::CvPlotChangeAxisInfo(CvPlotChangeAxisInfo const& kOther) :
+// SetGlobalClassInfo copies derived defaults before reading the child's base metadata.
+base_t(),
+m_paeReplacementTerrainTypes(copyAxisList(kOther.m_paeReplacementTerrainTypes, GC.getNumTerrainInfos())),
+m_paeReplacementFeatureTypes(copyAxisList(kOther.m_paeReplacementFeatureTypes, GC.getNumFeatureInfos())),
+m_paeReplacementBonusTypes(copyAxisList(kOther.m_paeReplacementBonusTypes, GC.getNumBonusInfos())),
+m_paeReplacementImprovementTypes(copyAxisList(kOther.m_paeReplacementImprovementTypes, GC.getNumImprovementInfos())),
+m_paeReplacementRouteTypes(copyAxisList(kOther.m_paeReplacementRouteTypes, GC.getNumRouteInfos())),
+m_pabFeatureRemoved(copyAxisList(kOther.m_pabFeatureRemoved, GC.getNumFeatureInfos())),
+m_paeTerrainFeatureGrowthTypes(copyAxisList(kOther.m_paeTerrainFeatureGrowthTypes, GC.getNumTerrainInfos())),
+m_iFeatureGrowthPercent(kOther.m_iFeatureGrowthPercent),
+m_iWorldDepth(kOther.m_iWorldDepth),
+m_iHearthDepth(kOther.m_iHearthDepth),
+m_iHearthRadius(kOther.m_iHearthRadius),
+m_iStageTurnsBase(kOther.m_iStageTurnsBase),
+m_iStageTurnsPerDistancePercent(kOther.m_iStageTurnsPerDistancePercent),
+m_iStageTurnsJitter(kOther.m_iStageTurnsJitter),
+m_iStageTurnsMax(kOther.m_iStageTurnsMax),
+m_iFadeRateBase(kOther.m_iFadeRateBase),
+m_iFadeRateWarModifier(kOther.m_iFadeRateWarModifier),
+m_iFadeRatePeaceBonus(kOther.m_iFadeRatePeaceBonus),
+m_iFadeRateScoreLeadModifier(kOther.m_iFadeRateScoreLeadModifier),
+m_iFadeRateRandom(kOther.m_iFadeRateRandom),
+m_iFadeRateMin(kOther.m_iFadeRateMin),
+m_iFadeRateMax(kOther.m_iFadeRateMax)
+{}
+
 CvPlotChangeAxisInfo::~CvPlotChangeAxisInfo()
 {
 	SAFE_DELETE_ARRAY(m_paeReplacementTerrainTypes);
@@ -208,9 +250,11 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 		return false;
 	
 	CvString* pszClassNames = NULL;
+	// A nonempty replacement list replaces the category; an omitted one keeps its defaults.
 	pXML->SetVariableListTagPair(&pszClassNames, "TerrainReplacements", GC.getNumTerrainInfos());
 	if (pszClassNames != NULL)
 	{
+		SAFE_DELETE_ARRAY(m_paeReplacementTerrainTypes);
 		m_paeReplacementTerrainTypes = new TerrainTypes[GC.getNumTerrainInfos()];
 		FOR_EACH_ENUM(Terrain)
 		{
@@ -225,6 +269,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&pszClassNames, "FeatureReplacements", GC.getNumFeatureInfos());
 	if (pszClassNames != NULL)
 	{
+		SAFE_DELETE_ARRAY(m_paeReplacementFeatureTypes);
 		m_paeReplacementFeatureTypes = new FeatureTypes[GC.getNumFeatureInfos()];
 		FOR_EACH_ENUM(Feature)
 		{
@@ -239,6 +284,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&pszClassNames, "BonusReplacements", GC.getNumBonusInfos());
 	if (pszClassNames != NULL)
 	{
+		SAFE_DELETE_ARRAY(m_paeReplacementBonusTypes);
 		m_paeReplacementBonusTypes = new BonusTypes[GC.getNumBonusInfos()];
 		FOR_EACH_ENUM(Bonus)
 		{
@@ -253,6 +299,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&pszClassNames, "ImprovementReplacements", GC.getNumImprovementInfos());
 	if (pszClassNames != NULL)
 	{
+		SAFE_DELETE_ARRAY(m_paeReplacementImprovementTypes);
 		m_paeReplacementImprovementTypes = new ImprovementTypes[GC.getNumImprovementInfos()];
 		FOR_EACH_ENUM(Improvement)
 		{
@@ -267,6 +314,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&pszClassNames, "RouteReplacements", GC.getNumRouteInfos());
 	if (pszClassNames != NULL)
 	{
+		SAFE_DELETE_ARRAY(m_paeReplacementRouteTypes);
 		m_paeReplacementRouteTypes = new RouteTypes[GC.getNumRouteInfos()];
 		FOR_EACH_ENUM(Route)
 		{
@@ -285,6 +333,7 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&pszClassNames, "TerrainFeatureGrowths", GC.getNumTerrainInfos());
 	if (pszClassNames != NULL)
 	{
+		SAFE_DELETE_ARRAY(m_paeTerrainFeatureGrowthTypes);
 		m_paeTerrainFeatureGrowthTypes = new FeatureTypes[GC.getNumTerrainInfos()];
 		FOR_EACH_ENUM(Terrain)
 		{

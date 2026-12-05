@@ -83,6 +83,7 @@ class CvPlotChangeAxisInfo : public CvInfoBase
 	typedef CvInfoBase base_t;
 public:
 	CvPlotChangeAxisInfo();
+	CvPlotChangeAxisInfo(CvPlotChangeAxisInfo const& kOther); // XML defaults
 	~CvPlotChangeAxisInfo();
 
 	TerrainTypes getReplacementTerrain(int i) const;
@@ -161,6 +162,8 @@ protected:
 	int m_iFadeRateMin;
 	int m_iFadeRateMax;
 // XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
+private:
+	CvPlotChangeAxisInfo& operator=(CvPlotChangeAxisInfo const&);
 };
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 
