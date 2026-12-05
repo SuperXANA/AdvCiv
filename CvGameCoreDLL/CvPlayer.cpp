@@ -15,6 +15,7 @@
 #include "CvDiploParameters.h"
 #include "CvPopupInfo.h"
 #include "CvGameTextMgr.h"
+#include "CvRandom.h"
 #include "RiseFall.h"
 #include "AdvCiv4lerts.h"
 #include "CvBugOptions.h"
@@ -682,14 +683,26 @@ void CvPlayer::changePersonalityType()
 		}
 	}
 	// Weight per personality; several leaders could share a personality.
+	/* ChatGPT 2026-12-04: Keep an out-of-range sentinel rather than overflowing
+		when XML weights are multiplied or added. Only the eligible pool's total
+		needs to fit the synchronized RNG, and a singleton does not need a roll. */
+	int const iUnsupportedWeight = CvRandom::getRange() + 1;
 	std::vector<int> aiWeights(GC.getNumLeaderPersonalityInfos(), 0);
 	for (size_t i = 0; i < aeiLeaders.size(); i++)
 	{
+		int const iLeaderWeight = aeiLeaders[i].second;
+		if (iLeaderWeight <= 0)
+			continue;
 		CvLeaderHeadInfo const& kLoopLeader = GC.getInfo(aeiLeaders[i].first);
 		for (int j = 0; j < kLoopLeader.getNumPersonalities(); j++)
 		{
-			aiWeights[kLoopLeader.getPersonality(j)] +=
-					kLoopLeader.getPersonalityWeight(j) * aeiLeaders[i].second;
+			int const iPersonalityWeight = kLoopLeader.getPersonalityWeight(j);
+			if (iPersonalityWeight <= 0)
+				continue;
+			int const iContribution = (iPersonalityWeight > iUnsupportedWeight / iLeaderWeight ?
+					iUnsupportedWeight : iPersonalityWeight * iLeaderWeight);
+			int& iWeight = aiWeights[kLoopLeader.getPersonality(j)];
+			iWeight = std::min(iUnsupportedWeight, iWeight + iContribution);
 		}
 	}
 	/*	Variants already in use by another player aren't eligible so long as
@@ -713,7 +726,7 @@ void CvPlayer::changePersonalityType()
 		{
 			if (aiWeights[i] > 0 && (iPass > 0 || !abTaken[i]))
 			{
-				iTotalWeight += aiWeights[i];
+				iTotalWeight = std::min(iUnsupportedWeight, iTotalWeight + aiWeights[i]);
 				iCandidates++;
 			}
 		}
@@ -721,9 +734,11 @@ void CvPlayer::changePersonalityType()
 			abTaken.assign(abTaken.size(), false);
 	}
 	LeaderPersonalityTypes ePersonality = kLeader.getDefaultPersonality();
+	bool const bUnsupported = (iCandidates > 1 && iTotalWeight >= iUnsupportedWeight);
+	FAssertMsg(!bUnsupported, "Leader personality weights exceed the synchronized RNG range");
 	/*	No need to (and better not to) consume a random number when there
-		is nothing to choose from - as is the case for leaders w/o variants. */
-	if (iCandidates > 0)
+		is nothing to choose from, or the eligible weights are out of range. */
+	if (iCandidates > 0 && !bUnsupported)
 	{
 		int iRoll = (iCandidates == 1 ? 0 : SyncRandNum(iTotalWeight));
 		for (size_t i = 0; i < aiWeights.size(); i++)
