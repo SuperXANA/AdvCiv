@@ -1004,9 +1004,9 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iFavoriteCivicAttitudeDivisor, "iFavoriteCivicAttitudeDivisor");
 	GetChildXmlValByName(m_iFavoriteCivicAttitudeChangeLimit, "iFavoriteCivicAttitudeChangeLimit");
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	GetChildXmlValByName(m_iShareRelativeProgressAttitudeChange, "iShareRelativeProgressAttitudeChange");
-	GetChildXmlValByName(m_iShareRelativeProgressAttitudeChangeDivisor, "iShareRelativeProgressAttitudeDivisor");
-	GetChildXmlValByName(m_iShareRelativeProgressAttitudeChangeLimit, "iShareRelativeProgressAttitudeChangeLimit");
+	GetChildXmlValByName(m_iShareRelativeProgressAttitudeChange, "iShareRelativeProgressAttitudeChange", 0);
+	GetChildXmlValByName(m_iShareRelativeProgressAttitudeChangeDivisor, "iShareRelativeProgressAttitudeDivisor", 0);
+	GetChildXmlValByName(m_iShareRelativeProgressAttitudeChangeLimit, "iShareRelativeProgressAttitudeChangeLimit", 0);
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	GetChildXmlValByName(m_iVassalPowerModifier, "iVassalPowerModifier");
 	GetChildXmlValByName(m_iFreedomAppreciation, "iFreedomAppreciation");
