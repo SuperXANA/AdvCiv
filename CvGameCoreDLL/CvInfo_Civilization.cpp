@@ -1284,7 +1284,53 @@ bool CvTraitInfo::read(CvXMLLoadUtility* pXML)
 
 	pXML->SetVariableListTagPair(&m_pabFreePromotionUnitCombat, "FreePromotionUnitCombats", GC.getNumUnitCombatInfos());
 // XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
-	pXML->SetVariableListTagPair(&m_paiUpgradeCostUnitCombatModifier, "UpgradeCostModifierUnitCombats", GC.getNumUnitCombatInfos());
+	int const iNumCombatTypes = GC.getNumUnitCombatInfos();
+	FXml* pParser = pXML->GetXML();
+	CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+	if (iNumCombatTypes > 0 && kParser.SetToChildByTagName(pParser, "UpgradeCostModifierUnitCombats"))
+	{
+		if (kParser.SetToChild(pParser))
+		{
+			do
+			{
+				if (!pXML->SkipToNextVal())
+					break;
+				CvString szCombat;
+				if (!pXML->GetChildXmlValByName(szCombat, "UnitCombatType", ""))
+				{
+					FAssertMsg(false, "Missing UnitCombatType in UpgradeCostModifierUnitCombats");
+					continue;
+				}
+				if (szCombat.empty() || szCombat == "NONE")
+					continue;
+				int const iCombat = GC.getInfoTypeForString(szCombat.c_str(), true);
+				if (iCombat < 0 || iCombat >= iNumCombatTypes)
+				{
+					FAssertMsg(false, "Invalid unit-combat type in UpgradeCostModifierUnitCombats");
+					continue;
+				}
+				TCHAR const* szCanonical = GC.getInfo(static_cast<UnitCombatTypes>(iCombat)).getType();
+				if (szCanonical == NULL || szCombat != szCanonical)
+				{
+					FAssertMsg(false, "Expected a unit-combat type in UpgradeCostModifierUnitCombats");
+					continue;
+				}
+				int iModifier = 0;
+				if (!pXML->GetChildXmlValByName(&iModifier, "iUpgradeCostUnitCombat", 0))
+				{
+					FAssertMsg(false, "Missing or invalid iUpgradeCostUnitCombat");
+					continue;
+				}
+				// An explicit zero can clear an inherited modifier.
+				if (m_paiUpgradeCostUnitCombatModifier == NULL && iModifier != 0)
+					pXML->InitList(&m_paiUpgradeCostUnitCombatModifier, iNumCombatTypes);
+				if (m_paiUpgradeCostUnitCombatModifier != NULL)
+					m_paiUpgradeCostUnitCombatModifier[iCombat] = iModifier;
+			} while (kParser.NextSibling(pParser));
+			kParser.SetToParent(pParser);
+		}
+		kParser.SetToParent(pParser);
+	}
 // XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 
 	return true;
