@@ -1455,7 +1455,7 @@ void CvUnit::updateCombat(bool bQuick, /* <advc.004c> */ bool* pbIntercepted,
 			}
 
 			// Kill them!
-			pDefender->setDamage(GC.getMAX_HIT_POINTS(),
+			pDefender->setDamage(pDefender->maxHitPoints(), // Use this unit's promotion-adjusted HP
 					// advc.004u: Pass along killer's identity
 					getVisualOwner(pDefender->getTeam()));
 		}
@@ -11305,7 +11305,7 @@ int CvUnit::planBattle(CvBattleDefinition& kBattle, const std::vector<int>& comb
 		// therefore, we must sometimes end the round early to avoid violating that rule.
 		if (combat_log[i] > 0)
 		{
-			iDefenderDamage = std::min(GC.getMAX_HIT_POINTS(), iDefenderDamage + combat_log[i]);
+			iDefenderDamage = std::min(pDefenceUnit->maxHitPoints(), iDefenderDamage + combat_log[i]);
 			iDefenderUnitsKilled = std::min(iAttackerUnits - iAttackerUnitsKilled, iDefenderUnits - pDefenceUnit->getSubUnitsAlive(iDefenderDamage));
 			bRanged = bRanged && pAttackUnit->isRanged();
 			if (bRanged)
@@ -11313,7 +11313,7 @@ int CvUnit::planBattle(CvBattleDefinition& kBattle, const std::vector<int>& comb
 		}
 		else if (combat_log[i] < 0)
 		{
-			iAttackerDamage = std::min(GC.getMAX_HIT_POINTS(), iAttackerDamage - combat_log[i]);
+			iAttackerDamage = std::min(pAttackUnit->maxHitPoints(), iAttackerDamage - combat_log[i]);
 			iAttackerUnitsKilled = std::min(iDefenderUnits - iDefenderUnitsKilled, iAttackerUnits - pAttackUnit->getSubUnitsAlive(iAttackerDamage));
 			bRanged = bRanged && pDefenceUnit->isRanged();
 			if (bRanged)
