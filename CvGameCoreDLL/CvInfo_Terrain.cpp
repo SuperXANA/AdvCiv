@@ -158,6 +158,98 @@ namespace
 			std::copy(pList, pList + iCount, pCopy);
 		return pCopy;
 	}
+
+	// The global map returns class-local indices. Verify the name in the
+	// expected class as well as the range before using it as an array index.
+	template<class T>
+	T findAxisRuleType(CvString const& szName, int iCount, T eNone)
+	{
+		int const iIndex = GC.getInfoTypeForString(szName.c_str(), true);
+		if (iIndex < 0 || iIndex >= iCount)
+			return eNone;
+		T const eType = static_cast<T>(iIndex);
+		TCHAR const* szCanonicalName = GC.getInfo(eType).getType();
+		return (szCanonicalName != NULL && szName == szCanonicalName ? eType : eNone);
+	}
+
+	template<class T>
+	bool readAxisRuleValue(CvXMLLoadUtility& kXML, TCHAR const* szTag, int iCount, T eNone, T& eValue)
+	{
+		CvString szName;
+		if (!kXML.GetChildXmlValByName(szName, szTag, "") || szName.empty())
+			return false;
+		if (szName == "NONE")
+		{
+			eValue = eNone;
+			return true;
+		}
+		eValue = findAxisRuleType(szName, iCount, eNone);
+		return eValue != eNone;
+	}
+
+	bool readAxisRuleValue(CvXMLLoadUtility& kXML, TCHAR const* szTag, int, bool, bool& bValue)
+	{
+		return kXML.GetChildXmlValByName(&bValue, szTag, false, false);
+	}
+
+	template<class K, class V>
+	void readAxisRuleList(CvXMLLoadUtility& kXML, TCHAR const* szListTag, TCHAR const* szKeyTag,
+		TCHAR const* szValueTag, int iKeys, K eNoKey, int iValues, V eNoValue, V*& paRules, bool bOverlay)
+	{
+		FXml* pParser = kXML.GetXML();
+		CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+		if (!kParser.SetToChildByTagName(pParser, szListTag))
+			return;
+		V* paReplacement = NULL;
+		V** ppRules = (bOverlay ? &paRules : &paReplacement);
+		if (kParser.SetToChild(pParser))
+		{
+			do
+			{
+				if (!kXML.SkipToNextVal())
+					break;
+				CvString szKey;
+				if (!kXML.GetChildXmlValByName(szKey, szKeyTag, "") || szKey.empty())
+				{
+					FAssertMsg(false, "Missing key in plot change axis rules");
+					continue;
+				}
+				if (szKey == "NONE")
+					continue;
+				K const eKey = findAxisRuleType(szKey, iKeys, eNoKey);
+				if (eKey == eNoKey)
+				{
+					FAssertMsg(false, "Invalid key type in plot change axis rules");
+					continue;
+				}
+				V eValue = eNoValue;
+				if (!readAxisRuleValue(kXML, szValueTag, iValues, eNoValue, eValue))
+				{
+					FAssertMsg(false, "Missing or invalid value in plot change axis rules");
+					continue;
+				}
+				if (*ppRules == NULL)
+				{
+					// A false removal can override inherited data but needs no new list.
+					if (bOverlay && eValue == eNoValue)
+						continue;
+					*ppRules = new V[iKeys];
+					FAssertMsg(*ppRules != NULL, "Could not allocate plot change axis rules");
+					if (*ppRules == NULL)
+						continue;
+					std::fill(*ppRules, *ppRules + iKeys, eNoValue);
+				}
+				(*ppRules)[eKey] = eValue;
+			} while (kParser.NextSibling(pParser));
+			kParser.SetToParent(pParser);
+		}
+		kParser.SetToParent(pParser);
+		if (paReplacement != NULL)
+		{
+			SAFE_DELETE_ARRAY(paRules);
+			paRules = paReplacement;
+		}
+	}
 }
 
 CvPlotChangeAxisInfo::CvPlotChangeAxisInfo(CvPlotChangeAxisInfo const& kOther) :
@@ -249,102 +341,30 @@ bool CvPlotChangeAxisInfo::read(CvXMLLoadUtility* pXML)
 	if (!base_t::read(pXML))
 		return false;
 	
-	CvString* pszClassNames = NULL;
-	// A nonempty replacement list replaces the category; an omitted one keeps its defaults.
-	pXML->SetVariableListTagPair(&pszClassNames, "TerrainReplacements", GC.getNumTerrainInfos());
-	if (pszClassNames != NULL)
-	{
-		SAFE_DELETE_ARRAY(m_paeReplacementTerrainTypes);
-		m_paeReplacementTerrainTypes = new TerrainTypes[GC.getNumTerrainInfos()];
-		FOR_EACH_ENUM(Terrain)
-		{
-			if (!pszClassNames[eLoopTerrain].empty())
-			{
-				m_paeReplacementTerrainTypes[eLoopTerrain] = static_cast<TerrainTypes>(pXML->FindInInfoClass(pszClassNames[eLoopTerrain]));
-			}
-			else m_paeReplacementTerrainTypes[eLoopTerrain] = NO_TERRAIN;
-		}
-		SAFE_DELETE_ARRAY(pszClassNames);
-	}
-	pXML->SetVariableListTagPair(&pszClassNames, "FeatureReplacements", GC.getNumFeatureInfos());
-	if (pszClassNames != NULL)
-	{
-		SAFE_DELETE_ARRAY(m_paeReplacementFeatureTypes);
-		m_paeReplacementFeatureTypes = new FeatureTypes[GC.getNumFeatureInfos()];
-		FOR_EACH_ENUM(Feature)
-		{
-			if (!pszClassNames[eLoopFeature].empty())
-			{
-				m_paeReplacementFeatureTypes[eLoopFeature] = static_cast<FeatureTypes>(pXML->FindInInfoClass(pszClassNames[eLoopFeature]));
-			}
-			else m_paeReplacementFeatureTypes[eLoopFeature] = NO_FEATURE;
-		}
-		SAFE_DELETE_ARRAY(pszClassNames);
-	}
-	pXML->SetVariableListTagPair(&pszClassNames, "BonusReplacements", GC.getNumBonusInfos());
-	if (pszClassNames != NULL)
-	{
-		SAFE_DELETE_ARRAY(m_paeReplacementBonusTypes);
-		m_paeReplacementBonusTypes = new BonusTypes[GC.getNumBonusInfos()];
-		FOR_EACH_ENUM(Bonus)
-		{
-			if (!pszClassNames[eLoopBonus].empty())
-			{
-				m_paeReplacementBonusTypes[eLoopBonus] = static_cast<BonusTypes>(pXML->FindInInfoClass(pszClassNames[eLoopBonus]));
-			}
-			else m_paeReplacementBonusTypes[eLoopBonus] = NO_BONUS;
-		}
-		SAFE_DELETE_ARRAY(pszClassNames);
-	}
-	pXML->SetVariableListTagPair(&pszClassNames, "ImprovementReplacements", GC.getNumImprovementInfos());
-	if (pszClassNames != NULL)
-	{
-		SAFE_DELETE_ARRAY(m_paeReplacementImprovementTypes);
-		m_paeReplacementImprovementTypes = new ImprovementTypes[GC.getNumImprovementInfos()];
-		FOR_EACH_ENUM(Improvement)
-		{
-			if (!pszClassNames[eLoopImprovement].empty())
-			{
-				m_paeReplacementImprovementTypes[eLoopImprovement] = static_cast<ImprovementTypes>(pXML->FindInInfoClass(pszClassNames[eLoopImprovement]));
-			}
-			else m_paeReplacementImprovementTypes[eLoopImprovement] = NO_IMPROVEMENT;
-		}
-		SAFE_DELETE_ARRAY(pszClassNames);
-	}
-	pXML->SetVariableListTagPair(&pszClassNames, "RouteReplacements", GC.getNumRouteInfos());
-	if (pszClassNames != NULL)
-	{
-		SAFE_DELETE_ARRAY(m_paeReplacementRouteTypes);
-		m_paeReplacementRouteTypes = new RouteTypes[GC.getNumRouteInfos()];
-		FOR_EACH_ENUM(Route)
-		{
-			if (!pszClassNames[eLoopRoute].empty())
-			{
-				m_paeReplacementRouteTypes[eLoopRoute] = static_cast<RouteTypes>(pXML->FindInInfoClass(pszClassNames[eLoopRoute]));
-			}
-			else m_paeReplacementRouteTypes[eLoopRoute] = NO_ROUTE;
-		}
-		SAFE_DELETE_ARRAY(pszClassNames);
-	}
+	// A valid replacement list replaces its category; an omitted one keeps its defaults.
+	readAxisRuleList(*pXML, "TerrainReplacements", "TerrainType", "ReplacementType",
+			GC.getNumTerrainInfos(), NO_TERRAIN, GC.getNumTerrainInfos(), NO_TERRAIN,
+			m_paeReplacementTerrainTypes, false);
+	readAxisRuleList(*pXML, "FeatureReplacements", "FeatureType", "ReplacementType",
+			GC.getNumFeatureInfos(), NO_FEATURE, GC.getNumFeatureInfos(), NO_FEATURE,
+			m_paeReplacementFeatureTypes, false);
+	readAxisRuleList(*pXML, "BonusReplacements", "BonusType", "ReplacementType",
+			GC.getNumBonusInfos(), NO_BONUS, GC.getNumBonusInfos(), NO_BONUS,
+			m_paeReplacementBonusTypes, false);
+	readAxisRuleList(*pXML, "ImprovementReplacements", "ImprovementType", "ReplacementType",
+			GC.getNumImprovementInfos(), NO_IMPROVEMENT, GC.getNumImprovementInfos(), NO_IMPROVEMENT,
+			m_paeReplacementImprovementTypes, false);
+	readAxisRuleList(*pXML, "RouteReplacements", "RouteType", "ReplacementType",
+			GC.getNumRouteInfos(), NO_ROUTE, GC.getNumRouteInfos(), NO_ROUTE,
+			m_paeReplacementRouteTypes, false);
 	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 	// Pairs of a feature and 1: one step along the axis takes that feature away
-	pXML->SetVariableListTagPair(&m_pabFeatureRemoved, "FeatureRemovals", GC.getNumFeatureInfos());
+	readAxisRuleList(*pXML, "FeatureRemovals", "FeatureType", "bRemoved",
+			GC.getNumFeatureInfos(), NO_FEATURE, 0, false, m_pabFeatureRemoved, true);
 	// Pairs of a terrain and the feature that one step grows on its empty plots
-	pXML->SetVariableListTagPair(&pszClassNames, "TerrainFeatureGrowths", GC.getNumTerrainInfos());
-	if (pszClassNames != NULL)
-	{
-		SAFE_DELETE_ARRAY(m_paeTerrainFeatureGrowthTypes);
-		m_paeTerrainFeatureGrowthTypes = new FeatureTypes[GC.getNumTerrainInfos()];
-		FOR_EACH_ENUM(Terrain)
-		{
-			if (!pszClassNames[eLoopTerrain].empty())
-			{
-				m_paeTerrainFeatureGrowthTypes[eLoopTerrain] = static_cast<FeatureTypes>(pXML->FindInInfoClass(pszClassNames[eLoopTerrain]));
-			}
-			else m_paeTerrainFeatureGrowthTypes[eLoopTerrain] = NO_FEATURE;
-		}
-		SAFE_DELETE_ARRAY(pszClassNames);
-	}
+	readAxisRuleList(*pXML, "TerrainFeatureGrowths", "TerrainType", "FeatureType",
+			GC.getNumTerrainInfos(), NO_TERRAIN, GC.getNumFeatureInfos(), NO_FEATURE,
+			m_paeTerrainFeatureGrowthTypes, false);
 	/*	All of these are optional. Passing the current value as the default
 		keeps the constructor's value when a tag is absent and tells the
 		loader not to treat the absence as an error. */
