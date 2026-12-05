@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-05",
+  "repository": "SuperXANA/AdvCiv",
+  "extends": {
+    "commit": "fa812bd1d458a16a04d5515e3d88f0ebc5469400",
+    "path": "docs/reviews/coverage-2026-12-05-unit-combat-and-expiry.json",
+    "unchanged_rows": "All prior rows remain in force except for this added tooling coverage."
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "branch_updates": [
+    {
+      "branch": "LeaderPersonalityVariantSystem-ChatGPT",
+      "source_branch": "LeaderPersonalityVariantSystem",
+      "source_commit": "092fc12eae758bed5cd49c683a00080beeb74c93",
+      "prior_assistant_commit": "4abfc2264de6ffb1440692aa931cda721a9e4f0e",
+      "source_correction": "c990b912d6c90c44055bc9c5626b99da7d580d53",
+      "code_scope": "Tools/SplitLeaderPersonalities.py, Block.leader_type and convert, plus migration-comment regressions",
+      "finding_id": "PERSONALITY-MIGRATION-XML-COMMENTS",
+      "finding": "Commented markup can supply a stale leader key or falsely block migration. Ignore comments on key lookup and detect migrated input from parsed children.",
+      "verification": "Two Python regressions pass. A dry run against the local MLPCiv leader XML migrated 146 entries and both outputs parsed successfully.",
+      "build_status": "Skipped for Python tooling only. Prior DLL evidence unchanged. No installed game testing.",
+      "runtime_verified": false
+    }
+  ],
+  "stop_gate_satisfied": false,
+  "assistant_consolidations": [],
+  "user_ref_mutations": []
+}
