@@ -1,6 +1,7 @@
 // advc.003x: Cut from CvInfos.cpp
 
 #include "CvGameCoreDLL.h"
+#include "CvInfo_Civics.h"
 #include "CvXMLLoadUtility.h"
 
 
@@ -944,6 +945,37 @@ const CvArtInfoLeaderhead* CvLeaderHeadInfo::getArtInfo() const
 	return ARTFILEMGR.getLeaderheadArtInfo( getArtDefineTag());
 }
 
+// ChatGPT: Validate these optional feature keys against their own info tables.
+namespace
+{
+	template<typename E>
+	void readHatedInfoType(CvXMLLoadUtility& kXML, E& eResult, TCHAR const* szTag,
+			E eNone, int iNumInfos)
+	{
+		CvString szType;
+		if (!kXML.GetChildXmlValByName(szType, szTag, "") || szType.empty())
+			return; // Keep the inherited value, including index zero.
+
+		eResult = eNone;
+		if (szType == "NONE")
+			return;
+		int const iInfo = kXML.FindInInfoClass(szType);
+		if (iInfo < 0)
+			return; // FindInInfoClass already reports unknown names.
+		if (iInfo < iNumInfos)
+		{
+			E const eInfo = static_cast<E>(iInfo);
+			TCHAR const* szCanonical = GC.getInfo(eInfo).getType();
+			if (szCanonical != NULL && szType.compare(szCanonical) == 0)
+			{
+				eResult = eInfo;
+				return;
+			}
+		}
+		FAssertMsg(false, "Expected a civic or religion type in HateCivic or HateReligion");
+	}
+}
+
 bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 {
 	if (!base_t::read(pXML))
@@ -1080,10 +1112,8 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteReligion,
 			"FavoriteReligion");
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
-	pXML->SetInfoIDFromChildXmlVal(m_eHateCivic,
-			"HateCivic");
-	pXML->SetInfoIDFromChildXmlVal(m_eHateReligion,
-			"HateReligion");
+	readHatedInfoType(*pXML, m_eHateCivic, "HateCivic", NO_CIVIC, GC.getNumCivicInfos());
+	readHatedInfoType(*pXML, m_eHateReligion, "HateReligion", NO_RELIGION, GC.getNumReligionInfos());
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
 
 	pXML->SetVariableListTagPair(&m_pbTraits, "Traits", GC.getNumTraitInfos());
