@@ -1096,10 +1096,52 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 // XANA: 05-31-2025 First Impression Modified By Other Leader
 bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 {
-	pXML->SetVariableListTagPair(&m_piFirstImpressionModifier, "FirstImpressionChanges", GC.getNumLeaderHeadInfos());
-
-
-	
+	int const iNumLeaders = GC.getNumLeaderHeadInfos();
+	FXml* pParser = pXML->GetXML();
+	CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+	if (iNumLeaders <= 0 || !kParser.SetToChildByTagName(pParser, "FirstImpressionChanges"))
+		return true;
+	if (kParser.SetToChild(pParser))
+	{
+		do
+		{
+			if (!pXML->SkipToNextVal())
+				break;
+			CvString szLeader;
+			if (!pXML->GetChildXmlValByName(szLeader, "Type", ""))
+			{
+				FAssertMsg(false, "Missing Type in FirstImpressionChanges");
+				continue;
+			}
+			if (szLeader.empty() || szLeader == "NONE")
+				continue;
+			int const iLeader = GC.getInfoTypeForString(szLeader.c_str(), true);
+			if (iLeader < 0 || iLeader >= iNumLeaders)
+			{
+				FAssertMsg(false, "Invalid leader type in FirstImpressionChanges");
+				continue;
+			}
+			TCHAR const* szCanonical = GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType();
+			if (szCanonical == NULL || szLeader != szCanonical)
+			{
+				FAssertMsg(false, "Expected a leader type in FirstImpressionChanges");
+				continue;
+			}
+			int iModifier = 0;
+			if (!pXML->GetChildXmlValByName(&iModifier, "iFirstImpressionAttitudeChange", 0))
+			{
+				FAssertMsg(false, "Missing or invalid iFirstImpressionAttitudeChange");
+				continue;
+			}
+			// An explicit zero can clear an inherited modifier.
+			if (m_piFirstImpressionModifier == NULL && iModifier != 0)
+				pXML->InitList(&m_piFirstImpressionModifier, iNumLeaders);
+			if (m_piFirstImpressionModifier != NULL)
+				m_piFirstImpressionModifier[iLeader] = iModifier;
+		} while (kParser.NextSibling(pParser));
+		kParser.SetToParent(pParser);
+	}
+	kParser.SetToParent(pParser);
 	return true;
 }
 // XANA: 05-31-2025 First Impression Modified By Other Leader
