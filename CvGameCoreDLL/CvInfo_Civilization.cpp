@@ -1,6 +1,7 @@
 // advc.003x: Cut from CvInfos.cpp
 
 #include "CvGameCoreDLL.h"
+#include "CvInfo_Terrain.h"
 #include "CvXMLLoadUtility.h"
 
 
@@ -930,6 +931,62 @@ const CvArtInfoLeaderhead* CvLeaderHeadInfo::getArtInfo() const
 	return ARTFILEMGR.getLeaderheadArtInfo( getArtDefineTag());
 }
 
+// ChatGPT: 12-05-2026 City Bonus typed list loading
+namespace
+{
+	void readCityBonusDiplomacyModifiers(CvXMLLoadUtility& kXML, int*& piModifiers)
+	{
+		int const iNumBonuses = GC.getNumBonusInfos();
+		FXml* pParser = kXML.GetXML();
+		CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+		if (iNumBonuses <= 0 || !kParser.SetToChildByTagName(pParser, "BonusAttitudeChanges"))
+			return;
+		if (kParser.SetToChild(pParser))
+		{
+			do
+			{
+				if (!kXML.SkipToNextVal())
+					break;
+				CvString szBonus;
+				int iModifier = 0;
+				if (!kXML.GetChildXmlValByName(szBonus, "BonusType", ""))
+				{
+					FAssertMsg(false, "Missing BonusType in BonusAttitudeChanges");
+					continue;
+				}
+				// Preserve empty and NONE keys as no entry.
+				if (szBonus.empty() || szBonus == "NONE")
+					continue;
+				int const iBonus = GC.getInfoTypeForString(szBonus.c_str(), true);
+				if (iBonus < 0 || iBonus >= iNumBonuses)
+				{
+					FAssertMsg(false, "Invalid BonusType in BonusAttitudeChanges");
+					continue;
+				}
+				TCHAR const* szCanonical = GC.getInfo(static_cast<BonusTypes>(iBonus)).getType();
+				if (szCanonical == NULL || szBonus != szCanonical)
+				{
+					FAssertMsg(false, "Expected a bonus type in BonusAttitudeChanges");
+					continue;
+				}
+				if (!kXML.GetChildXmlValByName(&iModifier, "iAttitudeChange", 0))
+				{
+					FAssertMsg(false, "Missing or invalid iAttitudeChange in BonusAttitudeChanges");
+					continue;
+				}
+				if (piModifiers == NULL && iModifier != 0)
+					kXML.InitList(&piModifiers, iNumBonuses);
+				// An explicit zero can clear an inherited modifier.
+				if (piModifiers != NULL)
+					piModifiers[iBonus] = iModifier;
+			} while (kParser.NextSibling(pParser));
+			kParser.SetToParent(pParser);
+		}
+		kParser.SetToParent(pParser);
+	}
+}
+// ChatGPT: 12-05-2026 City Bonus typed list loading
+
 bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 {
 	if (!base_t::read(pXML))
@@ -1068,7 +1125,7 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploPeaceIntroMusicScriptIds, "DiplomacyIntroMusicPeace", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploPeaceMusicScriptIds, "DiplomacyMusicPeace", GC.getNumEraInfos());
 	// XANA: 05-11-2025 City Bonus Diplomacy Modifier
-	pXML->SetVariableListTagPair(&m_piCityBonusDiplomacyModifier, "BonusAttitudeChanges", GC.getNumBonusInfos());
+	readCityBonusDiplomacyModifiers(*pXML, m_piCityBonusDiplomacyModifier);
 	// XANA: 05-11-2025 City Bonus Diplomacy Modifier
 	// <advc.xmldefault>
 	#ifdef FASSERT_ENABLE
