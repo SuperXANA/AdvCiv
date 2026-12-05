@@ -1091,7 +1091,21 @@ bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 	CvString szDerivativeLeader;
 	pXML->GetChildXmlValByName(szDerivativeLeader, "DerivativeLeader", "");
 	if (!szDerivativeLeader.IsEmpty())
-		m_iDerivativeLeader = pXML->FindInInfoClass(szDerivativeLeader);
+	{
+		// ChatGPT: Validate the global ID against the loaded leader registry.
+		int const iLeader = pXML->FindInInfoClass(szDerivativeLeader);
+		m_iDerivativeLeader = NO_LEADER;
+		if (iLeader >= 0)
+		{
+			if (iLeader < GC.getNumLeaderHeadInfos())
+			{
+				TCHAR const* szCanonical = GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType();
+				if (szCanonical != NULL && szDerivativeLeader.compare(szCanonical) == 0)
+					m_iDerivativeLeader = iLeader;
+			}
+			FAssertMsg(m_iDerivativeLeader != NO_LEADER, "Expected a leader type in DerivativeLeader");
+		}
+	}
 	// XANA: 11-01-2026 Omission remains optional when the prior leader index is zero.
 	return true;
 }
