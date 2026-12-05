@@ -58,9 +58,10 @@ public:
 	{
 		return base_t::get(static_cast<base_t::IntElementTypes>(e));
 	}
-	CvPortalWorldInfo() : m_eTradeTech(NO_TECH) {}
+	CvPortalWorldInfo() : m_eTradeTech(NO_TECH), m_bTradeTechValid(true) {}
 	// Tech that the portal's user needs for the trade link; NO_TECH: none.
 	TechTypes getTradeTech() const { return m_eTradeTech; }
+	bool isTradeTechValid() const { return m_bTradeTechValid; }
 	// Text keys of the cities on the far side
 	int getNumRemoteCities() const { return (int)m_aszRemoteCities.size(); }
 	CvWString getRemoteCityName(int iIndex) const;
@@ -79,6 +80,7 @@ public:
 
 protected:
 	TechTypes m_eTradeTech;
+	bool m_bTradeTechValid;
 	/*	(std::vector rather than arrays b/c CvXMLLoadUtility::SetGlobalClassInfo
 		requires copy-constructors) */
 	std::vector<CvString> m_aszRemoteCities;

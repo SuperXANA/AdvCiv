@@ -318,7 +318,10 @@ bool PortalNetwork::isTradeUnlocked(Portal const& kPortal) const
 {
 	if (kPortal.eWorld == NO_PORTALWORLD || kPortal.eUser == NO_PLAYER)
 		return false;
-	TechTypes const eTech = GC.getInfo(kPortal.eWorld).getTradeTech();
+	CvPortalWorldInfo const& kWorld = GC.getInfo(kPortal.eWorld);
+	if (!kWorld.isTradeTechValid())
+		return false;
+	TechTypes const eTech = kWorld.getTradeTech();
 	return (eTech == NO_TECH || GET_TEAM(kPortal.eUser).isHasTech(eTech));
 }
 
