@@ -1,0 +1,782 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-06",
+  "repository": "SuperXANA/AdvCiv",
+  "recorded_at_utc": "2026-12-06T23:48:56.774134+00:00",
+  "extends": {
+    "commit": "79427ff18596fa69970f53296b12cc98dccb524b",
+    "path": "docs/reviews/coverage-2026-12-06-portal-event-location.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow_sha": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+  "inventory_count": 84,
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "21605e185bdabaca63cc4655cffa22fe72622a4e",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "8a22ad3644b71097ccc4c275872a244735829441",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "91313ffef8f64170cb6c33afdc6a4e62139d602a",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "a81082c958fb83bd35bfd8d490947cd1a20a2910",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "d300ca426aa280e53557cdcad5de274479fa0c53",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "c86c3752276540352f7c892af9a75334b0f55f68",
+    "FavoriteUnitCombatDraft-ChatGPT": "46cbd7f57fe0dd5792504321dea80c40fc0cb78c",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "1df84534143f4e757d0eed536c1b7628ef5196eb",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "f127d03db270afba4c72f0df764b3ec6dec002ff",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c8f0f3245b43c6741141604ae452dd8ae4a24d8b",
+    "LLMDiplomacyTextBuild-ChatGPT": "06a80e3e4f1f43d420242209757b5cf5448dd425",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "3bbbcc80b9b6f97027d41887afb796aeb9b6b3eb",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "0757d751283d7a67c848a148194a5a0c8b5d0e8b",
+    "PartnerDiplomacyBuild-ChatGPT": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+    "PortalMist-ChatGPT": "bf1ce57f8075e471f48b56ddf2ed13f33c34a4a2",
+    "PreferenceFrameworkDraft-ChatGPT": "7636a29acb5b51efbb9e7595deb67d725a28d09d",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "5ab9abf0634f901ab0c2bc80127c82b2f736531e",
+    "PromotionHPDraft-ChatGPT": "0931df68642a609ecebdf40d95d39e1e863c1ba3",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "941af05aff0e6d587bd93174268716375065a7ec",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "5fb0da33c9fb3a9fa51c39aea7042f338efbb98d",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "42484d726674d5333ebc9eff6e2a9e54fb93cb92",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "807a83ae7f4bdc4d9501a7a13740dab3e884151f",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "branch_updates": {
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "reviewed_source_sha": "79427ff18596fa69970f53296b12cc98dccb524b",
+      "user_source_sha": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+      "feature_commit": "0757d751283d7a67c848a148194a5a0c8b5d0e8b",
+      "coverage": "Observer smoke checkpoint window, count, overflow, and continuity at reporting handoff, not the game DLL or transport.",
+      "finding": {
+        "id": "OBSERVER-ADVANCE-REPORT-WINDOW-RACE",
+        "source": "https://github.com/SuperXANA/AdvCiv/blob/79427ff18596fa69970f53296b12cc98dccb524b/tools/observer/smoke_test.py#L275-L340",
+        "issue": "The readiness decision snapshots received frames while holding the lock, but the report rereads the live ring buffer for session continuity. A later frame can create a false violation or evict a real violation, producing a false pass. The live count can also disagree with the locked sample set.",
+        "fix": "Use the single locked terminal sample window and count for all snapshot-dependent checks. Retain trailing frames in journals.",
+        "correction": "https://github.com/SuperXANA/AdvCiv/blob/0757d751283d7a67c848a148194a5a0c8b5d0e8b/tools/observer/smoke_test.py#L275-L348"
+      },
+      "focused_checks": "Two deterministic checks failed in opposite directions on the prior source and pass now. All 23 Observer smoke and 25 Receiver/reassembly tests passed.",
+      "native_status": "Not applicable. Python-only code and docs. No DLL, XML binding, SSH host, or live game change."
+    },
+    "PromotionXPBuild-ChatGPT": {
+      "reviewed_source_sha": "c89d164e6e864514e1e964ff3e9ae9b519e269c5",
+      "user_source_sha": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+      "feature_commit": "3d4742fa90b862007af84cd82b9f2815471d65df",
+      "published_head": "941af05aff0e6d587bd93174268716375065a7ec",
+      "coverage": "CvUnit::read derived XP reconstruction and the exact baseline packed bool enum map. No new save fields or game rules.",
+      "finding": {
+        "id": "PROMOTION-XP-SAVELOAD-EMPTY-MAP-SCAN",
+        "source": "https://github.com/SuperXANA/AdvCiv/blob/c89d164e6e864514e1e964ff3e9ae9b519e269c5/CvGameCoreDLL/CvUnit.cpp#L10527-L10539",
+        "issue": "Save-load reconstruction probed all 54 promotion flags even on units with an empty promotion map.",
+        "fix": "Clear both totals before the baseline isAnyNonDefault early return. Retain original accumulation for nonempty maps.",
+        "correction": "https://github.com/SuperXANA/AdvCiv/blob/3d4742fa90b862007af84cd82b9f2815471d65df/CvGameCoreDLL/CvUnit.cpp#L10527-L10543"
+      },
+      "focused_checks": "Exact-source strict C++03 ASan/UBSan. Prefilled totals, empty allocated and unallocated maps, second bit block, stacking/removal, repeated reconstruction, barbarian, and XML/help controls. Old 54 membership calls versus zero per empty unit on the patch. No in-game load-time benchmark.",
+      "native": {
+        "branch": "PromotionXPBuild-ChatGPT",
+        "parent": "c89d164e6e864514e1e964ff3e9ae9b519e269c5",
+        "user_source": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+        "feature": "3d4742fa90b862007af84cd82b9f2815471d65df",
+        "candidate": "8d7f67f634ec3c06b392d5ded6d723a0f99626b2",
+        "run": {
+          "id": 47716539454,
+          "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47716539454",
+          "head_sha": "8d7f67f634ec3c06b392d5ded6d723a0f99626b2",
+          "head_branch": "PromotionXPBuild-ChatGPT",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        "configs": {
+          "Release": {
+            "job": 146294040635,
+            "status": "completed",
+            "conclusion": "success",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "43e947a39855fc6815e5ad77afaad9a986213476cfa11de6dbcf1505d66b70f3",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 6569984,
+                "sha256": "149614a07de704c1b11be48dafb1aebcc12414e121cbb0282ed6452db22f7be6"
+              },
+              "artifact": 16015223267
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "952fd9a5b020a9b5501b3c0f909fe4e689caca3c6779b13377daa180643fa841",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 349,
+                "manifest_sha256": "ff62f49e277598a813e94ff356c90b690517b6c8a8935a7c526a905c37e8ea0f",
+                "pins": {
+                  "commit": "8d7f67f634ec3c06b392d5ded6d723a0f99626b2",
+                  "feature_source": "3d4742fa90b862007af84cd82b9f2815471d65df",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Release"
+                }
+              },
+              "artifact": 16016320718
+            }
+          },
+          "Debug": {
+            "job": 146294040406,
+            "status": "completed",
+            "conclusion": "success",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "9d0fd1c1095380e9bd8adbd8df0f53d144a4054012c57d2de08873fb3ca8b6d5",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 25194496,
+                "sha256": "49f6828caf786e9206f25d1651e535426929f3be3418edc960628c1ff951e169"
+              },
+              "pdb": {
+                "size_bytes": 70634496,
+                "sha256": "78171e1a515b3d8ef7d138ea3461b62f7b8028a1d56065d4e0d16ee8b8182efd"
+              },
+              "artifact": 16016235390
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "0aa84d51e9889334d73a2450efdf1e55e3b9a578a64fc5be60e1978629cbc5d0",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 349,
+                "manifest_sha256": "ff62f49e277598a813e94ff356c90b690517b6c8a8935a7c526a905c37e8ea0f",
+                "pins": {
+                  "commit": "8d7f67f634ec3c06b392d5ded6d723a0f99626b2",
+                  "feature_source": "3d4742fa90b862007af84cd82b9f2815471d65df",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Debug"
+                }
+              },
+              "artifact": 16015621536
+            },
+            "debug_symbol_identity": {
+              "guid": "0737bf1e-41ec-4e77-ab41-5816f7b07c89",
+              "age": 1
+            }
+          }
+        },
+        "verified_both": true
+      },
+      "report": "https://github.com/SuperXANA/AdvCiv/blob/941af05aff0e6d587bd93174268716375065a7ec/docs/reviews/promotion-xp-empty-load-fast-path-2026-12-06.md",
+      "remaining": {
+        "summary": "Direct attack/defense XP wording does not describe inherited interception awards. No gameplay polarity or tooltip changed. Document direct-combat scope or agree on air-role semantics before changing the rewards.",
+        "source": [
+          "https://github.com/SuperXANA/AdvCiv/blob/c89d164e6e864514e1e964ff3e9ae9b519e269c5/Assets/XML/Text/CIV4GameText_gamemods_mlp.xml#L8-L17",
+          "https://github.com/SuperXANA/AdvCiv/blob/c89d164e6e864514e1e964ff3e9ae9b519e269c5/CvGameCoreDLL/CvUnit.cpp#L851-L872"
+        ]
+      }
+    },
+    "PortalMist-ChatGPT": {
+      "reviewed_source_sha": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+      "ai_source_sha": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "predecessor_public_validation": {
+        "branch": "PortalMist-ChatGPT",
+        "parent": "662c1bdf76b31f423f5ae35dd2f4f37595b453ad",
+        "user_source": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+        "feature": "3a484ada52bdec241fe67b748def2827ddd4930b",
+        "candidate": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+        "run": {
+          "id": 47715018171,
+          "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47715018171",
+          "head_sha": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+          "head_branch": "PortalMist-ChatGPT",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        "configs": {
+          "Release": {
+            "job": 146289150512,
+            "status": "completed",
+            "conclusion": "success",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "0d505a4bebb4b9686d7052976e3129743be98e0eb4c4bbcd489f051213e4092b",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 6606848,
+                "sha256": "9a1b9e39ad56f91ea57838770bc421d908b7b56bc28276a6a91e6fe6b2792591"
+              },
+              "artifact": 16015511056
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "de903e34a08d4ff2ce068dc9fe7d768a54678569f938cdc5deb112960da31af5",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 353,
+                "manifest_sha256": "13f2b4ac8d5cbd9d802d9c016613f8cd6895df2ad207dd181c424b8f457c2b18",
+                "pins": {
+                  "commit": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+                  "feature_source": "3a484ada52bdec241fe67b748def2827ddd4930b",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Release"
+                }
+              },
+              "artifact": 16015138741
+            }
+          },
+          "Debug": {
+            "job": 146289150290,
+            "status": "completed",
+            "conclusion": "success",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "ca8cb2c2be01e82e096d044455044b5a63b66e682f3ad7a0dc0617e227774aad",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 25358336,
+                "sha256": "57e58b8c84ed953ae4731790a70bfb2f8fea69c670ba836709abd8c14e5f8c72"
+              },
+              "pdb": {
+                "size_bytes": 70986752,
+                "sha256": "c4054543dbd3de6793379572161d8aeab787192f0c905bbb18d3e373bc82f8e1"
+              },
+              "artifact": 16014464750
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "e47c531ee1b145df27fd3246d303a1f1ab6fbe11ad5efaaff15fae283c4c2680",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 353,
+                "manifest_sha256": "13f2b4ac8d5cbd9d802d9c016613f8cd6895df2ad207dd181c424b8f457c2b18",
+                "pins": {
+                  "commit": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+                  "feature_source": "3a484ada52bdec241fe67b748def2827ddd4930b",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Debug"
+                }
+              },
+              "artifact": 16015366392
+            },
+            "debug_symbol_identity": {
+              "guid": "203655e8-19f3-411a-baf8-f068a701e3fa",
+              "age": 1
+            }
+          }
+        },
+        "verified_both": true
+      },
+      "predecessor_provenance_note": "GitHub Actions 47715018171 was observed after the prior ledger. Both source manifests match exact 82a13ae8 and all 353 reviewed checkout inputs. Workflow feature-source metadata is older; actual checkout and bytes, not the label, establish the tested commit. The distinct earlier local build is not presented as this Actions run.",
+      "feature_commit": "d0af66e5989653e2be2cd29d35929b249fe3bff9",
+      "published_head": "bf1ce57f8075e471f48b56ddf2ed13f33c34a4a2",
+      "coverage": "FeaturesRequired XML type validation and fail-closed guards for ordinary and mandatory weights and direct scripted construction. Portal location and other trigger behavior unchanged.",
+      "finding": {
+        "id": "PORTAL-EVENT-WRONG-TABLE-FEATURE-TYPE",
+        "source": [
+          "https://github.com/SuperXANA/AdvCiv/blob/82a13ae831e5f1f8239bdcc6c2a225043bd32b01/CvGameCoreDLL/CvInfo_RandomEvent.cpp#L1836-L1853",
+          "https://github.com/SuperXANA/AdvCiv/blob/82a13ae831e5f1f8239bdcc6c2a225043bd32b01/CvGameCoreDLL/CvPlayer.cpp#L17309-L17316"
+        ],
+        "issue": "Typeless registry accepts a tech identifier under FeaturesRequired. A large foreign ordinal goes past the feature array before the selector bounds guard, and a small one can alias a valid feature such as Portal Mist.",
+        "fix": "Require the actual feature name for non-NONE entries. Preserve explicit NONE as a bare-plot option. Reject malformed prerequisites before runtime indexing, mandatory scheduling, and direct construction.",
+        "correction": [
+          "https://github.com/SuperXANA/AdvCiv/blob/d0af66e5989653e2be2cd29d35929b249fe3bff9/CvGameCoreDLL/CvInfo_RandomEvent.cpp#L1631-L1650",
+          "https://github.com/SuperXANA/AdvCiv/blob/d0af66e5989653e2be2cd29d35929b249fe3bff9/CvGameCoreDLL/CvPlayer.cpp#L15445-L15451",
+          "https://github.com/SuperXANA/AdvCiv/blob/d0af66e5989653e2be2cd29d35929b249fe3bff9/CvGameCoreDLL/CvPlayer.cpp#L17192-L17198"
+        ]
+      },
+      "focused_checks": "Actual-source strict C++03 regression for NONE, real features, mixed lists, both wrong-table ordinal cases, unknown keys, ordinary and forced weights and direct construction. Existing Portal suite passed.",
+      "initial_failed_native_attempt": {
+        "branch": "PortalMist-ChatGPT",
+        "parent": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+        "user_source": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+        "feature": "8bd0b5b06fb7070110ea37c69037b3d572d4fbbd",
+        "candidate": "3b703dd097f55e6b2e722122799bcea74732e927",
+        "run": {
+          "id": 47716787087,
+          "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47716787087",
+          "head_sha": "3b703dd097f55e6b2e722122799bcea74732e927",
+          "head_branch": "PortalMist-ChatGPT",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_attempt": 1
+        },
+        "configs": {
+          "Release": {
+            "job": 146296892777,
+            "status": "completed",
+            "conclusion": "failure",
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "c7bfbd2ca0c528001609845c8be36319da18550a453688318e0c0cbc5d38bed1",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 353,
+                "manifest_sha256": "57c3ec0c76a0bad8f7bf6f0c4fc604e960951d4b2d58a8337093b9887ad16443",
+                "pins": {
+                  "commit": "3b703dd097f55e6b2e722122799bcea74732e927",
+                  "feature_source": "8bd0b5b06fb7070110ea37c69037b3d572d4fbbd",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Release"
+                }
+              },
+              "artifact": 16016082807
+            },
+            "failure": {
+              "purpose": "failure",
+              "archive_sha256": "03788b217c00d6f8f2b6704330748bc83b27ad9ca3e4b38ceeb303ddf592152b",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "msbuild_summary": [
+                "Build FAILED.",
+                "0 Warning(s)",
+                "4 Error(s)"
+              ],
+              "compiler_errors": [
+                "..\\CvInfo_RandomEvent.cpp(1638): error C2027: use of undefined type 'CvFeatureInfo' [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "..\\CvInfo_RandomEvent.cpp(1638): error C2228: left of '.getType' must have class/struct/union type [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "NMAKE : fatal error U1077: '\"C:\\Civ4SDK\\Microsoft Visual C++ Toolkit 2003\\bin\\cl.exe\"' : return code '0x2' [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: The command \"set TARGET=Release [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake clean /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake source_list /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake fastdep /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake dll /NOLOGO\" exited with code 2. [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]"
+              ],
+              "artifact": 16015543762
+            }
+          },
+          "Debug": {
+            "job": 146296893019,
+            "status": "completed",
+            "conclusion": "failure",
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "9503214bb28450ef0e2167467aa92e702d4a8194b8344f636195e3eca5264836",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 353,
+                "manifest_sha256": "57c3ec0c76a0bad8f7bf6f0c4fc604e960951d4b2d58a8337093b9887ad16443",
+                "pins": {
+                  "commit": "3b703dd097f55e6b2e722122799bcea74732e927",
+                  "feature_source": "8bd0b5b06fb7070110ea37c69037b3d572d4fbbd",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Debug"
+                }
+              },
+              "artifact": 16015872812
+            },
+            "failure": {
+              "purpose": "failure",
+              "archive_sha256": "6dfad686f4103750d6c8dfdc4f4fa70ebc60b970d146f23e05cbdcce6cd1604b",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "msbuild_summary": [
+                "Build FAILED.",
+                "0 Warning(s)",
+                "4 Error(s)"
+              ],
+              "compiler_errors": [
+                "..\\CvInfo_RandomEvent.cpp(1638): error C2027: use of undefined type 'CvFeatureInfo' [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "NMAKE : fatal error U1077: '\"C:\\Civ4SDK\\Microsoft Visual C++ Toolkit 2003\\bin\\cl.exe\"' : return code '0x2' [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "..\\CvInfo_RandomEvent.cpp(1638): error C2228: left of '.getType' must have class/struct/union type [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: The command \"set TARGET=Debug [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake clean /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake source_list /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake fastdep /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake dll /NOLOGO\" exited with code 2. [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]"
+              ],
+              "artifact": 16016127175
+            }
+          }
+        },
+        "verified_both": false
+      },
+      "failure_resolution": {
+        "summary": "Both archived Build.log files gave C2027 for incomplete CvFeatureInfo and C2228 at CvInfo_RandomEvent.cpp:1638. No Boost object-size assertion was present. Include CvInfo_Terrain.h, which defines the type needed by the resolver.",
+        "source": "https://github.com/SuperXANA/AdvCiv/blob/d0af66e5989653e2be2cd29d35929b249fe3bff9/CvGameCoreDLL/CvInfo_RandomEvent.cpp#L3-L9"
+      },
+      "native": {
+        "branch": "PortalMist-ChatGPT",
+        "parent": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+        "user_source": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+        "feature": "d0af66e5989653e2be2cd29d35929b249fe3bff9",
+        "candidate": "82ba86a0271edd968d2b8d00974bdd1027339306",
+        "run": {
+          "id": 47717781534,
+          "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47717781534",
+          "head_sha": "82ba86a0271edd968d2b8d00974bdd1027339306",
+          "head_branch": "PortalMist-ChatGPT",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        "configs": {
+          "Release": {
+            "job": 146298034612,
+            "status": "completed",
+            "conclusion": "success",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "1275bb7a037394bf602ba71390a5b714a908d2564a0f02d52df4a86ca58f36b1",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 6606848,
+                "sha256": "c1b0280dfac75c4e256e01d52cf93a2cfded1ea2be727dd3cec88bfba785012d"
+              },
+              "artifact": 16016308722
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "a8e590d9a988c888e367eaa1c22e34cf9baccd1fd2a6bb657150aa8cd7fe21fb",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 353,
+                "manifest_sha256": "6c1d377cea29f44792160bf566fa0f6833f5de0b5f4e3385873fb44a78c602f1",
+                "pins": {
+                  "commit": "82ba86a0271edd968d2b8d00974bdd1027339306",
+                  "feature_source": "d0af66e5989653e2be2cd29d35929b249fe3bff9",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Release"
+                }
+              },
+              "artifact": 16016368469
+            }
+          },
+          "Debug": {
+            "job": 146298034306,
+            "status": "completed",
+            "conclusion": "success",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "d5178b38a4f94e6670507f511205d8db677c967764bd4783f4bc2f4b234bad67",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 25358336,
+                "sha256": "591344e5c2a382ddb0423b94850e9a58a9b86233b6c996b84dc3d0c7d75e14cf"
+              },
+              "pdb": {
+                "size_bytes": 70986752,
+                "sha256": "e795b606c0cd89c29c4686d292ca91fe2c0c9dd9a5028a6de24bf576aa56679c"
+              },
+              "artifact": 16015433699
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "96444b6b49a55523074644254f4c22a46d6daff06e22e17a0c1b2edc45edd86e",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
+              ],
+              "source_status": "passed",
+              "sources": {
+                "count": 353,
+                "manifest_sha256": "6c1d377cea29f44792160bf566fa0f6833f5de0b5f4e3385873fb44a78c602f1",
+                "pins": {
+                  "commit": "82ba86a0271edd968d2b8d00974bdd1027339306",
+                  "feature_source": "d0af66e5989653e2be2cd29d35929b249fe3bff9",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "1",
+                  "configuration": "Debug"
+                }
+              },
+              "artifact": 16015468493
+            },
+            "debug_symbol_identity": {
+              "guid": "780ceecd-2bc1-4ddc-aaa8-df430fa131c3",
+              "age": 1
+            }
+          }
+        },
+        "verified_both": true
+      },
+      "report": "https://github.com/SuperXANA/AdvCiv/blob/bf1ce57f8075e471f48b56ddf2ed13f33c34a4a2/docs/reviews/portal-event-feature-types-2026-12-06.md",
+      "remaining": "No live Civ IV letter, culture, bad-package XML load, or other gameplay execution."
+    }
+  },
+  "actions_intake": {
+    "runs_examined": 117,
+    "branches": 32,
+    "existing_failure": "FFH Spell run 40402742595 remains held; no unchanged failure rerun."
+  },
+  "non_suffix_ai_attribution": {
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c"
+  },
+  "retained_skips": {
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "Unchanged README-only source, no DLL implementation to validate."
+    },
+    "other": "Previous authored-data and FFH CvPlot size/incomplete-integration skips remain unchanged."
+  },
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": false
+}
