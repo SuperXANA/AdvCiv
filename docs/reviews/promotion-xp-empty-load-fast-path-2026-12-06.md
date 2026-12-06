@@ -7,3 +7,12 @@
 Clear both cached totals first, then use the baseline [`ArrayEnumMap::isAnyNonDefault`, lines 1368–1389](https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/CvGameCoreDLL/EnumMap.h#L1368-L1389) to skip only the empty map. The lazy bit-packed promotion array does not read any words when unallocated. An allocated but empty map only checks two 32-bit words on the shipped roster. Nonempty maps still use the original scan and sum in their original order. This adds a small presence check for promoted units and changes no saved fields, XP values, XML or API.
 
 `python3 tests/promotion-xp/check.py --sanitize` compiles the actual XP methods and the baseline map's `isAnyNonDefault`, `isAllocated`, and `arraySize` bodies in a strict C++03 fixture with ASan/UBSan. The test clears prefilled totals on both empty-map paths, keeps allocation unchanged, checks a promotion in the second bit block, and retains the stacking, removal, repeated recalculation, barbarian, XML and help controls. The `--negative-control` against the prior `CvUnit.cpp` verified 54 individual membership lookups per empty unit, versus zero with the patch. This is a count of the work avoided, not a measurement of game load time. Native DLL and in-game checks are separate.
+
+## Native validation
+
+Exact [tested commit 8d7f67f634ec3c06b392d5ded6d723a0f99626b2](https://github.com/SuperXANA/AdvCiv/commit/8d7f67f634ec3c06b392d5ded6d723a0f99626b2) passed the pinned full MSVC 7.1 [run 47716539454](https://github.com/SuperXANA/AdvCiv/actions/runs/47716539454). Both extracted MSBuild logs report zero warnings and errors. Both 349-file source manifests matched the pinned inputs, and the Debug PDB matched its DLL.
+
+| Configuration | DLL and MSBuild log | Source diagnostics |
+|---|---|---|
+| Release | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47716539454/artifacts/16015223267) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47716539454/artifacts/16016320718) |
+| Debug | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47716539454/artifacts/16016235390) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47716539454/artifacts/16015621536) |
