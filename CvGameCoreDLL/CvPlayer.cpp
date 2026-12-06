@@ -15354,6 +15354,75 @@ void CvPlayer::setTriggerFired(EventTriggeredData const& kTriggeredData, bool bO
 }
 
 
+// <XANA 12-06-2026: ChatGPT pair Portal Mist events with their managing city>
+static bool isPortalOnlyEvent(CvEventTriggerInfo const& kTrigger)
+{
+	if (kTrigger.getNumFeaturesRequired() <= 0)
+		return false;
+	for (int i = 0; i < kTrigger.getNumFeaturesRequired(); i++)
+	{
+		FeatureTypes const eFeature = (FeatureTypes)kTrigger.getFeatureRequired(i);
+		if (eFeature == NO_FEATURE || !GC.getInfo(eFeature).isPortal())
+			return false;
+	}
+	return true;
+}
+
+static bool pickPortalEventLocation(CvPlayer const& kPlayer, EventTriggerTypes eTrigger,
+	CvCity*& pCity, CvPlot const* pPlot, std::vector<CvPlot*>& apPlots)
+{
+	/* A link follows the trade network, not the city's workable radius.
+	   First group trigger-eligible plots by their live managing city, then
+	   apply the usual city score and break ties without weighting by plots. */
+	PortalNetwork const& kPortals = GC.getGame().getPortals();
+	PlayerTypes const ePlayer = kPlayer.getID();
+	typedef std::map<int, std::vector<CvPlot*> > PlotCandidates;
+	PlotCandidates kCandidates;
+	for (int i = 0; i < kPortals.getNumPortals(); i++)
+	{
+		PortalNetwork::Portal const& kPortal = kPortals.getPortalAt(i);
+		if (kPortal.eUser != ePlayer || kPortal.eStatus != PORTAL_ACTIVE)
+			continue;
+		CvPlot& kPlot = GC.getMap().getPlot(kPortal.iX, kPortal.iY);
+		if (pPlot != NULL && pPlot != &kPlot)
+			continue;
+		if (pCity != NULL && pCity->getID() != kPortal.iCity)
+			continue;
+		// canTrigger includes the live-link check for a required mist.
+		if (kPlot.canTrigger(eTrigger, ePlayer))
+			kCandidates[kPortal.iCity].push_back(&kPlot);
+	}
+	if (kCandidates.empty())
+		return false;
+
+	if (pCity == NULL)
+	{
+		int iBestValue = MIN_INT;
+		std::vector<CvCity*> apBestCities;
+		FOR_EACH_CITY_VAR(pLoopCity, kPlayer)
+		{
+			if (kCandidates.find(pLoopCity->getID()) == kCandidates.end())
+				continue;
+			int const iValue = pLoopCity->getTriggerValue(eTrigger);
+			if (iValue == MIN_INT || iValue < iBestValue)
+				continue;
+			if (iValue > iBestValue)
+			{
+				apBestCities.clear();
+				iBestValue = iValue;
+			}
+			apBestCities.push_back(pLoopCity);
+		}
+		if (apBestCities.empty())
+			return false;
+		pCity = apBestCities[SyncRandNum(apBestCities.size())];
+	}
+	apPlots.swap(kCandidates[pCity->getID()]);
+	return true;
+}
+// </XANA 12-06-2026: ChatGPT pair Portal Mist events with their managing city>
+
+
 EventTriggeredData* CvPlayer::initTriggeredData(EventTriggerTypes eEventTrigger,
 	bool bFire, int iCityId, int iPlotX, int iPlotY, PlayerTypes eOtherPlayer,
 	int iOtherPlayerCityId, ReligionTypes eReligion, CorporationTypes eCorporation,
@@ -15371,6 +15440,14 @@ EventTriggeredData* CvPlayer::initTriggeredData(EventTriggerTypes eEventTrigger,
 
 	std::vector<CvPlot*> apPlots;
 	bool const bPickPlot = GC.getInfo(eEventTrigger).isPlotEventTrigger();
+	// <XANA 12-06-2026: ChatGPT pair Portal Mist events with their managing city>
+	if (kTrigger.isPickCity() && bPickPlot && isPortalOnlyEvent(kTrigger))
+	{
+		if (!pickPortalEventLocation(*this, eEventTrigger, pCity, pPlot, apPlots))
+			return NULL;
+	}
+	else
+	// </XANA 12-06-2026: ChatGPT pair Portal Mist events with their managing city>
 	if (kTrigger.isPickCity())
 	{
 		if (pCity == NULL)
