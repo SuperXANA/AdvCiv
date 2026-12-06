@@ -1,0 +1,31 @@
+{
+  "extends": [
+    "be4944ca:docs/reviews/coverage-2026-12-06-validation-followup.json",
+    "2ad9d9c5:docs/reviews/coverage-2026-12-05-unit-combat-and-expiry.json"
+  ],
+  "branch": "PromotionExpiryDraft-ChatGPT",
+  "source_branch": "PromotionTimedExpireTurns",
+  "reviewed_source": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+  "feature": "d090e5343004a53a9d5dfa2021aa09c4b2ddec1a",
+  "tested_head": "2ad9d9c5f022dab76ef1161f21db393aeb71dc2f",
+  "baseline": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+  "coverage": "CvUnit.cpp duration-to-deadline conversion for promotion metadata and event overrides, checked against the expiry consumer.",
+  "finding": "The previous 32-bit scaling and addition could overflow, and a turn-zero positive grant rounded down to zero could become a no-deadline promotion. The already-published patch widens the math and clamps finite deadlines without changing the save layout.",
+  "host_check": "Extracted helper passed eight boundary assertions with a C++03 host build using a long long alias for MSVC __int64, exceptions disabled, and UBSan.",
+  "native": {
+    "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/47620822856",
+    "compiler": "_MSC_VER_1310",
+    "status": "Verified full DLL Release and Debug, each 0 warnings and 0 errors in downloaded Build.log. Checksums and 349-file actual/expected manifests match.",
+    "release_artifact": 15975831554,
+    "release_dll_sha256": "6e2f2d80d0e8ac6ac29eaeb75f3b91a73171d4536327b3cfa19e58917154caeb",
+    "debug_artifact": 15975308904,
+    "debug_dll_sha256": "bdd0e33e4d3e9fce09b6a303e76850b583d594a3e799004c3f27726593ff5188"
+  },
+  "in_game": "Not tested",
+  "other_branch_status": {
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13 remains scoped prototype only. Per its own audit, full DLL validation is intentionally skipped pending equipment integration. No consolidation.",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed remains on the existing incomplete-implementation skip."
+  },
+  "stop_gate_satisfied": false
+}
