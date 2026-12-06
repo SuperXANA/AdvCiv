@@ -493,9 +493,10 @@ class CvDiplomacy:
 				continue
 				
 			# check civ type - OTHER CIVILIZATION NEGATED
-			if (self.isUsed(diploInfo.getOtherNotCivilizationTypes, i, gc.getNumCivilizationInfos()) and
-				diploInfo.getOtherNotCivilizationTypes(i, ourPlayer.getCivilizationType())):
+			# XANA: 12-06-2026 Avoid scanning diplomacy veto masks (ChatGPT)
+			if diploInfo.getOtherNotCivilizationTypes(i, ourPlayer.getCivilizationType()):
 				continue
+			# XANA: 12-06-2026 Avoid scanning diplomacy veto masks (ChatGPT)
 			# XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 				
 			# check leader type
@@ -510,9 +511,10 @@ class CvDiplomacy:
 				continue
 				
 			# check leader type - OTHER LEADER NEGATED
-			if (self.isUsed(diploInfo.getOtherNotLeaderHeadTypes, i, gc.getNumLeaderHeadInfos()) and
-				diploInfo.getOtherNotLeaderHeadTypes(i, ourPlayer.getLeaderType())):
+			# XANA: 12-06-2026 Avoid scanning diplomacy veto masks (ChatGPT)
+			if diploInfo.getOtherNotLeaderHeadTypes(i, ourPlayer.getLeaderType()):
 				continue
+			# XANA: 12-06-2026 Avoid scanning diplomacy veto masks (ChatGPT)
 			# XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 
 			# check power type
