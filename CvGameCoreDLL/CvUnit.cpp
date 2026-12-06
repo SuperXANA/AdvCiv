@@ -10529,6 +10529,10 @@ void CvUnit::updateXPValueModifiers()
 	// These totals are derived from promotion flags, not independent save data.
 	m_iXPValueAttackModifier = 0;
 	m_iXPValueDefenseModifier = 0;
+	// XANA: 12-06-2026 Skip XP reconstruction scans for unpromoted units (ChatGPT)
+	if (!m_abHasPromotion.isAnyNonDefault())
+		return;
+	// XANA: 12-06-2026 Skip XP reconstruction scans for unpromoted units (ChatGPT)
 	FOR_EACH_ENUM(Promotion)
 	{
 		if (!isHasPromotion(eLoopPromotion))
