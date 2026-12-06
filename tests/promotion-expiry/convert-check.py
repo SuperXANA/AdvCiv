@@ -31,10 +31,19 @@ guard = setter[setter.index("if (isHasPromotion"):setter.index("m_abHasPromotion
 mark = "// XANA: 05-17-2025 Timed Promotion Expiry Turns"
 timing = setter.split(mark)[1]
 expire = block(source, "void CvUnit::doExpireTempPromotions()")
+deadline_signature = "static int promotionExpireTurn("
+deadline = block(source, deadline_signature) if deadline_signature in source else ""
 
 STUB = r'''
+#include <algorithm>
 #include <cassert>
+#include <climits>
 #include <iostream>
+
+typedef long __int64;
+typedef char fixture_requires_64_bit_long[(sizeof(__int64) == 8) ? 1 : -1];
+#define MAX_INT INT_MAX
+#define FAssertMsg(test, msg) assert(test)
 
 enum PromotionTypes { PROMOTION_A, PROMOTION_B, PROMOTION_C, NUM_PROMOTIONS };
 #define FOR_EACH_ENUM(Promotion) \
@@ -50,7 +59,7 @@ struct SpeedInfo {
     int percent;
     int getTrainPercent() const { return percent; }
 };
-struct Game {
+struct CvGame {
     int turn;
     int getGameTurn() const { return turn; }
     int getGameSpeedType() const { return 0; }
@@ -58,11 +67,13 @@ struct Game {
 struct Globals {
     PromotionInfo promotions[NUM_PROMOTIONS];
     SpeedInfo speed;
-    Game game;
+    CvGame game;
     PromotionInfo const& getInfo(PromotionTypes id) const { return promotions[id]; }
     SpeedInfo const& getInfo(int) const { return speed; }
-    Game const& getGame() const { return game; }
+    CvGame const& getGame() const { return game; }
 } GC;
+
+@DEADLINE_HELPER@
 
 struct UnitInfo {
     bool free[NUM_PROMOTIONS];
@@ -185,6 +196,7 @@ int main()
 
 body = STUB.replace("PROMOTION_GUARD", guard).replace("PROMOTION_TIMING", timing)
 body = body.replace("CONVERSION_LOOP", promotion_loop).replace("EXPIRY", expire)
+body = body.replace("@DEADLINE_HELPER@", deadline)
 body += CHECK.replace("EXPECT_ORIGINAL", "true" if args.expect_original else "false")
 
 with tempfile.TemporaryDirectory() as temp:
