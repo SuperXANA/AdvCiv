@@ -6,7 +6,7 @@
     "commit": "92bdc7156acb068672497fe8329b0af11ca1ce4d",
     "path": "docs/reviews/coverage-2026-12-05-merge-audit.json"
   },
-  "recorded_at_utc": "2026-12-06T03:44:06.561522+00:00",
+  "recorded_at_utc": "2026-12-06T04:29:22.242724+00:00",
   "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
   "workflow_sha": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
   "inventory_count": 83,
@@ -484,7 +484,7 @@
       "code_commit": "18964322054cac9ec930b84af07c86d06ebd7a4b",
       "published_head": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
       "prepared_build_candidate": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
-      "native_status": "Partial or unsuccessful native verification. See the exact configuration statuses and actual build log evidence.",
+      "native_status": "Verified full MSVC 7.1 DLL on the exact candidate. Release artifact is from attempt 1 and Debug artifact is from attempt 2.",
       "ancestry_at_intake": {
         "merge_base": "092fc12eae758bed5cd49c683a00080beeb74c93",
         "user_source_ancestor": true,
@@ -501,24 +501,52 @@
           "id": 47603042659,
           "head_sha": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
           "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47603042659",
-          "run_attempt": 1,
-          "status": "queued",
-          "conclusion": null,
-          "updated_at": "2026-12-06T03:23:59Z"
+          "run_attempt": 2,
+          "status": "completed",
+          "conclusion": "success",
+          "updated_at": "2026-12-06T04:22:45Z"
         },
         "configs": {
           "Release": {
             "job": 145935392343,
-            "status": "queued",
-            "conclusion": null
-          },
-          "Debug": {
-            "job": 145935392195,
+            "run_attempt": 1,
             "status": "completed",
-            "conclusion": "failure",
+            "conclusion": "success",
+            "completed_at": "2026-12-06T04:17:57Z",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "323d298853a378398701157bfa4539931bf8525d5881e87734088155c9ecc13d",
+              "members": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "JustErrors.log",
+                "JustWarnings.log"
+              ],
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 6590464,
+                "sha256": "ee4c5b990fef849e0b24ba4b28065f33efc8d8eed383e286c462988380f67d1b"
+              },
+              "artifact": 15969925830
+            },
             "source": {
               "purpose": "source",
-              "archive_sha256": "af8377d87de2ea8f0530d4c3e74d1676b3714abfc9171c77a49aecad77ffed05",
+              "archive_sha256": "f567c6d3b004b66a100d883ddfc80efe2f3959d75cad1c4a35b13062c278c6de",
               "members": [
                 "actual-sources.txt",
                 "build-provenance.txt",
@@ -537,39 +565,169 @@
                   "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
                   "compiler": "_MSC_VER_1310",
                   "run_attempt": "1",
-                  "configuration": "Debug"
+                  "configuration": "Release"
                 }
               },
-              "artifact": 15968371426
-            },
-            "failure": {
-              "purpose": "failure",
-              "archive_sha256": "6eefe98feb6c1ef3ec9faa55d770eb1a0682035a7478cb4d4afac61c713c053d",
+              "artifact": 15968774786
+            }
+          },
+          "Debug": {
+            "job": 145949525487,
+            "run_attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-06T04:22:44Z",
+            "dll": {
+              "purpose": "dll",
+              "archive_sha256": "df630fa6d041b49da34cc08b0fca4f5d682354e6cc9c0f024d612dececfe382f",
               "members": [
                 "Build.log",
                 "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
+                "JustErrors.log",
+                "JustWarnings.log",
+                "output-checksums.txt"
+              ],
+              "msbuild_summary": [
+                "Build succeeded.",
+                "0 Warning(s)",
+                "0 Error(s)"
+              ],
+              "compiler_errors": [],
+              "builder_hashes_verified": [
+                "Build.log",
+                "BuildTiming.log",
+                "CvGameCoreDLL.dll",
+                "CvGameCoreDLL.pdb",
                 "JustErrors.log",
                 "JustWarnings.log"
               ],
-              "msbuild_summary": [
-                "Build FAILED.",
-                "0 Warning(s)",
-                "3 Error(s)"
+              "dll": {
+                "format": "PE32 x86 DLL",
+                "size_bytes": 25415680,
+                "sha256": "b79f4a172019178125e2a004656b11e5e1d549046ed729bc708eac674fd56e42"
+              },
+              "pdb": {
+                "size_bytes": 71035904,
+                "sha256": "31a3a6c5fd3163e9237131f46d649914cdd8c05b262c1610bfbf81e36c296873"
+              },
+              "artifact": 15970196102,
+              "pdb_identity_matches_dll": {
+                "guid": "3c2eab3b-ba60-428e-b098-a080e4adfaca",
+                "age": 1
+              }
+            },
+            "source": {
+              "purpose": "source",
+              "archive_sha256": "1ac313745acbbf4bc62700e10c3bc7ae8f96e858d0fdc651ace8cdfc8d344162",
+              "members": [
+                "actual-sources.txt",
+                "build-provenance.txt",
+                "expected-sources.txt",
+                "source-hashes.diff",
+                "source-verification.txt"
               ],
-              "compiler_errors": [
-                "r:\\CvGameCoreDLL\\EnumMap.h(157): fatal error C1088: Cannot flush compiler intermediate file: '_CL_aaa00532gl': No space left on device [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
-                "NMAKE : fatal error U1077: '\"C:\\Civ4SDK\\Microsoft Visual C++ Toolkit 2003\\bin\\cl.exe\"' : return code '0x2' [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
-                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: The command \"set TARGET=Debug [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
-                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake clean /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
-                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake source_list /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
-                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake fastdep /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
-                "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake dll /NOLOGO\" exited with code 2. [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]"
-              ],
-              "artifact": 15968051924
+              "source_status": "passed",
+              "sources": {
+                "count": 349,
+                "manifest_sha256": "66bdd117b3d17b10fe2a6b54d803b631c7eb1290941ace4ca4e7cd02da30688f",
+                "pins": {
+                  "commit": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
+                  "feature_source": "18964322054cac9ec930b84af07c86d06ebd7a4b",
+                  "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                  "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                  "compiler": "_MSC_VER_1310",
+                  "run_attempt": "2",
+                  "configuration": "Debug"
+                }
+              },
+              "artifact": 15970180927
             }
           }
         },
-        "verified_both": false
+        "verified_both": true,
+        "prior_observation": {
+          "branch": "LeaderPersonalityVariantSystem-ChatGPT",
+          "parent": "9df1cfbcae952dd8827f7a361ed62a63fd69e830",
+          "user_source": "092fc12eae758bed5cd49c683a00080beeb74c93",
+          "feature": "18964322054cac9ec930b84af07c86d06ebd7a4b",
+          "candidate": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
+          "run": {
+            "id": 47603042659,
+            "head_sha": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
+            "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47603042659",
+            "run_attempt": 1,
+            "status": "queued",
+            "conclusion": null,
+            "updated_at": "2026-12-06T03:23:59Z"
+          },
+          "configs": {
+            "Release": {
+              "job": 145935392343,
+              "status": "queued",
+              "conclusion": null
+            },
+            "Debug": {
+              "job": 145935392195,
+              "status": "completed",
+              "conclusion": "failure",
+              "source": {
+                "purpose": "source",
+                "archive_sha256": "af8377d87de2ea8f0530d4c3e74d1676b3714abfc9171c77a49aecad77ffed05",
+                "members": [
+                  "actual-sources.txt",
+                  "build-provenance.txt",
+                  "expected-sources.txt",
+                  "source-hashes.diff",
+                  "source-verification.txt"
+                ],
+                "source_status": "passed",
+                "sources": {
+                  "count": 349,
+                  "manifest_sha256": "66bdd117b3d17b10fe2a6b54d803b631c7eb1290941ace4ca4e7cd02da30688f",
+                  "pins": {
+                    "commit": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
+                    "feature_source": "18964322054cac9ec930b84af07c86d06ebd7a4b",
+                    "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                    "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                    "compiler": "_MSC_VER_1310",
+                    "run_attempt": "1",
+                    "configuration": "Debug"
+                  }
+                },
+                "artifact": 15968371426
+              },
+              "failure": {
+                "purpose": "failure",
+                "archive_sha256": "6eefe98feb6c1ef3ec9faa55d770eb1a0682035a7478cb4d4afac61c713c053d",
+                "members": [
+                  "Build.log",
+                  "BuildTiming.log",
+                  "JustErrors.log",
+                  "JustWarnings.log"
+                ],
+                "msbuild_summary": [
+                  "Build FAILED.",
+                  "0 Warning(s)",
+                  "3 Error(s)"
+                ],
+                "compiler_errors": [
+                  "r:\\CvGameCoreDLL\\EnumMap.h(157): fatal error C1088: Cannot flush compiler intermediate file: '_CL_aaa00532gl': No space left on device [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                  "NMAKE : fatal error U1077: '\"C:\\Civ4SDK\\Microsoft Visual C++ Toolkit 2003\\bin\\cl.exe\"' : return code '0x2' [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                  "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: The command \"set TARGET=Debug [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                  "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake clean /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                  "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake source_list /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                  "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake fastdep /NOLOGO [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]",
+                  "C:\\Program Files (x86)\\MSBuild\\Microsoft.Cpp\\v4.0\\Microsoft.MakeFile.Targets(43,5): error MSB3073: nmake dll /NOLOGO\" exited with code 2. [R:\\CvGameCoreDLL\\Project\\AdvCiv.vcxproj]"
+                ],
+                "artifact": 15968051924
+              }
+            }
+          },
+          "verified_both": false
+        },
+        "observed_at_utc": "2026-12-06T04:29:22.242724+00:00"
       }
     },
     "sqlite": {
@@ -636,7 +794,8 @@
   "builder_blocker": {
     "branch": "LeaderPersonalityVariantSystem-ChatGPT",
     "kind": "compiler intermediate storage; not a CvPlot object size assertion",
-    "recovery": "Verify available capacity for the compiler temporary directory and build volumes, and wait for runner assignment. No VM settings, caches or backups changed by this review. The SQLite native candidate was not dispatched behind the unassigned Release job."
+    "recovery": "The original C1088 and archived MSBuild log remain historical evidence. The same commit completed Release on attempt 1 and Debug on attempt 2. This result does not measure general runner availability. No SQLite build was dispatched in this follow-up.",
+    "status": "not reproduced in the two successful configurations of this run"
   },
   "assistant_consolidations": [],
   "user_ref_mutations": [],
