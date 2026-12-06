@@ -8517,6 +8517,13 @@ void CvCity::changeNumBonuses(BonusTypes eBonus, int iChange,
 
 	if (isCorporationBonus(eBonus))
 		updateCorporation(/* advc.06d: */ bVerifyProduction);
+	// <advc.003p> CvPlayer::getNumAvailableBonuses has changed
+	if (isActiveOwned() && isCapital())
+	{
+		GET_PLAYER(getOwner()).setBonusHelpDirty();
+		// (New routes, improvements don't already set this.)
+		gDLL->UI().setDirty(GlobeLayer_DIRTY_BIT, true);
+	} // </advc.003p>
 }
 
 // advc.149:
