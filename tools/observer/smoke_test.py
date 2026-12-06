@@ -274,7 +274,10 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
         return
     while True:
         with capture.changed:
-            samples = [(index, item) for index, _, item in capture.recent if index > cursor]
+            # XANA: 2026-12-06 ObserverMCP - freeze one checkpoint evidence window
+            window = [(index, item) for index, _, item in capture.recent if index > cursor]
+            samples = window
+            # XANA: 2026-12-06 ObserverMCP - freeze one checkpoint evidence window end
             if kind in ("advance", "reload"):
                 samples = [(index, item) for index, item in samples
                            if (item["game_session"]["id"] == baseline["game_session"]["id"]) == (kind == "advance")]
@@ -291,6 +294,9 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
             ready = bool(eofs) if kind == "shutdown" else (len(samples) >= stage.get("min_snapshots", 1) and bool(matched))
             # XANA: 2026-12-06 ObserverMCP - advanced turn reference end
             if ready or capture.fatal or (tunnel is not None and tunnel.poll() is not None) or time.monotonic() >= deadline:
+                # XANA: 2026-12-06 ObserverMCP - freeze one checkpoint evidence window
+                total_new = capture.total - cursor
+                # XANA: 2026-12-06 ObserverMCP - freeze one checkpoint evidence window end
                 break
             capture.changed.wait(min(0.1, max(0, deadline - time.monotonic())))
     common = dict(checkpoint=checkpoint)
@@ -300,14 +306,16 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
               "EOF observed on checkpoint connection" if eofs else "no EOF observed on a connection active at checkpoint start",
               connection_id=connection, **common)
         return
-    overflow = capture.total - cursor > capture.recent.maxlen
+    # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint count
+    overflow = total_new > capture.recent.maxlen
     if overflow:
         check(checks, name + ".evidence_window", "not_run",
               "more than 512 snapshots arrived during checkpoint; inspect disk journals or shorten the action",
               **common)
     check(checks, name + ".collection", "passed" if len(samples) >= stage.get("min_snapshots", 1) else "failed",
           "snapshots received after checkpoint" if samples else "no qualifying snapshots before deadline; verify opt-in, gameplay and forwarding",
-          qualifying_snapshots=len(samples), total_new_snapshots=capture.total - cursor, **common)
+          qualifying_snapshots=len(samples), total_new_snapshots=total_new, **common)
+    # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint count end
     if samples:
         check(checks, name + ".python_types", "passed", "existing Receiver returned exact-schema dictionaries with real integers and text",
               python_types={key: type(value).__name__ for key, value in samples[-1][1].items()}, **common)
@@ -333,9 +341,10 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
         check(checks, name + ".turn_advance", "not_run" if overflow else ("passed" if progressed else ("failed" if samples else "not_run")),
               "nondecreasing turns with advancement in the baseline session" if progressed else "no qualifying uninterrupted turn advancement",
               baseline=baseline, observed_turns=turns[1:], **common)
-        with capture.lock:
-            changed_session = any(item["game_session"]["id"] != baseline["game_session"]["id"]
-                                  for index, _, item in capture.recent if index > cursor)
+        # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint session window
+        changed_session = any(item["game_session"]["id"] != baseline["game_session"]["id"]
+                              for _, item in window)
+        # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint session window end
         check(checks, name + ".same_session", "failed" if changed_session else ("not_run" if overflow else ("passed" if samples else "not_run")),
               "session changed during advance" if changed_session else "advance session continuity", **common)
     if kind == "reload":

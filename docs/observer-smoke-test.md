@@ -184,6 +184,12 @@ For a complete manual scenario:
    {"completed":true,"source":"Operator: Civ4 process exited after normal Exit Game","process_exited":true}
    ```
 
+<!-- XANA: 2026-12-06 ObserverMCP - checkpoint evidence boundary -->
+Each checkpoint uses one snapshot window for its count, turn, and session
+checks. Frames accepted while that checkpoint is reporting remain in the run
+journals and cannot change the completed checkpoint's verdict.
+<!-- XANA: 2026-12-06 ObserverMCP - checkpoint evidence boundary end -->
+
 The reload check requires the external reload evidence, a new session token,
 and the expected saved turn. A changed token alone proves only a new observer
 session. The shutdown checks keep external process-exit evidence separate from

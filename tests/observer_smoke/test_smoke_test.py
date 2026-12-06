@@ -306,6 +306,48 @@ class SmokeRunnerTests(unittest.TestCase):
         self.assertEqual(result["exit_code"], 1)
     # XANA: 2026-12-06 ObserverMCP - stale advance reference regression end
 
+    # XANA: 2026-12-06 ObserverMCP - keep checkpoint continuity on the sampled window
+    def advance_with_frames_during_reporting(self, foreign_in_window):
+        journal = {}
+
+        def hook(item, capture, checkpoint):
+            journal["capture"] = capture
+            if item["kind"] == "observe":
+                self.producer.connect(capture)
+                self.producer.send(capture, frame(), expected_count=1)
+            else:
+                data = frame(2, turn=43)
+                if foreign_in_window:
+                    data += frame(session="abc124", turn=43)
+                self.producer.send(capture, data, expected_count=3 if foreign_in_window else 2)
+
+        report = smoke_test.check
+
+        def report_and_deliver_late_frames(checks, name, status, reason, **evidence):
+            if name == "advance.collection":
+                capture = journal["capture"]
+                if foreign_in_window:
+                    # Evict the in-window foreign frame before old code re-samples.
+                    for identifier in range(3, 515):
+                        capture.accept(snapshot(identifier, turn=43))
+                else:
+                    capture.accept(snapshot(session="abc124", turn=43))
+            report(checks, name, status, reason, **evidence)
+
+        with mock.patch.object(smoke_test, "check", side_effect=report_and_deliver_late_frames):
+            return self.run_plan([stage(), stage("advance", "advance", expected_turn=43)], hook)
+
+    def test_checkpoint_window_excludes_session_change_during_reporting(self):
+        result = self.advance_with_frames_during_reporting(foreign_in_window=False)
+        self.assertEqual(result["accepted_snapshots"], 3)
+        self.assertEqual(statuses(result)["advance.same_session"], "passed")
+
+    def test_checkpoint_window_preserves_session_change_before_reporting(self):
+        result = self.advance_with_frames_during_reporting(foreign_in_window=True)
+        self.assertEqual(result["accepted_snapshots"], 515)
+        self.assertEqual(statuses(result)["advance.same_session"], "failed")
+    # XANA: 2026-12-06 ObserverMCP - keep checkpoint continuity on the sampled window end
+
     def test_overflowed_checkpoint_window_cannot_pass_full_advance_continuity(self):
         def hook(item, capture, checkpoint):
             if item["kind"] == "observe":
