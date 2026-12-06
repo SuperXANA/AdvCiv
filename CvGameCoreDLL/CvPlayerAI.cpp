@@ -18063,8 +18063,10 @@ int CvPlayerAI::AI_civicValue(CivicTypes eCivic) const
 	if (getHateCivic() == eCivic &&
 		iValue > 0)
 	{
-		iValue /= 167;
-		iValue *= 100;
+		// XANA: 12-06-2026 Keep precision in the hated civic evaluation penalty (ChatGPT)
+		// The factor is less than one, so the scaled result fits back into int.
+		iValue = static_cast<int>(static_cast<__int64>(iValue) * 100 / 167);
+		// XANA: 12-06-2026 Keep precision in the hated civic evaluation penalty (ChatGPT)
 	}
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
 
