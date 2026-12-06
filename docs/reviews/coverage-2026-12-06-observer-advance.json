@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-06",
+  "repository": "SuperXANA/AdvCiv",
+  "extends": {
+    "commit": "5f7113cc77be315462bc0309ff4d48a3397c4914",
+    "path": "docs/reviews/coverage-2026-12-06-promotion-hp-local-release.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "branch_updates": {
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "reviewed_source_sha": "5f7113cc77be315462bc0309ff4d48a3397c4914",
+      "user_source_sha": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+      "feature_commit": "2c67161169dcbf0a68760a98f8bac6995427e379",
+      "coverage": "Advance-stage collection, expected-turn matching and progression on the Python smoke runner. Native transport and runtime were not re-reviewed.",
+      "findings": [
+        {
+          "id": "OBSERVER-ADVANCE-STALE-REFERENCE",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/5f7113cc77be315462bc0309ff4d48a3397c4914/tools/observer/smoke_test.py#L275-L289",
+          "issue": "A trailing frame at the baseline turn could satisfy the expected-turn reference while an unrelated later frame satisfied progression, producing a false pass.",
+          "fix": "Match advance references only against same-session samples strictly past the baseline. Leave collection and monotonic progression checks independent."
+        }
+      ],
+      "verification": "Regression failed on the original Python and passed on the patch. All 21 smoke and 25 receiver/reassembly tests passed, including a synthetic two-player capture with a trailing baseline frame.",
+      "native_status": "Not applicable. No DLL inputs changed. No live Civ IV session was run."
+    }
+  },
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": false
+}
