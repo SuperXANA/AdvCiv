@@ -98,7 +98,11 @@ int setupCombatantsImpl(CvUnit const& kAttacker, CvUnit const& kDefender,
 				((GC.getCOMBAT_DAMAGE() * (iDefFirepower + iMeanFirepower)) /
 				(iAttFirepower + iMeanFirepower))));
 		// Needed rounds = round_up(health/damage)
-		int iDefHitLimit = kDefender.maxHitPoints() - kAttacker.combatLimit();
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+		int const iDamageLimit = (kAttacker.getDomainType() == DOMAIN_AIR ?
+				kAttacker.combatLimit() : kAttacker.combatLimitAgainst(kDefender));
+		int const iDefHitLimit = kDefender.maxHitPoints() - iDamageLimit;
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 		/*	advc.001l: Cut from CvGameTextMgr::setACOPlotHelp,
 			replaced with code that I think is equivalent (iDefLimit),
 			then commented that out too b/c I'm addressing this bug
@@ -636,6 +640,9 @@ bool simulateCombat(CvUnit const& kAttacker, CvUnit const& kDefender)
 	int iDefenderTotalCombatFS = (kAttacker.immuneToFirstStrikes() ? 0 :
 			(kDefender.firstStrikes() + GC.getASyncRand().get(
 			kDefender.chanceFirstStrikes() + 1, "First Strike Sim Def")));
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int const iDamageLimit = kAttacker.combatLimitAgainst(kDefender);
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	while (iAttackerTotalDamage < kAttacker.maxHitPoints() &&
 		iDefenderTotalDamage < kDefender.maxHitPoints())
 	{
@@ -649,12 +656,14 @@ bool simulateCombat(CvUnit const& kAttacker, CvUnit const& kDefender)
 		{
 			if (iDefenderTotalCombatFS == 0)
 			{
-				if (std::min(GC.getMAX_HIT_POINTS() - 1, // (advc.001l: see resolveCombat)
-					iDefenderTotalDamage + iDefenderDamage) >= kAttacker.combatLimit())
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+				if (iDamageLimit < kDefender.maxHitPoints() &&
+					iDefenderDamage >= iDamageLimit - iDefenderTotalDamage)
 				{
-					iDefenderTotalDamage = kAttacker.combatLimit();
+					iDefenderTotalDamage = std::max(iDefenderTotalDamage, iDamageLimit);
 					break;
 				}
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 				iDefenderTotalDamage += iDefenderDamage;
 			}
 		}

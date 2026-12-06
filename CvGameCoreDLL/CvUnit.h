@@ -500,6 +500,9 @@ public:
 	{
 		return m_pUnitInfo->getCombatLimit();
 	}
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int combatLimitAgainst(CvUnit const& kDefender) const;
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	int airCombatLimit() const																				// Exposed to Python
 	{
 		return m_pUnitInfo->getAirCombatLimit();

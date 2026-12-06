@@ -2778,7 +2778,10 @@ bool CvGameTextMgr::setCombatPlotHelp(CvWStringBuffer& szString, CvPlot* pPlot)
 	{
 		int const iCombatOdds = calculateCombatOdds(*pAttacker, *pDefender);
 		bool bVictoryOddsAppended = false; // advc.048
-		if (pAttacker->combatLimit() >= GC.getMAX_HIT_POINTS())
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+		bool const bCanKill = (pAttacker->combatLimitAgainst(*pDefender) >= pDefender->maxHitPoints());
+		if (bCanKill)
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 		{
 			if (!ACO_enabled || BUGOption::isEnabled("ACO__ForceOriginalOdds", false))
 			{
@@ -2797,11 +2800,13 @@ bool CvGameTextMgr::setCombatPlotHelp(CvWStringBuffer& szString, CvPlot* pPlot)
 		}
 
 		int iWithdrawal = 0;
-		if (pAttacker->combatLimit() < GC.getMAX_HIT_POINTS())
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+		if (!bCanKill)
 			iWithdrawal += 100 * iCombatOdds;
 		iWithdrawal += std::min(100, pAttacker->withdrawalProbability()) *
 				(1000 - iCombatOdds);
-		if (iWithdrawal > 0 || pAttacker->combatLimit() < GC.getMAX_HIT_POINTS())
+		if (iWithdrawal > 0 || !bCanKill)
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 		{
 			if (!ACO_enabled || BUGOption::isEnabled("ACO__ForceOriginalOdds", false))
 			{
@@ -2928,14 +2933,18 @@ void CvGameTextMgr::setCannotAttackHelp(CvWStringBuffer& szHelp,
 {
 	// List the units upfront (can't attack any of these)
 	setPlotListHelp(szHelp, *kDefender.plot(), true, true);
-	int iLimit = std::max(kAttacker.combatLimit(), kAttacker.airCombatLimit());
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int const iNormalLimit = (kAttacker.getDomainType() == DOMAIN_AIR ?
+			kAttacker.combatLimit() : kAttacker.combatLimitAgainst(kDefender));
+	int iLimit = std::max(iNormalLimit, kAttacker.airCombatLimit());
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	if (kDefender.getDamage() < iLimit)
 	{
 		if (!kDefender.canFight() && kAttacker.combatLimit() < 100 &&
 			kDefender.getPlot().plotCheck(PUF_isEnemy, kAttacker.getOwner(), false,
 			NO_PLAYER, NO_TEAM, PUF_canDefend) != NULL)
 		{
-			iLimit = kAttacker.combatLimit();
+			iLimit = iNormalLimit;
 		}
 		else return;
 	}

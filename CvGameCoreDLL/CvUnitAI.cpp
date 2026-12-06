@@ -719,7 +719,11 @@ int CvUnitAI::AI_attackOdds(const CvPlot* pPlot, bool bPotentialEnemy) const
 	int iDamageToThem = std::max(1, (GC.getCOMBAT_DAMAGE() *
 			(iOurFirepower + iStrengthFactor)) /
 			(iTheirFirepower + iStrengthFactor));
-	int iHitLimitThem = pDefender->maxHitPoints() - combatLimit();
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int const iDamageLimit = (getDomainType() == DOMAIN_AIR ?
+			combatLimit() : combatLimitAgainst(*pDefender));
+	int const iHitLimitThem = pDefender->maxHitPoints() - iDamageLimit;
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	int iNeededRoundsUs = intdiv::uceil(
 			std::max(0, pDefender->currHitPoints() - iHitLimitThem), iDamageToThem);
 	int iNeededRoundsThem = intdiv::uceil(

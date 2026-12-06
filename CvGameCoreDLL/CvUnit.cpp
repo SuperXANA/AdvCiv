@@ -1129,6 +1129,9 @@ void CvUnit::resolveCombat(CvUnit* pDefender, CvPlot* pPlot, bool bVisible)
 
 	collateralCombat(pPlot, pDefender);
 
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int const iDamageLimit = combatLimitAgainst(*pDefender);
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	while (true)
 	{
 		if (SyncRandNum(GC.getCOMBAT_DIE_SIDES()) < iDefenderOdds)
@@ -1174,16 +1177,16 @@ void CvUnit::resolveCombat(CvUnit* pDefender, CvPlot* pPlot, bool bVisible)
 			if (pDefender->getCombatFirstStrikes() == 0)
 			{	// <advc.001l>
 				int iDamage = iDefenderDamage;
-				//if (std::min(GC.getMAX_HIT_POINTS(), pDefender->getDamage() + iDefenderDamage) > combatLimit())
-				/*	The above lets combat continue when the limit is
-					reached exactly. This means, if the attacker lands another hit,
-					it'll deal 0 damage (weird). Also inconsistent w/ caclulateCombatOdds. */
-				// Minus one b/c reaching MAX_HIT_POINTS mustn't be treated as a withdrawal
-				bool const bLimitReached = (std::min(GC.getMAX_HIT_POINTS() - 1, 
-						pDefender->getDamage() + iDamage) >= combatLimit());
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+				int const iDamageUntilLimit = (iDamageLimit > pDefender->getDamage() ?
+						iDamageLimit - pDefender->getDamage() : 0);
+				// Reaching a lethal cap is a kill, not a withdrawal. Break exactly at a true cap.
+				bool const bLimitReached = (iDamageLimit < pDefender->maxHitPoints() &&
+						iDamage >= iDamageUntilLimit);
 				if (bLimitReached)
 				{
-					iDamage = combatLimit() - pDefender->getDamage();
+					iDamage = iDamageUntilLimit;
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 					/*	Don't break right after the XP change; want to log the hit -
 						now that it's guaranteed to be a proper hit (positive damage). */
 					// </advc.001l>
@@ -7662,6 +7665,18 @@ bool CvUnit::canAttack() const
 	return true;
 }
 
+// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+int CvUnit::combatLimitAgainst(CvUnit const& kDefender) const
+{
+	int const iLimit = combatLimit();
+	int const iDefenderMaxHP = kDefender.maxHitPoints();
+	// The nominal cap for ordinary units means lethal, not a ceiling of 100 damage.
+	if (iLimit >= GC.getMAX_HIT_POINTS())
+		return iDefenderMaxHP;
+	return std::min(iLimit, iDefenderMaxHP);
+}
+// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+
 /*	advc.089 (comment): Help text for these checks is handled by
 	CvGameTextMgr::setCannotAttackHelp (some code duplication) */
 bool CvUnit::canAttack(const CvUnit& kDefender) const
@@ -7681,8 +7696,13 @@ bool CvUnit::canAttack(const CvUnit& kDefender) const
 		(For units that have both a ranged attack and regular attack ability,
 		the mode of attack would have to be known in order to check the proper
 		damage limit here. So such units aren't supported.) */
-	if (kDefender.getDamage() >= std::max(combatLimit(), airCombatLimit()))
-		return false; // </advc.089>
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int const iNormalLimit = (getDomainType() == DOMAIN_AIR ?
+			combatLimit() : combatLimitAgainst(kDefender));
+	if (kDefender.getDamage() >= std::max(iNormalLimit, airCombatLimit()))
+		return false;
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	// </advc.089>
 	// Artillery can't amphibious attack
 	if (combatLimit() < 100 && /* advc.089: */ getDomainType() == DOMAIN_LAND &&
 		getPlot().isWater() && !kDefender.getPlot().isWater())
@@ -11989,8 +12009,11 @@ int CvUnit::LFBgetDefenderRank(const CvUnit* pAttacker) const
 {
 	int iRank = LFBgetDefenderOdds(pAttacker);
 	// Don't adjust odds for value if attacker is limited in their damage (i.e: no risk of death)
-	if (pAttacker != NULL && maxHitPoints() <= pAttacker->combatLimit())
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	if (pAttacker != NULL && maxHitPoints() <= (pAttacker->getDomainType() == DOMAIN_AIR ?
+			pAttacker->combatLimit() : pAttacker->combatLimitAgainst(*this)))
 		iRank = LFBgetValueAdjustedOdds(iRank, true);
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	return iRank;
 }
 

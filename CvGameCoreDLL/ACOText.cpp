@@ -63,8 +63,11 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 	initCombatants(kAttacker, kDefender, att, def, bHideFreeWins); // </advc>
 
 	/** Many thanks to DanF5771 for some of these calculations! **/
-	int const iDefenderHitLimit = std::max(0,
-			kDefender.maxHitPoints() - kAttacker.combatLimit());
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	int const iDamageLimit = kAttacker.combatLimitAgainst(kDefender);
+	int const iDefenderHitLimit = kDefender.maxHitPoints() - iDamageLimit;
+	bool const bCanKill = (iDefenderHitLimit <= 0);
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 
 	// Barbarian related code
 	//Are we not going to ignore barb free wins? If not, skip this section...
@@ -110,7 +113,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 
 	//XP calculations
 	int iExperience;
-	if (kAttacker.combatLimit() < 100)
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	if (!bCanKill)
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 		iExperience = GC.getDefineINT(CvGlobals::EXPERIENCE_FROM_WITHDRAWL);
 	else
 	{
@@ -288,7 +293,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 	E_HP_Def_Defeat = E_HP_Def;
 	E_HP_Def_Withdraw = 0;
 	//if attacker has a combatLimit (eg. catapult)
-	if (kAttacker.combatLimit() < kDefender.maxHitPoints())
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	if (!bCanKill)
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	{
 #if 0 // advc.001l: This can no longer occur
 		if (kAttacker.combatLimit() == att.damagePerRound() * (att.hitsToWin() - 1))
@@ -326,13 +333,17 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 		}
 		else // normal situation
 #else
-		FAssert(kAttacker.combatLimit() != att.damagePerRound() * (att.hitsToWin() - 1));
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+		FAssert(iDamageLimit != att.damagePerRound() * (att.hitsToWin() - 1));
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 #endif // advc.001l
 		{
 			if (ACO_debug)
 			{
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 				szTempBuffer.Format(L"Odds that attacker withdraws at combatLimit (normal)",
-						kAttacker.combatLimit());
+						iDamageLimit);
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 				szString.append(NEWLINE);
 				szString.append(szTempBuffer.GetCString());
 			}
@@ -351,7 +362,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 					szTempBuffer.Format(L"+%d * %.2f%%  (Att %d) (%d:%d)",
 							iDefenderHitLimit, 100.0f * getCombatOddsSpecific(
 							kAttacker, kDefender, iHitsByDef, att.hitsToWin()),
-							GC.getMAX_HIT_POINTS() - iHitsByDef * def.damagePerRound(),
+							// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+							kAttacker.currHitPoints() - iHitsByDef * def.damagePerRound(),
+							// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 							iHitsByDef, att.hitsToWin());
 					szString.append(NEWLINE);
 					szString.append(szTempBuffer.GetCString());
@@ -379,7 +392,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 
 	// General odds
 	//ie. we can kill the defender... I hope this is the most general form
-	if (kAttacker.combatLimit() >= kDefender.maxHitPoints())
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	if (bCanKill)
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	{
 		//float AttackerKillOdds = 0.0f;
 		for (int iHitsByDef = 0; iHitsByDef < def.hitsToWin(); iHitsByDef++)
@@ -490,7 +505,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 
 
 	szString.append(NEWLINE);
-	if (kAttacker.combatLimit() >= kDefender.maxHitPoints())
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+	if (bCanKill)
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	{
 		szTempBuffer.Format(L": " SETCOLR L"%.2f%% " L"%d" ENDCOLR,
 				TEXT_COLOR("COLOR_POSITIVE_TEXT"),
@@ -610,8 +627,10 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 	szString.append(")");
 
 	// <advc.048> XP details moved up so that it appears right after the basic XP info above
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	bool const bDoRange = ((iView & BUGOption::getValue("ACO__ShowExperienceRange", 0)) &&
-			kAttacker.combatLimit() >= kDefender.maxHitPoints()); //medium and high only
+			bCanKill); //medium and high only
+	// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 	/*  Had to leave behind the part that shows the combat ratio; don't want
 	that this early. */
 	if(bDoRange) // </advc.048>
@@ -619,7 +638,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 		//we do an XP range display
 		//This should hopefully now work for any max and min XP values.
 
-		if (kAttacker.combatLimit() >= kDefender.maxHitPoints())
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+		if (bCanKill)
+		// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 		{
 			FAssert(/* advc.312: */ iMaxXPAtt
 					//ensuring the differences is at least 1
@@ -947,24 +968,29 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 		float prob = 0.0f;
 		for (int iHitsByAtt = att.hitsToWin(); iHitsByAtt >= 1; iHitsByAtt--)//
 		{	// a unit with a combat limit
-			if (kAttacker.combatLimit() >= kDefender.maxHitPoints())
+			// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+			if (bCanKill)
+			// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 			{
 				if (iHitsByAtt == att.hitsToWin())
 					iHitsByAtt--;//we don't need to do HP for when the unit is dead.
 			}
 
+			// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 			int def_HP = std::max((kDefender.currHitPoints()) -
-					iHitsByAtt * att.damagePerRound(),
-					kDefender.maxHitPoints() - kAttacker.combatLimit());
+					iHitsByAtt * att.damagePerRound(), iDefenderHitLimit);
 
-			if ((kDefender.maxHitPoints() - kAttacker.combatLimit()) ==
+			if (iDefenderHitLimit ==
 				kDefender.currHitPoints() - (iHitsByAtt - 1) * att.damagePerRound())
+			// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 			{
 				// if abnormal
 				if (iHitsByAtt == att.hitsToWin())
 				{
 					iHitsByAtt--;
-					def_HP = (kDefender.maxHitPoints()  - kAttacker.combatLimit());
+					// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+					def_HP = iDefenderHitLimit;
+					// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 					prob += 100.0f*PullOutOdds;
 					prob += 100.0f*(getCombatOddsSpecific(
 						kAttacker, kDefender, def.hitsToWin(), iHitsByAtt)+
@@ -986,9 +1012,9 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 				}
 			}
 
-			if (prob > HP_percent_cutoff ||
-				(kAttacker.combatLimit() < kDefender.maxHitPoints() &&
-				iHitsByAtt == att.hitsToWin()))
+			// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
+			if (prob > HP_percent_cutoff || (!bCanKill && iHitsByAtt == att.hitsToWin()))
+			// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 			{
 				if (bCondensed) // then we need to print the prev ones
 				{
@@ -1065,9 +1091,10 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 			{
 				bCondensed = true;
 				first_combined_HP_Def = std::min(first_combined_HP_Def,def_HP);
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 				last_combined_HP = std::max(((kDefender.currHitPoints()) -
-						iHitsByAtt * att.damagePerRound()), kDefender.maxHitPoints() -
-						kAttacker.combatLimit());
+						iHitsByAtt * att.damagePerRound()), iDefenderHitLimit);
+				// XANA: 12-06-2026 Target-aware ordinary combat damage limits (ChatGPT)
 				combined_HP_sum += prob;
 			}
 			prob = 0.0f;
