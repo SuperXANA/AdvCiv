@@ -1624,6 +1624,28 @@ void CvEventTriggerInfo::write(FDataStreamBase* stream)
 	stream->WriteString(m_szPythonCanDoUnit);
 }
 #endif
+
+// <XANA 12-06-2026: ChatGPT validate Portal event feature types>
+static int resolveEventTriggerFeatureType(CvString const& szType)
+{
+	// NONE is an authored requirement for a bare plot, not an invalid type.
+	if (strcmp(szType.c_str(), "NONE") == 0)
+		return NO_FEATURE;
+
+	int const iIndex = GC.getInfoTypeForString(szType.c_str(), true);
+	if (iIndex >= 0 && iIndex < GC.getNumFeatureInfos())
+	{
+		TCHAR const* szCanonical = GC.getInfo((FeatureTypes)iIndex).getType();
+		if (szCanonical != NULL && strcmp(szType.c_str(), szCanonical) == 0)
+			return iIndex;
+	}
+	FAssertMsg(false, "Invalid feature type in event trigger FeaturesRequired");
+	// Keep the restriction, but make the trigger ineligible. NO_FEATURE would
+	// match bare plots and dropping the entry could remove the restriction.
+	return MAX_INT;
+}
+// </XANA 12-06-2026: ChatGPT validate Portal event feature types>
+
 bool CvEventTriggerInfo::read(CvXMLLoadUtility* pXML)
 {
 	if (!base_t::read(pXML))
@@ -1846,7 +1868,9 @@ bool CvEventTriggerInfo::read(CvXMLLoadUtility* pXML)
 				{
 					for (int j = 0; j < iNumSibs; j++)
 					{
-						m_aiFeaturesRequired.push_back(pXML->FindInInfoClass(szTextVal));
+						// <XANA 12-06-2026: ChatGPT validate Portal event feature types>
+						m_aiFeaturesRequired.push_back(resolveEventTriggerFeatureType(szTextVal));
+						// </XANA 12-06-2026: ChatGPT validate Portal event feature types>
 						if (!pXML->GetNextXmlVal(szTextVal))
 							break;
 					}

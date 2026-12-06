@@ -15354,6 +15354,20 @@ void CvPlayer::setTriggerFired(EventTriggeredData const& kTriggeredData, bool bO
 }
 
 
+// <XANA 12-06-2026: ChatGPT validate Portal event feature types>
+static bool hasValidEventFeatureRequirements(CvEventTriggerInfo const& kTrigger)
+{
+	int const iFeatures = GC.getNumFeatureInfos();
+	for (int i = 0; i < kTrigger.getNumFeaturesRequired(); i++)
+	{
+		int const iFeature = kTrigger.getFeatureRequired(i);
+		if (iFeature != NO_FEATURE && (iFeature < 0 || iFeature >= iFeatures))
+			return false;
+	}
+	return true;
+}
+// </XANA 12-06-2026: ChatGPT validate Portal event feature types>
+
 // <XANA 12-06-2026: ChatGPT pair Portal Mist events with their managing city>
 static bool isPortalOnlyEvent(CvEventTriggerInfo const& kTrigger)
 {
@@ -15430,6 +15444,11 @@ EventTriggeredData* CvPlayer::initTriggeredData(EventTriggerTypes eEventTrigger,
 	int iUnitId, BuildingTypes eBuilding)
 {
 	CvEventTriggerInfo& kTrigger = GC.getInfo(eEventTrigger);
+
+	// <XANA 12-06-2026: ChatGPT validate Portal event feature types>
+	if (!hasValidEventFeatureRequirements(kTrigger))
+		return NULL;
+	// </XANA 12-06-2026: ChatGPT validate Portal event feature types>
 
 	CvCity* pCity = getCity(iCityId);
 	CvCity* pOtherPlayerCity = NULL;
@@ -17172,6 +17191,11 @@ int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 
 	if (!GC.getGame().isEventActive(eTrigger))
 		return 0;
+
+	// <XANA 12-06-2026: ChatGPT validate Portal event feature types>
+	if (!hasValidEventFeatureRequirements(kTrigger))
+		return 0;
+	// </XANA 12-06-2026: ChatGPT validate Portal event feature types>
 
 	if (kTrigger.getNumObsoleteTechs() > 0)
 	{
