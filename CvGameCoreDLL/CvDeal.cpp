@@ -137,6 +137,32 @@ void CvDeal::killSilent(bool bKillTeam, bool bUpdateAttitude, // </advc.036>
 	GC.getGame().deleteDeal(getID());
 }
 
+namespace
+{
+	bool canAccommodateEquipmentTrades(CLinkList<TradeData> const& kList,
+		PlayerTypes eFrom, PlayerTypes eTo)
+	{
+		for (CLLNode<TradeData> const* pNode = kList.head(); pNode != NULL;
+			pNode = kList.next(pNode))
+		{
+			TradeData const& kItem = pNode->m_data;
+			if (kItem.m_eItemType != TRADE_EQUIPMENT)
+				continue;
+			if (!GET_PLAYER(eFrom).canTradeEquipmentTo(eTo, (EquipmentTypes)kItem.m_iData))
+				return false;
+			// Each item can pass the initial check, but the receiver can take only one per type.
+			for (CLLNode<TradeData> const* pOther = kList.next(pNode); pOther != NULL;
+				pOther = kList.next(pOther))
+			{
+				TradeData const& kOther = pOther->m_data;
+				if (kOther.m_eItemType == TRADE_EQUIPMENT && kOther.m_iData == kItem.m_iData)
+					return false;
+			}
+		}
+		return true;
+	}
+}
+
 // advc: renamed from "addTrades"
 void CvDeal::addTradeItems(
 	// advc (note): Not const b/c bHidden status of items can be changed
@@ -145,6 +171,13 @@ void CvDeal::addTradeItems(
 {
 	if (isVassalTrade(kFirstList) && isVassalTrade(kSecondList))
 		return;
+	// Even forced deals cannot transfer equipment that the armory rules would reject.
+	// Check both lists before valuing or executing anything, including payment.
+	if (!canAccommodateEquipmentTrades(kFirstList, getFirstPlayer(), getSecondPlayer()) ||
+		!canAccommodateEquipmentTrades(kSecondList, getSecondPlayer(), getFirstPlayer()))
+	{
+		return;
+	}
 	if (bCheckAllowed) // advc.opt (moved up)
 	{
 		FOR_EACH_TRADE_ITEM_VAR(kFirstList)
@@ -782,9 +815,9 @@ bool CvDeal::startTrade(TradeData trade, PlayerTypes eFromPlayer, PlayerTypes eT
 		/*	A one-time hand-over like a tech, except that a physical piece
 			changes owner: the giver's armory loses it. bSave stays false, so
 			nothing is stored in the deal and there's no endTrade counterpart.
-			The items of a deal are validated together but executed one by one,
-			so giveEquipmentTo checks the rules again and does nothing if the
-			piece is no longer available. */
+			The equipment items pass a list-wide preflight in addTradeItems.
+			They still execute one by one, so giveEquipmentTo rechecks the
+			armory rules and does nothing if the piece is no longer available. */
 		EquipmentTypes eEquipment = (EquipmentTypes)trade.m_iData;
 		if (kFromPlayer.giveEquipmentTo(eToPlayer, eEquipment))
 		{

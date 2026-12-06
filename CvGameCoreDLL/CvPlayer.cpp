@@ -4258,9 +4258,15 @@ void CvPlayer::changeEquipmentCount(EquipmentTypes eEquipment, int iChange)
 		FErrorMsg("Invalid equipment type");
 		return;
 	}
-	m_aiEquipmentCount.add(eEquipment, iChange);
-	FAssert(getEquipmentCount(eEquipment) >= 0);
-	FAssert(getEquipmentInUseCount(eEquipment) <= getEquipmentCount(eEquipment));
+	int const iOwned = getEquipmentCount(eEquipment);
+	int const iInUse = getEquipmentInUseCount(eEquipment);
+	// Check the delta before adding it: Python can supply any int, but the map stores shorts.
+	if (iInUse < 0 || iChange < iInUse - iOwned || iChange > MAX_SHORT - iOwned)
+	{
+		FAssertMsg(false, "Invalid equipment count change");
+		return;
+	}
+	m_aiEquipmentCount.set(eEquipment, iOwned + iChange);
 }
 
 
@@ -4273,9 +4279,14 @@ void CvPlayer::changeEquipmentInUseCount(EquipmentTypes eEquipment, int iChange)
 		FErrorMsg("Invalid equipment type");
 		return;
 	}
-	m_aiEquipmentInUseCount.add(eEquipment, iChange);
-	FAssert(getEquipmentInUseCount(eEquipment) >= 0);
-	FAssert(getEquipmentInUseCount(eEquipment) <= getEquipmentCount(eEquipment));
+	int const iOwned = getEquipmentCount(eEquipment);
+	int const iInUse = getEquipmentInUseCount(eEquipment);
+	if (iChange < -iInUse || iChange > iOwned - iInUse)
+	{
+		FAssertMsg(false, "Invalid equipment in-use count change");
+		return;
+	}
+	m_aiEquipmentInUseCount.set(eEquipment, iInUse + iChange);
 }
 
 /*	Whether one piece of eEquipment can change hands from this player to
@@ -4287,7 +4298,7 @@ bool CvPlayer::canTradeEquipmentTo(PlayerTypes eRecipient, EquipmentTypes eEquip
 {
 	if (eEquipment < 0 || eEquipment >= GC.getNumEquipmentInfos())
 		return false;
-	if (eRecipient == NO_PLAYER || eRecipient == getID())
+	if (eRecipient < 0 || eRecipient >= MAX_PLAYERS || eRecipient == getID())
 		return false;
 	CvEquipmentInfo const& kEquipment = GC.getInfo(eEquipment);
 	// Must be flagged as tradeable; pieces bound to one unit type never are.
@@ -4296,8 +4307,10 @@ bool CvPlayer::canTradeEquipmentTo(PlayerTypes eRecipient, EquipmentTypes eEquip
 	// We need a piece that no unit is carrying ...
 	if (getNumTradeableEquipment(eEquipment) <= 0)
 		return false;
-	// ... and the recipient mustn't own that type of piece already.
-	return (GET_PLAYER(eRecipient).getEquipmentCount(eEquipment) <= 0);
+	// ... and the recipient must have a valid, empty armory slot for this type.
+	CvPlayer const& kRecipient = GET_PLAYER(eRecipient);
+	return (kRecipient.getEquipmentCount(eEquipment) == 0 &&
+			kRecipient.getEquipmentInUseCount(eEquipment) == 0);
 }
 
 

@@ -1045,7 +1045,10 @@ public:
 	// Pieces that are owned and not in use (cf. getNumTradeableBonuses)
 	int getNumTradeableEquipment(EquipmentTypes eEquipment) const													// Exposed to Python
 	{
-		return std::max(0, getEquipmentCount(eEquipment) - getEquipmentInUseCount(eEquipment));
+		int const iOwned = getEquipmentCount(eEquipment);
+		int const iInUse = getEquipmentInUseCount(eEquipment);
+		// Bad counts from an older save must not advertise pieces as available.
+		return (iInUse >= 0 && iInUse < iOwned ? iOwned - iInUse : 0);
 	}
 	void changeEquipmentCount(EquipmentTypes eEquipment, int iChange);												// Exposed to Python
 	void changeEquipmentInUseCount(EquipmentTypes eEquipment, int iChange);										// Exposed to Python
