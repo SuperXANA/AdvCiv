@@ -1,0 +1,473 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-06",
+  "repository": "SuperXANA/AdvCiv",
+  "recorded_at_utc": "2026-12-06T10:19:12.936411+00:00",
+  "extends": {
+    "commit": "5e1da4ea1094d7ba92db0e8f86633a978c36655f",
+    "path": "docs/reviews/coverage-2026-12-06-upgrade-and-civic-codecs.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow_sha": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+  "inventory_count": 84,
+  "initial_ref_delta": [],
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "21605e185bdabaca63cc4655cffa22fe72622a4e",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "1fcc051362a4e771b6414f8e7de4cdebf37088c9",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "91313ffef8f64170cb6c33afdc6a4e62139d602a",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "a81082c958fb83bd35bfd8d490947cd1a20a2910",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "d300ca426aa280e53557cdcad5de274479fa0c53",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "c86c3752276540352f7c892af9a75334b0f55f68",
+    "FavoriteUnitCombatDraft-ChatGPT": "46cbd7f57fe0dd5792504321dea80c40fc0cb78c",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "3e2f80ea18e65e5a334f2add86f614dd635424e3",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "f127d03db270afba4c72f0df764b3ec6dec002ff",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "20d0dae725ac7501541808bab3acd642d6d4e9bb",
+    "LLMDiplomacyTextBuild-ChatGPT": "06a80e3e4f1f43d420242209757b5cf5448dd425",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "b7146dc3c6a2753b1cb49e951b2dd62e57d8ca9c",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "3bbbcc80b9b6f97027d41887afb796aeb9b6b3eb",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "5e1da4ea1094d7ba92db0e8f86633a978c36655f",
+    "PartnerDiplomacyBuild-ChatGPT": "663326186ac8220a8e80490773df8d000644b523",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+    "PortalMist-ChatGPT": "662c1bdf76b31f423f5ae35dd2f4f37595b453ad",
+    "PreferenceFrameworkDraft-ChatGPT": "7636a29acb5b51efbb9e7595deb67d725a28d09d",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "5ab9abf0634f901ab0c2bc80127c82b2f736531e",
+    "PromotionHPDraft-ChatGPT": "ea42166c04f9bf1d89ae5e97014d85e8e37f1101",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "c89d164e6e864514e1e964ff3e9ae9b519e269c5",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "21e4baf145aef96e95f3c17a7e45ba638bad2725",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "42484d726674d5333ebc9eff6e2a9e54fb93cb92",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "807a83ae7f4bdc4d9501a7a13740dab3e884151f",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "branch_updates": {
+    "dynamic_rank_stream": {
+      "branch": "DynamicRankDraft-ChatGPT",
+      "parent": "20e5099de2e94774e238fc9d33aded7732fd7e05",
+      "user_source": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+      "feature": "52ec67eabe387b4a9b4b112543c406dd5344f7ba",
+      "candidate": "76d2e6eaadf5835af81649144151b74c8b0ab01e",
+      "run": {
+        "id": 47636706471,
+        "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47636706471",
+        "head_sha": "76d2e6eaadf5835af81649144151b74c8b0ab01e",
+        "head_branch": "DynamicRankDraft-ChatGPT",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      "configs": {
+        "Release": {
+          "job": 146042316234,
+          "status": "completed",
+          "conclusion": "success",
+          "dll": {
+            "purpose": "dll",
+            "archive_sha256": "de9337a1247d2822bdf8b84ecfb5a43d8a4f636a601454ef9565adea2a268bac",
+            "members": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "JustErrors.log",
+              "JustWarnings.log",
+              "output-checksums.txt"
+            ],
+            "msbuild_summary": [
+              "Build succeeded.",
+              "0 Warning(s)",
+              "0 Error(s)"
+            ],
+            "compiler_errors": [],
+            "builder_hashes_verified": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "JustErrors.log",
+              "JustWarnings.log"
+            ],
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6565888,
+              "sha256": "bf385d8a0f1457adbef93a64d455a2c5fd69397c7ccd1fdddd896df4b16c072d"
+            },
+            "artifact": 15981629769
+          },
+          "source": {
+            "purpose": "source",
+            "archive_sha256": "d433b560678324541cbb2b320e87a6c3b984d48d7ea8ab950499c0d19e61ef44",
+            "members": [
+              "actual-sources.txt",
+              "build-provenance.txt",
+              "expected-sources.txt",
+              "source-hashes.diff",
+              "source-verification.txt"
+            ],
+            "source_status": "passed",
+            "sources": {
+              "count": 349,
+              "manifest_sha256": "77b4fb1123bdd54125a2b1b83b536b8f7d17030f6ac4e67399100788e38cac7c",
+              "pins": {
+                "commit": "76d2e6eaadf5835af81649144151b74c8b0ab01e",
+                "feature_source": "52ec67eabe387b4a9b4b112543c406dd5344f7ba",
+                "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                "compiler": "_MSC_VER_1310",
+                "run_attempt": "1",
+                "configuration": "Release"
+              }
+            },
+            "artifact": 15981659617
+          }
+        },
+        "Debug": {
+          "job": 146042316052,
+          "status": "completed",
+          "conclusion": "success",
+          "dll": {
+            "purpose": "dll",
+            "archive_sha256": "6db64d52d0788ca82af8882a3041f7d100bdad7f69cdb8f1e0f451a5bdf91cd1",
+            "members": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "CvGameCoreDLL.pdb",
+              "JustErrors.log",
+              "JustWarnings.log",
+              "output-checksums.txt"
+            ],
+            "msbuild_summary": [
+              "Build succeeded.",
+              "0 Warning(s)",
+              "0 Error(s)"
+            ],
+            "compiler_errors": [],
+            "builder_hashes_verified": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "CvGameCoreDLL.pdb",
+              "JustErrors.log",
+              "JustWarnings.log"
+            ],
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25186304,
+              "sha256": "03c0212c2f73cdce445306d9a58d81f12be2454dbc7be899e7063e6868602299"
+            },
+            "pdb": {
+              "size_bytes": 70609920,
+              "sha256": "67666f25e04b514e624c235b1de5b79229a5292153b420a57adb58c6965a348b"
+            },
+            "artifact": 15981743842
+          },
+          "source": {
+            "purpose": "source",
+            "archive_sha256": "1ee650c6421149ff83137829eafaa1cac37d5162216a670609c5e8815c6dd464",
+            "members": [
+              "actual-sources.txt",
+              "build-provenance.txt",
+              "expected-sources.txt",
+              "source-hashes.diff",
+              "source-verification.txt"
+            ],
+            "source_status": "passed",
+            "sources": {
+              "count": 349,
+              "manifest_sha256": "77b4fb1123bdd54125a2b1b83b536b8f7d17030f6ac4e67399100788e38cac7c",
+              "pins": {
+                "commit": "76d2e6eaadf5835af81649144151b74c8b0ab01e",
+                "feature_source": "52ec67eabe387b4a9b4b112543c406dd5344f7ba",
+                "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                "compiler": "_MSC_VER_1310",
+                "run_attempt": "1",
+                "configuration": "Debug"
+              }
+            },
+            "artifact": 15981634389
+          },
+          "debug_symbol_identity": {
+            "guid": "4a55ddd2-da31-4b8b-ad80-cc55fa4474ab",
+            "age": 1
+          }
+        }
+      },
+      "verified_both": true,
+      "published_head": "d300ca426aa280e53557cdcad5de274479fa0c53",
+      "native_status": "Verified MSVC 7.1 Release and Debug",
+      "merge_disposition": "Scoped source transfer candidate after in-game compatibility checks. No whole-overlay merge.",
+      "source_branch": "LeaderSpecificDynamicRankBonusDiplomacy",
+      "coverage": [
+        "CvPlayerAI serialized header and rank counter payload",
+        "Actual baseline v22 writer alignment, v23 rank codec and adjacent peacetime fields",
+        "Existing defaults, typed names and fractional arithmetic"
+      ],
+      "finding": {
+        "id": "DYNAMIC-RANK-PLAYERAI-COUNTER-STREAM-VERSION",
+        "summary": "The rank branch added MAX_PLAYERS ints without changing flag 22, shifting baseline v21/v22 fields. Use independent AI flag 23 and clear rather than read missing rank counters for flags below 23.",
+        "source": [
+          "https://github.com/SuperXANA/AdvCiv/blob/20e5099de2e94774e238fc9d33aded7732fd7e05/CvGameCoreDLL/CvPlayerAI.cpp#L23063-L23070",
+          "https://github.com/SuperXANA/AdvCiv/blob/20e5099de2e94774e238fc9d33aded7732fd7e05/CvGameCoreDLL/CvPlayerAI.cpp#L23233-L23237"
+        ],
+        "correction": [
+          "https://github.com/SuperXANA/AdvCiv/blob/52ec67eabe387b4a9b4b112543c406dd5344f7ba/CvGameCoreDLL/CvPlayerAI.cpp#L23065-L23070",
+          "https://github.com/SuperXANA/AdvCiv/blob/52ec67eabe387b4a9b4b112543c406dd5344f7ba/CvGameCoreDLL/CvPlayerAI.cpp#L23242-L23244"
+        ]
+      },
+      "focused_checks": "192 strict C++03 ASan/UBSan exact-fragment cases. Previous-reader control showed baseline shifts. Also reran 234 default, 22 typed threshold and 2,313,362 fraction checks.",
+      "remaining": "Old feature-v22 and baseline-v22 headers are indistinguishable. No automatic migration or cross-feature save compatibility claimed. Actual 1.14 save loading, rank gameplay and fresh feature save/reload untested.",
+      "report": "https://github.com/SuperXANA/AdvCiv/blob/d300ca426aa280e53557cdcad5de274479fa0c53/docs/reviews/dynamic-rank-save-version-2026-12-06.md"
+    },
+    "civic_scroll_team_resource_ui": {
+      "branch": "CivicScrollDraft-ChatGPT",
+      "parent": "1d0d20858aa6588d294d5310a721e1356587dcc3",
+      "user_source": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+      "feature": "80c8914a7b4e18a5bce2bbf9150bb20e82f6b284",
+      "candidate": "4033a4795a00b2ea528db4fb6666e0b19b129860",
+      "run": {
+        "id": 47636244883,
+        "html_url": "https://github.com/SuperXANA/AdvCiv/actions/runs/47636244883",
+        "head_sha": "4033a4795a00b2ea528db4fb6666e0b19b129860",
+        "head_branch": "CivicScrollDraft-ChatGPT",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      "configs": {
+        "Release": {
+          "job": 146039974906,
+          "status": "completed",
+          "conclusion": "success",
+          "dll": {
+            "purpose": "dll",
+            "archive_sha256": "cf5d0bac984ada7574bb79e39fa4edc9571a7e8489edb4d162b2d286e134803e",
+            "members": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "JustErrors.log",
+              "JustWarnings.log",
+              "output-checksums.txt"
+            ],
+            "msbuild_summary": [
+              "Build succeeded.",
+              "0 Warning(s)",
+              "0 Error(s)"
+            ],
+            "compiler_errors": [],
+            "builder_hashes_verified": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "JustErrors.log",
+              "JustWarnings.log"
+            ],
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6582272,
+              "sha256": "bbf6a999a744655bb326ae055e05f6f166675f33fda75d2caff159662a630f55"
+            },
+            "artifact": 15981674673
+          },
+          "source": {
+            "purpose": "source",
+            "archive_sha256": "3e1154861d04922dbe955bee8a9c319727a680840b165644402d5bd0ef485b74",
+            "members": [
+              "actual-sources.txt",
+              "build-provenance.txt",
+              "expected-sources.txt",
+              "source-hashes.diff",
+              "source-verification.txt"
+            ],
+            "source_status": "passed",
+            "sources": {
+              "count": 349,
+              "manifest_sha256": "1ff02eacd3ca00f329c047dc2edd8827c28883837bf477b6f00ae5935c8b5111",
+              "pins": {
+                "commit": "4033a4795a00b2ea528db4fb6666e0b19b129860",
+                "feature_source": "80c8914a7b4e18a5bce2bbf9150bb20e82f6b284",
+                "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                "compiler": "_MSC_VER_1310",
+                "run_attempt": "1",
+                "configuration": "Release"
+              }
+            },
+            "artifact": 15982750031
+          }
+        },
+        "Debug": {
+          "job": 146039975146,
+          "status": "completed",
+          "conclusion": "success",
+          "dll": {
+            "purpose": "dll",
+            "archive_sha256": "75c0aa4c46f58b5db8c5026b942b0fd0f6572f7ea0ce53209bcd45c8da12ee90",
+            "members": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "CvGameCoreDLL.pdb",
+              "JustErrors.log",
+              "JustWarnings.log",
+              "output-checksums.txt"
+            ],
+            "msbuild_summary": [
+              "Build succeeded.",
+              "0 Warning(s)",
+              "0 Error(s)"
+            ],
+            "compiler_errors": [],
+            "builder_hashes_verified": [
+              "Build.log",
+              "BuildTiming.log",
+              "CvGameCoreDLL.dll",
+              "CvGameCoreDLL.pdb",
+              "JustErrors.log",
+              "JustWarnings.log"
+            ],
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25243648,
+              "sha256": "a87d665d2bda7b8b0208bc73369e5242d96dd94b8cfe9ff9a42aa3a3adc9efee"
+            },
+            "pdb": {
+              "size_bytes": 70872064,
+              "sha256": "c93922c7a920617d881c1607e96cc6ddbc2da1e19a653aa5a3a41cc73173638f"
+            },
+            "artifact": 15982042810
+          },
+          "source": {
+            "purpose": "source",
+            "archive_sha256": "02337923d16e4ad5a3c0b673604ae352a811dd1f277d716af2e05b054b62d78b",
+            "members": [
+              "actual-sources.txt",
+              "build-provenance.txt",
+              "expected-sources.txt",
+              "source-hashes.diff",
+              "source-verification.txt"
+            ],
+            "source_status": "passed",
+            "sources": {
+              "count": 349,
+              "manifest_sha256": "1ff02eacd3ca00f329c047dc2edd8827c28883837bf477b6f00ae5935c8b5111",
+              "pins": {
+                "commit": "4033a4795a00b2ea528db4fb6666e0b19b129860",
+                "feature_source": "80c8914a7b4e18a5bce2bbf9150bb20e82f6b284",
+                "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+                "workflow_source": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+                "compiler": "_MSC_VER_1310",
+                "run_attempt": "1",
+                "configuration": "Debug"
+              }
+            },
+            "artifact": 15982137513
+          },
+          "debug_symbol_identity": {
+            "guid": "61af9c98-2f33-43a7-939f-1a855cd0139c",
+            "age": 1
+          }
+        }
+      },
+      "verified_both": true,
+      "published_head": "91313ffef8f64170cb6c33afdc6a4e62139d602a",
+      "native_status": "Verified MSVC 7.1 Release and Debug",
+      "merge_disposition": "Scoped source transfer candidate after in-game compatibility checks. No whole-overlay merge.",
+      "source_branch": "UniqueCivicsReligions",
+      "coverage": [
+        "Exact non-XANA CvTeam state and contact restorations",
+        "CvCity active-capital bonus UI invalidation",
+        "Existing civic withdrawal timer and player/game count codecs unchanged"
+      ],
+      "findings": [
+        {
+          "id": "CIVIC-OVERLAY-TEAM-BASELINE",
+          "summary": "Restored fair selection of eligible humans, live-only UWAI handoff, weighted opening-border history, and shared-war-success transfer.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/1d0d20858aa6588d294d5310a721e1356587dcc3/CvGameCoreDLL/CvTeam.cpp#L2505-L2518",
+            "https://github.com/SuperXANA/AdvCiv/blob/1d0d20858aa6588d294d5310a721e1356587dcc3/CvGameCoreDLL/CvTeam.cpp#L2371-L2374",
+            "https://github.com/SuperXANA/AdvCiv/blob/1d0d20858aa6588d294d5310a721e1356587dcc3/CvGameCoreDLL/CvTeam.cpp#L537-L548",
+            "https://github.com/SuperXANA/AdvCiv/blob/1d0d20858aa6588d294d5310a721e1356587dcc3/CvGameCoreDLL/CvTeam.cpp#L764-L777"
+          ]
+        },
+        {
+          "id": "CIVIC-OVERLAY-RESOURCE-UI-DIRTY",
+          "summary": "Restored resource help and globe-layer invalidation after active capital resource changes.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/1d0d20858aa6588d294d5310a721e1356587dcc3/CvGameCoreDLL/CvCity.cpp#L8503-L8520",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/80c8914a7b4e18a5bce2bbf9150bb20e82f6b284/CvGameCoreDLL/CvCity.cpp#L8520-L8526"
+        }
+      ],
+      "focused_checks": "356 deterministic member rolls, 4 leader conditions, alliance counter controls, 192 resource mutations. Previous source misselected 10 recipients and had the other omissions. Exact baseline substitution and earlier 500 civic stream-alignment fixtures passed.",
+      "remaining": "Live Civ IV mixed-team diplomacy, Permanent Alliances, cache transitions and UI refresh not verified. No claim about unrelated old overlay sections.",
+      "report": "https://github.com/SuperXANA/AdvCiv/blob/91313ffef8f64170cb6c33afdc6a4e62139d602a/docs/reviews/civic-scroll-baseline-team-ui-2026-12-06.md"
+    }
+  },
+  "non_suffix_ai_attribution_rechecked": {
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c"
+  },
+  "skip_status": "Documented skips retained. No current eligible native retry apart from the newly changed candidates. No Equus-related changes.",
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": false
+}
