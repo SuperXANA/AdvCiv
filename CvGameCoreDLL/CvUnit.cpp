@@ -6619,7 +6619,16 @@ int CvUnit::upgradePrice(UnitTypes eUnit) const
 		int iUpgradeCostModifier = GET_PLAYER(getOwner()).getUpgradeCostUnitCombatModifier(eCombatType);
 		if (iUpgradeCostModifier != 0)
 		{
-			iPrice += (iPrice * iUpgradeCostModifier / 100);
+			// XANA: 12-06-2026 Bound the final unit-combat upgrade quote (ChatGPT)
+			// Keep the percentage operation's truncation and narrow only the final quote.
+			__int64 const iModifiedPrice = iPrice +
+					static_cast<__int64>(iPrice) * iUpgradeCostModifier / 100;
+			if (iModifiedPrice <= 0)
+				return 0;
+			if (iModifiedPrice >= MAX_INT)
+				return MAX_INT;
+			iPrice = static_cast<int>(iModifiedPrice);
+			// XANA: 12-06-2026 Bound the final unit-combat upgrade quote (ChatGPT)
 		}
 	}
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
