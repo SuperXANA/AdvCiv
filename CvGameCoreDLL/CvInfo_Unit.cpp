@@ -2329,7 +2329,9 @@ bool CvPromotionInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&m_pbFeatureDoubleMove, "FeatureDoubleMoves", GC.getNumFeatureInfos());
 	pXML->SetVariableListTagPair(&m_pbUnitCombat, "UnitCombats", GC.getNumUnitCombatInfos());
 	// XANA: 11-15-2025 Promotion HP Changes
-	pXML->GetChildXmlValByName(&m_iMaxHPValueChange, "iMaxHPValueChange");
+	// XANA: 12-06-2026 Default absent promotion HP modifier to zero (ChatGPT)
+	pXML->GetChildXmlValByName(&m_iMaxHPValueChange, "iMaxHPValueChange", 0);
+	// XANA: 12-06-2026 Default absent promotion HP modifier to zero (ChatGPT)
 	// XANA: 11-15-2025 Promotion HP Changes
 
 	return true;
