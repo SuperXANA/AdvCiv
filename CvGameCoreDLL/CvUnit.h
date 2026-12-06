@@ -1101,6 +1101,11 @@ public:
 	// XANA: 11-15-2025 Promotion HP Changes
 	
 protected:
+	// XANA: 12-06-2026 Preserve promotion HP survival through conversion (ChatGPT)
+	bool hasPromotionMaxHPLossSurvival() const;
+	bool resolveLethalMaxHPLoss(int iOldMaxHP, int iDamage);
+	// XANA: 12-06-2026 Preserve promotion HP survival through conversion (ChatGPT)
+
 	// <advc.003u>
 	CvUnit();
 	/*  Subclasses need to call these two init functions; not called by base.

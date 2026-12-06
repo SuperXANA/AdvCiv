@@ -486,6 +486,10 @@ void CvUnitAI::AI_promote()
 
 	/*	K-Mod. A quick check to see if we can rule out all promotions in one hit,
 		before we go through them one by one. */
+	// XANA: 12-06-2026 Skip lethal AI promotion choices (ChatGPT)
+	if (isDelayedDeath())
+		return;
+	// XANA: 12-06-2026 Skip lethal AI promotion choices (ChatGPT)
 	if (!isPromotionReady())
 		return; // can't get any normal promotions. (see CvUnit::canPromote)
 	// K-Mod end
@@ -495,6 +499,22 @@ void CvUnitAI::AI_promote()
 	{
 		if (canPromote(eLoopPromotion))
 		{
+			// XANA: 12-06-2026 Skip lethal AI promotion choices (ChatGPT)
+			CvPromotionInfo const& kPromotion = GC.getInfo(eLoopPromotion);
+			int const iHPChange = kPromotion.getMaxHPValueChange();
+			if (iHPChange < 0 && getDamage() > 0)
+			{
+				__int64 const iRawMaxHP = static_cast<__int64>(GC.getMAX_HIT_POINTS()) +
+						getMaxHPValueModifier() + iHPChange;
+				__int64 const iNewMaxHP = std::max(static_cast<__int64>(1), iRawMaxHP);
+				if (iNewMaxHP < maxHitPoints() &&
+					getDamage() - promotionHeal(eLoopPromotion) >= iNewMaxHP &&
+					!kPromotion.isSurviveMaxHPLoss() && !hasPromotionMaxHPLossSurvival())
+				{
+					continue;
+				}
+			}
+			// XANA: 12-06-2026 Skip lethal AI promotion choices (ChatGPT)
 			int iValue = AI_promotionValue(eLoopPromotion);
 			if (iValue > iBestValue)
 			{

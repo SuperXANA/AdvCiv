@@ -376,7 +376,10 @@ void CvUnit::convert(CvUnit* pUnit)
 	}
 
 	setGameTurnCreated(pUnit->getGameTurnCreated());
-	setDamage(pUnit->getDamage());
+	// XANA: 12-06-2026 Preserve promotion HP survival through conversion (ChatGPT)
+	if (!resolveLethalMaxHPLoss(pUnit->maxHitPoints(), pUnit->getDamage()))
+		setDamage(pUnit->getDamage());
+	// XANA: 12-06-2026 Preserve promotion HP survival through conversion (ChatGPT)
 	setMoves(pUnit->getMoves());
 
 	setLevel(pUnit->getLevel());
@@ -10481,20 +10484,31 @@ void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 
 	//update graphics
 	gDLL->getEntityIFace()->updatePromotionLayers(getEntity());
-	int const iMaxHP = maxHitPoints();
-	if (iMaxHP < iOldMaxHP && getDamage() >= iMaxHP && !isDelayedDeath())
-	{
-		FOR_EACH_ENUM(Promotion)
-		{
-			if (isHasPromotion(eLoopPromotion) && GC.getInfo(eLoopPromotion).isSurviveMaxHPLoss())
-			{
-				setDamage(iMaxHP - 1);
-				return;
-			}
-		}
-		setDamage(iMaxHP);
-	}
+	// XANA: 12-06-2026 Preserve promotion HP survival through conversion (ChatGPT)
+	resolveLethalMaxHPLoss(iOldMaxHP, getDamage());
 }
+
+
+bool CvUnit::hasPromotionMaxHPLossSurvival() const
+{
+	FOR_EACH_ENUM(Promotion)
+	{
+		if (isHasPromotion(eLoopPromotion) && GC.getInfo(eLoopPromotion).isSurviveMaxHPLoss())
+			return true;
+	}
+	return false;
+}
+
+
+bool CvUnit::resolveLethalMaxHPLoss(int iOldMaxHP, int iDamage)
+{
+	int const iMaxHP = maxHitPoints();
+	if (iMaxHP >= iOldMaxHP || iDamage < iMaxHP || isDelayedDeath())
+		return false;
+	setDamage(hasPromotionMaxHPLossSurvival() ? iMaxHP - 1 : iMaxHP);
+	return true;
+}
+// XANA: 12-06-2026 Preserve promotion HP survival through conversion (ChatGPT)
 
 
 int CvUnit::getSubUnitCount() const
