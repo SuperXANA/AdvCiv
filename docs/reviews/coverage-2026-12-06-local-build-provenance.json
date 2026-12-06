@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-06",
+  "extends": {
+    "commit": "694a93c32446f9a464b84ea5acc322432ecc121b",
+    "path": "docs/reviews/coverage-2026-12-06-uwai-and-hp-native-followup.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "live_source_ref_delta": [],
+  "branch_updates": {
+    "PromotionHPDraft-ChatGPT": {
+      "remote_head": "0931df68642a609ecebdf40d95d39e1e863c1ba3",
+      "reviewed_source_sha": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+      "coverage": "Checked existing local Release build provenance against remote feature head and actual DLL-source diff. No new mechanic review.",
+      "local_run": "local-20261206204105",
+      "tested_commit": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+      "msbuild_summary": "Build succeeded, 0 warnings, 0 errors.",
+      "dll_sha256": "586f9131ab0b97e6e9490eb3032f6fcccc68b5d5346828bf540296c884c76f71",
+      "disposition": "Baseline only. Local branch label does not identify the compiled source. Do not use this DLL as Promotion HP validation. Prior feature-specific validation stands."
+    }
+  },
+  "stop_gate_satisfied": false
+}
