@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-06",
+  "repository": "SuperXANA/AdvCiv",
+  "extends": {
+    "commit": "0a25133c34792bf1775f2da42ae7db36af61aa71",
+    "path": "docs/reviews/coverage-2026-12-06-observer-advance.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "inventory_count": 84,
+  "live_ref_comparison": {
+    "prior_commit": "694a93c32446f9a464b84ea5acc322432ecc121b",
+    "prior_path": "docs/reviews/coverage-2026-12-06-uwai-and-hp-native-followup.json",
+    "delta": {
+      "ObserverMCP-ParallelValidation-ChatGPT": {
+        "prior": "ddfdc1f3dd922a6f9459e37d2e4ba65b52b068ae",
+        "current": "0a25133c34792bf1775f2da42ae7db36af61aa71"
+      },
+      "PortalMist-ChatGPT": {
+        "prior": "662c1bdf76b31f423f5ae35dd2f4f37595b453ad",
+        "current": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01"
+      }
+    }
+  },
+  "branch_updates": {
+    "PortalMist-ChatGPT": {
+      "reviewed_source_sha": "662c1bdf76b31f423f5ae35dd2f4f37595b453ad",
+      "ai_source_sha": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "published_head": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+      "coverage": "Portal-only triggers requesting a city and plot, their live link and city-score filtering, and supplied location constraints. No Equus, XML, save format, trade, or ordinary trigger changes.",
+      "findings": [
+        {
+          "id": "PORTAL-LETTER-CITY-PLOT-MISMATCH",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/662c1bdf76b31f423f5ae35dd2f4f37595b453ad/CvGameCoreDLL/CvPlayer.cpp#L15373-L15388",
+          "issue": "Choosing a city first can waste an eligible letter, exclude a linked mist beyond the workable radius, or pair a mist in overlapping radii with the wrong city.",
+          "resolution": "Enumerate registered plots through CvPlot::canTrigger, group by live managing city, score eligible cities, then select a plot for the chosen city. Keep the existing equal-score draw across cities and explicit location constraints."
+        },
+        {
+          "id": "PORTAL-EVENT-FEATURE-INDEX-BOUND",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/82a13ae831e5f1f8239bdcc6c2a225043bd32b01/CvGameCoreDLL/CvPlayer.cpp#L15357-L15370",
+          "issue": "A malformed raw feature ordinal must not index the global feature table in the new dispatch predicate.",
+          "resolution": "Check the integer bounds before converting to FeatureTypes and looking up the info. This guard does not rewrite the generic trigger XML loader or weight calculation."
+        }
+      ],
+      "focused_checks": "All six Portal test scripts passed. The extracted strict C++03/UBSan location regression covers distant mist, overlapping radii, live disruption, missing city, scores and ties, explicit parameters, and fallback paths. The bounds regression failed against the first candidate as expected.",
+      "native_status": "Verified full local Windows Release and Debug with MSVC 7.1. No GitHub Actions build was dispatched.",
+      "verified_final_runs": [
+        {
+          "tested_commit": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+          "configuration": "Release",
+          "local_run": "local-20261206230938",
+          "github_actions_run": null,
+          "runner": "civ4-build-runner",
+          "local_artifact_directory": "PortalMist-ChatGPT_82a13ae831e5f1f8239bdcc6c2a225043bd32b01_Release_runlocal-20261206230938-1",
+          "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+          "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+          "compiler_probe": "_MSC_VER_1310",
+          "source_count": 353,
+          "windows_manifest_sha256": "13f2b4ac8d5cbd9d802d9c016613f8cd6895df2ad207dd181c424b8f457c2b18",
+          "all_root_blobs_match_pinned_git": true,
+          "msbuild": {
+            "rebuild": true,
+            "warnings": 0,
+            "errors": 0,
+            "elapsed": "00:04:16.42",
+            "log_sha256": "19783bf2e77e5ebfaf8e776c97e3ffe620cdd65102e6a7960a0c838ef65271a8"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "sha256": "d4bbe92e5473e0e91f1109d3c45dbd7c24d47416c0b44036bf3ffe793e540b0a",
+            "size_bytes": 6606848,
+            "windows_checksum_verified": true
+          }
+        },
+        {
+          "tested_commit": "82a13ae831e5f1f8239bdcc6c2a225043bd32b01",
+          "configuration": "Debug",
+          "local_run": "local-20261206230930",
+          "github_actions_run": null,
+          "runner": "civ4-build-runner-2",
+          "local_artifact_directory": "PortalMist-ChatGPT_82a13ae831e5f1f8239bdcc6c2a225043bd32b01_Debug_runlocal-20261206230930-1",
+          "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+          "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+          "compiler_probe": "_MSC_VER_1310",
+          "source_count": 353,
+          "windows_manifest_sha256": "13f2b4ac8d5cbd9d802d9c016613f8cd6895df2ad207dd181c424b8f457c2b18",
+          "all_root_blobs_match_pinned_git": true,
+          "msbuild": {
+            "rebuild": true,
+            "warnings": 0,
+            "errors": 0,
+            "elapsed": "00:04:09.59",
+            "log_sha256": "aec2f4fa295c39eb5501db232f333f28b9ed20d3f220acae950a12a637f38204"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "sha256": "e22647394fe2e9f39d295ba268dd7f962c47dbbd59a8bf796ab59a7f450cee99",
+            "size_bytes": 25358336,
+            "windows_checksum_verified": true
+          },
+          "pdb": {
+            "sha256": "26e9849dcadf1d384cf5e29b3ce88675b151b9d27bc4f8912bf1b3ed0d1fb4bc",
+            "size_bytes": 70986752,
+            "windows_checksum_verified": true
+          }
+        }
+      ],
+      "superseded_initial_runs": [
+        {
+          "tested_commit": "be2808e047c64fbb6590d8be8b61b454b63eac3b",
+          "configuration": "Release",
+          "local_run": "local-20261206230503",
+          "github_actions_run": null,
+          "runner": "civ4-build-runner",
+          "local_artifact_directory": "PortalMist-ChatGPT_be2808e047c64fbb6590d8be8b61b454b63eac3b_Release_runlocal-20261206230503-1",
+          "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+          "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+          "compiler_probe": "_MSC_VER_1310",
+          "source_count": 353,
+          "windows_manifest_sha256": "fcfcb1ed84971a275bff34ca4a4093cfe863d6dd3178b40b6ac3deda648c5f7b",
+          "all_root_blobs_match_pinned_git": true,
+          "msbuild": {
+            "rebuild": true,
+            "warnings": 0,
+            "errors": 0,
+            "elapsed": "00:04:17.10",
+            "log_sha256": "5c1834428213868389df8618ababfec586faec74a23d6ddd7c511a8f4f3027a2"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "sha256": "2c363fe58a87d346c6aaeb8631c7eab9f47dd677027e817f0ccbcaea2c595235",
+            "size_bytes": 6606848,
+            "windows_checksum_verified": true
+          }
+        },
+        {
+          "tested_commit": "be2808e047c64fbb6590d8be8b61b454b63eac3b",
+          "configuration": "Debug",
+          "local_run": "local-20261206230502",
+          "github_actions_run": null,
+          "runner": "civ4-build-runner-2",
+          "local_artifact_directory": "PortalMist-ChatGPT_be2808e047c64fbb6590d8be8b61b454b63eac3b_Debug_runlocal-20261206230502-1",
+          "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+          "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+          "compiler_probe": "_MSC_VER_1310",
+          "source_count": 353,
+          "windows_manifest_sha256": "fcfcb1ed84971a275bff34ca4a4093cfe863d6dd3178b40b6ac3deda648c5f7b",
+          "all_root_blobs_match_pinned_git": true,
+          "msbuild": {
+            "rebuild": true,
+            "warnings": 0,
+            "errors": 0,
+            "elapsed": "00:04:09.20",
+            "log_sha256": "59fe73ad3363776e32ffe77539813706c75561151a2285aa1ab266fa125960ab"
+          },
+          "dll": {
+            "format": "PE32 x86 DLL",
+            "sha256": "27b2f0570e50a568faa33b1660ab1acc9a60c6e17b24f59f0227d0f4fd64f55d",
+            "size_bytes": 25358336,
+            "windows_checksum_verified": true
+          },
+          "pdb": {
+            "sha256": "ba08a8d0042b7740247bf431b98f4c453da2f9231edd4bcb70d8543cf3511f9e",
+            "size_bytes": 70986752,
+            "windows_checksum_verified": true
+          }
+        }
+      ],
+      "remaining": "No live Civ IV session. A gameplay check needs an active portal source, a linked mist outside a city radius, and a check that the letter and culture choice resolve to the managing city and do not select a disrupted link."
+    }
+  },
+  "retained_skips": {
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "Unchanged README-only source, no DLL implementation to validate."
+    },
+    "other": "Previous authored-data and FFH CvPlot size/incomplete-integration skips remain unchanged."
+  },
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": true,
+  "stop_gate_scope": "No additional eligible changed source, recorded review handoff, or known retry remains after reconciling all live heads and completing these checks. This does not certify gameplay or the documented skips."
+}
