@@ -16333,14 +16333,23 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 			}
 		}
 		// XANA: 05-11-2025 City Bonus Diplomacy Modifier
-		FOR_EACH_ENUM(Bonus)
+		// XANA: 12-06-2026 City Bonus Attitude Tooltip Visibility and Text Lookup
+		if (!bObscurePersonality)
 		{
-			appendToAttitudeBreakdownWithExtraDescription(szBreakdown, iPass,
-					kPlayer.AI_getBonusPreferenceAttitude(eTargetPlayer, eLoopBonus), iTotal,
-					"TXT_KEY_MISC_ATTITUDE_FAVORED_BONUS",
-					"TXT_KEY_MISC_ATTITUDE_DISFAVORED_BONUS",
-					GC.getInfo(eLoopBonus).getDescription());
+			FOR_EACH_ENUM(Bonus)
+			{
+				int const iModifier = kPlayer.AI_getBonusPreferenceAttitude(eTargetPlayer, eLoopBonus);
+				// Resolve the resource name only for a line this pass will display.
+				if ((iPass == 0) ? (iModifier > 0) : (iModifier < 0))
+				{
+					appendToAttitudeBreakdownWithExtraDescription(szBreakdown, iPass,
+							iModifier, iTotal, "TXT_KEY_MISC_ATTITUDE_FAVORED_BONUS",
+							"TXT_KEY_MISC_ATTITUDE_DISFAVORED_BONUS",
+							GC.getInfo(eLoopBonus).getDescription());
+				}
+			}
 		}
+		// XANA: 12-06-2026 City Bonus Attitude Tooltip Visibility and Text Lookup
 		// XANA: 05-11-2025 City Bonus Diplomacy Modifier
 		// advc.sha: Moved down along with WarAttitude (see below); keep these together.
 		appendToAttitudeBreakdown(szBreakdown, iPass,
