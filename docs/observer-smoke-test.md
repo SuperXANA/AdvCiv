@@ -165,6 +165,11 @@ For a complete manual scenario:
 2. At the advance stage, advance enough turns for a changed value. Independently
    read the resulting turn and supply its evidence. Pause autoplay at the
    intended checkpoint so the expected value is observable.
+   <!-- XANA: 2026-12-06 ObserverMCP - advance reference matching -->
+   The reference must match a snapshot strictly later than the checkpoint's
+   baseline turn. A late-arriving frame from the baseline turn can count
+   toward collection but cannot satisfy the reference.
+   <!-- XANA: 2026-12-06 ObserverMCP - advance reference matching end -->
 3. At the reload stage, reload the earlier saved game. Confirm the operation
    completed and independently check the loaded turn. Include the action flag:
 

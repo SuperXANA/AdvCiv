@@ -278,15 +278,18 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
             if kind in ("advance", "reload"):
                 samples = [(index, item) for index, item in samples
                            if (item["game_session"]["id"] == baseline["game_session"]["id"]) == (kind == "advance")]
-            matched = [(index, item) for index, item in samples
+            # XANA: 2026-12-06 ObserverMCP - match the advanced turn, not a trailing baseline frame
+            reference_samples = samples
+            if kind == "advance":
+                baseline_turn = baseline["game_session"]["world_instance"]["state"]["game_turn"]
+                reference_samples = [(index, item) for index, item in samples
+                                     if item["game_session"]["world_instance"]["state"]["game_turn"] > baseline_turn]
+            matched = [(index, item) for index, item in reference_samples
                        if expected is None or item["game_session"]["world_instance"]["state"]["game_turn"] == expected]
             eofs = [event for event in capture.eofs if event["event_id"] > start["event_id"]
                     and event["connection_id"] == connection]
             ready = bool(eofs) if kind == "shutdown" else (len(samples) >= stage.get("min_snapshots", 1) and bool(matched))
-            if kind == "advance":
-                ready = ready and any(item["game_session"]["world_instance"]["state"]["game_turn"] >
-                                      baseline["game_session"]["world_instance"]["state"]["game_turn"]
-                                      for _, item in samples)
+            # XANA: 2026-12-06 ObserverMCP - advanced turn reference end
             if ready or capture.fatal or (tunnel is not None and tunnel.poll() is not None) or time.monotonic() >= deadline:
                 break
             capture.changed.wait(min(0.1, max(0, deadline - time.monotonic())))
@@ -313,12 +316,16 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
     if expected is None:
         check(checks, name + ".expected_turn", "not_run", "no independent game_turn reference supplied", **common)
     else:
+        # XANA: 2026-12-06 ObserverMCP - clarify advance reference failure
+        missing_reference = ("expected later turn was not observed" if kind == "advance" else
+                             "expected turn was not observed")
         check(checks, name + ".expected_turn", "passed" if matched else ("failed" if samples else "not_run"),
-              "matched independently supplied game_turn" if matched else "expected turn was not observed",
+              "matched independently supplied game_turn" if matched else missing_reference,
               expected_turn=expected, source=source,
               observed_turns=[item["game_session"]["world_instance"]["state"]["game_turn"]
                               for _, item in samples],
               matching_snapshot_indices=[index for index, _ in matched], **common)
+        # XANA: 2026-12-06 ObserverMCP - advance reference failure end
     if kind == "advance":
         turns = [baseline["game_session"]["world_instance"]["state"]["game_turn"]]
         turns += [item["game_session"]["world_instance"]["state"]["game_turn"] for _, item in samples]

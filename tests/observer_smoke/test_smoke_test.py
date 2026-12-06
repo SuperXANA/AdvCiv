@@ -280,6 +280,32 @@ class SmokeRunnerTests(unittest.TestCase):
         self.assertEqual(statuses(result)["advance.turn_advance"], "failed")
         self.assertEqual(result["exit_code"], 1)
 
+    # XANA: 2026-12-06 ObserverMCP - stale advance reference regression
+    def test_trailing_baseline_frame_cannot_match_advanced_turn(self):
+        def player_frame(identifier, capture_id, turn, index):
+            item = snapshot(identifier, turn=turn)
+            state(item).update(capture_id=capture_id, player_count=2, player_index=index)
+            state(item)["players"][0]["id"] = index
+            return (json.dumps(item, separators=(",", ":")) + "\n").encode("ascii")
+
+        def hook(item, capture, checkpoint):
+            if item["kind"] == "observe":
+                self.producer.connect(capture)
+                self.producer.send(capture, player_frame(1, 1, 42, 0), expected_count=1)
+            else:
+                self.producer.send(capture, player_frame(2, 1, 42, 1) +
+                                   player_frame(3, 2, 43, 0) + player_frame(4, 2, 43, 1),
+                                   expected_count=4)
+
+        result = self.run_plan([stage(), stage("advance", "advance", timeout=0.1,
+                                              expected_turn=42, min_snapshots=3)], hook)
+        checks = statuses(result)
+        self.assertEqual(checks["advance.collection"], "passed")
+        self.assertEqual(checks["advance.turn_advance"], "passed")
+        self.assertEqual(checks["advance.expected_turn"], "failed")
+        self.assertEqual(result["exit_code"], 1)
+    # XANA: 2026-12-06 ObserverMCP - stale advance reference regression end
+
     def test_overflowed_checkpoint_window_cannot_pass_full_advance_continuity(self):
         def hook(item, capture, checkpoint):
             if item["kind"] == "observe":
