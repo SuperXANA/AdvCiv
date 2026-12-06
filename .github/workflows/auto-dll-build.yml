@@ -153,7 +153,7 @@ jobs:
           
           # YAML automatically preserves this string exactly as written
           # add feature commit SHA here
-          FEATURE_COMMIT_SHA: 0de285e7ff13b4e9fea733cb603fc2d84ac0cc88
+          FEATURE_COMMIT_SHA: 52ec67eabe387b4a9b4b112543c406dd5344f7ba
           
           # YAML automatically preserves this string exactly as written
           # add workflow commit SHA here
