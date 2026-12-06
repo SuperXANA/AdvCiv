@@ -7,3 +7,14 @@ The [previous location selector](https://github.com/SuperXANA/AdvCiv/blob/82a13a
 The loader now validates the expected canonical feature name after an integer bounds check. Literal `NONE` remains a valid bare-plot requirement. An invalid token leaves a distinct invalid entry, rather than removing a restriction or matching bare plots, and is diagnosed during XML loading. Invalid requirements return zero weight, including mandatory events, and return NULL on direct construction before location selection. Valid mixed lists and the managing-city selector are unchanged.
 
 The strict C++03/UBSan exact-source fixture exercised both foreign ordinals, unknown keys, mandatory and direct paths, ordinary valid/mixed features, and explicit NONE. It also checked the installed stock lists containing seven NONE entries and thirteen typed entries. No XML assets, save fields, or map code changed. No live Civ IV, malformed XDR installation, or Portal gameplay was exercised.
+
+The initial [native attempt](https://github.com/SuperXANA/AdvCiv/actions/runs/47716787087) at `3b703dd097f55e6b2e722122799bcea74732e927` failed in both configurations. The extracted MSBuild logs report C2027 for incomplete `CvFeatureInfo` and C2228 at `CvInfo_RandomEvent.cpp:1638`. This was a missing declaration dependency, not a Boost object-size check. [`d0af66e5`](https://github.com/SuperXANA/AdvCiv/commit/d0af66e5989653e2be2cd29d35929b249fe3bff9) adds the defining `CvInfo_Terrain.h` include. [Release failure archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47716787087/artifacts/16015543762) · [Debug failure archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47716787087/artifacts/16016127175)
+
+## Native validation
+
+Exact [tested commit 82ba86a0271edd968d2b8d00974bdd1027339306](https://github.com/SuperXANA/AdvCiv/commit/82ba86a0271edd968d2b8d00974bdd1027339306) passed the pinned full MSVC 7.1 [run 47717781534](https://github.com/SuperXANA/AdvCiv/actions/runs/47717781534). Both extracted MSBuild logs report zero warnings and errors. Both 353-file source manifests matched the pinned inputs, and the Debug PDB matched its DLL.
+
+| Configuration | DLL and MSBuild log | Source diagnostics |
+|---|---|---|
+| Release | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47717781534/artifacts/16016308722) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47717781534/artifacts/16016368469) |
+| Debug | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47717781534/artifacts/16015433699) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47717781534/artifacts/16015468493) |
