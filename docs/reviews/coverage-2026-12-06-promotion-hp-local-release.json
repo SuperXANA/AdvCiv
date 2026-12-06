@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-06",
+  "extends": {
+    "commit": "13837be35b576ba5f9e90201c975b9dd984d5251",
+    "path": "docs/reviews/coverage-2026-12-06-local-build-provenance.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "branch_updates": {
+    "PromotionHPDraft-ChatGPT": {
+      "reviewed_source_sha": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+      "remote_head": "0931df68642a609ecebdf40d95d39e1e863c1ba3",
+      "coverage": "Local script end-to-end native validation of the exact published feature head. No new gameplay changes or findings.",
+      "native": {
+        "tested_commit": "0931df68642a609ecebdf40d95d39e1e863c1ba3",
+        "runner": "civ4-build-runner",
+        "local_run": "local-20261206211309",
+        "github_actions_run": null,
+        "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+        "configuration": "Release",
+        "compiler_probe": "_MSC_VER_1310",
+        "build_log_sha256": "c5585da1fbfdd9db460ee048cfb911dc67f1e761d02333f4b50aaf2e8a81788a",
+        "msbuild": {
+          "rebuild": true,
+          "elapsed": "00:03:44.21",
+          "warnings": 0,
+          "errors": 0
+        },
+        "sources": {
+          "root_count": 349,
+          "windows_manifest_sha256": "da34bfe490c635f2df99d5a6f48a0d496daa1cb9da2d30bf35aadb9802a8a6aa",
+          "independent_git_blob_comparison": "All names and SHA-256 hashes matched the pinned Git tree. Baseline root files retained.",
+          "transferred_feature_files": [
+            "ACOText.cpp",
+            "CombatOdds.cpp",
+            "CvGameTextMgr.cpp",
+            "CvInfo_Unit.cpp",
+            "CvInfo_Unit.h",
+            "CvUnit.cpp",
+            "CvUnit.h",
+            "CvUnitAI.cpp"
+          ]
+        },
+        "local_artifact_directory": "PromotionHPDraft-ChatGPT_0931df68642a609ecebdf40d95d39e1e863c1ba3_Release_runlocal-20261206211309-1",
+        "dll": {
+          "format": "PE32 x86 DLL",
+          "size_bytes": 6569984,
+          "sha256": "980a40926b6e815454e29ed60578a3b137aeac130fc4336c3acebd5e2a992478",
+          "windows_checksum_verified": true
+        }
+      },
+      "focused_checks": "Ten AI selector cases and 13,536 conversion cases passed.",
+      "qualification": "This run validates Release only. No Debug or live Civ IV session was run. No GitHub workflow was dispatched."
+    }
+  },
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": false
+}
