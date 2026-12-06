@@ -2,10 +2,10 @@
 """Compile the actual equipment trade rule functions against small stubs and
 check their behaviour.
 
-Covers the armory and AI rule functions plus the validation prefix of
-CvDeal::addTradeItems, using the real trade-list implementation. The check
-substitutes a sentinel for the side-effecting remainder of addTradeItems.
-Info loading, the trade screen and AI negotiation are not tested here.
+Covers the armory, AI willingness and proposal selection functions plus the
+validation prefix of CvDeal::addTradeItems, using the real trade lists.
+Extracts the leader threshold accessor alongside the AI rules. XML loading,
+final counterproposal terms and deal effects are outside this fixture.
 """
 import argparse
 from pathlib import Path
@@ -15,7 +15,7 @@ import tempfile
 
 args = argparse.ArgumentParser(description=__doc__)
 args.add_argument('--source-root', type=Path, default=Path(__file__).resolve().parents[2])
-args.add_argument('--case', choices=('rules', 'armory', 'deal'))
+args.add_argument('--case', choices=('rules', 'armory', 'deal', 'personality'))
 options = args.parse_args()
 source_root = options.source_root / 'CvGameCoreDLL'
 
@@ -32,6 +32,11 @@ player = (source_root / 'CvPlayer.cpp').read_text(encoding='latin-1')
 header = (source_root / 'CvPlayer.h').read_text(encoding='latin-1')
 ai = (source_root / 'CvPlayerAI.cpp').read_text(encoding='latin-1')
 deal = (source_root / 'CvDeal.cpp').read_text(encoding='latin-1')
+leader = (source_root / 'CvInfo_Civilization.cpp').read_text(encoding='latin-1')
+leader_header = (source_root / 'CvInfo_Civilization.h').read_text(encoding='latin-1')
+has_personality = 'AI_equipmentReceiveTrade(' in ai
+if options.case == 'personality' and not has_personality:
+    args.error('this source revision has no equipment personality methods')
 methods = '\n'.join(
     [method(player, s) for s in [
         'void CvPlayer::changeEquipmentCount(EquipmentTypes',
@@ -41,6 +46,13 @@ methods = '\n'.join(
     [method(ai, s) for s in [
         'int CvPlayerAI::AI_equipmentTradeVal(EquipmentTypes',
         'DenialTypes CvPlayerAI::AI_equipmentTrade(EquipmentTypes']])
+if has_personality:
+    methods += '\n' + '\n'.join([method(ai, s) for s in [
+        'DenialTypes CvPlayerAI::AI_equipmentReceiveTrade(EquipmentTypes',
+        'int CvPlayerAI::AI_equipmentTradePriority(EquipmentTypes',
+        'bool CvPlayerAI::AI_checkEquipmentTradeAttitude(PlayerTypes',
+        'bool CvPlayerAI::AI_proposeEquipmentTrade(PlayerTypes']] +
+    [method(leader, 'AttitudeTypes CvLeaderHeadInfo::getEquipmentRefuseAttitudeThreshold(')])
 
 preflight = 'bool canAccommodateEquipmentTrades('
 # Optional for negative controls against versions before this helper existed.
@@ -58,11 +70,15 @@ stub = r'''
 enum EquipmentTypes { NO_EQUIPMENT = -1, EQ_A, EQ_B, EQ_C, NUM_EQ };
 enum PlayerTypes { NO_PLAYER = -1, P0, P1, P2, NUM_P, MAX_PLAYERS = NUM_P };
 enum TeamTypes { NO_TEAM = -1, T0, T1, T2 };
-enum AttitudeTypes { ATT_FURIOUS, ATT_ANNOYED, ATT_CAUTIOUS, ATT_PLEASED, ATT_FRIENDLY };
+enum AttitudeTypes { NO_ATTITUDE = -1, ATT_FURIOUS, ATT_ANNOYED, ATT_CAUTIOUS, ATT_PLEASED, ATT_FRIENDLY };
 enum DenialTypes { NO_DENIAL = -1, DENIAL_UNKNOWN, DENIAL_ATTITUDE, DENIAL_NO_GAIN, DENIAL_WORST_ENEMY };
 #define FAssert(x) ((void)0)
 #define FAssertMsg(x, message) ((void)0)
 #define MAX_SHORT SHRT_MAX
+#define MAX_INT INT_MAX
+#define FOR_EACH_ENUM(Equipment) \
+    for (EquipmentTypes eLoopEquipment = EQ_A; eLoopEquipment < NUM_EQ; \
+         eLoopEquipment = (EquipmentTypes)(eLoopEquipment + 1))
 int g_errors = 0;
 #define FErrorMsg(x) (++g_errors)
 #define SAFE_DELETE(p) do { delete (p); (p) = NULL; } while (false)
@@ -94,12 +110,17 @@ struct TradeData {
 // The native macro relies on MSVC accepting a comma expression ending in NULL.
 // Keep its advance-before-body behavior, with an explicit pointer for GCC.
 #undef FOR_EACH_TRADE_ITEM_VAR2
+#undef FOR_EACH_TRADE_ITEM
 #define FOR_EACH_TRADE_ITEM_VAR2(item, list) \
     CLLNode<TradeData>* pANON_LINKLIST_NODE = (list).head(); \
     for (TradeData* item = NULL; \
          pANON_LINKLIST_NODE != NULL && \
          ((item = &pANON_LINKLIST_NODE->m_data), true) && \
          (pANON_LINKLIST_NODE = CLinkList<TradeData>::static_next(pANON_LINKLIST_NODE), true); )
+#define FOR_EACH_TRADE_ITEM(list) \
+    for (CLLNode<TradeData> const* pNode = (list).head(); pNode != NULL; \
+         pNode = CLinkList<TradeData>::static_next(pNode)) \
+        for (TradeData const* pItem = &pNode->m_data; pItem != NULL; pItem = NULL)
 struct CvEquipmentInfo {
     bool trade, personal; int value;
     CvEquipmentInfo() : trade(true), personal(false), value(100) {}
@@ -107,12 +128,21 @@ struct CvEquipmentInfo {
     bool isPersonalWeapon() const { return personal; }
     int getAITradeValue() const { return value; }
 };
-struct Leader { int threshold; int getStrategicBonusRefuseAttitudeThreshold() const { return threshold; } };
+struct CvLeaderHeadInfo {
+    AttitudeTypes strategic;
+    @EQUIPMENT_LEADER_FIELDS@
+    CvLeaderHeadInfo() : strategic(ATT_ANNOYED),
+        @EQUIPMENT_LEADER_INITIALIZERS@ {}
+    AttitudeTypes getStrategicBonusRefuseAttitudeThreshold() const { return strategic; }
+    AttitudeTypes getEquipmentRefuseAttitudeThreshold(int, AttitudeTypes) const;
+    @EQUIPMENT_RESERVE_GETTER@
+    @EQUIPMENT_SUPPLY_GETTER@
+};
 struct Globals {
-    CvEquipmentInfo eq[NUM_EQ]; Leader leader;
+    CvEquipmentInfo eq[NUM_EQ]; CvLeaderHeadInfo leaders[NUM_P];
     int getNumEquipmentInfos() const { return NUM_EQ; }
     CvEquipmentInfo const& getInfo(EquipmentTypes e) const { assert(e >= 0 && e < NUM_EQ); return eq[e]; }
-    Leader const& getInfo(int) const { return leader; }
+    CvLeaderHeadInfo const& getInfo(int p) const { return leaders[p]; }
 } GC;
 struct Map { short v[NUM_EQ]; Map() { for (int i = 0; i < NUM_EQ; ++i) v[i] = 0; }
     int get(EquipmentTypes e) const { assert(e >= 0 && e < NUM_EQ); return v[e]; }
@@ -135,7 +165,7 @@ struct CvPlayer {
     PlayerTypes getID() const { return id; }
     TeamTypes getTeam() const { return team; }
     bool isHuman() const { return human; }
-    int getPersonalityType() const { return 0; }
+    int getPersonalityType() const { return id; }
     AttitudeTypes AI_getAttitude(PlayerTypes p) const { return att[p]; }
     int AI_goldTradeValuePercent() const { return 200; }
     int getEquipmentCount(EquipmentTypes e) const { return m_aiEquipmentCount.get(e); }
@@ -147,9 +177,16 @@ struct CvPlayer {
     bool giveEquipmentTo(PlayerTypes, EquipmentTypes);
     int AI_equipmentTradeVal(EquipmentTypes) const;
     DenialTypes AI_equipmentTrade(EquipmentTypes, PlayerTypes) const;
-    bool canTradeItem(PlayerTypes eTo, TradeData const& item) const {
+    DenialTypes AI_equipmentReceiveTrade(EquipmentTypes, PlayerTypes) const;
+    int AI_equipmentTradePriority(EquipmentTypes, PlayerTypes) const;
+    bool AI_checkEquipmentTradeAttitude(PlayerTypes, CLinkList<TradeData> const&) const;
+    bool AI_proposeEquipmentTrade(PlayerTypes, CLinkList<TradeData>&, CLinkList<TradeData>&) const;
+    bool AI_counterPropose(PlayerTypes, CLinkList<TradeData>&, CLinkList<TradeData>&, bool, bool) const
+    { return true; }
+    bool canTradeItem(PlayerTypes eTo, TradeData const& item, bool denial = false) const {
         if (item.m_eItemType == TRADE_EQUIPMENT)
-            return canTradeEquipmentTo(eTo, (EquipmentTypes)item.m_iData);
+            return canTradeEquipmentTo(eTo, (EquipmentTypes)item.m_iData) &&
+                (!denial || AI_equipmentTrade((EquipmentTypes)item.m_iData, eTo) == NO_DENIAL);
         return item.m_iData >= 0;
     }
 };
@@ -170,10 +207,24 @@ struct CvDeal {
 };
 '''
 stub = stub.replace('@TRADEABLE_EQUIPMENT@', method(header, 'int getNumTradeableEquipment(EquipmentTypes'))
+if has_personality:
+    field_start = leader_header.index('enum { INHERIT_EQUIPMENT_TRADE_THRESHOLD')
+    field_end = leader_header.index('// <advc.xmldefault>', field_start)
+    init_start = leader.index('m_iEquipmentRefuseAttitudeThreshold(INHERIT_EQUIPMENT_TRADE_THRESHOLD)')
+    init_end = leader.index('{}', init_start)
+    stub = '#define TEST_EQUIPMENT_PERSONALITY\n' + stub
+    stub = stub.replace('@EQUIPMENT_LEADER_FIELDS@', leader_header[field_start:field_end])
+    stub = stub.replace(',\n        @EQUIPMENT_LEADER_INITIALIZERS@', ',\n' + leader[init_start:init_end])
+    stub = stub.replace('@EQUIPMENT_RESERVE_GETTER@', method(leader_header, 'int getEquipmentTradeReserve()'))
+    stub = stub.replace('@EQUIPMENT_SUPPLY_GETTER@', method(leader_header, 'int getEquipmentTradeSupplyPreference()'))
+else:
+    stub = stub.replace(',\n        @EQUIPMENT_LEADER_INITIALIZERS@', '')
+    for marker in ('@EQUIPMENT_LEADER_FIELDS@', '@EQUIPMENT_RESERVE_GETTER@', '@EQUIPMENT_SUPPLY_GETTER@'):
+        stub = stub.replace(marker, '')
 
 checks = r'''
 void reset() {
-    GC = Globals(); GC.leader.threshold = ATT_ANNOYED; g_errors = 0;
+    GC = Globals(); g_errors = 0;
     for (int i = 0; i < NUM_P; ++i) { g_players[i] = CvPlayer(); g_players[i].id = (PlayerTypes)i; g_players[i].team = (TeamTypes)i; }
     for (int i = 0; i < 3; ++i) { g_teams[i] = CvTeamAI(); g_teams[i].id = (TeamTypes)i; }
 }
@@ -314,11 +365,129 @@ void checkDeal() {
     assert(deal.accepted == 2);
 }
 
+#ifdef TEST_EQUIPMENT_PERSONALITY
+void checkPersonality() {
+    reset(); CvPlayer& seller = g_players[P0]; CvPlayer& buyer = g_players[P1];
+    CvLeaderHeadInfo& sellLeader = GC.leaders[P0];
+    CvLeaderHeadInfo& buyLeader = GC.leaders[P1];
+    CLinkList<TradeData> weGive, theyGive;
+    TradeData a(TRADE_EQUIPMENT, EQ_A);
+    TradeData b(TRADE_EQUIPMENT, EQ_B);
+    seller.changeEquipmentCount(EQ_A, 1);
+    seller.changeEquipmentCount(EQ_B, 2);
+    seller.changeEquipmentInUseCount(EQ_B, 1);
+    theyGive.insertAtEnd(TradeData(TRADE_GOLD, 1));
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive)); // only equipment gets a new gate
+    theyGive.insertAtEnd(a);
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive)); // default buyer has no gate
+
+    // Seller defaults exactly to the old threshold. A human may ask for a last idle piece.
+    buyer.human = true;
+    seller.att[P1] = ATT_CAUTIOUS;
+    assert(seller.AI_equipmentTrade(EQ_A, P1) == NO_DENIAL);
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == NO_DENIAL);
+    sellLeader.m_iEquipmentRefuseAttitudeThreshold = ATT_CAUTIOUS;
+    assert(seller.AI_equipmentTrade(EQ_A, P1) == DENIAL_ATTITUDE); // equality refuses
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == DENIAL_ATTITUDE); // absent bucket inherits main
+    sellLeader.m_iEquipmentSingleCopyRefuseAttitudeThreshold = ATT_FRIENDLY;
+    sellLeader.m_iEquipmentMultipleCopiesRefuseAttitudeThreshold = NO_ATTITUDE; // explicit NO_ATTITUDE overrides the main threshold
+    assert(seller.AI_equipmentTrade(EQ_A, P1) == DENIAL_ATTITUDE);
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == NO_DENIAL); // one in use still counts toward multi
+    sellLeader.m_iEquipmentTradeReserve = 1;
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == DENIAL_NO_GAIN); // reserve counts idle pieces
+    seller.changeEquipmentCount(EQ_B, 1);
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == NO_DENIAL);
+    sellLeader.m_iEquipmentTradeReserve = 2;
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == DENIAL_NO_GAIN);
+    g_teams[T0].worst = T1;
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == DENIAL_WORST_ENEMY);
+    g_teams[T0].war[T1] = true;
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == NO_DENIAL); // unchanged peace-deal exception
+    g_teams[T0].war[T1] = false;
+    sellLeader.m_iEquipmentTradeReserve = 0;
+    g_teams[T0].worst = NO_TEAM;
+    assert(seller.AI_equipmentTrade(EQ_B, P1) == NO_DENIAL);
+
+    // Receiving AI uses its threshold and attitude, not the human seller's.
+    seller.human = true;
+    buyer.human = false;
+    buyLeader.m_iEquipmentRefuseAttitudeThreshold = ATT_CAUTIOUS;
+    buyer.att[P0] = ATT_CAUTIOUS;
+    assert(!buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    assert(buyer.AI_equipmentReceiveTrade(EQ_A, P0) == DENIAL_ATTITUDE);
+    buyLeader.m_iEquipmentSingleCopyRefuseAttitudeThreshold = NO_ATTITUDE;
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    theyGive.insertAtEnd(b);
+    assert(!buyer.AI_checkEquipmentTradeAttitude(P0, theyGive)); // one rejected item rejects the list
+    buyLeader.m_iEquipmentMultipleCopiesRefuseAttitudeThreshold = ATT_ANNOYED;
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    buyLeader.m_iEquipmentMultipleCopiesRefuseAttitudeThreshold = ATT_FRIENDLY; // even Friendly is refused
+    buyer.att[P0] = ATT_FRIENDLY;
+    assert(!buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    g_teams[T1].war[T0] = true;
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    g_teams[T1].war[T0] = false;
+    g_teams[T1].vassalOf[T0] = true;
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    g_teams[T1].vassalOf[T0] = false;
+    buyer.team = T0;
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive));
+    buyer.team = T1;
+    buyer.human = true;
+    assert(buyer.AI_checkEquipmentTradeAttitude(P0, theyGive)); // humans decide for themselves
+    buyer.human = false;
+
+    // Unchanged pricing; adjusted private rank tilts a deterministic tie in AI proposals.
+    assert(seller.AI_equipmentTradeVal(EQ_A) == 200 && seller.AI_equipmentTradeVal(EQ_B) == 200);
+    assert(buyer.AI_equipmentTradeVal(EQ_A) == 200 && buyer.AI_equipmentTradeVal(EQ_B) == 200);
+    assert(buyer.AI_equipmentTradePriority(EQ_A, P0) == 200);
+    assert(buyer.AI_equipmentTradePriority(EQ_B, P0) == 200);
+    buyLeader.m_iEquipmentMultipleCopiesRefuseAttitudeThreshold = NO_ATTITUDE;
+    assert(buyer.AI_proposeEquipmentTrade(P0, weGive, theyGive));
+    assert(weGive.getLength() == 0 && theyGive.getLength() == 1 && theyGive.head()->m_data.m_iData == EQ_A);
+    buyLeader.m_iEquipmentTradeSupplyPreference = 40;
+    assert(buyer.AI_equipmentTradePriority(EQ_A, P0) == 200);
+    assert(buyer.AI_equipmentTradePriority(EQ_B, P0) == 280);
+    assert(buyer.AI_equipmentTradeVal(EQ_B) == 200);
+    assert(buyer.AI_proposeEquipmentTrade(P0, weGive, theyGive));
+    assert(weGive.getLength() == 0 && theyGive.getLength() == 1 && theyGive.head()->m_data.m_iData == EQ_B);
+    seller.changeEquipmentInUseCount(EQ_B, -1);
+    assert(buyer.AI_equipmentTradePriority(EQ_B, P0) == 240);
+    buyLeader.m_iEquipmentTradeSupplyPreference = -40;
+    assert(buyer.AI_equipmentTradePriority(EQ_A, P0) == 200);
+    assert(buyer.AI_equipmentTradePriority(EQ_B, P0) == 160);
+    assert(buyer.AI_proposeEquipmentTrade(P0, weGive, theyGive));
+    assert(weGive.getLength() == 0 && theyGive.getLength() == 1 && theyGive.head()->m_data.m_iData == EQ_A);
+    buyLeader.m_iEquipmentTradeSupplyPreference = -100;
+    seller.changeEquipmentInUseCount(EQ_B, 1);
+    assert(buyer.AI_equipmentTradePriority(EQ_B, P0) == 1);
+    GC.eq[EQ_B].value = 0;
+    buyLeader.m_iEquipmentTradeSupplyPreference = 100;
+    assert(buyer.AI_equipmentTradePriority(EQ_B, P0) == 0); // supply cannot price an unpriced item
+    GC.eq[EQ_B].value = 100;
+
+    // Proposals respect both buy-side attitude and hard transfer restrictions.
+    buyLeader.m_iEquipmentMultipleCopiesRefuseAttitudeThreshold = ATT_FRIENDLY;
+    assert(buyer.AI_proposeEquipmentTrade(P0, weGive, theyGive));
+    assert(theyGive.head()->m_data.m_iData == EQ_A);
+    buyLeader.m_iEquipmentSingleCopyRefuseAttitudeThreshold = ATT_FRIENDLY;
+    assert(!buyer.AI_proposeEquipmentTrade(P0, weGive, theyGive));
+    buyLeader.m_iEquipmentSingleCopyRefuseAttitudeThreshold = buyLeader.m_iEquipmentMultipleCopiesRefuseAttitudeThreshold = NO_ATTITUDE;
+    buyer.changeEquipmentCount(EQ_B, 1);
+    assert(!seller.canTradeItem(P1, b));
+    assert(buyer.AI_proposeEquipmentTrade(P0, weGive, theyGive));
+    assert(theyGive.head()->m_data.m_iData == EQ_A);
+}
+#endif
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     if (std::strcmp(argv[1], "rules") == 0) checkRules();
     else if (std::strcmp(argv[1], "armory") == 0) checkArmory();
     else if (std::strcmp(argv[1], "deal") == 0) checkDeal();
+#ifdef TEST_EQUIPMENT_PERSONALITY
+    else if (std::strcmp(argv[1], "personality") == 0) checkPersonality();
+#endif
     else assert(false);
     return 0;
 }
@@ -328,9 +497,12 @@ with tempfile.TemporaryDirectory() as directory:
     cpp, binary = Path(directory) / 'trade.cpp', Path(directory) / 'trade'
     cpp.write_text(stub + '\n' + methods + '\n' + checks)
     subprocess.run(['g++', '-std=c++03', '-fno-exceptions', '-Wall', '-Wextra', '-Werror', '-pedantic',
-                    '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
+                    '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-no-pie',
                     '-I', str(source_root), str(cpp), '-o', str(binary)], check=True)
-    for case in (options.case,) if options.case else ('rules', 'armory', 'deal'):
+    default_cases = ('rules', 'armory', 'deal')
+    if has_personality:
+        default_cases += ('personality',)
+    for case in (options.case,) if options.case else default_cases:
         subprocess.run([str(binary), case], check=True, env=dict(os.environ,
                        ASAN_OPTIONS='detect_leaks=0:halt_on_error=1', UBSAN_OPTIONS='halt_on_error=1'))
         print(f'Equipment trade {case}: strict C++03, exceptions disabled, ASan/UBSan passed')

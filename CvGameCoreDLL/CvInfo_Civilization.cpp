@@ -497,7 +497,12 @@ m_piImprovementWeightModifier(NULL),
 m_piDiploPeaceIntroMusicScriptIds(NULL),
 m_piDiploPeaceMusicScriptIds(NULL),
 m_piDiploWarIntroMusicScriptIds(NULL),
-m_piDiploWarMusicScriptIds(NULL)
+m_piDiploWarMusicScriptIds(NULL),
+m_iEquipmentRefuseAttitudeThreshold(INHERIT_EQUIPMENT_TRADE_THRESHOLD),
+m_iEquipmentSingleCopyRefuseAttitudeThreshold(INHERIT_EQUIPMENT_TRADE_THRESHOLD),
+m_iEquipmentMultipleCopiesRefuseAttitudeThreshold(INHERIT_EQUIPMENT_TRADE_THRESHOLD),
+m_iEquipmentTradeReserve(-1),
+m_iEquipmentTradeSupplyPreference(0)
 {}
 
 // <advc.xmldefault>
@@ -906,6 +911,48 @@ const CvArtInfoLeaderhead* CvLeaderHeadInfo::getArtInfo() const
 	return ARTFILEMGR.getLeaderheadArtInfo( getArtDefineTag());
 }
 
+AttitudeTypes CvLeaderHeadInfo::getEquipmentRefuseAttitudeThreshold(int iSellerCopies,
+		AttitudeTypes eDefault) const
+{
+	int iThreshold = INHERIT_EQUIPMENT_TRADE_THRESHOLD;
+	if (iSellerCopies == 1)
+		iThreshold = m_iEquipmentSingleCopyRefuseAttitudeThreshold;
+	else if (iSellerCopies > 1)
+		iThreshold = m_iEquipmentMultipleCopiesRefuseAttitudeThreshold;
+	if (iThreshold == INHERIT_EQUIPMENT_TRADE_THRESHOLD)
+		iThreshold = m_iEquipmentRefuseAttitudeThreshold;
+	if (iThreshold == INHERIT_EQUIPMENT_TRADE_THRESHOLD)
+		return eDefault;
+	return static_cast<AttitudeTypes>(iThreshold);
+}
+
+namespace
+{
+	void readEquipmentTradeThreshold(CvXMLLoadUtility& kXML, int& iThreshold,
+			TCHAR const* szTag)
+	{
+		CvString szValue;
+		if (!kXML.GetChildXmlValByName(szValue, szTag, ""))
+			return;
+		// An explicit no-threshold choice must not be confused with an omitted
+		// tag, including when this entry has inherited LEADER_DEFAULTS.
+		if (szValue == "NO_ATTITUDE" || szValue == "NONE")
+			iThreshold = NO_ATTITUDE;
+		else if (szValue == "ATTITUDE_FURIOUS")
+			iThreshold = ATTITUDE_FURIOUS;
+		else if (szValue == "ATTITUDE_ANNOYED")
+			iThreshold = ATTITUDE_ANNOYED;
+		else if (szValue == "ATTITUDE_CAUTIOUS")
+			iThreshold = ATTITUDE_CAUTIOUS;
+		else if (szValue == "ATTITUDE_PLEASED")
+			iThreshold = ATTITUDE_PLEASED;
+		else if (szValue == "ATTITUDE_FRIENDLY")
+			iThreshold = ATTITUDE_FRIENDLY;
+		else
+			FAssertMsg(false, szTag);
+	}
+}
+
 bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 {
 	if (!base_t::read(pXML))
@@ -1001,6 +1048,30 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	// </advc.ctr>
 	pXML->SetInfoIDFromChildXmlVal(m_iStrategicBonusRefuseAttitudeThreshold,
 			"StrategicBonusRefuseAttitudeThreshold");
+	readEquipmentTradeThreshold(*pXML, m_iEquipmentRefuseAttitudeThreshold,
+			"EquipmentRefuseAttitudeThreshold");
+	readEquipmentTradeThreshold(*pXML, m_iEquipmentSingleCopyRefuseAttitudeThreshold,
+			"EquipmentSingleCopyRefuseAttitudeThreshold");
+	readEquipmentTradeThreshold(*pXML, m_iEquipmentMultipleCopiesRefuseAttitudeThreshold,
+			"EquipmentMultipleCopiesRefuseAttitudeThreshold");
+	int iEquipmentReserve = m_iEquipmentTradeReserve;
+	if (pXML->GetChildXmlValByName(&iEquipmentReserve, "iEquipmentTradeReserve",
+			m_iEquipmentTradeReserve))
+	{
+		if (iEquipmentReserve >= 0 && iEquipmentReserve <= MAX_SHORT)
+			m_iEquipmentTradeReserve = iEquipmentReserve;
+		else
+			FAssertMsg(false, "iEquipmentTradeReserve must fit a nonnegative armory count");
+	}
+	int iEquipmentSupplyPreference = m_iEquipmentTradeSupplyPreference;
+	if (pXML->GetChildXmlValByName(&iEquipmentSupplyPreference, "iEquipmentTradeSupplyPreference",
+			m_iEquipmentTradeSupplyPreference))
+	{
+		if (iEquipmentSupplyPreference >= -100 && iEquipmentSupplyPreference <= 100)
+			m_iEquipmentTradeSupplyPreference = iEquipmentSupplyPreference;
+		else
+			FAssertMsg(false, "iEquipmentTradeSupplyPreference must be between -100 and 100");
+	}
 	pXML->SetInfoIDFromChildXmlVal(m_iHappinessBonusRefuseAttitudeThreshold,
 			"HappinessBonusRefuseAttitudeThreshold");
 	pXML->SetInfoIDFromChildXmlVal(m_iHealthBonusRefuseAttitudeThreshold,

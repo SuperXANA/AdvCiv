@@ -9822,6 +9822,12 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 		}
 	}
 	// BETTER_BTS_AI_MOD: END
+	// Equipment personality gates new exchanges, not gifts or existing deals.
+	if (iChange > -1 && kWeGive.getLength() > 0 &&
+		!AI_checkEquipmentTradeAttitude(ePlayer, kTheyGive))
+	{
+		return false;
+	}
 	// K-Mod
 	if (iChange < 0)
 	{
@@ -10114,6 +10120,29 @@ bool CvPlayerAI::AI_counterPropose(PlayerTypes ePlayer,
 	bool bWeGiveGold = goldDeal(kWeGive);
 	if (bWeGiveGold && bTheyGiveGold)
 		return false;
+	// Fixed items bypass the inventory checks in AI_balanceDeal. Check both sides.
+	CvPlayerAI const& kPlayer = GET_PLAYER(ePlayer);
+	if (!AI_checkEquipmentTradeAttitude(ePlayer, kTheyGive) ||
+		!kPlayer.AI_checkEquipmentTradeAttitude(getID(), kWeGive))
+	{
+		return false;
+	}
+	FOR_EACH_TRADE_ITEM(kWeGive)
+	{
+		if (pItem->m_eItemType == TRADE_EQUIPMENT &&
+			AI_equipmentTrade((EquipmentTypes)pItem->m_iData, ePlayer) != NO_DENIAL)
+		{
+			return false;
+		}
+	}
+	FOR_EACH_TRADE_ITEM(kTheyGive)
+	{
+		if (pItem->m_eItemType == TRADE_EQUIPMENT &&
+			kPlayer.AI_equipmentTrade((EquipmentTypes)pItem->m_iData, getID()) != NO_DENIAL)
+		{
+			return false;
+		}
+	}
 	/*  <advc.036> Check trade denial. Should only be needed when renegotiating
 		a canceled deal with a human. */
 	if (GET_PLAYER(ePlayer).isHuman())
@@ -10578,7 +10607,8 @@ bool CvPlayerAI::AI_balanceDeal(bool bGoldDeal,
 			// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
 			// Lets equipment be used for balancing a deal, like techs.
 			case TRADE_EQUIPMENT:
-				iItemValue = AI_equipmentTradeVal((EquipmentTypes)pItem->m_iData);
+				if (AI_equipmentReceiveTrade((EquipmentTypes)pItem->m_iData, ePlayer) == NO_DENIAL)
+					iItemValue = AI_equipmentTradeVal((EquipmentTypes)pItem->m_iData);
 				break;
 			// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
 			case TRADE_RESOURCES:
@@ -12290,7 +12320,8 @@ DenialTypes CvPlayerAI::AI_equipmentTrade(EquipmentTypes eEquipment, PlayerTypes
 	/*	A piece without a price would be valued at 0 by the recipient, i.e.
 		we'd give it away for nothing. Don't trade it at all then. */
 	if (eEquipment < 0 || eEquipment >= GC.getNumEquipmentInfos() ||
-		GC.getInfo(eEquipment).getAITradeValue() <= 0)
+		GC.getInfo(eEquipment).getAITradeValue() <= 0 ||
+		eToPlayer < 0 || eToPlayer >= MAX_PLAYERS || eToPlayer == getID())
 	{
 		return DENIAL_UNKNOWN;
 	}
@@ -12301,23 +12332,29 @@ DenialTypes CvPlayerAI::AI_equipmentTrade(EquipmentTypes eEquipment, PlayerTypes
 		return NO_DENIAL;
 	if (kOurTeam.AI_getWorstEnemy() == eToTeam)
 		return DENIAL_WORST_ENEMY;
-	// Treat equipment like a strategic resource: not for those we dislike
-	if (AI_getAttitude(eToPlayer) <= GC.getInfo(getPersonalityType()).
-		getStrategicBonusRefuseAttitudeThreshold())
+	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	AttitudeTypes const eLegacyThreshold = static_cast<AttitudeTypes>(
+		kPersonality.getStrategicBonusRefuseAttitudeThreshold());
+	AttitudeTypes const eThreshold = kPersonality.getEquipmentRefuseAttitudeThreshold(
+		getEquipmentCount(eEquipment), eLegacyThreshold);
+	if (eThreshold != NO_ATTITUDE && AI_getAttitude(eToPlayer) <= eThreshold)
 	{
 		return DENIAL_ATTITUDE;
 	}
+	int const iIdleCopies = getNumTradeableEquipment(eEquipment);
+	if (iIdleCopies <= kPersonality.getEquipmentTradeReserve())
+		return DENIAL_NO_GAIN;
 	/*	Since every AI values a piece the same, two AIs would keep selling a
 		single piece back and forth. So, among AIs, only spare pieces change
 		hands; the buyer can't sell one back because the seller still owns one.
-		A human can negotiate for our last piece. */
-	if (!GET_PLAYER(eToPlayer).isHuman() && getNumTradeableEquipment(eEquipment) <= 1)
+		A human can negotiate for our last piece if our reserve permits it. */
+	if (!GET_PLAYER(eToPlayer).isHuman() && iIdleCopies <= 1)
 		return DENIAL_NO_GAIN;
 	return NO_DENIAL;
 }
 
 /*	Puts together an equipment deal with ePlayer that we'd like to propose:
-	preferably one in which we receive the most valuable piece that ePlayer is
+	preferably one in which we receive the piece we want most that ePlayer is
 	willing to hand over; failing that, one in which we sell a spare piece.
 	What is paid for the piece is left to AI_counterPropose, as for the tech
 	trades in AI_doDiplo. Returns false if there is nothing to propose. */
@@ -12335,9 +12372,10 @@ bool CvPlayerAI::AI_proposeEquipmentTrade(PlayerTypes ePlayer,
 	FOR_EACH_ENUM(Equipment)
 	{
 		TradeData item(TRADE_EQUIPMENT, eLoopEquipment);
-		if (kPlayer.canTradeItem(getID(), item, true))
+		if (kPlayer.canTradeItem(getID(), item, true) &&
+			AI_equipmentReceiveTrade(eLoopEquipment, ePlayer) == NO_DENIAL)
 		{
-			int iValue = AI_equipmentTradeVal(eLoopEquipment);
+			int iValue = AI_equipmentTradePriority(eLoopEquipment, ePlayer);
 			if (iValue > iBestReceiveValue)
 			{
 				iBestReceiveValue = iValue;
@@ -12346,7 +12384,8 @@ bool CvPlayerAI::AI_proposeEquipmentTrade(PlayerTypes ePlayer,
 		}
 		// Offer only spare pieces on our own initiative
 		if (getNumTradeableEquipment(eLoopEquipment) > 1 &&
-			canTradeItem(ePlayer, item, true))
+			canTradeItem(ePlayer, item, true) &&
+			kPlayer.AI_equipmentReceiveTrade(eLoopEquipment, getID()) == NO_DENIAL)
 		{
 			int iValue = kPlayer.AI_equipmentTradeVal(eLoopEquipment);
 			if (iValue > iBestGiveValue)
@@ -12365,6 +12404,67 @@ bool CvPlayerAI::AI_proposeEquipmentTrade(PlayerTypes ePlayer,
 	return kPlayer.AI_counterPropose(getID(), kWeGive, kTheyGive, true, true);
 }
 // XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
+
+// A buyer judges a seller by the seller's total owned copies, including copies in use.
+DenialTypes CvPlayerAI::AI_equipmentReceiveTrade(EquipmentTypes eEquipment,
+		PlayerTypes eFromPlayer) const
+{
+	if (isHuman())
+		return NO_DENIAL;
+	if (eEquipment < 0 || eEquipment >= GC.getNumEquipmentInfos() ||
+		eFromPlayer < 0 || eFromPlayer >= MAX_PLAYERS || eFromPlayer == getID())
+	{
+		return DENIAL_UNKNOWN;
+	}
+	CvPlayerAI const& kSeller = GET_PLAYER(eFromPlayer);
+	CvTeamAI const& kOurTeam = GET_TEAM(getTeam());
+	TeamTypes const eSellerTeam = kSeller.getTeam();
+	if (eSellerTeam == getTeam() || kOurTeam.isVassal(eSellerTeam) ||
+		kOurTeam.isAtWar(eSellerTeam))
+	{
+		return NO_DENIAL;
+	}
+	AttitudeTypes const eThreshold = GC.getInfo(getPersonalityType()).
+		getEquipmentRefuseAttitudeThreshold(kSeller.getEquipmentCount(eEquipment), NO_ATTITUDE);
+	return (eThreshold != NO_ATTITUDE && AI_getAttitude(eFromPlayer) <= eThreshold ?
+		DENIAL_ATTITUDE : NO_DENIAL);
+}
+
+bool CvPlayerAI::AI_checkEquipmentTradeAttitude(PlayerTypes ePlayer,
+		CLinkList<TradeData> const& kTheyGive) const
+{
+	FOR_EACH_TRADE_ITEM(kTheyGive)
+	{
+		if (pItem->m_eItemType == TRADE_EQUIPMENT &&
+			AI_equipmentReceiveTrade((EquipmentTypes)pItem->m_iData, ePlayer) != NO_DENIAL)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// This changes which piece an AI asks for, never the shared price or the amount transferred.
+int CvPlayerAI::AI_equipmentTradePriority(EquipmentTypes eEquipment,
+		PlayerTypes eFromPlayer) const
+{
+	int const iPrice = AI_equipmentTradeVal(eEquipment);
+	if (iPrice <= 0 || isHuman() || eFromPlayer < 0 || eFromPlayer >= MAX_PLAYERS)
+		return iPrice;
+	int iPreference = GC.getInfo(getPersonalityType()).getEquipmentTradeSupplyPreference();
+	CvPlayerAI const& kSeller = GET_PLAYER(eFromPlayer);
+	if (iPreference == 0 || kSeller.getEquipmentCount(eEquipment) < 2)
+		return iPrice;
+	// Active use makes abundance a stronger signal than idle stock alone.
+	if (kSeller.getEquipmentInUseCount(eEquipment) <= 0)
+		iPreference /= 2;
+	// Split before multiplying to avoid overflowing for a large valid price.
+	int const iDelta = (iPrice / 100) * iPreference + ((iPrice % 100) * iPreference) / 100;
+	if (iDelta > 0 && iPrice > MAX_INT - iDelta)
+		return MAX_INT;
+	return std::max(1, iPrice + iDelta);
+}
+
 
 DenialTypes CvPlayerAI::AI_bonusTrade(BonusTypes eBonus, PlayerTypes eToPlayer,
 	int iChange) const // advc.133

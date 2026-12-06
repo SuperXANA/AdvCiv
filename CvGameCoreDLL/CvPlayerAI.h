@@ -904,6 +904,9 @@ protected:
 	bool AI_proposeEquipmentTrade(PlayerTypes ePlayer,
 			CLinkList<TradeData>& kWeGive, CLinkList<TradeData>& kTheyGive) const;
 	// XANA: 11-11-2026 Tradeable Equipment for AdvancedCiv
+	DenialTypes AI_equipmentReceiveTrade(EquipmentTypes eEquipment, PlayerTypes eFromPlayer) const;
+	bool AI_checkEquipmentTradeAttitude(PlayerTypes ePlayer, CLinkList<TradeData> const& kTheyGive) const;
+	int AI_equipmentTradePriority(EquipmentTypes eEquipment, PlayerTypes eFromPlayer) const;
 	bool AI_balanceDeal(bool bGoldDeal, CLinkList<TradeData> const& kTheirInventory,
 			PlayerTypes ePlayer, int iTheyReceive, int& iWeReceive,
 			CLinkList<TradeData>& kWeWant, CLinkList<TradeData> const& kWeGive,

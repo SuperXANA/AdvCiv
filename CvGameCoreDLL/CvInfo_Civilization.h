@@ -183,6 +183,11 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getNativeCityRefuseAttitudeThreshold() const { return m_iNativeCityRefuseAttitudeThreshold; }
 	// </advc.ctr>
 	int getStrategicBonusRefuseAttitudeThreshold() const { return m_iStrategicBonusRefuseAttitudeThreshold; }
+	// Equipment trading personality. Copy tiers use the seller's total armory count.
+	AttitudeTypes getEquipmentRefuseAttitudeThreshold(int iSellerCopies,
+			AttitudeTypes eDefault) const;
+	int getEquipmentTradeReserve() const { return m_iEquipmentTradeReserve; }
+	int getEquipmentTradeSupplyPreference() const { return m_iEquipmentTradeSupplyPreference; }
 	int getHappinessBonusRefuseAttitudeThreshold() const { return m_iHappinessBonusRefuseAttitudeThreshold; }
 	int getHealthBonusRefuseAttitudeThreshold() const { return m_iHealthBonusRefuseAttitudeThreshold; }
 	int getMapRefuseAttitudeThreshold() const { return m_iMapRefuseAttitudeThreshold; }
@@ -339,6 +344,14 @@ protected:
 	int* m_piDiploPeaceMusicScriptIds;
 	int* m_piDiploWarIntroMusicScriptIds;
 	int* m_piDiploWarMusicScriptIds;
+	// Keep these opt-in rules out of UWAI::applyPersonalityWeight. Averaging
+	// the inherit sentinels would create rules for leaders with no settings.
+	enum { INHERIT_EQUIPMENT_TRADE_THRESHOLD = -2 };
+	int m_iEquipmentRefuseAttitudeThreshold;
+	int m_iEquipmentSingleCopyRefuseAttitudeThreshold;
+	int m_iEquipmentMultipleCopiesRefuseAttitudeThreshold;
+	int m_iEquipmentTradeReserve; // -1: keep the existing offer/response rules
+	int m_iEquipmentTradeSupplyPreference;
 	// <advc.xmldefault>
 	static CvXMLLoadUtility* m_pXML;
 	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);
