@@ -23062,7 +23062,12 @@ void CvPlayerAI::read(FDataStreamBase* pStream)
 	pStream->Read(MAX_PLAYERS, m_aiFavoriteCivicCounter);
 	pStream->Read(MAX_PLAYERS, m_aiBonusTradeCounter);
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	pStream->Read(MAX_PLAYERS, m_aiShareRelativeProgressCounter);
+	// XANA: 12-06-2026 Version the Dynamic Rank counter payload (ChatGPT)
+	if (uiFlag >= 23)
+		pStream->Read(MAX_PLAYERS, m_aiShareRelativeProgressCounter);
+	else std::fill(m_aiShareRelativeProgressCounter,
+			m_aiShareRelativeProgressCounter + MAX_PLAYERS, 0);
+	// XANA: 12-06-2026 Version the Dynamic Rank counter payload (ChatGPT)
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	pStream->Read(MAX_PLAYERS, m_aiPeacetimeTradeValue);
 	pStream->Read(MAX_PLAYERS, m_aiPeacetimeGrantValue);
@@ -23233,7 +23238,10 @@ void CvPlayerAI::write(FDataStreamBase* pStream)
 	//uiFlag = 19; // advc.130n (mostly removed again)
 	//uiFlag = 20; // advc.115f
 	//uiFlag = 21; // advc.130c (remove separate cache for score diff)
-	uiFlag = 22; // advc.130w: Cache for expansionist hate
+	//uiFlag = 22; // advc.130w: Cache for expansionist hate
+	// XANA: 12-06-2026 Version the Dynamic Rank counter payload (ChatGPT)
+	uiFlag = 23;
+	// XANA: 12-06-2026 Version the Dynamic Rank counter payload (ChatGPT)
 	pStream->Write(uiFlag);
 
 	pStream->Write(m_iPeaceWeight);
