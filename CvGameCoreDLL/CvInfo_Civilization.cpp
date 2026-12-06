@@ -4,6 +4,7 @@
 #include "CvXMLLoadUtility.h"
 // XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 #include "PartnerDiplomacyCache.h"
+#include "PartnerDiplomacyFilters.h"
 // XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 
 
@@ -1516,13 +1517,13 @@ bool CvDiplomacyResponse::read(CvXMLLoadUtility* pXML)
 {
 	pXML->SetVariableListTagPair(&m_pbCivilizationTypes, "Civilizations", GC.getNumCivilizationInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
-	pXML->SetVariableListTagPair(&m_pbOtherCivilizationTypes, "OtherCivilizations", GC.getNumCivilizationInfos());
-	pXML->SetVariableListTagPair(&m_pbOtherNotCivilizationTypes, "OtherNotCivilizations", GC.getNumCivilizationInfos());
+	xanaPartnerDiplomacy::readFilter<CivilizationTypes>(*pXML, m_pbOtherCivilizationTypes, "OtherCivilizations", GC.getNumCivilizationInfos());
+	xanaPartnerDiplomacy::readFilter<CivilizationTypes>(*pXML, m_pbOtherNotCivilizationTypes, "OtherNotCivilizations", GC.getNumCivilizationInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 	pXML->SetVariableListTagPair(&m_pbLeaderHeadTypes, "Leaders", GC.getNumLeaderHeadInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
-	pXML->SetVariableListTagPair(&m_pbOtherLeaderHeadTypes, "OtherLeaders", GC.getNumLeaderHeadInfos());
-	pXML->SetVariableListTagPair(&m_pbOtherNotLeaderHeadTypes, "OtherNotLeaders", GC.getNumLeaderHeadInfos());
+	xanaPartnerDiplomacy::readFilter<LeaderHeadTypes>(*pXML, m_pbOtherLeaderHeadTypes, "OtherLeaders", GC.getNumLeaderHeadInfos());
+	xanaPartnerDiplomacy::readFilter<LeaderHeadTypes>(*pXML, m_pbOtherNotLeaderHeadTypes, "OtherNotLeaders", GC.getNumLeaderHeadInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 	pXML->SetVariableListTagPair(&m_pbAttitudeTypes, "Attitudes", NUM_ATTITUDE_TYPES);
 	pXML->SetVariableListTagPair(&m_pbDiplomacyPowerTypes, "DiplomacyPowers", NUM_DIPLOMACYPOWER_TYPES);
