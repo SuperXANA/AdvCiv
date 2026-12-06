@@ -10394,6 +10394,7 @@ void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 	if (isHasPromotion(ePromotion) == bNewValue)
 		return;
 
+	int const iOldMaxHP = maxHitPoints();
 	m_abHasPromotion.set(ePromotion, bNewValue);
 
 	int iChange = (isHasPromotion(ePromotion) ? 1 : -1);
@@ -10480,6 +10481,19 @@ void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 
 	//update graphics
 	gDLL->getEntityIFace()->updatePromotionLayers(getEntity());
+	int const iMaxHP = maxHitPoints();
+	if (iMaxHP < iOldMaxHP && getDamage() >= iMaxHP && !isDelayedDeath())
+	{
+		FOR_EACH_ENUM(Promotion)
+		{
+			if (isHasPromotion(eLoopPromotion) && GC.getInfo(eLoopPromotion).isSurviveMaxHPLoss())
+			{
+				setDamage(iMaxHP - 1);
+				return;
+			}
+		}
+		setDamage(iMaxHP);
+	}
 }
 
 

@@ -651,6 +651,7 @@ public: // All the const functions are exposed to Python
 	
 	// XANA: 11-15-2025 Promotion HP Changes
 	int getMaxHPValueChange() const;
+	bool isSurviveMaxHPLoss() const { return m_bSurviveMaxHPLoss; }
 	// XANA: 11-15-2025 Promotion HP Changes
 	
 	#if ENABLE_XML_FILE_CACHE
@@ -723,6 +724,7 @@ protected:
 	bool* m_pbUnitCombat;
 	// XANA: 11-15-2025 Promotion HP Changes
 	int m_iMaxHPValueChange;
+	bool m_bSurviveMaxHPLoss;
 	// XANA: 11-15-2025 Promotion HP Changes
 };
 

@@ -423,7 +423,7 @@ public:
 
 	DllExport int maxHitPoints() const																		// Exposed to Python
 	{
-		return GC.getMAX_HIT_POINTS() + getMaxHPValueModifier(); // XANA: 11-15-2025 Promotion HP Changes
+		return std::max(1, GC.getMAX_HIT_POINTS() + getMaxHPValueModifier()); // XANA: 11-15-2025 Promotion HP Changes
 	}
 	int currHitPoints() const																				// Exposed to Python
 	{

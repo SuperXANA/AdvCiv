@@ -1814,7 +1814,8 @@ m_pbTerrainDoubleMove(NULL),
 m_pbFeatureDoubleMove(NULL),
 m_pbUnitCombat(NULL),
 // XANA: 11-15-2025 Promotion HP Changes
-m_iMaxHPValueChange(0)
+m_iMaxHPValueChange(0),
+m_bSurviveMaxHPLoss(false)
 // XANA: 11-15-2025 Promotion HP Changes
 {}
 
@@ -2202,6 +2203,7 @@ void CvPromotionInfo::read(FDataStreamBase* stream)
 	stream->Read(GC.getNumUnitCombatInfos(), m_pbUnitCombat);
 	// XANA: 11-15-2025 Promotion HP Changes
 	stream->Read(&m_iMaxHPValueChange);
+	stream->Read(&m_bSurviveMaxHPLoss);
 	// XANA: 11-15-2025 Promotion HP Changes
 }
 
@@ -2267,6 +2269,7 @@ void CvPromotionInfo::write(FDataStreamBase* stream)
 	stream->Write(GC.getNumUnitCombatInfos(), m_pbUnitCombat);
 	// XANA: 11-15-2025 Promotion HP Changes
 	stream->Write(m_iMaxHPValueChange);
+	stream->Write(m_bSurviveMaxHPLoss);
 	// XANA: 11-15-2025 Promotion HP Changes
 }
 #endif
@@ -2331,6 +2334,7 @@ bool CvPromotionInfo::read(CvXMLLoadUtility* pXML)
 	// XANA: 11-15-2025 Promotion HP Changes
 	// XANA: 12-06-2026 Default absent promotion HP modifier to zero (ChatGPT)
 	pXML->GetChildXmlValByName(&m_iMaxHPValueChange, "iMaxHPValueChange", 0);
+	pXML->GetChildXmlValByName(&m_bSurviveMaxHPLoss, "bSurviveMaxHPLoss", false);
 	// XANA: 12-06-2026 Default absent promotion HP modifier to zero (ChatGPT)
 	// XANA: 11-15-2025 Promotion HP Changes
 
