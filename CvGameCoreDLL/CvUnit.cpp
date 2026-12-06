@@ -10393,6 +10393,24 @@ bool CvUnit::canAcquirePromotionAny() const
 }
 
 
+static int promotionExpireTurn(int iTurns)
+{
+	if (iTurns <= 0)
+		return (iTurns < 0 ? -1 : 0);
+	CvGame const& kGame = GC.getGame();
+	int const iTrainPercent = GC.getInfo(kGame.getGameSpeedType()).getTrainPercent();
+	FAssertMsg(iTrainPercent >= 0, "Negative training speed for promotion duration");
+	// Widen before both multiplication and addition. Keep the existing rounding.
+	__int64 const iDeadline = kGame.getGameTurn() +
+		static_cast<__int64>(iTurns) * std::max(0, iTrainPercent) / 100;
+	if (iDeadline <= 0)
+		return 1; // A finite grant must not use the unset (0) sentinel at game turn 0.
+	if (iDeadline > MAX_INT)
+		return MAX_INT; // Largest representable finite deadline in the existing save field.
+	return static_cast<int>(iDeadline);
+}
+
+
 void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 {
 	if (isHasPromotion(ePromotion) == bNewValue)
@@ -10480,18 +10498,9 @@ void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 	}
 	else if (GC.getInfo(ePromotion).getExpireTurns() != 0)
 	{
-		int iExpireTurn = GC.getInfo(ePromotion).getExpireTurns();
-		
-		if (iExpireTurn <= -1)
-			iExpireTurn = -1; // XNAA (note): Infinite Duration Promotion
-			
-		if (iExpireTurn >= 0)
-		{
-			iExpireTurn *= GC.getInfo(GC.getGame().getGameSpeedType()).getTrainPercent();
-			iExpireTurn /= 100;
-			iExpireTurn += GC.getGame().getGameTurn();
-		}
-		setPromotionExpireTurn(ePromotion, iExpireTurn);
+		// XNAA (note): Negative durations are infinite.
+		setPromotionExpireTurn(ePromotion,
+				promotionExpireTurn(GC.getInfo(ePromotion).getExpireTurns()));
 	}
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
 
@@ -11741,16 +11750,8 @@ void CvUnit::applyEvent(EventTypes eEvent)
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
 		if (kEvent.getPromotionExpireTurns() != 0)
 		{
-			int iExpireTurn = kEvent.getPromotionExpireTurns();
-			if (iExpireTurn < 0)
-				iExpireTurn = -1; // Match promotion metadata: infinite duration.
-			else
-			{
-				iExpireTurn *= GC.getInfo(GC.getGame().getGameSpeedType()).getTrainPercent();
-				iExpireTurn /= 100;
-				iExpireTurn += GC.getGame().getGameTurn();
-			}
-			setPromotionExpireTurn((PromotionTypes)kEvent.getUnitPromotion(), iExpireTurn);
+			setPromotionExpireTurn((PromotionTypes)kEvent.getUnitPromotion(),
+					promotionExpireTurn(kEvent.getPromotionExpireTurns()));
 		}
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
 	}
