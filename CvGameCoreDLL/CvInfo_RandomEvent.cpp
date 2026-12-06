@@ -2,6 +2,9 @@
 
 #include "CvGameCoreDLL.h"
 #include "CvInfo_RandomEvent.h"
+// <XANA 12-06-2026: ChatGPT validate Portal event feature types>
+#include "CvInfo_Terrain.h" // CvFeatureInfo::getType in the typed XML resolver
+// </XANA 12-06-2026: ChatGPT validate Portal event feature types>
 #include "CvXMLLoadUtility.h"
 
 
