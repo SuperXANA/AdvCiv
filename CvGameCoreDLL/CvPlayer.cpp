@@ -14167,6 +14167,89 @@ void CvPlayer::setPbemNewTurn(bool bNew)
 	m_bPbemNewTurn = bNew;
 }
 
+namespace
+{
+	// This is a CvPlayer stream version on the independent personality branch.
+	uint const LEADER_PERSONALITY_KEY_SAVE_VERSION = 25;
+
+	bool isStoredPersonalityIndex(int iIndex)
+	{
+		return iIndex >= 0 && iIndex < GC.getNumLeaderPersonalityInfos();
+	}
+
+	LeaderPersonalityTypes defaultSavedLeaderPersonality(int iLeader)
+	{
+		if (iLeader < 0 || iLeader >= GC.getNumLeaderHeadInfos())
+			return NO_LEADERPERSONALITY;
+		return GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getDefaultPersonality();
+	}
+
+	LeaderPersonalityTypes missingSavedPersonality(PlayerTypes ePlayer, bool bNeedsPersonality)
+	{
+		if (ePlayer >= 0 && ePlayer < MAX_PLAYERS)
+		{
+			LeaderPersonalityTypes const eDefault =
+					defaultSavedLeaderPersonality(GC.getInitCore().getLeader(ePlayer));
+			if (isStoredPersonalityIndex(eDefault))
+				return eDefault;
+		}
+		if (!bNeedsPersonality)
+			return NO_LEADERPERSONALITY;
+		// Same last resort as the XML leader loader when no default is usable.
+		if (isStoredPersonalityIndex(0))
+			return static_cast<LeaderPersonalityTypes>(0);
+		FAssertMsg(false, "Player has no leader personality table during save load");
+		return NO_LEADERPERSONALITY;
+	}
+
+	LeaderPersonalityTypes readSavedPersonality(FDataStreamBase& kStream,
+			uint uiFlag, PlayerTypes ePlayer, bool bNeedsPersonality)
+	{
+		if (uiFlag < LEADER_PERSONALITY_KEY_SAVE_VERSION)
+		{
+			int iIndex = NO_LEADERPERSONALITY;
+			kStream.Read(&iIndex);
+			if (uiFlag < 24) // The old field identifies the assigned leader, not the visible one.
+				return defaultSavedLeaderPersonality(iIndex);
+			if (isStoredPersonalityIndex(iIndex) || (iIndex == NO_LEADERPERSONALITY && !bNeedsPersonality))
+				return static_cast<LeaderPersonalityTypes>(iIndex); // Requires the save's original XML order.
+			FAssertMsg(false, "Out-of-range leader personality ordinal in a version 24 save");
+			return missingSavedPersonality(ePlayer, bNeedsPersonality);
+		}
+
+		std::string szKey;
+		kStream.ReadString(szKey);
+		if (szKey.empty() && !bNeedsPersonality)
+			return NO_LEADERPERSONALITY; // Preserve the empty slot sentinel.
+		if (!szKey.empty())
+		{
+			int const iIndex = GC.getInfoTypeForString(szKey.c_str(), true);
+			if (isStoredPersonalityIndex(iIndex))
+			{
+				LeaderPersonalityTypes const eType = static_cast<LeaderPersonalityTypes>(iIndex);
+				TCHAR const* szCanonical = GC.getInfo(eType).getType();
+				if (szCanonical != NULL && szKey == szCanonical)
+					return eType;
+			}
+		}
+		FAssertMsg(false, "Saved leader personality type has no matching XML entry");
+		return missingSavedPersonality(ePlayer, bNeedsPersonality);
+	}
+
+	void writeSavedPersonality(FDataStreamBase& kStream, LeaderPersonalityTypes eType)
+	{
+		TCHAR const* szCanonical = NULL;
+		if (isStoredPersonalityIndex(eType))
+			szCanonical = GC.getInfo(eType).getType();
+		FAssertMsg(eType == NO_LEADERPERSONALITY || (szCanonical != NULL && szCanonical[0] != '\0'),
+				"Cannot save a leader personality without a canonical XML type");
+		std::string const szKey(szCanonical != NULL ? szCanonical : "");
+		// WriteString is an EXE virtual and does not report the synchronized field.
+		REPRO_TEST_REPORT(static_cast<int>(szKey.size() + 1), szKey.c_str());
+		kStream.WriteString(szKey);
+	}
+}
+
 // read object from a stream. used during load
 void CvPlayer::read(FDataStreamBase* pStream)
 {
@@ -14323,18 +14406,9 @@ void CvPlayer::read(FDataStreamBase* pStream)
 	// K-Mod end
 
 	pStream->Read((int*)&m_eID);
-	pStream->Read((int*)&m_ePersonalityType);
-	// <mlp.personality> Was a leader type
-	if (uiFlag < 24)
-	{
-		int const iLeader = m_ePersonalityType;
-		m_ePersonalityType = NO_LEADERPERSONALITY;
-		if (iLeader >= 0 && iLeader < GC.getNumLeaderHeadInfos())
-		{
-			m_ePersonalityType = GC.getInfo((LeaderHeadTypes)iLeader).
-					getDefaultPersonality();
-		}
-	} // </mlp.personality>
+	// <mlp.personality> Do not reroll synchronized AI weights when loading.
+	m_ePersonalityType = readSavedPersonality(*pStream, uiFlag, m_eID, isAlive() || isEverAlive());
+	// </mlp.personality>
 	pStream->Read((int*)&m_eCurrentEra);
 	pStream->Read((int*)&m_eLastStateReligion);
 	pStream->Read((int*)&m_eParent);
@@ -14847,7 +14921,8 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	//uiFlag = 21; // advc.enum: Bugfix in bool-valued ArrayEnumMap
 	//uiFlag = 22; // advc: Bugs fixed with civ-wide special commerce rate cache
 	//uiFlag = 23; // advc: Larger EnumMap for religion, corporation count
-	uiFlag = 24; // mlp.personality: m_ePersonalityType is a LeaderPersonalityTypes
+	//uiFlag = 24; // mlp.personality: m_ePersonalityType is a LeaderPersonalityTypes
+	uiFlag = LEADER_PERSONALITY_KEY_SAVE_VERSION; // mlp.personality: canonical XML type key
 	pStream->Write(uiFlag);
 
 	// <advc.027>
@@ -14973,7 +15048,7 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	pStream->Write(m_iChoosingFreeTechCount); // K-Mod (bool for 2 <= uiFlag < 4. then int.)
 
 	pStream->Write(m_eID);
-	pStream->Write(m_ePersonalityType);
+	writeSavedPersonality(*pStream, m_ePersonalityType);
 	pStream->Write(m_eCurrentEra);
 	pStream->Write(m_eLastStateReligion);
 	pStream->Write(m_eParent);
