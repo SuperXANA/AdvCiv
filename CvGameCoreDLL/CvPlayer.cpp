@@ -15361,8 +15361,9 @@ static bool isPortalOnlyEvent(CvEventTriggerInfo const& kTrigger)
 		return false;
 	for (int i = 0; i < kTrigger.getNumFeaturesRequired(); i++)
 	{
-		FeatureTypes const eFeature = (FeatureTypes)kTrigger.getFeatureRequired(i);
-		if (eFeature == NO_FEATURE || !GC.getInfo(eFeature).isPortal())
+		int const iFeature = kTrigger.getFeatureRequired(i);
+		if (iFeature < 0 || iFeature >= GC.getNumFeatureInfos() ||
+			!GC.getInfo((FeatureTypes)iFeature).isPortal())
 			return false;
 	}
 	return true;

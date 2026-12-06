@@ -172,6 +172,7 @@ struct Globals {
     CvMap const& getMap() const { return map; }
     CvGame const& getGame() const { return game; }
     CvEventTriggerInfo& getInfo(EventTriggerTypes) { return trigger; }
+    int getNumFeatureInfos() const { return 3; }
     FeatureInfo const& getInfo(FeatureTypes e) const {
         assert(e >= MIST && e <= FOREST);
         return featureInfos[e];
@@ -253,13 +254,17 @@ int main() {
     assert(rngCalls == 0 || (rngCalls == 1 && rngBound == 1));
 
     // Run the actual dispatch predicate as well as the location helper.
-    for (int scenario = 0; scenario < 4; ++scenario) {
+    for (int scenario = 0; scenario < 6; ++scenario) {
         setup();
         addPortal(5, cityB);
         if (scenario == 1)
             GC.trigger.features.push_back(FOREST);
         if (scenario == 2)
             GC.trigger.pickCity = false;
+        if (scenario == 4)
+            GC.trigger.features.push_back(NO_FEATURE);
+        if (scenario == 5)
+            GC.trigger.features.push_back(GC.getNumFeatureInfos());
         city = NULL;
         plots.clear();
         bool tookStockPath = false;
