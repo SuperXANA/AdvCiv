@@ -262,6 +262,17 @@ bool CvDatabaseManager::migrateDatabaseSchema()
 	return false;
 }
 
+namespace
+{
+	int authorizeSchemaBody(void*, int iOperation, const char*, const char*,
+			const char*, const char*)
+	{
+		// The manager, not the schema file, owns this transaction.
+		return (iOperation == SQLITE_TRANSACTION || iOperation == SQLITE_SAVEPOINT) ?
+				SQLITE_DENY : SQLITE_OK;
+	}
+}
+
 bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
 {
 	if (!szPath.empty())
@@ -286,11 +297,25 @@ bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
 		}
 		if (!szFileData.empty())
 		{
-			if (m_sqlite == NULL || !m_sqlite->exec("BEGIN IMMEDIATE;"))
+			if (m_sqlite == NULL || !m_sqlite->isValid() ||
+					!m_sqlite->exec("BEGIN IMMEDIATE;"))
 				return false;
+			sqlite3* pDatabase = m_sqlite->m_database;
+			if (sqlite3_set_authorizer(pDatabase, authorizeSchemaBody, NULL) != SQLITE_OK)
+			{
+				// Do not keep a bootstrap connection with unknown authorization state.
+				uninit();
+				return false;
+			}
+			bool const bExecuted = m_sqlite->exec(szFileData);
+			if (sqlite3_set_authorizer(pDatabase, NULL, NULL) != SQLITE_OK)
+			{
+				// Closing the private connection also rolls back the uncommitted schema.
+				uninit();
+				return false;
+			}
 			int iVersion = -1;
-			bool bOK = m_sqlite->exec(szFileData) && testSchemaVersion(iVersion);
-			if (bOK && m_sqlite->exec("COMMIT;"))
+			if (bExecuted && testSchemaVersion(iVersion) && m_sqlite->exec("COMMIT;"))
 				return true;
 			m_sqlite->exec("ROLLBACK;");
 			return false;

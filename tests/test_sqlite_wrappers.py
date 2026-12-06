@@ -66,6 +66,19 @@ TEST=r'''
 #include <iostream>
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
 static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"); assert(s.exec());return s.getInt("n"); }
+#ifdef SQLITE_TEST_AUTHORIZER_FAULTS
+// The 3.7.5 implementation returns OK on a valid connection. Inject failure
+// at each call site to exercise cleanup paths without changing vendor code.
+typedef int (*TestAuthorizer)(void*,int,const char*,const char*,const char*,const char*);
+static int authorizerFault=0;
+extern "C" int __real_sqlite3_set_authorizer(sqlite3*,TestAuthorizer,void*);
+extern "C" int __wrap_sqlite3_set_authorizer(sqlite3* db,TestAuthorizer callback,void* context)
+{
+ if (authorizerFault == (callback != NULL ? 1 : 2))
+ { authorizerFault=0; return SQLITE_ERROR; }
+ return __real_sqlite3_set_authorizer(db,callback,context);
+}
+#endif
 int main() {
  // Missing schema/version zero remains disabled, and init failure is retryable.
  assert(!DB.init());assert(!DB.isValid());assert(DB.m_sqlite==NULL);assert(!DB.init());
@@ -85,11 +98,27 @@ int main() {
  { std::ofstream script("bad.sql");script<<"CREATE TABLE partial(v); THIS IS INVALID;"; }
  assert(!DB.runSchemaScript("bad.sql"));
  sqlite3_stmt* probe=NULL;assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
+ // Manager rollback must still work after denial, including transaction aliases
+ // and savepoints, and a rejected version marker must not become visible.
+ const char* atomicityCases[]={
+  "CREATE TABLE partial(v); INSERT INTO partial VALUES(73); PRAGMA user_version=1; END TRANSACTION; THIS IS INVALID;",
+  "CREATE TABLE partial(v); PRAGMA user_version=1; sAvEpOiNt imported_schema; RELEASE imported_schema;"
+ };
+ for (int i=0;i<2;i++) {
+  { std::ofstream script("self_owned.sql");script<<atomicityCases[i]; }
+  assert(!DB.runSchemaScript("self_owned.sql"));
+  assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
+  int untouchedVersion=-1;assert(!DB.testSchemaVersion(untouchedVersion));assert(untouchedVersion==0);
+  assert(DB.m_sqlite->exec("BEGIN; ROLLBACK;"));
+ }
 #if SQL_SCHEMA_VERSION > 0
- { std::ofstream script("schema.sql");script<<"CREATE TABLE fixture(v); PRAGMA user_version=1;"; }
+ { std::ofstream script("schema.sql");script<<"CREATE TABLE fixture(v); CREATE TABLE fixture_log(v); "
+  "CREATE TRIGGER fixture_copy AFTER INSERT ON fixture BEGIN INSERT INTO fixture_log VALUES(NEW.v); END; "
+  "INSERT INTO fixture VALUES(73); PRAGMA user_version=1;"; }
  assert(DB.runSchemaScript("schema.sql"));int version=-1;assert(DB.testSchemaVersion(version));assert(version==1);
  assert(DB.m_sqlite->exec("PRAGMA user_version=2"));assert(!DB.testSchemaVersion(version));assert(version==2);
- assert(DB.m_sqlite->prepare(probe,"SELECT * FROM fixture"));sqlite3_finalize(probe);
+ assert(DB.m_sqlite->prepare(probe,"SELECT v FROM fixture_log"));assert(sqlite3_step(probe)==SQLITE_ROW);
+ assert(sqlite3_column_int(probe,0)==73);sqlite3_finalize(probe);
 #endif
  DB.m_bActive=DB.m_bSqlLoaded=DB.m_bDoCache=true;
  assert(DB.exec("CREATE TABLE t(v INTEGER UNIQUE, txt TEXT)"));
@@ -186,6 +215,19 @@ int main() {
 
  { SQLiteConnection c(CvWString("/nonexistent/sqlite-test/file.db"));assert(!c.open());assert(c.m_database==NULL);assert(c.close()); }
  { CvDatabaseQuery q;assert(q.select("'100%' AS text").getSQLString()=="SELECT '100%' AS text"); }
+#ifdef SQLITE_TEST_AUTHORIZER_FAULTS
+ { std::ofstream script("authorizer_fault.sql");script<<"CREATE TABLE partial(v); PRAGMA user_version=1;"; }
+ for (int i=1;i<=2;i++) {
+  DB.m_sqlite=new SQLiteConnection(CvWString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+  authorizerFault=i;
+  assert(!DB.runSchemaScript("authorizer_fault.sql"));assert(authorizerFault==0);
+  assert(DB.m_sqlite==NULL);assert(!DB.isValid());
+  DB.m_sqlite=new SQLiteConnection(CvWString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+  assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
+  int untouchedVersion=-1;assert(!DB.testSchemaVersion(untouchedVersion));assert(untouchedVersion==0);
+  assert(DB.m_sqlite->exec("BEGIN; ROLLBACK;"));assert(DB.uninit());
+ }
+#endif
  std::cout<<"SQLite wrapper regressions passed; runtime "<<sqlite3_libversion()<<"\n";
 }
 '''
@@ -212,5 +254,6 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
    subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=1','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(ROOT/'CvGameCoreDLL/sqlite'),'-c',str(ROOT/'CvGameCoreDLL/sqlite'/(name+'.c')),'-o',str(obj)],check=True)
   lib=str(d/'libsqlite3_375.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
  cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
+ if os.environ.get('SQLITE_TEST_AUTHORIZER_FAULTS'):cmd[1:1]=['-DSQLITE_TEST_AUTHORIZER_FAULTS','-Wl,--wrap=sqlite3_set_authorizer']
  if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
  subprocess.run(cmd,check=True);subprocess.run([str(d/'test')],check=True,cwd=d)
