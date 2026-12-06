@@ -1590,8 +1590,12 @@ bool CvRelationInfo::read(CvXMLLoadUtility* pXML)
 {
 	if (!base_t::read(pXML))
 		return false;
-	pXML->GetChildXmlValByName(&m_aiFirstImpressionBounds[MIN_NEG_FIRST_IMPRESSION],
-			"iMinimumNegativeFirstImpression", MIN_INT);
+	// MIN_INT marks a mandatory tag to the baseline XML helper. Do not pass
+	// it as that helper's default: omission must leave the lower bound open.
+	int iMinimum = 0;
+	m_aiFirstImpressionBounds[MIN_NEG_FIRST_IMPRESSION] =
+			pXML->GetChildXmlValByName(&iMinimum, "iMinimumNegativeFirstImpression", 0) ?
+			iMinimum : MIN_INT;
 	pXML->GetChildXmlValByName(&m_aiFirstImpressionBounds[MAX_NEG_FIRST_IMPRESSION],
 			"iMaximumNegativeFirstImpression", 0);
 	pXML->GetChildXmlValByName(&m_aiFirstImpressionBounds[MIN_POS_FIRST_IMPRESSION],
@@ -1620,6 +1624,20 @@ RelationTypes CvRelationshipInfo::getRelation(LeaderHeadTypes eOtherLeader) cons
 	return m_aeRelations[eOtherLeader];
 }
 
+namespace
+{
+	template<typename E>
+	E findFamilyInfoType(CvString const& szName, int iNumInfos, E eNone)
+	{
+		int const iType = GC.getInfoTypeForString(szName.c_str(), true);
+		if (iType < 0 || iType >= iNumInfos)
+			return eNone;
+		E const eType = static_cast<E>(iType);
+		TCHAR const* szCanonical = GC.getInfo(eType).getType();
+		return (szCanonical != NULL && szName == szCanonical ? eType : eNone);
+	}
+}
+
 bool CvRelationshipInfo::read(CvXMLLoadUtility* pXML)
 {
 	// Every read replaces the old mapping, including an empty mapping.
@@ -1627,22 +1645,70 @@ bool CvRelationshipInfo::read(CvXMLLoadUtility* pXML)
 	m_aeRelations.clear();
 	if (!base_t::read(pXML))
 		return false;
-	pXML->SetInfoIDFromChildXmlVal(m_eLeader, "Leader");
 	int const iLeaderCount = GC.getNumLeaderHeadInfos();
-	m_aeRelations.assign(iLeaderCount, NO_RELATION);
-	CvXMLLoadUtility::XMLTagPairIterator<RelationTypes> it(*pXML, "Relationships");
-	for (std::pair<int,RelationTypes> pair = it.next();
-		pair.first != -1; pair = it.next())
+	CvString szOwner;
+	LeaderHeadTypes eOwner = NO_LEADER;
+	if (pXML->GetChildXmlValByName(szOwner, "Leader", "") &&
+		!szOwner.empty() && szOwner != "NONE")
 	{
-		if (pair.first < 0 || pair.first >= iLeaderCount ||
-			pair.second < 0 || pair.second >= GC.getNumRelationInfos())
+		eOwner = findFamilyInfoType(szOwner, iLeaderCount, NO_LEADER);
+		if (eOwner == NO_LEADER)
 		{
-			FErrorMsg("Invalid leader or relation index in relationship XML");
-			m_aeRelations.clear();
+			FAssertMsg(false, "Expected a leader type for relationship owner");
 			return false;
 		}
-		m_aeRelations[pair.first] = pair.second;
 	}
+	// Keep the established positional pair format. Retain the names until
+	// both registries have been checked, and publish no partial mapping.
+	std::vector<RelationTypes> aeRelations(iLeaderCount, NO_RELATION);
+	bool bValid = true;
+	FXml* pParser = pXML->GetXML();
+	CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+	if (kParser.SetToChildByTagName(pParser, "Relationships"))
+	{
+		if (kParser.SetToChild(pParser))
+		{
+			do
+			{
+				if (!pXML->SkipToNextVal())
+					break;
+				if (!kParser.SetToChild(pParser))
+				{
+					bValid = false;
+					break;
+				}
+				CvString szLeader, szRelation;
+				bool const bHasKey = pXML->GetXmlVal(szLeader, "");
+				bool const bSkip = (bHasKey && szLeader == "NONE");
+				bool const bHasValue = (bHasKey && !bSkip && pXML->GetNextXmlVal(szRelation, ""));
+				kParser.SetToParent(pParser);
+				if (bSkip)
+					continue;
+				if (!bHasValue || szLeader.empty() || szRelation.empty())
+				{
+					bValid = false;
+					break;
+				}
+				LeaderHeadTypes const eLeader = findFamilyInfoType(szLeader, iLeaderCount, NO_LEADER);
+				RelationTypes const eRelation = findFamilyInfoType(szRelation, GC.getNumRelationInfos(), NO_RELATION);
+				if (eLeader == NO_LEADER || eRelation == NO_RELATION)
+				{
+					bValid = false;
+					break;
+				}
+				aeRelations[eLeader] = eRelation;
+			} while (kParser.NextSibling(pParser));
+			kParser.SetToParent(pParser);
+		}
+		kParser.SetToParent(pParser);
+	}
+	if (!bValid)
+	{
+		FAssertMsg(false, "Expected a leader and a relation type in Relationships");
+		return false;
+	}
+	m_eLeader = eOwner;
+	m_aeRelations.swap(aeRelations);
 	return true;
 }
 // XANA: 10-27-2026 Relationship bounds and lifecycle refinement
