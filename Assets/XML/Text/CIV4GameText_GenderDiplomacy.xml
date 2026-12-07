@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText>
+	<!-- XANA: 12-07-2026 Localize Gender Diplomacy tooltips and descriptions (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_GENDER_MALE</Tag>
+		<English>Male</English>
+		<French>Masculin</French>
+		<German>M&#228;nnlich</German>
+		<Italian>Maschile</Italian>
+		<Spanish>Masculino</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GENDER_FEMALE</Tag>
+		<English>Female</English>
+		<French>F&#233;minin</French>
+		<German>Weiblich</German>
+		<Italian>Femminile</Italian>
+		<Spanish>Femenino</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_FAVORED_GENDER</Tag>
+		<English>%D1: "We favor leaders of your gender (%s2)."</English>
+		<French>%D1 : "Nous favorisons les dirigeants de votre genre (%s2)."</French>
+		<German>%D1: "Wir bevorzugen Staatsoberh&#228;upter eures Geschlechts (%s2)."</German>
+		<Italian>%D1: "Prediligiamo i leader del tuo genere (%s2)."</Italian>
+		<Spanish>%D1: "Favorecemos a los l&#237;deres de vuestro g&#233;nero (%s2)."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_DISFAVORED_GENDER</Tag>
+		<English>%D1: "We are less fond of leaders of your gender (%s2)."</English>
+		<French>%D1 : "Nous appr&#233;cions moins les dirigeants de votre genre (%s2)."</French>
+		<German>%D1: "Staatsoberh&#228;upter eures Geschlechts (%s2) sind uns weniger sympathisch."</German>
+		<Italian>%D1: "Apprezziamo meno i leader del tuo genere (%s2)."</Italian>
+		<Spanish>%D1: "Tenemos poca simpat&#237;a por los l&#237;deres de vuestro g&#233;nero (%s2)."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_GENDER_ALLY</Tag>
+		<English>%D1: "We see leaders of your gender (%s2) as allies."</English>
+		<French>%D1 : "Nous consid&#233;rons les dirigeants de votre genre (%s2) comme des alli&#233;s."</French>
+		<German>%D1: "Wir betrachten Staatsoberh&#228;upter eures Geschlechts (%s2) als Verb&#252;ndete."</German>
+		<Italian>%D1: "Consideriamo alleati i leader del tuo genere (%s2)."</Italian>
+		<Spanish>%D1: "Consideramos aliados a los l&#237;deres de vuestro g&#233;nero (%s2)."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_GENDER_ENEMY</Tag>
+		<English>%D1: "We see leaders of your gender (%s2) as enemies."</English>
+		<French>%D1 : "Nous consid&#233;rons les dirigeants de votre genre (%s2) comme des ennemis."</French>
+		<German>%D1: "Wir betrachten Staatsoberh&#228;upter eures Geschlechts (%s2) als Feinde."</German>
+		<Italian>%D1: "Consideriamo nemici i leader del tuo genere (%s2)."</Italian>
+		<Spanish>%D1: "Consideramos enemigos a los l&#237;deres de vuestro g&#233;nero (%s2)."</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Localize Gender Diplomacy tooltips and descriptions (ChatGPT) -->
+</Civ4GameText>
