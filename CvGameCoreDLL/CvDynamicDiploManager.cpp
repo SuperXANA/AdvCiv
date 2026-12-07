@@ -62,10 +62,10 @@ void CvDynamicDiploManager::setInitialItems()
 	for (int iPlayer = 0; iPlayer < MAX_PLAYERS; ++iPlayer)
 	{
 		std::vector<DynamicResponse*>& aResponses = m_LLMDiploResponses[iPlayer];
-		aResponses.reserve(m_iNumDiploCommentTypes);
+		// XANA: 12-06-2026 Allocate diplomacy responses on the first request (ChatGPT)
+		aResponses.resize(m_iNumDiploCommentTypes, NULL);
+		// XANA: 12-06-2026 Allocate diplomacy responses on the first request (ChatGPT)
 		m_aRequestStates[iPlayer].resize(m_iNumDiploCommentTypes);
-		for (int iComment = 0; iComment < m_iNumDiploCommentTypes; ++iComment)
-			aResponses.push_back(new DynamicResponse(static_cast<DiploCommentTypes>(iComment)));
 	}
 }
 
@@ -79,17 +79,25 @@ void CvDynamicDiploManager::clearResponses(PlayerTypes eAIPlayer)
 	aResponses.clear();
 }
 
-DynamicResponse* CvDynamicDiploManager::getResponse(PlayerTypes eAIPlayer, DiploCommentTypes eComment) const
+// XANA: 12-06-2026 Allocate diplomacy responses on the first request (ChatGPT)
+DynamicResponse** CvDynamicDiploManager::getResponseSlot(PlayerTypes eAIPlayer, DiploCommentTypes eComment) const
 {
-	// The caller holds m_CS, including throughout use of the returned pointer.
+	// The caller holds m_CS, including throughout use of the returned slot.
 	if (!m_bInitialized || (int)eAIPlayer < 0 || (int)eAIPlayer >= (int)m_LLMDiploResponses.size()
 		|| (int)eComment < 0 || (int)eComment >= m_iNumDiploCommentTypes)
 		return NULL;
-	std::vector<DynamicResponse*> const& aResponses = m_LLMDiploResponses[(int)eAIPlayer];
+	std::vector<DynamicResponse*>& aResponses = m_LLMDiploResponses[(int)eAIPlayer];
 	if ((int)eComment >= (int)aResponses.size())
 		return NULL;
-	return aResponses[(int)eComment];
+	return &aResponses[(int)eComment];
 }
+
+DynamicResponse* CvDynamicDiploManager::getResponse(PlayerTypes eAIPlayer, DiploCommentTypes eComment) const
+{
+	DynamicResponse** ppResponse = getResponseSlot(eAIPlayer, eComment);
+	return ppResponse == NULL ? NULL : *ppResponse;
+}
+// XANA: 12-06-2026 Allocate diplomacy responses on the first request (ChatGPT)
 
 char* CvDynamicDiploManager::getRequestState(PlayerTypes eAIPlayer, DiploCommentTypes eComment, int iGroupIndex) const
 {
@@ -254,9 +262,16 @@ int CvDynamicDiploManager::getAvailableResponseGroupID(PlayerTypes eAIPlayer, Di
 	if (!isMainThread())
 		return -1;
 	CvFunctionMutex lock(m_CS);
-	DynamicResponse* pResponse = getResponse(eAIPlayer, eComment);
-	if (pResponse == NULL || (int)m_aPendingPrompts.size() >= MAX_PENDING_PROMPTS)
+	// XANA: 12-06-2026 Allocate diplomacy responses on the first request (ChatGPT)
+	DynamicResponse** ppResponse = getResponseSlot(eAIPlayer, eComment);
+	if (ppResponse == NULL || (int)m_aPendingPrompts.size() >= MAX_PENDING_PROMPTS)
 		return -1;
+	if (*ppResponse == NULL)
+		*ppResponse = new DynamicResponse(eComment);
+	DynamicResponse* pResponse = *ppResponse;
+	if (pResponse == NULL)
+		return -1;
+	// XANA: 12-06-2026 Allocate diplomacy responses on the first request (ChatGPT)
 	// IDs are never reused in one session: a late completion cannot overwrite
 	// a newer request. Bounded exhaustion simply leaves XML text available.
 	if (pResponse->getNumResponseGroups() >= MAX_GROUPS_PER_COMMENT)

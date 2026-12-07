@@ -5,8 +5,23 @@ unsigned long g_workerNews=0;
 int g_rngCalls=0;
 PlayerStub g_players[MAX_PLAYERS];
 GlobalStub GC;
-void* operator new(std::size_t n) throw(std::bad_alloc) { if(!onMain()) ++g_workerNews; void* p=std::malloc(n ? n : 1); if(!p) throw std::bad_alloc(); return p; }
-void operator delete(void* p) throw() { std::free(p); }
+// XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+static unsigned long g_mainNews=0;
+static void const* g_observedDeletes[2]={NULL,NULL};
+static int g_responsesReleased=0;
+// XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+void* operator new(std::size_t n) throw(std::bad_alloc) { if(!onMain()) ++g_workerNews; else ++g_mainNews; void* p=std::malloc(n ? n : 1); if(!p) throw std::bad_alloc(); return p; }
+void operator delete(void* p) throw() {
+ // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+ for(int i=0;i<2;++i) {
+  if(p!=NULL && p==g_observedDeletes[i]) {
+   g_observedDeletes[i]=NULL;
+   ++g_responsesReleased;
+  }
+ }
+ // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+ std::free(p);
+}
 void* operator new[](std::size_t n) throw(std::bad_alloc) { return ::operator new(n); }
 void operator delete[](void* p) throw() { ::operator delete(p); }
 class CvGame {
@@ -14,9 +29,87 @@ public:
  static void initCache() { CvDynamicDiploManager::getInstance().init(); }
  static void resetCache() { CvDynamicDiploManager::getInstance().reset(); }
  static void stopCache() { CvDynamicDiploManager::getInstance().uninit(); }
+ // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+ static int materializedResponses() {
+  CvDynamicDiploManager const& cache=CvDynamicDiploManager::getConstInstance();
+  assert(cache.m_LLMDiploResponses.size()==MAX_PLAYERS && cache.m_aRequestStates.size()==MAX_PLAYERS);
+  int count=0;
+  for(int player=0;player<MAX_PLAYERS;++player) {
+   assert(cache.m_LLMDiploResponses[player].size()==2 && cache.m_aRequestStates[player].size()==2);
+   for(int comment=0;comment<2;++comment)
+    count+=cache.m_LLMDiploResponses[player][comment]!=NULL;
+  }
+  return count;
+ }
+ static DynamicResponse const* responseAt(PlayerTypes player,DiploCommentTypes comment) {
+  return CvDynamicDiploManager::getConstInstance().m_LLMDiploResponses[player][comment];
+ }
+ // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
 };
 static void check(bool ok,char const* label) { if(!ok) { std::fprintf(stderr,"FAIL %s\n",label); std::exit(1); } std::printf("PASS %s\n",label); }
 static CvDynamicDiploManager& mgr() { return CvDynamicDiploManager::getInstance(); }
+// XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+struct IdleProbe {
+ unsigned long session;
+ bool rejected;
+};
+static void* checkIdleWorker(void* p) {
+ IdleProbe& probe=*static_cast<IdleProbe*>(p);
+ probe.rejected=!mgr().submitResponse(probe.session,PLAYER_0,COMMENT_0,0,"unsolicited",11)
+  && mgr().getAvailableResponseGroupID(PLAYER_0,COMMENT_0)==-1;
+ return NULL;
+}
+
+static void checkLazyResponses() {
+ CvGame::initCache();
+ std::printf("Materialized responses after init: %d\n",CvGame::materializedResponses());
+ check(CvGame::materializedResponses()==0,"initialization allocates no response objects");
+ unsigned long const session=mgr().getSessionID();
+ unsigned long const beforeReading=g_mainNews;
+ int const beforeRng=g_rngCalls;
+ for(int i=0;i<20;++i) {
+  assert(mgr().getNumResponses(PLAYER_0,COMMENT_0)==0);
+  assert(mgr().getNumDiplomacyText(PLAYER_0,COMMENT_0,0)==0);
+  assert(mgr().getDiplomacyText(PLAYER_0,COMMENT_0,0,0).empty());
+  assert(mgr().getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1,COMMENT_0).empty());
+  assert(!mgr().isResponseForCivilization(PLAYER_0,COMMENT_0,0));
+  assert(!mgr().isResponseForLeaderHead(PLAYER_0,COMMENT_0,0));
+  assert(!mgr().isResponseForAttitude(PLAYER_0,PLAYER_1,COMMENT_0,0));
+  assert(!mgr().isResponseForDiplomacyPower(PLAYER_0,PLAYER_1,COMMENT_0,0));
+ }
+ check(CvGame::materializedResponses()==0 && g_mainNews==beforeReading && g_rngCalls==beforeRng,
+       "cold read misses preserve XML fallback without allocation or RNG");
+ IdleProbe probe={session,false};
+ pthread_t probeThread;
+ assert(pthread_create(&probeThread,NULL,checkIdleWorker,&probe)==0);
+ assert(pthread_join(probeThread,NULL)==0);
+ check(probe.rejected && g_workerNews==0 && CvGame::materializedResponses()==0,
+       "a worker cannot materialize a response for an unreserved slot");
+ check(mgr().getAvailableResponseGroupID(NO_PLAYER,COMMENT_0)==-1
+       && mgr().getAvailableResponseGroupID(PLAYER_0,NO_DIPLOCOMMENT)==-1
+       && CvGame::materializedResponses()==0,
+       "invalid reservation does not allocate a response");
+ int const first=mgr().getAvailableResponseGroupID(PLAYER_0,COMMENT_0);
+ DynamicResponse const* firstObject=CvGame::responseAt(PLAYER_0,COMMENT_0);
+ check(first==0 && firstObject!=NULL && CvGame::materializedResponses()==1,
+       "first valid reservation materializes exactly one response");
+ check(mgr().getAvailableResponseGroupID(PLAYER_0,COMMENT_0)==1
+       && CvGame::responseAt(PLAYER_0,COMMENT_0)==firstObject && CvGame::materializedResponses()==1,
+       "a second reservation reuses the object and advances its group ID");
+ check(mgr().getAvailableResponseGroupID(PLAYER_1,COMMENT_1)==0 && CvGame::materializedResponses()==2,
+       "another slot retains its independent group ID sequence");
+ g_observedDeletes[0]=firstObject;
+ g_observedDeletes[1]=CvGame::responseAt(PLAYER_1,COMMENT_1);
+ CvGame::resetCache();
+ check(CvGame::materializedResponses()==0 && g_responsesReleased==2
+       && mgr().getSessionID()!=session
+       && !mgr().submitResponse(session,PLAYER_0,COMMENT_0,first,"late",4),
+       "reset releases both materialized responses and retires the old generation");
+ check(mgr().getAvailableResponseGroupID(PLAYER_0,COMMENT_0)==0,
+       "a new generation still starts with group ID zero");
+ CvGame::resetCache();
+}
+// XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
 static int registerOne(DynamicResponseFilter const* filter=NULL) {
  int group=mgr().getAvailableResponseGroupID(PLAYER_0,COMMENT_0);
  LLMPromptData prompt(PLAYER_0,COMMENT_0,group,mgr().getSessionID());
@@ -46,6 +139,9 @@ static void* fillWorker(void* p) {
 int main() {
  g_main=pthread_self();
  check(mgr().getSessionID()==0,"uninitialized cache has no live session");
+ // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
+ checkLazyResponses();
+ // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
  CvGame::initCache();
  unsigned long session=mgr().getSessionID();
  check(session!=0 && mgr().getNumResponses(PLAYER_0,COMMENT_0)==0,"main-thread initialization creates a live empty cache");
