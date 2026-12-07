@@ -3756,13 +3756,17 @@ void CvGameTextMgr::setHealthHappyBuildActionHelp(CvWStringBuffer& szBuffer,
 			if (iHappyChange != 0)
 			{
 				szBuffer.append(bFirst ? szNewItem : L", "); bFirst = false;
-				szBuffer.append(CvWString::format(L"%s%d%c", iHappyChange > 0 ? "+" : "",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+				szBuffer.append(CvWString::format(L"%s%d%c", iHappyChange > 0 ? L"+" : L"",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 						iHappyChange, gDLL->getSymbolID(HAPPY_CHAR)));
 			}
 			if (iUnhappyChange != 0)
 			{
 				szBuffer.append(bFirst ? szNewItem : L", "); bFirst = false;
-				szBuffer.append(CvWString::format(L"%s%d%c", iUnhappyChange > 0 ? "+" : "",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+				szBuffer.append(CvWString::format(L"%s%d%c", iUnhappyChange > 0 ? L"+" : L"",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 						iUnhappyChange, gDLL->getSymbolID(UNHAPPY_CHAR)));
 			}
 			if (iGoodHealthPercentChange != 0)
@@ -10313,7 +10317,9 @@ void CvGameTextMgr::setBuildingHelpActual(CvWStringBuffer &szBuffer,
 	{
 		szTempBuffer.Format(
 				(bInBuildingList ? L"\n%s%d%c" : // advc.004w: Doesn't fit in one line
-				L", %s%d%c"), (kBuilding.getGreatPeopleRateChange() > 0) ? "+" : "",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+				L", %s%d%c"), (kBuilding.getGreatPeopleRateChange() > 0) ? L"+" : L"",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 				kBuilding.getGreatPeopleRateChange(), gDLL->getSymbolID(GREAT_PEOPLE_CHAR));
 		szBuffer.append(szTempBuffer);
 		UnitClassTypes eGPClass = kBuilding.getGreatPeopleUnitClass(); // advc
@@ -14206,7 +14212,9 @@ void CvGameTextMgr::setBonusExtraHelp(CvWStringBuffer &szBuffer, BonusTypes eBon
 					::applyColorToString(szDescr, "COLOR_HIGHLIGHT_TEXT");
 				szBuffer.append(CvWString::format(L"%c%s%d%% %s",
 						gDLL->getSymbolID(BULLET_CHAR),
-						iProductionMod > 0 ? "+" : "", iProductionMod,
+						// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+						iProductionMod > 0 ? L"+" : L"", iProductionMod,
+						// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 						gDLL->getText("TXT_KEY_BONUS_SPEED_FOR",
 						szDescr.GetCString()).GetCString()));
 			}
@@ -14252,7 +14260,9 @@ void CvGameTextMgr::setBonusExtraHelp(CvWStringBuffer &szBuffer, BonusTypes eBon
 			szBuffer.append(NEWLINE);
 			szBuffer.append(CvWString::format(L"%c%s%d%% %s",
 					gDLL->getSymbolID(BULLET_CHAR),
-					iProductionMod > 0 ? "+" : "",
+					// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+					iProductionMod > 0 ? L"+" : L"",
+					// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 					iProductionMod, gDLL->getText("TXT_KEY_BONUS_SPEED_FOR",
 					kProject.getDescription()).GetCString()));
 		}
@@ -14299,7 +14309,9 @@ void CvGameTextMgr::setBonusExtraHelp(CvWStringBuffer &szBuffer, BonusTypes eBon
 			{
 				szBuffer.append(NEWLINE);
 				szBuffer.append(CvWString::format(L"%c%s%d%c: ",
-						gDLL->getSymbolID(BULLET_CHAR), iSpeed > 0 ? "+" : "",
+						// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+						gDLL->getSymbolID(BULLET_CHAR), iSpeed > 0 ? L"+" : L"",
+						// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 						iSpeed, gDLL->getSymbolID(MOVES_CHAR)));
 				szBuffer.append(kUnit.getDescription());
 			}
@@ -14538,7 +14550,9 @@ void CvGameTextMgr::setReligionHelpCity(CvWStringBuffer &szBuffer, ReligionTypes
 					if (!bFirst)
 						szBuffer.append(L", ");
 					bFirst = false;
-					szTempBuffer.Format(L"%s%d%c", iRate > 0 ? "+" : "",
+					// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+					szTempBuffer.Format(L"%s%d%c", iRate > 0 ? L"+" : L"",
+					// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 							iRate, GC.getInfo(eLoopCommerce).getChar());
 					szBuffer.append(szTempBuffer);
 				}
@@ -14826,7 +14840,9 @@ void CvGameTextMgr::setCorporationHelpCity(CvWStringBuffer &szBuffer,
 				if (bHandled)
 					szBuffer.append(L", ");
 				CvWString szTempBuffer;
-				szTempBuffer.Format(L"%s%d%c", iYieldRate > 0 ? "+" : "",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+				szTempBuffer.Format(L"%s%d%c", iYieldRate > 0 ? L"+" : L"",
+				// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 						(iYieldRate + 99) / 100,
 						GC.getInfo(eLoopYield).getChar());
 				szBuffer.append(szTempBuffer);
@@ -14851,7 +14867,9 @@ void CvGameTextMgr::setCorporationHelpCity(CvWStringBuffer &szBuffer,
 			if (bHandled)
 				szBuffer.append(L", ");
 			CvWString szTempBuffer;
-			szTempBuffer.Format(L"%s%d%c", iCommerceRate > 0 ? "+" : "",
+			// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
+			szTempBuffer.Format(L"%s%d%c", iCommerceRate > 0 ? L"+" : L"",
+			// XANA: 12-07-2026 Restore baseline wide sign format argument (ChatGPT)
 					(iCommerceRate + 99) / 100,
 					GC.getInfo(eLoopCommerce).getChar());
 			szBuffer.append(szTempBuffer);
