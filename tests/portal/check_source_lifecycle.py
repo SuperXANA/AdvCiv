@@ -21,12 +21,27 @@ enum PortalStatus { PORTAL_DORMANT, PORTAL_ACTIVE };
 enum { MAJOR_CIV };
 struct CvUnit {};
 struct CvPlot {};
+// <XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
+struct CvCity {
+    int yieldRefreshes;
+    void updateTradeYields() { ++yieldRefreshes; }
+};
+// </XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
 struct CvPlayer {
     PlayerTypes id;
     LeaderHeadTypes leader;
     bool alive;
     int cities;
     int tradeRefreshes;
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    std::vector<CvCity*> tradeCities;
+    int attitudeRefreshes, worstEnemyRefreshes;
+    void AI_updateAttitude(PlayerTypes, bool updateWorstEnemy) {
+        ++attitudeRefreshes;
+        if (updateWorstEnemy)
+            ++worstEnemyRefreshes;
+    }
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     bool isAlive() const { return alive; }
     PlayerTypes getID() const { return id; }
     LeaderHeadTypes getLeaderType() const { return leader; }
@@ -45,11 +60,23 @@ CivPlayerTypes& operator++(CivPlayerTypes& value) {
 template<int status>
 struct PlayerIter {
     unsigned index;
-    PlayerIter() : index(0) {}
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    PlayerIter() : index(0) { skipDeadPlayers(); }
     bool hasNext() const { return index < MAX_PLAYERS; }
     CvPlayer* operator->() const { return &players[index]; }
-    void operator++() { ++index; }
+    CvPlayer& operator*() const { return players[index]; }
+    void operator++() { ++index; skipDeadPlayers(); }
+    void skipDeadPlayers() {
+        while (hasNext() && !players[index].alive)
+            ++index;
+    }
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
 };
+// <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+template<int status>
+struct PlayerAIIter : PlayerIter<status> {};
+#define FOR_EACH_CITY_VAR(name, player) for (size_t i = 0; i < (player).tradeCities.size(); ++i) for (CvCity* name = (player).tradeCities[i]; name != NULL; name = NULL)
+// </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
 struct CvPortalLeaderInfo {
     enum Field { Source };
     bool get(Field) const { return true; }
@@ -73,6 +100,9 @@ struct PortalNetwork {
     bool sourceLeaderChanged(LeaderHeadTypes, LeaderHeadTypes);
     bool refreshSourceAvailability();
     void updateLinks(bool = true);
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    void refreshAttitudes() const;
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     bool isSourcePresent() const { return m_bSourceAvailable; }
     CvPortalLeaderInfo const* getLeaderInfo(LeaderHeadTypes leader) const {
         static CvPortalLeaderInfo const source = CvPortalLeaderInfo();
@@ -105,6 +135,14 @@ int main(int argc, char** argv) {
     players[THIRD].id = THIRD;
     players[THIRD].leader = ORDINARY;
     players[THIRD].alive = true;
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    CvCity managingCity = { 0 };
+    CvCity sharedCity = { 0 };
+    CvCity unrelatedCity = { 0 };
+    players[THIRD].tradeCities.push_back(&managingCity);
+    players[THIRD].tradeCities.push_back(&sharedCity);
+    players[SECOND].tradeCities.push_back(&unrelatedCity);
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
 
     PortalNetwork network = PortalNetwork();
     network.reset();
@@ -128,7 +166,18 @@ int main(int argc, char** argv) {
     if (changed)
         network.updateLinks(false);
     assert(network.m_portals[0].eStatus == PORTAL_ACTIVE);
-    assert(players[THIRD].tradeRefreshes == (GC.requireSource ? 1 : 0));
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    assert(players[THIRD].tradeRefreshes == 0 && players[SECOND].tradeRefreshes == 0);
+    assert(managingCity.yieldRefreshes == (GC.requireSource ? 1 : 0));
+    assert(sharedCity.yieldRefreshes == managingCity.yieldRefreshes);
+    assert(unrelatedCity.yieldRefreshes == 0);
+    if (changed)
+        network.refreshAttitudes();
+    assert(players[FIRST].attitudeRefreshes == 0);
+    assert(players[SECOND].attitudeRefreshes == (GC.requireSource ? 2 : 0));
+    assert(players[THIRD].attitudeRefreshes == players[SECOND].attitudeRefreshes);
+    assert(players[SECOND].worstEnemyRefreshes == 0 && players[THIRD].worstEnemyRefreshes == 0);
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     assert(network.m_bSourcePresent && network.banishments == 0 && network.fades == 0);
     network.unitEntered(unit, plot);
     if (!GC.requireSource) {
@@ -150,6 +199,11 @@ int main(int argc, char** argv) {
     assert(network.entries == 1);
     network.doTurn();
     assert(network.isSourcePresent() && network.arrivals == 1 && network.spawns == 0);
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    network.updateLinks();
+    assert(players[THIRD].tradeRefreshes == 1 && players[SECOND].tradeRefreshes == 0);
+    assert(managingCity.yieldRefreshes == 1 && sharedCity.yieldRefreshes == 1);
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     network.unitEntered(unit, plot);
     assert(network.entries == 2);
     return 0;
@@ -174,7 +228,9 @@ def main():
         'bool PortalNetwork::checkSourcePresent(',
         'bool PortalNetwork::sourceLeaderChanged(',
         'bool PortalNetwork::refreshSourceAvailability(',
-        'void PortalNetwork::updateLinks(')]
+        # <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+        'void PortalNetwork::updateLinks(', 'void PortalNetwork::refreshAttitudes(')]
+        # </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     turn = section(code, 'void PortalNetwork::doTurn()')
     definitions.append(turn[:turn.index('\n\tif (m_bSourcePresent)')] +
                        '\n\t(void)bWasSourceAvailable;\n}')

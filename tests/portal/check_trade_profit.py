@@ -46,11 +46,25 @@ struct CvPlayer {
 struct CvCity {
     int cityModifier, ordinaryProfit;
     short baseYield[3], tradeYield[3];
-    std::vector<CvCity const*> m_aTradeCities;
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    std::vector<CvCity*> m_aTradeCities;
+    int routeRegistrations;
+    void setTradeRoute(int player, bool selected) {
+        assert(player == 0 && selected);
+        ++routeRegistrations;
+    }
+    void setTradeYield(YieldTypes yield, int value) {
+        baseYield[yield] += value - tradeYield[yield];
+        tradeYield[yield] = value;
+    }
+    void updateTradeYields(bool bAssignRoutes);
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     int totalTradeModifier() const { return cityModifier; }
     int getOwner() const { return 0; }
     int getTradeRoutes() const { return 1; }
-    CvCity const* getTradeCity(int index) const { return m_aTradeCities[index]; }
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    CvCity* getTradeCity(int index) const { return m_aTradeCities[index]; }
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     int calculateTradeProfit(CvCity const* other) const { return other->ordinaryProfit; }
     int getBaseYieldRate(YieldTypes yield) const { return baseYield[yield]; }
     int getTradeYield(YieldTypes yield) const { return tradeYield[yield]; }
@@ -77,10 +91,32 @@ void check(CvCity const& city, int baseProfit, int expected, int expectedDiagnos
 int main(int argc, char** argv) {
     assert(argc == 2);
     CvCity city = { 150, 6, { 500, 100, 0 }, { 100, 0, 0 },
-                    std::vector<CvCity const*>() };
+                    std::vector<CvCity*>(), 0 };
     city.m_aTradeCities.push_back(&city);
     owner.modifiers[0] = 100;
     owner.modifiers[1] = 50;
+    // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+#ifdef HAVE_YIELD_REFRESH
+    if (std::strcmp(argv[1], "cached") == 0) {
+        CvCity partner = city;
+        city.m_aTradeCities[0] = &partner;
+        GC.game.portals.baseProfit = 300;
+        city.updateTradeYields(false);
+        assert(city.tradeYield[0] == 10 && city.baseYield[0] == 410);
+        assert(city.tradeYield[1] == 5 && city.baseYield[1] == 105);
+        assert(city.m_aTradeCities[0] == &partner && partner.routeRegistrations == 0);
+        GC.game.portals.baseProfit = 0;
+        city.updateTradeYields(false);
+        assert(city.tradeYield[0] == 6 && city.baseYield[0] == 406);
+        assert(city.tradeYield[1] == 3 && city.baseYield[1] == 103);
+        assert(city.m_aTradeCities[0] == &partner && partner.routeRegistrations == 0);
+        city.updateTradeYields(true);
+        assert(city.m_aTradeCities[0] == &partner && partner.routeRegistrations == 1);
+        assert(city.tradeYield[0] == 6 && city.baseYield[0] == 406);
+        return 0;
+    }
+#endif
+    // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     if (std::strcmp(argv[1], "ordinary") == 0) {
         check(city, 0, 0, 0, 6);
         check(city, 300, 4, 0, 10);
@@ -139,12 +175,20 @@ int main(int argc, char** argv) {
 def compile_trade(source, directory, name, compiler):
     code = source.read_text(encoding='latin-1')
     functions = []
-    for method in ('getPortalTradeProfit', 'calculatePortalTradeProfit', 'calculateTradeYield'):
-        signature = 'int CvCity::' + method + '('
-        if signature not in code and method == 'calculatePortalTradeProfit':
+    # <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    signatures = ('int CvCity::getPortalTradeProfit(',
+                  'int CvCity::calculatePortalTradeProfit(',
+                  'int CvCity::calculateTradeYield(',
+                  'void CvCity::updateTradeYields(')
+    for signature in signatures:
+        if signature not in code:
             continue  # The negative control predates the checked calculation.
         start = code.index(signature)
         functions.append(code[start:code.index('\n}', start) + 2])
+    has_yield_refresh = signatures[-1] in code
+    if has_yield_refresh:
+        functions.append('#define HAVE_YIELD_REFRESH')
+    # </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     cpp = directory / (name + '.cpp')
     executable = directory / name
     cpp.write_text(PRELUDE + '\n'.join(functions) + DRIVER)
@@ -165,9 +209,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix='portal-trade-profit-') as temp:
         directory = Path(temp)
         fixed = compile_trade(args.source, directory, 'fixed', args.compiler)
-        for case in ('ordinary', 'overflow', 'capacity'):
+        # <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+        for case in ('ordinary', 'overflow', 'capacity', 'cached'):
             subprocess.run([str(fixed), case], check=True)
-        print('PASS: ordinary trade, wide multiplication, stored routes and compact yield limits')
+        print('PASS: ordinary trade, wide multiplication, stored routes and cache-only updates')
+        # </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
         if args.negative_control:
             original = compile_trade(args.negative_control, directory, 'original', args.compiler)
             subprocess.run([str(original), 'ordinary'], check=True)
