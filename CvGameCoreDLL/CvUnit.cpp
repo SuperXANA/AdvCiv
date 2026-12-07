@@ -852,10 +852,11 @@ void CvUnit::resolveAirCombat(CvUnit* pInterceptor, CvPlot* pPlot, CvAirMissionD
 	{
 		if (iTheirRoundDamage > 0)
 		{
-			int iExperience = attackXPValue();
-			iExperience = (iExperience * iOurStrength) / std::max(1, iTheirStrength);
-			iExperience = range(iExperience, GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
+			// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+			int iExperience = getCombatXPAward(true, iOurStrength, std::max(1, iTheirStrength),
+					GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
 					GC.getDefineINT(CvGlobals::MAX_EXPERIENCE_PER_COMBAT));
+			// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 			pInterceptor->changeExperience(iExperience, maxXPValue(), true,
 					pPlot->getOwner() == pInterceptor->getOwner(), //!isBarbarian()
 					getGlobalXPPercent()); // advc.312
@@ -863,10 +864,11 @@ void CvUnit::resolveAirCombat(CvUnit* pInterceptor, CvPlot* pPlot, CvAirMissionD
 	}
 	else if (pInterceptor->isDead())
 	{
-		int iExperience = pInterceptor->defenseXPValue();
-		iExperience = (iExperience * iTheirStrength) / std::max(1, iOurStrength);
-		iExperience = range(iExperience, GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
+		// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+		int iExperience = pInterceptor->getCombatXPAward(false, iTheirStrength,
+				std::max(1, iOurStrength), GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
 				GC.getDefineINT(CvGlobals::MAX_EXPERIENCE_PER_COMBAT));
+		// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 		changeExperience(iExperience, pInterceptor->maxXPValue(), true,
 				pPlot->getOwner() == getOwner(), //!pInterceptor->isBarbarian()
 				pInterceptor->getGlobalXPPercent()); // advc.312
@@ -1227,12 +1229,12 @@ void CvUnit::resolveCombat(CvUnit* pDefender, CvPlot* pPlot, bool bVisible)
 		{
 			if (isDead())
 			{
-				int iExperience = defenseXPValue();
-				iExperience = ((iExperience * iAttackerStrength) / iDefenderStrength);
-				iExperience = range(iExperience,
+				// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+				int iExperience = getCombatXPAward(false, iAttackerStrength, iDefenderStrength,
 						GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
 						GC.getDefineINT(CvGlobals::MAX_EXPERIENCE_PER_COMBAT)
 						- (isBarbarian() && !isAnimal() ? 4 : 0)); // advc.312
+				// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 				pDefender->changeExperience(iExperience, maxXPValue(), true,
 						pPlot->getOwner() == pDefender->getOwner(), //!isBarbarian()
 						getGlobalXPPercent()); // advc.312
@@ -1242,13 +1244,13 @@ void CvUnit::resolveCombat(CvUnit* pDefender, CvPlot* pPlot, bool bVisible)
 				flankingStrikeCombat(pPlot, iAttackerStrength, iAttackerFirepower,
 						iAttackerKillOdds, iDefenderDamage, pDefender);
 
-				int iExperience = pDefender->attackXPValue();
-				iExperience = ((iExperience * iDefenderStrength) / iAttackerStrength);
-				iExperience = range(iExperience,
+				// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+				int iExperience = pDefender->getCombatXPAward(true, iDefenderStrength, iAttackerStrength,
 						GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
 						GC.getDefineINT(CvGlobals::MAX_EXPERIENCE_PER_COMBAT)
 						// advc.312:
 						/ (pDefender->isBarbarian() && !pDefender->isAnimal() ? 2 : 1));
+				// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 				changeExperience(iExperience, pDefender->maxXPValue(), true,
 						pPlot->getOwner() == getOwner(), //!pDefender->isBarbarian()
 						pDefender->getGlobalXPPercent());
@@ -8180,22 +8182,62 @@ int CvUnit::experienceNeeded() const
 }
 
 
+// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+static int clampXPToInt(__int64 iXP)
+{
+	return static_cast<int>(std::max<__int64>(MIN_INT, std::min<__int64>(MAX_INT, iXP)));
+}
+// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+
 int CvUnit::attackXPValue() const
 {
-	return m_pUnitInfo->getXPValueAttack()
-			// XANA: 03-25-2025 Promotion XP Changes
-			+ getXPValueAttackModifier()
-			// XANA: 03-25-2025 Promotion XP Changes
-			- (isBarbarian() && !isAnimal() ? 1 : 0); // advc.312
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	return clampXPToInt(getCombatXPBase(true));
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 }
-
 
 int CvUnit::defenseXPValue() const
 {
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	return clampXPToInt(getCombatXPBase(false));
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+}
+
+// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+__int64 CvUnit::getCombatXPBase(bool bAttackXP) const
+{
+	if (bAttackXP)
+	{
+		return m_pUnitInfo->getXPValueAttack()
+				// XANA: 03-25-2025 Promotion XP Changes
+				+ m_iXPValueAttackModifier
+				// XANA: 03-25-2025 Promotion XP Changes
+				- (isBarbarian() && !isAnimal() ? 1 : 0); // advc.312
+	}
 	// XANA: 03-25-2025 Promotion XP Changes
-	return m_pUnitInfo->getXPValueDefense() + getXPValueDefenseModifier();
+	return m_pUnitInfo->getXPValueDefense() + m_iXPValueDefenseModifier;
 	// XANA: 03-25-2025 Promotion XP Changes
 }
+
+int CvUnit::getCombatXPAward(bool bAttackXP, int iDefeatedStrength, int iWinnerStrength,
+		int iMinXP, int iMaxXP) const
+{
+	FAssert(iDefeatedStrength >= 0 && iWinnerStrength > 0);
+	if (iDefeatedStrength <= 0 || iWinnerStrength <= 0)
+		return range(0, iMinXP, iMaxXP);
+
+	__int64 iBaseXP = getCombatXPBase(bAttackXP);
+	if (iBaseXP < MIN_INT || iBaseXP > MAX_INT)
+	{
+		// Beyond this base, both signs already reach the corresponding int limit
+		// after scaling. Limit the product while retaining every possible int award.
+		__int64 const iLimit = (static_cast<__int64>(MAX_INT) + 1) *
+				iWinnerStrength / iDefeatedStrength + 1;
+		iBaseXP = std::max(-iLimit, std::min(iLimit, iBaseXP));
+	}
+	return range(clampXPToInt(iBaseXP * iDefeatedStrength / iWinnerStrength), iMinXP, iMaxXP);
+}
+// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 
 
 int CvUnit::maxXPValue() const
@@ -10429,8 +10471,12 @@ void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 	changeKamikazePercent((GC.getInfo(ePromotion).getKamikazePercent()) * iChange);
 	changeCargoSpace(GC.getInfo(ePromotion).getCargoChange() * iChange);
 	// XANA: 03-25-2025 Promotion XP Changes
-	changeXPValueAttackModifier(GC.getInfo(ePromotion).getXPValueAttackChange() * iChange);
-	changeXPValueDefenseModifier(GC.getInfo(ePromotion).getXPValueDefenseChange() * iChange);
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	m_iXPValueAttackModifier +=
+			static_cast<__int64>(GC.getInfo(ePromotion).getXPValueAttackChange()) * iChange;
+	m_iXPValueDefenseModifier +=
+			static_cast<__int64>(GC.getInfo(ePromotion).getXPValueDefenseChange()) * iChange;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 	// XANA: 03-25-2025 Promotion XP Changes
 
 	FOR_EACH_ENUM(Terrain)
@@ -10500,7 +10546,9 @@ int CvUnit::getSubUnitsAlive(int iDamage) const
 // XANA: 03-25-2025 Promotion XP Changes
 int CvUnit::getXPValueAttackModifier() const
 {
-	return m_iXPValueAttackModifier;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	return clampXPToInt(m_iXPValueAttackModifier);
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 }
 
 void CvUnit::changeXPValueAttackModifier(int iChange)
@@ -10513,7 +10561,9 @@ void CvUnit::changeXPValueAttackModifier(int iChange)
 
 int CvUnit::getXPValueDefenseModifier() const
 {
-	return m_iXPValueDefenseModifier;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	return clampXPToInt(m_iXPValueDefenseModifier);
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 }
 
 void CvUnit::changeXPValueDefenseModifier(int iChange)

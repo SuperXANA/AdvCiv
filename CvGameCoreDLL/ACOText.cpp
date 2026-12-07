@@ -114,18 +114,20 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 		iExperience = GC.getDefineINT(CvGlobals::EXPERIENCE_FROM_WITHDRAWL);
 	else
 	{
-		iExperience = (kDefender.attackXPValue() * def.strength()) / att.strength();
-		iExperience = ::range(iExperience, GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
+		// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+		iExperience = kDefender.getCombatXPAward(true, def.strength(), att.strength(),
+				GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
 				iMaxXPAtt); // advc.312
+		// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 	}
 	//thanks to phungus420
 	int iWithdrawXP = GC.getDefineINT(CvGlobals::EXPERIENCE_FROM_WITHDRAWL);
 
-	int iDefExperienceKill = (kAttacker.defenseXPValue() * att.strength()) /
-			def.strength();
-	iDefExperienceKill = ::range(iDefExperienceKill,
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	int iDefExperienceKill = kAttacker.getCombatXPAward(false, att.strength(), def.strength(),
 			GC.getDefineINT(CvGlobals::MIN_EXPERIENCE_PER_COMBAT),
 			iMaxXPDef); // advc.312
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 
 	int iBonusAttackerXP = (iExperience * iAttackerExperienceModifier) / 100;
 	int iBonusDefenderXP = (iDefExperienceKill * iDefenderExperienceModifier) / 100;
@@ -374,8 +376,10 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 			(float)kDefender.currCombatStr(&kPlot, &kAttacker);
 
 	// These two values are simply for the Unrounded XP display
-	float const AttXP = kDefender.attackXPValue() / CombatRatio;
-	float const DefXP = kAttacker.defenseXPValue() * CombatRatio;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	float const AttXP = static_cast<float>(kDefender.getCombatXPBase(true)) / CombatRatio;
+	float const DefXP = static_cast<float>(kAttacker.getCombatXPBase(false)) * CombatRatio;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 
 	// General odds
 	//ie. we can kill the defender... I hope this is the most general form
@@ -630,8 +634,10 @@ void CvGameTextMgr::setACOPlotHelp(CvWStringBuffer &szString,
 			std::vector<float> CombatRatioThresholds(size, 0);
 			for (int i = 0; i < size; i++) //setup the array
 			{
-				CombatRatioThresholds[i] = kDefender.attackXPValue()/(float)(
+				// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+				CombatRatioThresholds[i] = static_cast<float>(kDefender.getCombatXPBase(true)) / (float)(
 						/* <advc.312> */ iMaxXPAtt /* </advc.132> */ - i);
+				// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 				//For standard game, this is the list created:
 				//  {4/10, 4/9, 4/8,
 				//   4/7, 4/6, 4/5,

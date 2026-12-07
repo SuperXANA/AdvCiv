@@ -1098,6 +1098,11 @@ public:
 	int getXPValueDefenseModifier() const;
 	void changeXPValueDefenseModifier(int iChange);
 	// XANA: 03-25-2025 Promotion XP Changes
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	__int64 getCombatXPBase(bool bAttackXP) const;
+	int getCombatXPAward(bool bAttackXP, int iDefeatedStrength, int iWinnerStrength,
+			int iMinXP, int iMaxXP) const;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 
 protected:
 	// <advc.003u>
@@ -1251,8 +1256,10 @@ protected:
 	void updateFlatMovement();
 	// XANA: 03-25-2025 Promotion XP Changes
 	void updateXPValueModifiers();
-	int m_iXPValueAttackModifier;
-	int m_iXPValueDefenseModifier;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
+	__int64 m_iXPValueAttackModifier;
+	__int64 m_iXPValueDefenseModifier;
+	// XANA: 12-07-2026 Keep promotion XP arithmetic in range (ChatGPT)
 	// XANA: 03-25-2025 Promotion XP Changes
 // <advc.003u>
 private:
