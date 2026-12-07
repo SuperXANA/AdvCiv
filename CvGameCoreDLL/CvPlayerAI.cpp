@@ -7640,7 +7640,9 @@ bool CvPlayerAI::AI_hasTradedWithTeam(TeamTypes eTeam) const
 }
 
 // static
-AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(int iAttitudeVal)
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(__int64 iAttitudeVal)
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 {
 	// <advc.148> Get the thresholds from XML
 	if (iAttitudeVal >= GC.getDefineINT(CvGlobals::RELATIONS_THRESH_FRIENDLY))
@@ -7653,6 +7655,13 @@ AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(int iAttitudeVal)
 		return ATTITUDE_ANNOYED; // </advc.148>
 	return ATTITUDE_CAUTIOUS;
 }
+
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+int CvPlayerAI::AI_clampAttitude(__int64 iAttitudeVal)
+{
+	return static_cast<int>(std::max<__int64>(-100, std::min<__int64>(100, iAttitudeVal)));
+}
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 
 // K-Mod  // advc: Renamed from "updateAttitudeCache"; "update" pretty much implies "cache".
 void CvPlayerAI::AI_updateAttitude()
@@ -7687,7 +7696,9 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 	}
 	int const iOldAttitude = m_aiAttitude[ePlayer]; // advc.001
 	// <advc.sha> Now computed in subroutines
-	int iAttitude = AI_getFirstImpressionAttitude(ePlayer);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	__int64 iAttitude = AI_getFirstImpressionAttitude(ePlayer);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	iAttitude += AI_getTeamSizeAttitude(ePlayer);
 	//iAttitude += AI_getLostWarAttitude(ePlayer);
 	iAttitude += AI_getRankDifferenceAttitude(ePlayer);
@@ -7721,7 +7732,9 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 		iAttitude now factors in. */
 	iAttitude += AI_getWarAttitude(ePlayer, iAttitude);
 
-	m_aiAttitude[ePlayer] = range(iAttitude, -100, 100);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	m_aiAttitude[ePlayer] = AI_clampAttitude(iAttitude);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	// <advc.130e>
 	if(bUpdateWorstEnemy)
 		GET_TEAM(getTeam()).AI_updateWorstEnemy(); // </advc.130e>
@@ -7972,9 +7985,11 @@ int CvPlayerAI::warSuccessAttitudeDivisor() const
 	return GC.getWAR_SUCCESS_CITY_CAPTURING() + (2 * AI_getCurrEraFactor()).round();
 }
 
-int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPartialSum) const
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+__int64 CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ __int64 iPartialSum) const
 {
-	int iAttitude = 0;
+	__int64 iAttitude = 0;
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 
 	if (!GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
 		return 0;
@@ -7995,7 +8010,9 @@ int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPart
 		iAttitude += range(iAttitudeChange, -iLimit, iLimit);
 	}
 	// <advc.sha> Bring it down to 0 at most
-	if (iPartialSum > MIN_INT && iPartialSum + iAttitude > 0)
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	if (iPartialSum != LLONG_MIN && iPartialSum + iAttitude > 0)
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 		iAttitude = -iPartialSum; // </advc.sha>
 	return iAttitude;
 }
@@ -8575,18 +8592,26 @@ int CvPlayerAI::AI_getFirstImpressionAttitude(PlayerTypes ePlayer) const
 }
 
 // XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
-int CvPlayerAI::AI_getTeamSizeAttitude(PlayerTypes ePlayer, bool bIncludePersonality) const
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+__int64 CvPlayerAI::AI_getTeamSizeAttitude(PlayerTypes ePlayer, bool bIncludePersonality) const
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 // XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 {
-	return -std::max(0, (GET_TEAM(ePlayer).getNumMembers() -
-			GET_TEAM(getTeam()).getNumMembers()
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	__int64 iSizeDifference = static_cast<__int64>(GET_TEAM(ePlayer).getNumMembers()) -
+			GET_TEAM(getTeam()).getNumMembers();
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 // XANA: 11-06-2025 Leader Specific Team Size Attitude Change
 // XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
-			+ (bIncludePersonality ?
-				-GC.getInfo(getPersonalityType()).getTeamSizeAttitudeChange() : 0)
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	if (bIncludePersonality)
+		iSizeDifference -= GC.getInfo(getPersonalityType()).getTeamSizeAttitudeChange();
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 // XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 // XANA: 11-06-2025 Leader Specific Team Size Attitude Change
-			));
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	return -std::max<__int64>(0, iSizeDifference);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 }
 
 // advc.130c:

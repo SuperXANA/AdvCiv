@@ -24,14 +24,16 @@
 		<Spanish>%D1: "Tu equipo es demasiado grande."</Spanish>
 	</TEXT>
 	<!-- XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT) -->
+	<!-- XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT) -->
 	<TEXT>
 		<Tag>TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY</Tag>
-		<English>%D1: Team-size attitude</English>
-		<French>%D1: Attitude li&#233;e &#224; la taille de l'&#233;quipe</French>
-		<German>%D1: Haltung zur Teamgr&#246;&#223;e</German>
-		<Italian>%D1: Atteggiamento verso le dimensioni della squadra</Italian>
-		<Spanish>%D1: Actitud ante el tama&#241;o del equipo</Spanish>
+		<English>%D1: "Team-size attitude"</English>
+		<French>%D1: "Attitude li&#233;e &#224; la taille de l'&#233;quipe"</French>
+		<German>%D1: "Haltung zur Teamgr&#246;&#223;e"</German>
+		<Italian>%D1: "Atteggiamento verso le dimensioni della squadra"</Italian>
+		<Spanish>%D1: "Actitud ante el tama&#241;o del equipo"</Spanish>
 	</TEXT>
+	<!-- XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT) -->
 	<!-- XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT) -->
 	<!-- advc.sha: Text was "Your small civilization is no threat to us".
 		 A bit misleading; it's not a matter of size. -->
@@ -64,4 +66,38 @@
 	<!-- advc.sha: Deleted TXT_KEY_MISC_ATTITUDE_LOW_RANK ("developing
 		 nations should work together to catch up") b/c it doesn't apply in
 		 AdvCiv. -->
+	<!-- XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_WIDE</Tag>
+		<English>%s1: "Your team is too big."</English>
+		<French>%s1: "Votre &#233;quipe est trop grande."</French>
+		<German>%s1: "Euer Team ist zu groﬂ."</German>
+		<Italian>%s1: "La tua squadra &#232; troppo grande."</Italian>
+		<Spanish>%s1: "Tu equipo es demasiado grande."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY_WIDE</Tag>
+		<English>%s1: "Team-size attitude"</English>
+		<French>%s1: "Attitude li&#233;e &#224; la taille de l'&#233;quipe"</French>
+		<German>%s1: "Haltung zur Teamgr&#246;&#223;e"</German>
+		<Italian>%s1: "Atteggiamento verso le dimensioni della squadra"</Italian>
+		<Spanish>%s1: "Actitud ante el tama&#241;o del equipo"</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_WAR_WIDE</Tag>
+		<English>%s1: "War attitude"</English>
+		<French>%s1: "Attitude en temps de guerre"</French>
+		<German>%s1: "Haltung im Krieg"</German>
+		<Italian>%s1: "Atteggiamento in guerra"</Italian>
+		<Spanish>%s1: "Actitud en guerra"</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_WIDE_ATTITUDE_TOWARDS</Tag>
+		<English>%s1_attitude (%s2_score) towards %s3_leader</English>
+		<French>%s1_attitude (%s2_score) envers %s3_leader</French>
+		<German>%s1_attitude (%s2_score) gegen&#252;ber %s3_leader</German>
+		<Italian>%s1_attitude (%s2_score) nei confronti di %s3_leader</Italian>
+		<Spanish>Actitud hacia %s3_leader: %s1_attitude (%s2_score)</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT) -->
 </Civ4GameText>

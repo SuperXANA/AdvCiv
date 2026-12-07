@@ -217,7 +217,10 @@ public:
 		return (AI_getAttitudeFromValue(AI_getAttitudeVal(ePlayer, bForced)));
 	}
 	int AI_getAttitudeVal(PlayerTypes ePlayer, bool bForced = true) const;
-	static AttitudeTypes AI_getAttitudeFromValue(int iAttitudeVal);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	static AttitudeTypes AI_getAttitudeFromValue(__int64 iAttitudeVal);
+	static int AI_clampAttitude(__int64 iAttitudeVal);
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	void AI_updateExpansionistHate(); // advc.130w
 
 	int AI_calculateStolenCityRadiusPlots(PlayerTypes ePlayer,
@@ -226,8 +229,10 @@ public:
 	void AI_updateCloseBorderAttitude(PlayerTypes ePlayer); // K-Mod
 	int AI_getCloseBordersAttitude(PlayerTypes ePlayer) const;
 	int warSuccessAttitudeDivisor() const; // advc.130y, advc.sha
-	int AI_getWarAttitude(PlayerTypes ePlayer,
-			int iPartialSum = MIN_INT) const; // advc.sha
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	__int64 AI_getWarAttitude(PlayerTypes ePlayer,
+			__int64 iPartialSum = LLONG_MIN) const; // advc.sha
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	int AI_getPeaceAttitude(PlayerTypes ePlayer) const;
 	int AI_getSameReligionAttitude(PlayerTypes ePlayer) const;
 	int AI_getDifferentReligionAttitude(PlayerTypes ePlayer) const;
@@ -246,7 +251,9 @@ public:
 	// BEGIN: Show Hidden Attitude Mod 01/22/2010
 	int AI_getFirstImpressionAttitude(PlayerTypes ePlayer) const;
 	// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
-	int AI_getTeamSizeAttitude(PlayerTypes ePlayer, bool bIncludePersonality = true) const;
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	__int64 AI_getTeamSizeAttitude(PlayerTypes ePlayer, bool bIncludePersonality = true) const;
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 	// advc.sha: One function for both BetterRank and WorseRank
 	int AI_getRankDifferenceAttitude(PlayerTypes ePlayer) const;

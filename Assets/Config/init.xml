@@ -66,6 +66,10 @@
 			"TXT_KEY_MISC_ATTITUDE_RIVAL_TRADE",
 			"TXT_KEY_MISC_ATTITUDE_FREEDOM",
 			"TXT_KEY_MISC_ATTITUDE_EXTRA_GOOD",
+			<!-- XANA: 12-07-2026 Register team-size attitude reasons (ChatGPT) -->
+			"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE",
+			"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY",
+			<!-- XANA: 12-07-2026 Register team-size attitude reasons (ChatGPT) -->
 			"TXT_KEY_MISC_ATTITUDE_EXTRA_BAD"
 		</arg>
 	</init>

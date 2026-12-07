@@ -16151,20 +16151,34 @@ void CvGameTextMgr::getWarplanString(CvWStringBuffer& szString, WarPlanTypes eWa
 }
 
 // advc: Auxiliary function; cut from getAttitudeString.
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 void CvGameTextMgr::appendToAttitudeBreakdown(CvWStringBuffer& szBreakdown, int iPass,
-	int iAttitudeChange, int& iTotal, char const* szTextKey, char const* szTextKeyAlt)
+	__int64 iAttitudeChange, __int64& iTotal, char const* szTextKey,
+	char const* szTextKeyAlt, char const* szWideTextKey)
+// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 {
 	if ((iPass == 0) ? (iAttitudeChange > 0) : (iAttitudeChange < 0))
 	{
+		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+		iTotal += iAttitudeChange;
+		CvWString szLine;
+		if (iAttitudeChange < MIN_INT || iAttitudeChange > MAX_INT)
+		{
+			FAssertMsg(szWideTextKey != NULL, "Missing text key for wide attitude change");
+			if (szWideTextKey == NULL)
+				return;
+			CvWString const szValue = CvWString::format(L"%+I64d", iAttitudeChange);
+			szLine = gDLL->getText(szWideTextKey, szValue.GetCString());
+		}
+		else szLine = gDLL->getText(iAttitudeChange > 0 || szTextKeyAlt == NULL ?
+				szTextKey : szTextKeyAlt, static_cast<int>(iAttitudeChange));
 		CvWString szTempBuffer;
 		szTempBuffer.Format(SETCOLR L"%s" ENDCOLR,
 				TEXT_COLOR(iAttitudeChange > 0 ?
-				"COLOR_POSITIVE_TEXT" : "COLOR_NEGATIVE_TEXT"),
-				gDLL->getText(iAttitudeChange > 0 || szTextKeyAlt == NULL ?
-				szTextKey : szTextKeyAlt, iAttitudeChange).GetCString());
+				"COLOR_POSITIVE_TEXT" : "COLOR_NEGATIVE_TEXT"), szLine.GetCString());
+		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 		szBreakdown.append(NEWLINE);
 		szBreakdown.append(szTempBuffer);
-		iTotal += iAttitudeChange;
 	}
 }
 
@@ -16189,7 +16203,9 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 	// (K-Mod note: vassal information has been moved from here to a new function)
 
 	// Attitude breakdown ...
-	int iTotal = 0; // advc.sha
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	__int64 iTotal = 0; // advc.sha
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	for (int iPass = 0; iPass < 2; iPass++)
 	{
 		// advc: Use an auxiliary function
@@ -16251,10 +16267,16 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 		if (bSHowHiddenAttitude)
 		{
 			// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
+			// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+			bool const bLargerTeam = GET_TEAM(eTargetPlayer).getNumMembers() >
+					GET_TEAM(ePlayer).getNumMembers();
 			appendToAttitudeBreakdown(szBreakdown, iPass,
 					kPlayer.AI_getTeamSizeAttitude(eTargetPlayer, !bObscurePersonality), iTotal,
-					GET_TEAM(eTargetPlayer).getNumMembers() > GET_TEAM(ePlayer).getNumMembers() ?
-						"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE" : "TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY");
+					bLargerTeam ? "TXT_KEY_MISC_ATTITUDE_TEAM_SIZE" :
+						"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY", NULL,
+					bLargerTeam ? "TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_WIDE" :
+						"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY_WIDE");
+			// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 			// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 			if (!bObscurePersonality) // advc: Moved this check from CvPlayerAI
 			{
@@ -16320,20 +16342,25 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 				kPlayer.AI_getPeaceAttitude(eTargetPlayer), iTotal,
 				"TXT_KEY_MISC_ATTITUDE_PEACE");
 		// advc.sha: Moved down so that the correct iTotal can be passed along
+		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getWarAttitude(eTargetPlayer, iTotal), iTotal,
-				"TXT_KEY_MISC_ATTITUDE_WAR");
+				"TXT_KEY_MISC_ATTITUDE_WAR", NULL, "TXT_KEY_MISC_ATTITUDE_WAR_WIDE");
+		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	}
 	// <advc.004q>
 #ifndef ENABLE_REPRO_TEST
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	int iTotalCached = kPlayer.AI_getAttitudeVal(eTargetPlayer, false);
+	int const iExpectedCache = kPlayer.AI_clampAttitude(iTotal);
 	if (!bConstCache && bSHowHiddenAttitude && !bObscurePersonality &&
-		iTotal != iTotalCached && !kGame.isNetworkMultiPlayer() &&
+		iExpectedCache != iTotalCached && !kGame.isNetworkMultiPlayer() &&
 		// advc.130u: bForced=false is ignored among teammates
 		kPlayer.getTeam() != TEAMID(eTargetPlayer))
 	{
-		FAssertMsg(iTotal == iTotalCached, "Attitude cache out of date "
+		FAssertMsg(iExpectedCache == iTotalCached, "Attitude cache out of date "
 				"(OK after loading a save created prior to AdvCiv 0.98)");
+		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 		kPlayer.AI_updateAttitude(eTargetPlayer, true);
 		// Try again, this time without recursion. szBuffer hasn't been changed yet.
 		getAttitudeString(szBuffer, ePlayer, eTargetPlayer, true);
@@ -16348,7 +16375,16 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 			kPlayer.AI_getAttitude(eTargetPlayer)).getTextKeyWide();
 	wchar const* szTargetName = GET_PLAYER(eTargetPlayer).getNameKey();
 	AttitudeTypes eAttitudeCached = kPlayer.AI_getAttitudeFromValue(iTotal);
-	if(eAttitudeCached == ATTITUDE_CAUTIOUS)
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	if (iTotal < MIN_INT || iTotal > MAX_INT)
+	{
+		CvWString szValue;
+		szValue.Format(SETCOLR L"%+I64d" ENDCOLR, TEXT_COLOR(iTotal > 0 ?
+				"COLOR_POSITIVE_TEXT" : "COLOR_NEGATIVE_TEXT"), iTotal);
+		szBuffer.append(gDLL->getText("TXT_KEY_WIDE_ATTITUDE_TOWARDS",
+				szAttitude, szValue.GetCString(), szTargetName));
+	}
+	else if (eAttitudeCached == ATTITUDE_CAUTIOUS)
 	{
 		if(iTotal == 0)
 		{
@@ -16358,18 +16394,19 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 		else if(iTotal > 0)
 		{
 			szBuffer.append(gDLL->getText("TXT_KEY_POSITIVE_NEUTRAL_ATTITUDE_TOWARDS",
-				szAttitude, iTotal, szTargetName));
+				szAttitude, static_cast<int>(iTotal), szTargetName));
 		}
 		else szBuffer.append(gDLL->getText("TXT_KEY_NEGATIVE_NEUTRAL_ATTITUDE_TOWARDS",
-				szAttitude, iTotal, szTargetName));
+				szAttitude, static_cast<int>(iTotal), szTargetName));
 	}
 	else if(eAttitudeCached > ATTITUDE_CAUTIOUS)
 	{
 		szBuffer.append(gDLL->getText("TXT_KEY_GOOD_ATTITUDE_TOWARDS",
-				szAttitude, iTotal, szTargetName));
+				szAttitude, static_cast<int>(iTotal), szTargetName));
 	}
 	else szBuffer.append(gDLL->getText("TXT_KEY_BAD_ATTITUDE_TOWARDS",
-			szAttitude, iTotal, szTargetName));
+			szAttitude, static_cast<int>(iTotal), szTargetName));
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 
 	szBuffer.append(szBreakdown);
 	// </advc.004q>
