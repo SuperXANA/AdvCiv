@@ -39,6 +39,9 @@
 	doesn't depend on the portal source occupying a player slot. */
 
 class CvPlot;
+// <XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
+class CvPlayer;
+// </XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
 class CvCity;
 class CvUnit;
 class FDataStreamBase;
@@ -91,6 +94,10 @@ public:
 	// Notifications from the core game classes
 	void featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature, FeatureTypes eNewFeature);
 	void unitEntered(CvUnit& kUnit, CvPlot const& kPlot);
+
+	// <XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
+	void refreshTradeYields(CvPlayer& kPlayer) const;
+	// </XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
 
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// Refresh the live gate at identity changes or once player loading is complete.

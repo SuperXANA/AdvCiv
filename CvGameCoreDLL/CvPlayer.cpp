@@ -2843,6 +2843,9 @@ void CvPlayer::doTurn()
 
 	//doUpdateCacheOnTurn(); // advc: removed
 	kGame.verifyDeals();
+	// <XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
+	kGame.getPortals().refreshTradeYields(*this);
+	// </XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
 	AI().AI_doTurnPre();
 
 	if (getRevolutionTimer() > 0)

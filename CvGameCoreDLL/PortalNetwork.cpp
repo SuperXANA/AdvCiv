@@ -973,6 +973,25 @@ void PortalNetwork::updateLinks(bool bRecomputeLinks)
 }
 // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 
+// <XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
+void PortalNetwork::refreshTradeYields(CvPlayer& kPlayer) const
+{
+	if (!isSourcePresent())
+		return;
+	for (size_t i = 0; i < m_portals.size(); i++)
+	{
+		Portal const& kPortal = m_portals[i];
+		if (kPortal.eStatus != PORTAL_ACTIVE || kPortal.eUser != kPlayer.getID())
+			continue;
+		// The live link may have been disrupted or restored since the last yield update.
+		// Reuse the stored ordinary trade partners without rewriting the scheduled links.
+		FOR_EACH_CITY_VAR(pCity, kPlayer)
+			pCity->updateTradeYields();
+		return;
+	}
+}
+// </XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
+
 // <XANA 12-07-2026: ChatGPT refresh Portal diplomacy without mutating trade memory>
 void PortalNetwork::refreshAttitudes() const
 {

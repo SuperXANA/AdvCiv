@@ -45,7 +45,22 @@ struct CvCity {
     PlayerTypes getOwner() const { return owner; }
     CvPlot const& getPlot() const { return plot; }
     bool isConnectedTo(CvCity const& c) const { return plot.group == c.plot.group; }
+    // <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+    int ordinaryProfit, cachedProfit, refreshes, assignments;
+    void updateTradeYields(bool assignRoutes = false);
 };
+
+// Only the existing-slot yield update may run before accounting.
+struct CvPlayer {
+    PlayerTypes id;
+    std::vector<CvCity*> cities;
+    PlayerTypes getID() const { return id; }
+};
+#define FOR_EACH_CITY_VAR(name, player) \
+    for (std::vector<CvCity*>::iterator it = (player).cities.begin(); \
+         it != (player).cities.end(); ++it) \
+        for (CvCity* name = *it; name != NULL; name = NULL)
+// </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
 
 struct Map {
     CvPlot tiles[2];
@@ -80,7 +95,21 @@ struct PortalNetwork {
     int countActiveLinks(PlayerTypes) const;
     bool isLinked(CvPlot const&, PlayerTypes) const;
     int getTradeProfit(CvCity const&, Portal const** = NULL, int* = NULL) const;
+    // <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+    void refreshTradeYields(CvPlayer&) const;
+    // </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
 };
+
+// <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+PortalNetwork const* liveNetwork;
+void CvCity::updateTradeYields(bool assignRoutes)
+{
+    ++refreshes;
+    if (assignRoutes)
+        ++assignments;
+    cachedProfit = ordinaryProfit + liveNetwork->getTradeProfit(*this);
+}
+// </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
 '''
 
 CASES = r'''
@@ -89,7 +118,9 @@ int main() {
     CvPlot& plot = GC.map.tiles[0];
     plot = valid;
     GC.map.tiles[1] = valid;
-    CvCity city = { { FIRST, false, false, 1 }, FIRST, false, 2 };
+    // <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+    CvCity city = { { FIRST, false, false, 1 }, FIRST, false, 2, 400, 700, 0, 0 };
+    // </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
     CvCity other = city;
     other.id = 3;
     PortalNetwork network;
@@ -141,12 +172,63 @@ int main() {
     network.m_portals[0].eStatus = PORTAL_BLOCKED;
     assert(!network.isLinked(plot, FIRST));
     assert(network.countActiveLinks(FIRST) == 0);
+
+    // <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+    CvPlayer owner = { FIRST, std::vector<CvCity*>() };
+    owner.cities.push_back(&city);
+    owner.cities.push_back(&other);
+    CvPlayer unrelated = { SECOND, std::vector<CvCity*>() };
+    CvCity unrelatedCity = city;
+    unrelated.cities.push_back(&unrelatedCity);
+    liveNetwork = &network;
+    network.tech = true;
+    network.refreshTradeYields(owner); // The scheduled link is already blocked.
+    network.m_portals[0].eStatus = PORTAL_ACTIVE;
+    network.m_bSourcePresent = false;
+    network.refreshTradeYields(owner); // A source transition already updates yields.
+    network.m_bSourcePresent = true;
+    network.refreshTradeYields(unrelated);
+    assert(city.refreshes == 0 && other.refreshes == 0 && unrelatedCity.refreshes == 0);
+
+    portal.iX = 1;
+    network.m_portals.push_back(portal);
+    // Both mists are newly blocked. Cached yield still includes prior Portal trade.
+    plot.enemy = true;
+    GC.map.tiles[1].enemy = true;
+    other.cachedProfit = 550;
+    assert(network.getTradeProfit(city) == 0 && city.cachedProfit == 700);
+    assert(network.getTradeProfit(other) == 0 && other.cachedProfit == 550);
+    network.refreshTradeYields(owner);
+    assert(city.cachedProfit == 400 && other.cachedProfit == 400);
+    assert(city.refreshes == 1 && other.refreshes == 1);
+    assert(city.assignments == 0 && other.assignments == 0);
+    assert(network.m_portals[0].eStatus == PORTAL_ACTIVE);
+    assert(network.m_portals[1].eStatus == PORTAL_ACTIVE);
+
+    // The enemy leaves before the next player payment and the existing link resumes.
+    plot.enemy = false;
+    assert(network.getTradeProfit(city) == 300 && city.cachedProfit == 400);
+    network.refreshTradeYields(owner);
+    assert(city.cachedProfit == 700 && other.cachedProfit == 550);
+    assert(city.refreshes == 2 && other.refreshes == 2);
+    assert(city.assignments == 0 && other.assignments == 0);
+    // </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
     return 0;
 }
 '''
 
 
 def main():
+    # <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+    player_source = (ROOT / "CvGameCoreDLL" / "CvPlayer.cpp").read_text(encoding="latin-1")
+    start = player_source.index("void CvPlayer::doTurn()")
+    turn = player_source[start:player_source.index("\n}", start)]
+    refresh = turn.index("kGame.getPortals().refreshTradeYields(*this);")
+    assert turn.index("kGame.verifyDeals();") < refresh < turn.index("AI().AI_doTurnPre();")
+    assert (turn.index("AI().AI_assignWorkingPlots();") < turn.index("verifyGoldCommercePercent();")
+            < turn.index("doGold();") < turn.index("doResearch();") < turn.index("doEspionagePoints();")
+            < turn.index("pLoopCity->doTurn();") < turn.index("updateTradeRoutes();"))
+    # </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
     with tempfile.TemporaryDirectory() as directory:
         code = Path(directory) / "portal_live_link.cpp"
         output = Path(directory) / "portal_live_link"
@@ -156,7 +238,11 @@ def main():
                 "int PortalNetwork::countActiveLinks(",
                 "bool PortalNetwork::isLinked(",
                 "int PortalNetwork::getTradeProfit(",
-            ) if signature in SOURCE), CASES,
+            ) if signature in SOURCE),
+            # <XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+            method("void PortalNetwork::refreshTradeYields("),
+            # </XANA 12-07-2026: ChatGPT verify Portal trade before player turn accounting>
+            CASES,
         ]))
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++03",
                         "-Wall", "-Wextra", "-pedantic-errors", "-fno-exceptions",
