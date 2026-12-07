@@ -72,8 +72,12 @@ if not args.expect_original:
     # Match the baseline segments and prove the prior XANA lines are preserved.
     for name, src in [('CvPlayer.cpp', cv_player), ('CvPlayer.h', header), ('CvGame.cpp', cv_game)]:
         old = git('show', BEFORE + ':CvGameCoreDLL/' + name)
-        assert [l for l in src.splitlines() if 'XANA:' in l] == [
-            l for l in old.splitlines() if 'XANA:' in l], name
+        # XANA: 12-07-2026 Allow new XANA restoration markers in the codec fixture (ChatGPT)
+        prior_markers = [line for line in old.splitlines() if 'XANA:' in line]
+        current_markers = iter(line for line in src.splitlines() if 'XANA:' in line)
+        for prior_marker in prior_markers:
+            assert prior_marker in current_markers, (name, prior_marker)
+        # XANA: 12-07-2026 Allow new XANA restoration markers in the codec fixture (ChatGPT)
     base_player = git('show', BASE + ':CvGameCoreDLL/CvPlayer.cpp')
     base_game = git('show', BASE + ':CvGameCoreDLL/CvGame.cpp')
     base_repair = section(base_game, '\tif (m_uiSaveFlag < 28)',

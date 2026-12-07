@@ -97,10 +97,15 @@ CyUnit* CyPlayer::initUnit(int /*UnitTypes*/ iIndex, int iX, int iY, UnitAITypes
 	return m_pPlayer ? new CyUnit(m_pPlayer->initUnit((UnitTypes) iIndex, iX, iY, eUnitAI, eFacingDirection)) : NULL;
 }
 
+// XANA: 12-07-2026 Restore pinned Python disband wrapper (ChatGPT)
 void CyPlayer::disbandUnit(bool bAnnounce)
 {
-	return m_pPlayer ? m_pPlayer->disbandUnit(bAnnounce) : NULL;
+	//return m_pPlayer ? m_pPlayer->disbandUnit(bAnnounce) : NULL;
+	// <advc.001>
+	if (m_pPlayer)
+		m_pPlayer->disbandUnit(bAnnounce); // </advc.001>
 }
+// XANA: 12-07-2026 Restore pinned Python disband wrapper (ChatGPT)
 
 void CyPlayer::killUnits()
 {
@@ -197,15 +202,21 @@ std::wstring CyPlayer::getStateReligionKey()
 	return m_pPlayer ? m_pPlayer->getStateReligionKey() : std::wstring();
 }
 
+// XANA: 12-07-2026 Restore pinned Python string wrappers (ChatGPT)
 std::wstring CyPlayer::getBestAttackUnitName(int iForm)
 {
-	return m_pPlayer ? m_pPlayer->getBestAttackUnitName((uint)iForm) : std::wstring();
+	if (m_pPlayer != NULL) // advc.cppstd: Replacing conditional operator
+		return m_pPlayer->getBestAttackUnitName((uint)iForm);
+	return std::wstring();
 }
 
 std::wstring CyPlayer::getWorstEnemyName()
 {
-	return m_pPlayer ? m_pPlayer->getWorstEnemyName() : std::wstring();
+	if (m_pPlayer != NULL) // advc.cppstd: Replacing conditional operator
+		return m_pPlayer->getWorstEnemyName();
+	return std::wstring();
 }
+// XANA: 12-07-2026 Restore pinned Python string wrappers (ChatGPT)
 
 std::wstring CyPlayer::getBestAttackUnitKey()
 {
