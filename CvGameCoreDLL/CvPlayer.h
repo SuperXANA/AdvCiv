@@ -1453,12 +1453,15 @@ public:
 	bool showGoodyOnResourceLayer() const; // advc.004z
 
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 	int getUpgradeCostUnitCombatModifier(UnitCombatTypes eUnitCombat) const
 	{
 		// XANA: 10-27-2026 Cap the effective value without losing stored contributions.
-		return std::max(-100, std::min(100, m_aiUpgradeCostModifers.get(eUnitCombat)));
+		long long const iTotal = m_aiUpgradeCostModifers.get(eUnitCombat);
+		return static_cast<int>(std::max<long long>(-100, std::min<long long>(100, iTotal)));
 	}
-	void changeUpgradeCostUnitCombatModifier(UnitCombatTypes eUnitCombat, int iChange);
+	void changeUpgradeCostUnitCombatModifier(UnitCombatTypes eUnitCombat, long long iChange);
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 	// <advc.003u>
 	CvPlayerAI& AI()
@@ -1710,7 +1713,9 @@ protected:  // <advc.210>
 	PlayerHistory m_playerHistory[NUM_PLAYER_HISTORY_TYPES];
 
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
-	ListEnumMap<UnitCombatTypes,int> m_aiUpgradeCostModifers;
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
+	ListEnumMap<UnitCombatTypes,long long> m_aiUpgradeCostModifers;
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 
 	void uninit();

@@ -606,9 +606,12 @@ void CvPlayer::processTraits(int iChange)
 				changeNoCivicUpkeepCount(eLoopCivicOption, iChange);
 		}
 		// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
+		// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 		FOR_EACH_ENUM(UnitCombat)
 			changeUpgradeCostUnitCombatModifier(eLoopUnitCombat,
-			iChange * kTrait.getUpgradeCostUnitCombatModifier(eLoopUnitCombat));
+					static_cast<long long>(iChange) *
+					kTrait.getUpgradeCostUnitCombatModifier(eLoopUnitCombat));
+		// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 		// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 	}
 
@@ -14414,10 +14417,19 @@ void CvPlayer::read(FDataStreamBase* pStream)
 	}
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 	// XANA: 10-27-2026 Version 24 stores the raw, reversible modifier total.
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 	m_aiUpgradeCostModifers.reset();
-	if (uiFlag >= 24)
+	if (uiFlag >= 25)
 		m_aiUpgradeCostModifers.read(pStream);
-	else
+	else if (uiFlag == 24)
+	{
+		ListEnumMap<UnitCombatTypes,int> kLegacyModifiers;
+		kLegacyModifiers.read(pStream);
+		FOR_EACH_NON_DEFAULT_PAIR(kLegacyModifiers, UnitCombat, int)
+			m_aiUpgradeCostModifers.set(perUnitCombatVal.first, perUnitCombatVal.second);
+	}
+	else if (getID() != NO_PLAYER &&
+			getLeaderType() >= 0 && getLeaderType() < GC.getNumLeaderHeadInfos())
 	{
 		// Baseline saves have no modifier map. Rebuild it without reading bytes.
 		FOR_EACH_ENUM(Trait)
@@ -14431,6 +14443,7 @@ void CvPlayer::read(FDataStreamBase* pStream)
 			}
 		}
 	}
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 	// XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 	// <advc> Future-proofing
 	if (isBarbarian())
@@ -14765,7 +14778,10 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	//uiFlag = 21; // advc.enum: Bugfix in bool-valued ArrayEnumMap
 	//uiFlag = 22; // advc: Bugs fixed with civ-wide special commerce rate cache
 	//uiFlag = 23; // advc: Larger EnumMap for religion, corporation count
-	uiFlag = 24; // XANA: 10-27-2026 Per-UnitCombat raw upgrade-cost totals
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
+	//uiFlag = 24; // XANA: 10-27-2026 Per-UnitCombat raw upgrade-cost totals
+	uiFlag = 25; // Per-UnitCombat raw upgrade-cost totals are now 64-bit
+	// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 	pStream->Write(uiFlag);
 
 	// <advc.027>
@@ -20368,12 +20384,14 @@ void CvPlayer::announceEspionageToThirdParties(EspionageMissionTypes eMission,
 }
 
 // XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
-void CvPlayer::changeUpgradeCostUnitCombatModifier(UnitCombatTypes eUnitCombat, int iChange)
+// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
+void CvPlayer::changeUpgradeCostUnitCombatModifier(UnitCombatTypes eUnitCombat, long long iChange)
 {
 	// XANA: 10-27-2026 Preserve raw sums so removing a trait reverses its addition.
 	if (iChange != 0)
 		m_aiUpgradeCostModifers.add(eUnitCombat, iChange);
 }
+// XANA: 12-07-2026 Preserve reversible wide upgrade modifier totals (ChatGPT)
 // XANA: 03-22-2025 FfH Per-UnitCombat Upgrade Cost Modifier for AdvancedCiv
 
 // <advc.opt> Global; see CvPlayer.h.
