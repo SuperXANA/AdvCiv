@@ -344,6 +344,33 @@ void PlotTempChangeMap::setWorldAxis(PlotChangeAxisTypes eAxis)
 			GC.getInfo(eAxis).getFadeRateBase());
 }
 
+// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+unsigned int PlotTempChangeMap::drawWideFadeRandom(unsigned int uiOutcomes, CvRandom& kRand)
+{
+	if (uiOutcomes <= static_cast<unsigned int>(CvRandom::getRange()))
+	{
+		FAssertMsg(false, "Wide World Fade roll must exceed the ordinary RNG range");
+		return 0;
+	}
+	int iBits = 0;
+	for (unsigned int uiMaximum = uiOutcomes - 1; uiMaximum > 0; uiMaximum >>= 1)
+		iBits++;
+	// CvRandom can draw a power of two of up to 15 bits at once.
+	unsigned int uiRoll;
+	do
+	{
+		uiRoll = 0;
+		for (int iRemaining = iBits; iRemaining > 0;)
+		{
+			int const iChunkBits = std::min(iRemaining, 15);
+			uiRoll = (uiRoll << iChunkBits) | kRand.get(1 << iChunkBits, CALL_LOC_STR);
+			iRemaining -= iChunkBits;
+		}
+	} while (uiRoll >= uiOutcomes);
+	return uiRoll;
+}
+// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+
 /*	The pace of the whole-map change is not fixed: each axis says in XML what
 	speeds it up or slows it down. The pace is a percentage of one timer tick
 	per turn. The part that doesn't make a whole tick is carried over, so a
@@ -355,7 +382,8 @@ int PlotTempChangeMap::doWorldFadeTurn()
 	if (m_eWorldAxis == NO_PLOT_CHANGE_AXIS)
 		return 1;
 	CvPlotChangeAxisInfo const& kAxis = GC.getInfo(m_eWorldAxis);
-	int iRate = kAxis.getFadeRateBase();
+	// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+	__int64 iRate = kAxis.getFadeRateBase();
 	// War and peace: the Windigos feed on strife
 	if (kAxis.getFadeRateWarModifier() != 0 || kAxis.getFadeRatePeaceBonus() != 0)
 	{
@@ -369,7 +397,8 @@ int PlotTempChangeMap::doWorldFadeTurn()
 				iTeamsAtWar++;
 		}
 		if (iTeamsAtWar > 0)
-			iRate += (kAxis.getFadeRateWarModifier() * iTeamsAtWar) / std::max(1, iTeams);
+			iRate += (static_cast<__int64>(kAxis.getFadeRateWarModifier()) * iTeamsAtWar) /
+					std::max(1, iTeams);
 		else iRate += kAxis.getFadeRatePeaceBonus();
 	}
 	// Dominance: Daybreaker's sun burns longest over a world with one master
@@ -377,7 +406,7 @@ int PlotTempChangeMap::doWorldFadeTurn()
 	{
 		int iCivs = 0;
 		int iBestScore = 0;
-		int iTotalScore = 0;
+		__int64 iTotalScore = 0;
 		for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 		{
 			int const iScore = std::max(0, GC.getGame().getPlayerScore(itPlayer->getID()));
@@ -387,45 +416,55 @@ int PlotTempChangeMap::doWorldFadeTurn()
 		}
 		if (iCivs > 1)
 		{
-			int const iOthersAverage = (iTotalScore - iBestScore) / (iCivs - 1);
+			__int64 const iOthersAverage = (iTotalScore - iBestScore) / (iCivs - 1);
 			/*	How far the leader is ahead of the rest, in percent of the
 				rest's average. Capped so that a runaway game can't push the
 				pace out of all proportion. */
 			int iLeadPercent = 200;
 			if (iOthersAverage > 0)
 			{
-				iLeadPercent = range((100 * (iBestScore - iOthersAverage)) / iOthersAverage,
-						0, 200);
+				iLeadPercent = static_cast<int>(std::min<__int64>(200,
+						(100 * (iBestScore - iOthersAverage)) / iOthersAverage));
 			}
 			else if (iBestScore <= 0)
 				iLeadPercent = 0; // nobody has scored yet
-			iRate += (kAxis.getFadeRateScoreLeadModifier() * iLeadPercent) / 100;
+			iRate += (static_cast<__int64>(kAxis.getFadeRateScoreLeadModifier()) * iLeadPercent) / 100;
 		}
 	}
 	// Whim: the Everfree does as it pleases
 	if (kAxis.getFadeRateRandom() > 0)
 	{
 		int const iRandom = kAxis.getFadeRateRandom();
-		iRate += SyncRandNum(2 * iRandom + 1) - iRandom;
+		unsigned int const uiOutcomes = 2u * static_cast<unsigned int>(iRandom) + 1;
+		if (uiOutcomes <= static_cast<unsigned int>(CvRandom::getRange()))
+			iRate += SyncRandNum(static_cast<int>(uiOutcomes)) - iRandom;
+		else iRate += static_cast<__int64>(drawWideFadeRandom(uiOutcomes, syncRand())) - iRandom;
 	}
-	iRate = range(iRate, std::max(0, kAxis.getFadeRateMin()),
-			std::max(0, kAxis.getFadeRateMax()));
-	m_iWorldFadeRate = iRate;
-	m_iWorldFadeProgress += iRate;
-	int const iTicks = m_iWorldFadeProgress / 100;
-	m_iWorldFadeProgress -= iTicks * 100;
+	int const iMinRate = std::max(0, kAxis.getFadeRateMin());
+	int const iAuthoredMaxRate = std::max(0, kAxis.getFadeRateMax());
+	FAssertMsg(iMinRate <= iAuthoredMaxRate, "World Fade minimum rate exceeds maximum");
+	// If the bounds are inverted, fall back to the authored minimum.
+	int const iMaxRate = std::max(iMinRate, iAuthoredMaxRate);
+	m_iWorldFadeRate = static_cast<int>(std::max<__int64>(iMinRate, std::min<__int64>(iRate, iMaxRate)));
+	__int64 const iProgress = static_cast<__int64>(m_iWorldFadeProgress) + m_iWorldFadeRate;
+	int const iTicks = static_cast<int>(iProgress / 100);
+	m_iWorldFadeProgress = static_cast<int>(iProgress % 100);
+	// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 	return iTicks;
 }
 
-/*	One tick of the terrain timer. When a staged change runs out of turns with
-	more than one step left, the plot moves one step back toward its real
-	terrain and the timer starts over; otherwise the real terrain returns. */
-void PlotTempChangeMap::tickTerrain(CvPlot& kPlot)
+// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+/*	Advance the terrain timer up to its next expiry and return the ticks used.
+	When a staged change runs out of turns with more than one step left, the plot
+	moves one step back toward its real terrain and the timer starts over;
+	otherwise the real terrain returns. */
+int PlotTempChangeMap::tickTerrain(CvPlot& kPlot, int iTicks)
 {
 	PlotNumTypes const ePlotNum = kPlot.plotNum();
-	changeTempTerrainTimer(ePlotNum, -1);
+	int const iUsed = std::min(iTicks, getTempTerrainTimer(ePlotNum));
+	changeTempTerrainTimer(ePlotNum, -iUsed);
 	if (getTempTerrainTimer(ePlotNum) > 0)
-		return;
+		return iUsed;
 	TerrainTypes const eReal = getRealTerrainType(ePlotNum);
 	PlotChangeAxisTypes const eAxis = m_TerrainAxisMap.get(ePlotNum);
 	int const iDepth = m_TerrainDepthMap.get(ePlotNum);
@@ -438,21 +477,23 @@ void PlotTempChangeMap::tickTerrain(CvPlot& kPlot)
 			setTempTerrainType(ePlotNum, eStaged);
 			setTempTerrainTimer(ePlotNum, std::max(1, m_TerrainStageTurnsMap.get(ePlotNum)));
 			kPlot.setTerrainType(eStaged);
-			return;
+			return iUsed;
 		}
 	}
 	endTerrainChange(kPlot);
 	if (eReal != NO_TERRAIN)
 		kPlot.setTerrainType(eReal);
+	return iUsed;
 }
 
-// One tick of the feature timer; see tickTerrain.
-void PlotTempChangeMap::tickFeature(CvPlot& kPlot)
+// Advance the feature timer up to its next expiry; see tickTerrain.
+int PlotTempChangeMap::tickFeature(CvPlot& kPlot, int iTicks)
 {
 	PlotNumTypes const ePlotNum = kPlot.plotNum();
-	changeTempFeatureTimer(ePlotNum, -1);
+	int const iUsed = std::min(iTicks, getTempFeatureTimer(ePlotNum));
+	changeTempFeatureTimer(ePlotNum, -iUsed);
 	if (getTempFeatureTimer(ePlotNum) > 0)
-		return;
+		return iUsed;
 	std::pair<FeatureTypes,int> kReal = getRealFeatureType(ePlotNum);
 	PlotChangeAxisTypes const eAxis = m_FeatureAxisMap.get(ePlotNum);
 	int const iDepth = m_FeatureDepthMap.get(ePlotNum);
@@ -463,7 +504,7 @@ void PlotTempChangeMap::tickFeature(CvPlot& kPlot)
 	{
 		endFeatureChange(kPlot);
 		kPlot.setFeatureType(NO_FEATURE, -1);
-		return;
+		return iUsed;
 	}
 	if (eAxis != NO_PLOT_CHANGE_AXIS && iDepth > 1)
 	{
@@ -477,12 +518,14 @@ void PlotTempChangeMap::tickFeature(CvPlot& kPlot)
 			setTempFeatureType(ePlotNum, eStaged, -1);
 			setTempFeatureTimer(ePlotNum, std::max(1, m_FeatureStageTurnsMap.get(ePlotNum)));
 			kPlot.setFeatureType(eStaged, -1);
-			return;
+			return iUsed;
 		}
 	}
 	endFeatureChange(kPlot);
 	kPlot.setFeatureType(kReal.first, kReal.second);
+	return iUsed;
 }
+// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 // XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 
@@ -496,15 +539,19 @@ bool PlotTempChangeMap::update(CvPlot& kPlot, int iWorldTicks)
 	{
 		int const iTicks = (m_eWorldAxis != NO_PLOT_CHANGE_AXIS &&
 				m_FeatureAxisMap.get(ePlotNum) == m_eWorldAxis ? iWorldTicks : 1);
-		for (int i = 0; i < iTicks && getTempFeatureTimer(ePlotNum) > 0; i++)
-			tickFeature(kPlot);
+		// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+		for (int iRemaining = iTicks; iRemaining > 0 && getTempFeatureTimer(ePlotNum) > 0;)
+			iRemaining -= tickFeature(kPlot, iRemaining);
+		// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 	}
 	if (getTempTerrainTimer(ePlotNum) > 0)
 	{
 		int const iTicks = (m_eWorldAxis != NO_PLOT_CHANGE_AXIS &&
 				m_TerrainAxisMap.get(ePlotNum) == m_eWorldAxis ? iWorldTicks : 1);
-		for (int i = 0; i < iTicks && getTempTerrainTimer(ePlotNum) > 0; i++)
-			tickTerrain(kPlot);
+		// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+		for (int iRemaining = iTicks; iRemaining > 0 && getTempTerrainTimer(ePlotNum) > 0;)
+			iRemaining -= tickTerrain(kPlot, iRemaining);
+		// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 	}
 	// XANA: 12-03-2026 World Fade
 	if (getTempBonusTimer(ePlotNum) > 0)

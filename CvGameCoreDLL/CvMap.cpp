@@ -425,27 +425,38 @@ int CvMap::applyWorldPlotChangeAxis(PlotChangeAxisTypes eAxis, int iTurnsPercent
 		int const iDepth = (bHearth ? kAxis.getHearthDepth() : kAxis.getWorldDepth());
 		if (iDepth <= 0)
 			continue;
-		int iTurns = kAxis.getStageTurnsMax();
+		// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+		__int64 iTurns = kAxis.getStageTurnsMax();
 		if (iHearthDist != MAX_INT)
 		{
 			iTurns = kAxis.getStageTurnsBase() +
-					(iHearthDist * kAxis.getStageTurnsPerDistancePercent()) / 100;
+					(static_cast<__int64>(iHearthDist) * kAxis.getStageTurnsPerDistancePercent()) / 100;
 		}
 		if (kAxis.getStageTurnsJitter() > 0)
 		{	// Map setup has its own random number generator
-			iTurns += (kGame.isFinalInitialized() ?
-					SyncRandNum(kAxis.getStageTurnsJitter() + 1) :
-					MapRandNum(kAxis.getStageTurnsJitter() + 1));
+			unsigned int const uiOutcomes = static_cast<unsigned int>(kAxis.getStageTurnsJitter()) + 1;
+			bool const bUseSyncRand = kGame.isFinalInitialized();
+			if (uiOutcomes <= static_cast<unsigned int>(CvRandom::getRange()))
+			{
+				int const iOutcomes = static_cast<int>(uiOutcomes);
+				iTurns += (bUseSyncRand ? SyncRandNum(iOutcomes) : MapRandNum(iOutcomes));
+			}
+			else
+			{
+				iTurns += PlotTempChangeMap::drawWideFadeRandom(uiOutcomes,
+						bUseSyncRand ? syncRand() : mapRand());
+			}
 		}
-		iTurns = std::min(iTurns, kAxis.getStageTurnsMax());
+		iTurns = std::min<__int64>(iTurns, kAxis.getStageTurnsMax());
+		int const iBaseTurns = static_cast<int>(std::max<__int64>(1, std::min<__int64>(iTurns, 1000)));
 		/*	Scale by game speed and by the caller's percentage in one go and
 			round to nearest, so that two truncations don't add up. The
 			clamps keep the product well inside an int. */
-		iTurns = (range(iTurns, 1, 1000) * range(iSpeedPercent, 1, 1000) *
+		int const iScaledTurns = (iBaseTurns * range(iSpeedPercent, 1, 1000) *
 				range(iTurnsPercent, 1, 1000) + 5000) / 10000;
-		iTurns = range(iTurns, 1, MAX_SHORT);
-		if (kPlot.applyPlotChangeAxis(eAxis, iDepth, iTurns))
+		if (kPlot.applyPlotChangeAxis(eAxis, iDepth, range(iScaledTurns, 1, MAX_SHORT)))
 			iChanged++;
+		// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 	}
 	getPlotTempChangeMap().setWorldAxis(iChanged > 0 ? eAxis : NO_PLOT_CHANGE_AXIS);
 	/*	During game setup, the graphics don't exist yet. Later, one rebuild

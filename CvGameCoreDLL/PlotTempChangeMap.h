@@ -8,6 +8,9 @@
 // XANA: 04-26-2025 FfH Terrain Type Changes for Advanced Civ
 
 class FDataStreamBase;
+// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+class CvRandom;
+// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 
 class PlotTempChangeMap
 {
@@ -241,6 +244,9 @@ public:
 	/*	Works out this turn's pace and returns how many ticks the
 		whole-map change advances by (usually 1, sometimes 0 or 2). */
 	int doWorldFadeTurn();
+	// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+	static unsigned int drawWideFadeRandom(unsigned int uiOutcomes, CvRandom& kRand);
+	// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 	bool isAnyTerrainOrFeatureChange() const { return m_bAnyTerrainOrFeatureChange; }
 	void setAnyTerrainOrFeatureChange(bool b) { m_bAnyTerrainOrFeatureChange = b; }
 
@@ -261,8 +267,10 @@ private:
 	int m_iWorldFadeProgress; // percent; carries the remainder from turn to turn
 	int m_iWorldFadeRate;
 	bool m_bAnyTerrainOrFeatureChange; // not saved
-	void tickTerrain(CvPlot& kPlot);
-	void tickFeature(CvPlot& kPlot);
+	// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
+	int tickTerrain(CvPlot& kPlot, int iTicks);
+	int tickFeature(CvPlot& kPlot, int iTicks);
+	// XANA: 12-07-2026 Keep World Fade timing within numeric and RNG limits
 	// XANA: 12-03-2026 World Fade (staged temporary plot changes) for Advanced Civ
 
 	ArrayEnumMap<PlotNumTypes,TerrainTypes> m_RealTerrainTypeMap;

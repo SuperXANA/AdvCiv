@@ -107,6 +107,13 @@ inline int range(int iNum, int iLow, int iHigh)
 int fixtureErrors();
 void fixtureError(char const* szMsg);
 #define FErrorMsg(msg) fixtureError(msg)
+// XANA: 12-07-2026 Exercise World Fade timing and RNG limits
+#include <stdint.h>
+#define FAssert(expr) assert(expr)
+#define FAssertMsg(expr, msg) do { if (!(expr)) fixtureError(msg); } while (0)
+#define __int64 int64_t
+#define CALL_LOC_STR "World Fade fixture"
+// XANA: 12-07-2026 Exercise World Fade timing and RNG limits
 
 struct FDataStreamBase
 {
@@ -213,17 +220,38 @@ struct CvPlotChangeAxisInfo
 
 class CvPlot;
 class CvMap;
+// XANA: 12-07-2026 Exercise World Fade timing and RNG limits
+class CvRandom
+{
+public:
+    bool synchronized;
+    explicit CvRandom(bool sync) : synchronized(sync) {}
+    static int getRange() { return 65535; }
+    unsigned short get(int iNum, char const*);
+};
+// XANA: 12-07-2026 Exercise World Fade timing and RNG limits
 struct CvGame
 {
     bool bFinalInitialized; int iSpeedPercent; int aiScore[NUM_PLAYERS];
     std::vector<int> rolls; size_t roll; int iSyncRolls, iMapRolls;
-    CvGame() : bFinalInitialized(false), iSpeedPercent(100), roll(0), iSyncRolls(0), iMapRolls(0)
+    // XANA: 12-07-2026 Exercise World Fade timing and RNG limits
+    CvRandom synchronizedRng, setupRng;
+    std::vector<int> widths;
+    CvGame() : bFinalInitialized(false), iSpeedPercent(100), roll(0), iSyncRolls(0), iMapRolls(0),
+        synchronizedRng(true), setupRng(false)
     { for (int i = 0; i < NUM_PLAYERS; i++) aiScore[i] = 0; }
     bool isFinalInitialized() const { return bFinalInitialized; }
     int getSpeedPercent() const { return iSpeedPercent; }
     int getPlayerScore(PlayerTypes e) const { return aiScore[e]; }
     // Scripted numbers, so a test knows exactly what was rolled
-    int next(int iNum) { int r = (roll < rolls.size() ? rolls[roll++] : 0); assert(iNum > 0); return r % iNum; }
+    int next(int iNum)
+    {
+        assert(iNum > 0 && iNum <= CvRandom::getRange());
+        widths.push_back(iNum);
+        int r = (roll < rolls.size() ? rolls[roll++] : 0);
+        return r % iNum;
+    }
+    // XANA: 12-07-2026 Exercise World Fade timing and RNG limits
     int syncRand(int iNum) { ++iSyncRolls; return next(iNum); }
     int mapRand(int iNum) { ++iMapRolls; return next(iNum); }
 };
@@ -247,6 +275,14 @@ struct Globals
     CvPlotChangeAxisInfo const& getInfo(PlotChangeAxisTypes e) const { assert(e >= 0 && e < iAxisCount); return aAxis[e]; }
 };
 extern Globals GC;
+// XANA: 12-07-2026 Exercise World Fade timing and RNG limits
+inline unsigned short CvRandom::get(int iNum, char const*)
+{
+    return static_cast<unsigned short>(synchronized ? GC.game.syncRand(iNum) : GC.game.mapRand(iNum));
+}
+inline CvRandom& syncRand() { return GC.game.synchronizedRng; }
+inline CvRandom& mapRand() { return GC.game.setupRng; }
+// XANA: 12-07-2026 Exercise World Fade timing and RNG limits
 #define SyncRandNum(iNum) GC.getGame().syncRand(iNum)
 #define MapRandNum(iNum) GC.getGame().mapRand(iNum)
 '''
@@ -262,6 +298,9 @@ public:
     TerrainTypes terrain; FeatureTypes feature; BonusTypes bonus;
     ImprovementTypes improvement; RouteTypes route;
     int variety, changes[5], turns;
+    // XANA: 12-07-2026 Exercise World Fade timing and RNG limits
+    std::vector<char> sceneryWrites;
+    // XANA: 12-07-2026 Exercise World Fade timing and RNG limits
     bool bHills, bPeak, bRiver, bCity;
     explicit CvPlot(PlotNumTypes p = PLOT_0) : id(p), terrain(TERRAIN_1), feature(FEATURE_1),
         bonus(BONUS_1), improvement(IMPROVEMENT_1), route(ROUTE_1), variety(2), turns(0),
@@ -284,14 +323,24 @@ public:
         return GC.getInfo(e).isTerrain(terrain);
     }
     // Like the real setters, these report each write through note...Set first
-    void setTerrainType(TerrainTypes t, bool = true, bool = true) { if (t != terrain) { noteTerrainSet(t); terrain = t; ++changes[0]; } }
+    // XANA: 12-07-2026 Exercise World Fade timing and RNG limits
+    void setTerrainType(TerrainTypes t, bool = true, bool = true)
+    {
+        if (t != terrain)
+        {
+            noteTerrainSet(t); terrain = t; ++changes[0];
+            sceneryWrites.push_back('T');
+        }
+    }
     void setFeatureType(FeatureTypes t, int v = -1)
     {   // The game resolves -1 to a variety by latitude; any fixed one will do
         if (t == NO_FEATURE) v = 0; else if (v == -1) v = 7;
         if (t == feature && v == variety) return;
         noteFeatureSet(t);
         feature = t; variety = v; ++changes[1];
+        sceneryWrites.push_back('F');
     }
+    // XANA: 12-07-2026 Exercise World Fade timing and RNG limits
     void setBonusType(BonusTypes t) { bonus = t; ++changes[2]; }
     void setImprovementType(ImprovementTypes t) { improvement = t; ++changes[3]; }
     void setRouteType(RouteTypes t, bool = true) { route = t; ++changes[4]; }
