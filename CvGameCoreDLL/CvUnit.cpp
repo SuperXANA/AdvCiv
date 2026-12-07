@@ -2057,27 +2057,26 @@ void CvUnit::onActiveSelection()
 }
 
 // advc.004h:
+// XANA: 12-07-2026 Restore baseline founding border visibility (ChatGPT)
 void CvUnit::updateFoundingBorder(bool bForceClear) const
 {
 	if (!GC.getGame().isFinalInitialized())
 		return;
 	int iMode = BUGOption::getValue("MainInterface__FoundingBorder", 2);
-	if(BUGOption::isEnabled("MainInterface__FoundingYields", false) && iMode == 1)
-		return; // BtS behavior
 	gDLL->getEngineIFace()->clearAreaBorderPlots(AREA_BORDER_LAYER_FOUNDING_BORDER);
-	if(bForceClear || iMode <= 0 || !isFound())
+	if (bForceClear || iMode <= 0 || !isFound())
 		return;
 	FOR_EACH_UNIT_IN(pUnit, *getGroup())
 	{
-		if(pUnit == NULL || (pUnit->IsSelected() && !pUnit->isFound()))
+		if (pUnit->IsSelected() && !pUnit->isFound())
 			return;
 	}
 	CvPlot* pGoToPlot = gDLL->UI().getGotoPlot();
 	CvPlot* pCenter;
-	if(pGoToPlot == NULL)
+	if (pGoToPlot == NULL)
 		pCenter = plot();
 	else pCenter = pGoToPlot;
-	if(pCenter == NULL || !pCenter->isRevealed(TEAMID(getOwner())) ||
+	if (pCenter == NULL || !pCenter->isRevealed(TEAMID(getOwner())) ||
 		(!atPlot(pCenter) && !canMoveInto(*pCenter)) || !canFound(pCenter))
 	{
 		return;
@@ -2093,6 +2092,7 @@ void CvUnit::updateFoundingBorder(bool bForceClear) const
 				kColor, AREA_BORDER_LAYER_FOUNDING_BORDER);
 	}
 }
+// XANA: 12-07-2026 Restore baseline founding border visibility (ChatGPT)
 
 /*  advc.061: See comment at call location in CvGameTextMgr::setPlotListHelpPerOwner.
 	Doesn't check isVisible. */
@@ -7137,6 +7137,9 @@ bool CvUnit::isGarrisonInTeamCity() const
 	if (!getPlot().isCity())
 		return false;
 	CvTeam const& kCityTeam = GET_TEAM(getPlot().getTeam());
+	// XANA: 12-07-2026 Restore baseline cargo visibility in port (ChatGPT)
+	/*	The city team can see cargo in port through isInvisible. */
+	// XANA: 12-07-2026 Restore baseline cargo visibility in port (ChatGPT)
 	if (isInvisible(kCityTeam.getID(), false))
 		return false;
 	return (kCityTeam.getID() == getTeam() ||
@@ -7348,8 +7351,13 @@ int CvUnit::maxCombatStr(CvPlot const* pPlot, CvUnit const* pAttacker,
 				iExtraModifier -= GC.getInfo(GC.getGame().getHandicapType()).
 						getAIBarbarianCombatModifier();
 				iModifier += iExtraModifier;
+				// XANA: 12-07-2026 Restore baseline attacking barbarian combat detail (ChatGPT)
 				if (pCombatDetails != NULL)
-					pCombatDetails->iAIBarbarianCombatModifierTB = iExtraModifier;
+				{	/*	advc.001 (from SAS): Was ...TB ("this is Barbarian"),
+						but the attacker is the Barbarian here. */
+					pCombatDetails->iAIBarbarianCombatModifierAB = iExtraModifier;
+				}
+				// XANA: 12-07-2026 Restore baseline attacking barbarian combat detail (ChatGPT)
 			}
 			// <advc.313>
 			if (pAttacker->isKnownSeaBarbarian())
@@ -7485,7 +7493,9 @@ int CvUnit::maxCombatStr(CvPlot const* pPlot, CvUnit const* pAttacker,
 		else
 		{
 			iExtraModifier = -pAttacker->terrainAttackModifier(pAttackedPlot->getTerrainType());
-			iModifier += iExtraModifier;
+			// XANA: 12-07-2026 Restore baseline AI terrain attack modifier sign (ChatGPT)
+			iTempModifier += iExtraModifier; // Allow the unknown-defender sign flip below.
+			// XANA: 12-07-2026 Restore baseline AI terrain attack modifier sign (ChatGPT)
 			if (pCombatDetails != NULL)
 				pCombatDetails->iTerrainAttackModifier = iExtraModifier;
 		}
@@ -8247,6 +8257,7 @@ bool CvUnit::isNeverInvisible() const
 }
 
 
+// XANA: 12-07-2026 Restore baseline cargo visibility in port (ChatGPT)
 bool CvUnit::isInvisible(TeamTypes eTeam, bool bDebug, bool bCheckCargo) const
 {
 	if (bDebug && GC.getGame().isDebugMode())
@@ -8255,12 +8266,17 @@ bool CvUnit::isInvisible(TeamTypes eTeam, bool bDebug, bool bCheckCargo) const
 		return false;
 	if (alwaysInvisible())
 		return true;
-	if (bCheckCargo && isCargo())
+	if (bCheckCargo && isCargo() &&
+		// advc.184: Not invisible when in port in eTeam's city
+		(!getPlot().isCity() || getPlot().getPlotCity()->getTeam() != eTeam))
+	{
 		return true;
+	}
 	if (getInvisibleType() == NO_INVISIBLE)
 		return false;
 	return !getPlot().isInvisibleVisible(eTeam, getInvisibleType());
 }
+// XANA: 12-07-2026 Restore baseline cargo visibility in port (ChatGPT)
 
 
 int CvUnit::maxInterceptionProbability() const
