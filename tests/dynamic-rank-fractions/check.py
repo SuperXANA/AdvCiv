@@ -30,6 +30,9 @@ counter_change = extract('void CvPlayerAI::AI_changeShareRelativeProgressCounter
 update_attitude = extract('void CvPlayerAI::AI_updateAttitude(PlayerTypes')
 war_update = update_attitude[update_attitude.index('__int64 iFinalAttitude'):]
 war_update = war_update[:war_update.index('// <advc.130e>')]
+# XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+war_ceiling = extract('__int64 CvPlayerAI::AI_getWarAttitude(')
+# XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 
 do_counter = extract('void CvPlayerAI::AI_doCounter()')
 delay = do_counter[do_counter.index('__int64 const iShareProgressDivisor'):]
@@ -97,6 +100,9 @@ struct Team {
     void updateBonusTrade() const { calls += 'B'; }
     int AI_randomCounterChange() const { calls += 'R'; return 2; }
 };
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+// The extracted war ceiling reads this fixture through GET_TEAM.
+Team kOurTeam;
 struct CvPlayerAI {
     int counter;
     int warTerm;
@@ -104,15 +110,17 @@ struct CvPlayerAI {
     int getPersonalityType()const{return 0;}
     int getID()const{return 0;}
     int getTeam()const{return getID();}
-    int AI_getAttitudeFromValue(int x)const{return x;}
+    __int64 AI_getAttitudeFromValue(__int64 x)const{return x;}
     int AI_getShareRelativeProgressCounter(int)const{return counter;}
     void AI_setShareRelativeProgressCounter(int, int value) { counter = value; }
     void AI_changeShareRelativeProgressCounter(PlayerTypes, int);
-    __int64 AI_getShareRelativeProgressAttitude(PlayerTypes,int)const;
-    int AI_getWarAttitude(PlayerTypes) const { return warTerm; }
+    __int64 AI_getShareRelativeProgressAttitude(PlayerTypes,__int64)const;
+    int AI_getWarAttitude(PlayerTypes) const { return kOurTeam.atWar ? warTerm : 0; }
+    __int64 AI_getWarAttitude(PlayerTypes, __int64) const;
     void updateAttitudeFixture(PlayerTypes, int, Team const&);
     void doCounterFixture(PlayerTypes, Team const&, scaled);
 };
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 int64_t reference(int attitude,int counter) {
     CvLeaderHeadInfo const& p=GC.info;CvGame const& g=GC.game;
     if(p.divisor==0||p.threshold<=0||attitude<=p.threshold||g.count<=1||
@@ -227,8 +235,11 @@ int main(){
 with tempfile.TemporaryDirectory() as directory:
     p = Path(directory)
     war_fixture = """
-void CvPlayerAI::updateAttitudeFixture(PlayerTypes ePlayer, int iAttitude, Team const& kOurTeam)
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+void CvPlayerAI::updateAttitudeFixture(PlayerTypes ePlayer, int iAttitude, Team const& team)
 {
+    kOurTeam = team;
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 """ + war_update + "\n}"
     counter_fixture = """
 void CvPlayerAI::doCounterFixture(PlayerTypes ePlayer, Team const& kOurTeam, scaled rDecayFactor)
@@ -243,8 +254,10 @@ void CvPlayerAI::doCounterFixture(PlayerTypes ePlayer, Team const& kOurTeam, sca
     for (int pair = 0; pair < 1; ++pair)
     {
 """ + counter_update + "\n    }\n}"
-    (p/'check.cpp').write_text('\n'.join((prefix, helpers, method, counter_change, war_fixture,
+    # XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+    (p/'check.cpp').write_text('\n'.join((prefix, helpers, method, counter_change, war_ceiling, war_fixture,
                                          counter_fixture, main)))
+    # XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
     subprocess.run(['g++','-std=c++03','-Wall','-Wextra','-Werror','-pedantic',
                     '-fno-exceptions','-fsanitize=address,undefined','-g',str(p/'check.cpp'),'-o',str(p/'check')],check=True)
     subprocess.run([str(p/'check')],check=True,env=dict(os.environ,

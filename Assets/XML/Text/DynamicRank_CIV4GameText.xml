@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText>
+	<!-- XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_SHARE_RELATIVE_PROGRESS</Tag>
+		<English>%D1: "Our relative progress matters to us."</English>
+		<French>%D1: "Nos progr&#232;s relatifs comptent pour nous."</French>
+		<German>%D1: "Unser Fortschritt im Vergleich ist uns wichtig."</German>
+		<Italian>%D1: "I nostri progressi relativi contano per noi."</Italian>
+		<Spanish>%D1: "Nuestro progreso relativo nos importa."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_SHARE_RELATIVE_PROGRESS_WIDE</Tag>
+		<English>%s1: "Our relative progress matters to us."</English>
+		<French>%s1: "Nos progr&#232;s relatifs comptent pour nous."</French>
+		<German>%s1: "Unser Fortschritt im Vergleich ist uns wichtig."</German>
+		<Italian>%s1: "I nostri progressi relativi contano per noi."</Italian>
+		<Spanish>%s1: "Nuestro progreso relativo nos importa."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_WAR_WIDE</Tag>
+		<English>%s1: "We are at war."</English>
+		<French>%s1: "Nous sommes en guerre."</French>
+		<German>%s1: "Wir befinden uns im Krieg."</German>
+		<Italian>%s1: "Siamo in guerra."</Italian>
+		<Spanish>%s1: "Estamos en guerra."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GOOD_ATTITUDE_TOWARDS_WIDE</Tag>
+		<English>%s1_attitude ([COLOR_POSITIVE_TEXT]%s2_value[COLOR_REVERT]) towards %s3_leader</English>
+		<French>%s1_attitude ([COLOR_POSITIVE_TEXT]%s2_value[COLOR_REVERT]) envers %s3_leader</French>
+		<German>%s1_attitude ([COLOR_POSITIVE_TEXT]%s2_value[COLOR_REVERT]) gegen&#252;ber %s3_leader</German>
+		<Italian>%s1_attitude ([COLOR_POSITIVE_TEXT]%s2_value[COLOR_REVERT]) confronti di %s3_leader</Italian>
+		<Spanish>Actitud hacia %s3_leader: %s1_attitude ([COLOR_POSITIVE_TEXT]%s2_value[COLOR_REVERT])</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_BAD_ATTITUDE_TOWARDS_WIDE</Tag>
+		<English>%s1_attitude ([COLOR_NEGATIVE_TEXT]%s2_value[COLOR_REVERT]) towards %s3_leader</English>
+		<French>%s1_attitude ([COLOR_NEGATIVE_TEXT]%s2_value[COLOR_REVERT]) envers %s3_leader</French>
+		<German>%s1_attitude ([COLOR_NEGATIVE_TEXT]%s2_value[COLOR_REVERT]) gegen&#252;ber %s3_leader</German>
+		<Italian>%s1_attitude ([COLOR_NEGATIVE_TEXT]%s2_value[COLOR_REVERT]) confronti di %s3_leader</Italian>
+		<Spanish>Actitud hacia %s3_leader: %s1_attitude ([COLOR_NEGATIVE_TEXT]%s2_value[COLOR_REVERT])</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT) -->
+</Civ4GameText>

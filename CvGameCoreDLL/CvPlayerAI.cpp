@@ -7618,7 +7618,9 @@ bool CvPlayerAI::AI_hasTradedWithTeam(TeamTypes eTeam) const
 }
 
 // static
-AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(int iAttitudeVal)
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(__int64 iAttitudeVal)
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 {
 	// <advc.148> Get the thresholds from XML
 	if (iAttitudeVal >= GC.getDefineINT(CvGlobals::RELATIONS_THRESH_FRIENDLY))
@@ -7665,7 +7667,9 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 	}
 	int const iOldAttitude = m_aiAttitude[ePlayer]; // advc.001
 	// <advc.sha> Now computed in subroutines
-	int iAttitude = AI_getFirstImpressionAttitude(ePlayer);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	__int64 iAttitude = AI_getFirstImpressionAttitude(ePlayer);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	iAttitude += AI_getTeamSizeAttitude(ePlayer);
 	//iAttitude += AI_getLostWarAttitude(ePlayer);
 	iAttitude += AI_getRankDifferenceAttitude(ePlayer);
@@ -7699,10 +7703,9 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 	__int64 iFinalAttitude = iAttitude + AI_getShareRelativeProgressAttitude(ePlayer, iAttitude);
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	// Apply advc.sha's at-war ceiling to the full-width subtotal.
-	iFinalAttitude += AI_getWarAttitude(ePlayer);
-	if (GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
-		iFinalAttitude = std::min<__int64>(0, iFinalAttitude);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	iFinalAttitude += AI_getWarAttitude(ePlayer, iFinalAttitude);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 
 	m_aiAttitude[ePlayer] = static_cast<int>(
 			std::max<__int64>(-100, std::min<__int64>(100, iFinalAttitude)));
@@ -7957,7 +7960,9 @@ int CvPlayerAI::warSuccessAttitudeDivisor() const
 	return GC.getWAR_SUCCESS_CITY_CAPTURING() + (2 * AI_getCurrEraFactor()).round();
 }
 
-int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPartialSum) const
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer) const
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 {
 	int iAttitude = 0;
 
@@ -7979,11 +7984,18 @@ int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPart
 				getAtWarAttitudeChangeLimit()); // advc
 		iAttitude += range(iAttitudeChange, -iLimit, iLimit);
 	}
-	// <advc.sha> Bring it down to 0 at most
-	if (iPartialSum > MIN_INT && iPartialSum + iAttitude > 0)
-		iAttitude = -iPartialSum; // </advc.sha>
 	return iAttitude;
 }
+
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+__int64 CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, __int64 iPartialSum) const
+{
+	if (!GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
+		return 0;
+	// advc.sha: Bring the complete attitude to 0 at most.
+	return std::min<__int64>(AI_getWarAttitude(ePlayer), -iPartialSum);
+}
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 
 
 int CvPlayerAI::AI_getPeaceAttitude(PlayerTypes ePlayer) const
@@ -8676,7 +8688,9 @@ static __int64 roundShareRelativeProgressRatio(__int64 iNumerator, __int64 iDeno
 }
 // XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 
-__int64 CvPlayerAI::AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPartialSum) const
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+__int64 CvPlayerAI::AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, __int64 iPartialSum) const
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 {
 	CvLeaderHeadInfo const& kOurPersonality = GC.getInfo(getPersonalityType());
 	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)

@@ -49,9 +49,12 @@
 			"COLOR_YELLOW"
 		</arg>
 		<!-- Non-memory attitude modifier keys -->
+		<!-- XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT) -->
 		<arg name="modifiers" type="tuple">
 			"TXT_KEY_MISC_ATTITUDE_LAND_TARGET",
 			"TXT_KEY_MISC_ATTITUDE_WAR",
+			"TXT_KEY_MISC_ATTITUDE_WAR_WIDE",
+			"TXT_KEY_MISC_ATTITUDE_SHARE_RELATIVE_PROGRESS",
 			"TXT_KEY_MISC_ATTITUDE_PEACE",
 			"TXT_KEY_MISC_ATTITUDE_SAME_RELIGION",
 			"TXT_KEY_MISC_ATTITUDE_DIFFERENT_RELIGION",
@@ -68,6 +71,7 @@
 			"TXT_KEY_MISC_ATTITUDE_EXTRA_GOOD",
 			"TXT_KEY_MISC_ATTITUDE_EXTRA_BAD"
 		</arg>
+		<!-- XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT) -->
 	</init>
 	<event type="LanguageChanged" module="AttitudeUtil" function="initModifiers"/>
 	<symbol id="furious" name="ATTITUDE_FURIOUS" from="POWER" offset="4"/>

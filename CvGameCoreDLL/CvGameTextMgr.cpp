@@ -16140,22 +16140,38 @@ void CvGameTextMgr::getWarplanString(CvWStringBuffer& szString, WarPlanTypes eWa
 }
 
 // advc: Auxiliary function; cut from getAttitudeString.
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 void CvGameTextMgr::appendToAttitudeBreakdown(CvWStringBuffer& szBreakdown, int iPass,
-	int iAttitudeChange, int& iTotal, char const* szTextKey, char const* szTextKeyAlt)
+	__int64 iAttitudeChange, __int64& iTotal, char const* szTextKey,
+	char const* szTextKeyAlt, char const* szWideTextKey)
 {
 	if ((iPass == 0) ? (iAttitudeChange > 0) : (iAttitudeChange < 0))
 	{
+		CvWString szLine;
+		if (iAttitudeChange < MIN_INT || iAttitudeChange > MAX_INT)
+		{
+			FAssert(szWideTextKey != NULL);
+			if (szWideTextKey == NULL)
+				return;
+			CvWString const szValue = CvWString::format(L"%+I64d", iAttitudeChange);
+			szLine = gDLL->getText(szWideTextKey, szValue.GetCString());
+		}
+		else
+		{
+			szLine = gDLL->getText(iAttitudeChange > 0 || szTextKeyAlt == NULL ?
+					szTextKey : szTextKeyAlt, static_cast<int>(iAttitudeChange));
+		}
 		CvWString szTempBuffer;
 		szTempBuffer.Format(SETCOLR L"%s" ENDCOLR,
 				TEXT_COLOR(iAttitudeChange > 0 ?
 				"COLOR_POSITIVE_TEXT" : "COLOR_NEGATIVE_TEXT"),
-				gDLL->getText(iAttitudeChange > 0 || szTextKeyAlt == NULL ?
-				szTextKey : szTextKeyAlt, iAttitudeChange).GetCString());
+				szLine.GetCString());
 		szBreakdown.append(NEWLINE);
 		szBreakdown.append(szTempBuffer);
 		iTotal += iAttitudeChange;
 	}
 }
+// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 
 
 void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer,
@@ -16167,7 +16183,6 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 
 	CvGame const& kGame = GC.getGame();
 	CvWString szTempBuffer;
-	CvWStringBuffer szBreakdown; // advc.sha
 	// <advc.sha>
 	bool bSHowHiddenAttitude = (GC.getDefineBOOL("SHOW_HIDDEN_ATTITUDE") ||
 			kGame.isDebugMode()); // </advc.sha>
@@ -16178,9 +16193,15 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 	// (K-Mod note: vassal information has been moved from here to a new function)
 
 	// Attitude breakdown ...
-	int iTotal = 0; // advc.sha
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	__int64 iTotal = 0;
+	CvWStringBuffer aBreakdown[2];
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	for (int iPass = 0; iPass < 2; iPass++)
 	{
+		// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+		CvWStringBuffer& szBreakdown = aBreakdown[iPass];
+		// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 		// advc: Use an auxiliary function
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getCloseBordersAttitude(eTargetPlayer), iTotal,
@@ -16301,30 +16322,43 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 				iTotal += iAttitudeChange;
 			}
 		}
-		// advc.sha: Moved down along with WarAttitude (see below); keep these together.
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getPeaceAttitude(eTargetPlayer), iTotal,
 				"TXT_KEY_MISC_ATTITUDE_PEACE");
-		// advc.sha: Moved down so that the correct iTotal can be passed along
-		appendToAttitudeBreakdown(szBreakdown, iPass,
-				kPlayer.AI_getWarAttitude(eTargetPlayer, iTotal), iTotal,
-				"TXT_KEY_MISC_ATTITUDE_WAR");
 	}
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	// Match the ordinary rank visibility rule and use the complete displayed subtotal.
+	__int64 const iRankAttitude = (bSHowHiddenAttitude && !bObscurePersonality ?
+			kPlayer.AI_getShareRelativeProgressAttitude(eTargetPlayer, iTotal) : 0);
+	__int64 const iWarAttitude = kPlayer.AI_getWarAttitude(eTargetPlayer, iTotal + iRankAttitude);
+	for (int iPass = 0; iPass < 2; iPass++)
+	{
+		appendToAttitudeBreakdown(aBreakdown[iPass], iPass, iRankAttitude,
+				iTotal, "TXT_KEY_MISC_ATTITUDE_SHARE_RELATIVE_PROGRESS", NULL,
+				"TXT_KEY_MISC_ATTITUDE_SHARE_RELATIVE_PROGRESS_WIDE");
+		appendToAttitudeBreakdown(aBreakdown[iPass], iPass, iWarAttitude,
+				iTotal, "TXT_KEY_MISC_ATTITUDE_WAR", NULL, "TXT_KEY_MISC_ATTITUDE_WAR_WIDE");
+	}
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	// <advc.004q>
 #ifndef ENABLE_REPRO_TEST
 	int iTotalCached = kPlayer.AI_getAttitudeVal(eTargetPlayer, false);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	int const iExpectedCached = static_cast<int>(std::max<__int64>(-100,
+			std::min<__int64>(100, iTotal)));
 	if (!bConstCache && bSHowHiddenAttitude && !bObscurePersonality &&
-		iTotal != iTotalCached && !kGame.isNetworkMultiPlayer() &&
+		iExpectedCached != iTotalCached && !kGame.isNetworkMultiPlayer() &&
 		// advc.130u: bForced=false is ignored among teammates
 		kPlayer.getTeam() != TEAMID(eTargetPlayer))
 	{
-		FAssertMsg(iTotal == iTotalCached, "Attitude cache out of date "
+		FAssertMsg(iExpectedCached == iTotalCached, "Attitude cache out of date "
 				"(OK after loading a save created prior to AdvCiv 0.98)");
 		kPlayer.AI_updateAttitude(eTargetPlayer, true);
 		// Try again, this time without recursion. szBuffer hasn't been changed yet.
 		getAttitudeString(szBuffer, ePlayer, eTargetPlayer, true);
 		return;
 	}
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 #endif
 	// Attitude string - append this to szBuffer before appending the breakdown
 	szBuffer.append(NEWLINE);
@@ -16333,31 +16367,35 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 	wchar const* szAttitude = GC.getInfo(
 			kPlayer.AI_getAttitude(eTargetPlayer)).getTextKeyWide();
 	wchar const* szTargetName = GET_PLAYER(eTargetPlayer).getNameKey();
-	AttitudeTypes eAttitudeCached = kPlayer.AI_getAttitudeFromValue(iTotal);
-	if(eAttitudeCached == ATTITUDE_CAUTIOUS)
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	AttitudeTypes const eDisplayedAttitude = kPlayer.AI_getAttitudeFromValue(iTotal);
+	if (eDisplayedAttitude == ATTITUDE_CAUTIOUS && iTotal == 0)
 	{
-		if(iTotal == 0)
-		{
-			szBuffer.append(gDLL->getText("TXT_KEY_ZERO_ATTITUDE_TOWARDS",
-					szAttitude, szTargetName));
-		}
-		else if(iTotal > 0)
-		{
-			szBuffer.append(gDLL->getText("TXT_KEY_POSITIVE_NEUTRAL_ATTITUDE_TOWARDS",
-				szAttitude, iTotal, szTargetName));
-		}
-		else szBuffer.append(gDLL->getText("TXT_KEY_NEGATIVE_NEUTRAL_ATTITUDE_TOWARDS",
-				szAttitude, iTotal, szTargetName));
+		szBuffer.append(gDLL->getText("TXT_KEY_ZERO_ATTITUDE_TOWARDS",
+				szAttitude, szTargetName));
 	}
-	else if(eAttitudeCached > ATTITUDE_CAUTIOUS)
+	else if (iTotal < MIN_INT || iTotal > MAX_INT)
 	{
-		szBuffer.append(gDLL->getText("TXT_KEY_GOOD_ATTITUDE_TOWARDS",
-				szAttitude, iTotal, szTargetName));
+		// A total outside int range is also outside the XML attitude thresholds.
+		char const* szKey = (iTotal > 0 ? "TXT_KEY_GOOD_ATTITUDE_TOWARDS_WIDE" :
+				"TXT_KEY_BAD_ATTITUDE_TOWARDS_WIDE");
+		CvWString const szTotal = CvWString::format(L"%+I64d", iTotal);
+		szBuffer.append(gDLL->getText(szKey, szAttitude, szTotal.GetCString(), szTargetName));
 	}
-	else szBuffer.append(gDLL->getText("TXT_KEY_BAD_ATTITUDE_TOWARDS",
-			szAttitude, iTotal, szTargetName));
+	else
+	{
+		char const* szKey = (iTotal > 0 ? "TXT_KEY_POSITIVE_NEUTRAL_ATTITUDE_TOWARDS" :
+				"TXT_KEY_NEGATIVE_NEUTRAL_ATTITUDE_TOWARDS");
+		if (eDisplayedAttitude > ATTITUDE_CAUTIOUS)
+			szKey = "TXT_KEY_GOOD_ATTITUDE_TOWARDS";
+		else if (eDisplayedAttitude < ATTITUDE_CAUTIOUS)
+			szKey = "TXT_KEY_BAD_ATTITUDE_TOWARDS";
+		szBuffer.append(gDLL->getText(szKey, szAttitude, static_cast<int>(iTotal), szTargetName));
+	}
 
-	szBuffer.append(szBreakdown);
+	szBuffer.append(aBreakdown[0]);
+	szBuffer.append(aBreakdown[1]);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	// </advc.004q>
 	/*if (NO_PLAYER != eTargetPlayer) {
 		int iWarWeariness = GET_PLAYER(eTargetPlayer).getModifiedWarWearinessPercentAnger(GET_TEAM(GET_PLAYER(eTargetPlayer).getTeam()).getWarWeariness(eTeam) * std::max(0, 100 + kTeam.getEnemyWarWearinessModifier()));

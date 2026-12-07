@@ -217,7 +217,9 @@ public:
 		return (AI_getAttitudeFromValue(AI_getAttitudeVal(ePlayer, bForced)));
 	}
 	int AI_getAttitudeVal(PlayerTypes ePlayer, bool bForced = true) const;
-	static AttitudeTypes AI_getAttitudeFromValue(int iAttitudeVal);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	static AttitudeTypes AI_getAttitudeFromValue(__int64 iAttitudeVal);
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	void AI_updateExpansionistHate(); // advc.130w
 
 	int AI_calculateStolenCityRadiusPlots(PlayerTypes ePlayer,
@@ -226,8 +228,10 @@ public:
 	void AI_updateCloseBorderAttitude(PlayerTypes ePlayer); // K-Mod
 	int AI_getCloseBordersAttitude(PlayerTypes ePlayer) const;
 	int warSuccessAttitudeDivisor() const; // advc.130y, advc.sha
-	int AI_getWarAttitude(PlayerTypes ePlayer,
-			int iPartialSum = MIN_INT) const; // advc.sha
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	int AI_getWarAttitude(PlayerTypes ePlayer) const;
+	__int64 AI_getWarAttitude(PlayerTypes ePlayer, __int64 iPartialSum) const;
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	int AI_getPeaceAttitude(PlayerTypes ePlayer) const;
 	int AI_getSameReligionAttitude(PlayerTypes ePlayer) const;
 	int AI_getDifferentReligionAttitude(PlayerTypes ePlayer) const;
@@ -250,7 +254,9 @@ public:
 	int AI_getRankDifferenceAttitude(PlayerTypes ePlayer) const;
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
-	__int64 AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPartialSum) const;
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
+	__int64 AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, __int64 iPartialSum) const;
+	// XANA: 12-07-2026 Show Dynamic Rank in the attitude breakdown (ChatGPT)
 	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	/*int AI_getLowRankAttitude(PlayerTypes ePlayer) const;
