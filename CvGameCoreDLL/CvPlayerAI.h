@@ -249,7 +249,9 @@ public:
 	// advc.sha: One function for both BetterRank and WorseRank
 	int AI_getRankDifferenceAttitude(PlayerTypes ePlayer) const;
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	int AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPartialSum) const;
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+	__int64 AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPartialSum) const;
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	/*int AI_getLowRankAttitude(PlayerTypes ePlayer) const;
 	int AI_getLostWarAttitude(PlayerTypes ePlayer) const;

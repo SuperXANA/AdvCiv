@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract the production method; game interfaces and 2048-scale arithmetic are stand-ins."""
+"""Exercise extracted Dynamic Rank score, counter and cache code with game stand-ins."""
 from pathlib import Path
 import os
 import subprocess
@@ -7,46 +7,76 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 source = (root / 'CvGameCoreDLL/CvPlayerAI.cpp').read_text()
-start = source.index('int CvPlayerAI::AI_getShareRelativeProgressAttitude(')
-end = source.index('{', start) + 1
-depth = 1
-while depth:
-    depth += (source[end] == '{') - (source[end] == '}')
-    end += 1
-method = source[start:end]
+def body_end(text, opening):
+    depth = 1
+    end = opening + 1
+    while depth:
+        depth += (text[end] == '{') - (text[end] == '}')
+        end += 1
+    return end
+
+
+def extract(signature):
+    start = source.index(signature)
+    return source[start:body_end(source, source.index('{', start))]
+
+
+helpers_start = source.index('static int const SHARE_RELATIVE_PROGRESS_SCALE')
+method_start = source.index('__int64 CvPlayerAI::AI_getShareRelativeProgressAttitude(')
+helpers = source[helpers_start:method_start]
+method = extract('__int64 CvPlayerAI::AI_getShareRelativeProgressAttitude(')
+counter_change = extract('void CvPlayerAI::AI_changeShareRelativeProgressCounter(')
+
+update_attitude = extract('void CvPlayerAI::AI_updateAttitude(PlayerTypes')
+war_update = update_attitude[update_attitude.index('__int64 iFinalAttitude'):]
+war_update = war_update[:war_update.index('// <advc.130e>')]
+
+do_counter = extract('void CvPlayerAI::AI_doCounter()')
+delay = do_counter[do_counter.index('__int64 const iShareProgressDivisor'):]
+delay = delay[:delay.index('// XANA:')]
+counter_update = do_counter[do_counter.index('int iAttitudeDiv = kPersonality.getBonusTradeAttitudeDivisor();'):]
+outer_block = counter_update.index('	if (iAttitudeDiv > 0)')
+bonus_opening = counter_update.index('{', outer_block)
+bonus_end = body_end(counter_update, bonus_opening)
+# Keep the real outer branch and its rank successor. Model the baseline bonus
+# body as a recorded call so we can test the order and number of calls.
+counter_update = counter_update[:bonus_opening + 1] + ' kOurTeam.updateBonusTrade(); ' + counter_update[bonus_end - 1:]
+counter_update = counter_update[:counter_update.index('for (PlayerIter<MAJOR_CIV,KNOWN_TO>')]
+counter_update = counter_update[:counter_update.rindex('}')]
+
 prefix = r'''
+#include <algorithm>
 #include <cassert>
+#include <climits>
 #include <stdint.h>
 #include <cstdlib>
 #include <cmath>
 #include <iostream>
+#include <string>
+#define __int64 int64_t
+#define FAssert(expr) assert(expr)
+#define FAssertMsg(expr, unused) assert(expr)
+#define GET_TEAM(unused) kOurTeam
+#define TEAMID(player) (player)
+int const MAX_INT = INT_MAX;
+int const MAX_PLAYERS = 2;
 typedef int PlayerTypes;
 typedef int AttitudeTypes;
-int nearest(long double x) {return static_cast<int>(x>=0?std::floor(x+0.5L):std::ceil(x-0.5L));}
-int mulDiv(int a,int b,int d) {
-    assert(d!=0);int64_t n=static_cast<int64_t>(a)*b,den=d;
-    if(den<0){den=-den;n=-n;}
-    return static_cast<int>(n>=0?(n+den/2)/den:-((-n+den/2)/den));
+int64_t nearest(long double x)
+{
+    return static_cast<int64_t>(x >= 0 ? std::floor(x + 0.5L) : std::ceil(x - 0.5L));
 }
 struct scaled {
     int raw;
-    scaled(int x=0):raw(x*2048){}
-    scaled(int n,int d):raw(mulDiv(2048,n,d)){}
-    static scaled fromRaw(int n){scaled r;r.raw=n;return r;}
-    int round() const{return (raw+(raw>=0?1024:-1024))/2048;}
+    double getDouble() const { return raw / 2048.0; }
 };
-scaled operator+(int a,scaled b){return scaled::fromRaw(a*2048+b.raw);}
-scaled operator-(scaled a,scaled b){return scaled::fromRaw(a.raw-b.raw);}
-scaled operator*(scaled a,scaled b){return scaled::fromRaw(mulDiv(a.raw,b.raw,2048));}
-scaled operator*(scaled a,int b){return scaled::fromRaw(a.raw*b);}
-scaled fixp(double x){assert(x==0.5);return scaled::fromRaw(1024);}
-int range(int n,int lo,int hi){return n<lo?lo:(n>hi?hi:n);}
 struct CvLeaderHeadInfo {
-    int divisor,threshold,base,limit;
+    int divisor,threshold,base,limit,bonusDivisor;
     int getShareRelativeProgressAttitudeChangeDivisor()const{return divisor;}
     int getShareRelativeProgressCooperationAttitudeThreshold()const{return threshold;}
     int getShareRelativeProgressAttitudeChange()const{return base;}
     int getShareRelativeProgressAttitudeChangeLimit()const{return limit;}
+    int getBonusTradeAttitudeDivisor()const{return bonusDivisor;}
 };
 struct CvGame {
     int count,our,their;
@@ -58,15 +88,32 @@ struct Globals {
     CvLeaderHeadInfo const& getInfo(int)const{return info;}
     CvGame const& getGame()const{return game;}
 } GC;
+struct Team {
+    bool atWar;
+    int meeting;
+    mutable std::string calls;
+    bool isAtWar(int) const { return atWar; }
+    int AI_getHasMetCounter(int) const { return meeting; }
+    void updateBonusTrade() const { calls += 'B'; }
+    int AI_randomCounterChange() const { calls += 'R'; return 2; }
+};
 struct CvPlayerAI {
     int counter;
+    int warTerm;
+    int m_aiAttitude[MAX_PLAYERS];
     int getPersonalityType()const{return 0;}
     int getID()const{return 0;}
+    int getTeam()const{return getID();}
     int AI_getAttitudeFromValue(int x)const{return x;}
     int AI_getShareRelativeProgressCounter(int)const{return counter;}
-    int AI_getShareRelativeProgressAttitude(PlayerTypes,int)const;
+    void AI_setShareRelativeProgressCounter(int, int value) { counter = value; }
+    void AI_changeShareRelativeProgressCounter(PlayerTypes, int);
+    __int64 AI_getShareRelativeProgressAttitude(PlayerTypes,int)const;
+    int AI_getWarAttitude(PlayerTypes) const { return warTerm; }
+    void updateAttitudeFixture(PlayerTypes, int, Team const&);
+    void doCounterFixture(PlayerTypes, Team const&, scaled);
 };
-int reference(int attitude,int counter) {
+int64_t reference(int attitude,int counter) {
     CvLeaderHeadInfo const& p=GC.info;CvGame const& g=GC.game;
     if(p.divisor==0||p.threshold<=0||attitude<=p.threshold||g.count<=1||
        g.our*p.threshold<g.count||g.their*p.threshold<g.count)return 0;
@@ -74,8 +121,11 @@ int reference(int attitude,int counter) {
     long double rank=nearest(2048.0L*(g.our+g.their)/(2*(g.count-1)))/2048.0L;
     long double duration=nearest(2048.0L*counter/p.divisor)/2048.0L;
     long double contribution=nearest(2048.0L*(rank-0.5L)*duration)/2048.0L;
-    int value=nearest(p.base+contribution);
-    return p.limit==0?value:range(value,-std::abs(p.limit),std::abs(p.limit));
+    int64_t value=nearest(p.base+contribution);
+    int64_t limit=p.limit;
+    if (limit < 0)
+        limit = -limit;
+    return limit == 0 ? value : std::max(-limit, std::min(limit, value));
 }
 '''
 main = r'''
@@ -100,13 +150,102 @@ int main(){
     GC.info.divisor=2;GC.info.threshold=2;GC.game.our=0;GC.game.their=0;
     for(int n=0;n<=1;++n){GC.game.count=n;assert(unit.AI_getShareRelativeProgressAttitude(1,4)==0);++cases;}
     assert(cases==2313362UL);
-    std::cout<<cases<<" extracted-method cases passed with game/fixed-point stand-ins\n";
+    int const extremeDivisors[] = {INT_MIN, -1024, -1, 0, 1, 1024, INT_MAX};
+    int const extremeBases[] = {INT_MIN, -1048576, 0, 1048576, INT_MAX};
+    int const extremeLimits[] = {INT_MIN, -1, 0, 1, INT_MAX};
+    int const extremeCounters[] = {1, 1023, 1048575, INT_MAX};
+    GC.game.count=6;GC.game.our=4;GC.game.their=5;GC.info.threshold=2;
+    unsigned long extremeCases = 0;
+    for (unsigned d = 0; d < sizeof(extremeDivisors) / sizeof(int); ++d)
+    for (unsigned b = 0; b < sizeof(extremeBases) / sizeof(int); ++b)
+    for (unsigned l = 0; l < sizeof(extremeLimits) / sizeof(int); ++l)
+    for (unsigned c = 0; c < sizeof(extremeCounters) / sizeof(int); ++c)
+    {
+        GC.info.divisor = extremeDivisors[d];GC.info.base = extremeBases[b];
+        GC.info.limit = extremeLimits[l];unit.counter = extremeCounters[c];
+        assert(unit.AI_getShareRelativeProgressAttitude(1, 4) == reference(4, unit.counter));
+        ++extremeCases;
+    }
+
+    Team team;
+    team.atWar = false;
+    team.meeting = 0;
+    GC.info.divisor = 1;GC.info.limit = 0;GC.info.base = INT_MAX;unit.counter = INT_MAX;
+    unit.warTerm = 0;
+    unit.updateAttitudeFixture(1, 4, team);
+    assert(unit.m_aiAttitude[1] == 100);
+    unit.warTerm = -3;
+    team.atWar = true;
+    unit.updateAttitudeFixture(1, 4, team);
+    assert(unit.m_aiAttitude[1] == 0);
+    GC.info.base = INT_MIN;
+    unit.updateAttitudeFixture(1, 4, team);
+    assert(unit.m_aiAttitude[1] == -100);
+    GC.info.divisor = 0;
+    unit.updateAttitudeFixture(1, 4, team);
+    assert(unit.m_aiAttitude[1] == 0);
+
+    scaled decay = {2020};
+    team.meeting = 10;
+    GC.info.bonusDivisor = 4;GC.info.divisor = 2;unit.counter = 100;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls == "BR" && unit.counter == 102);
+    team.calls.clear();
+    GC.info.bonusDivisor = 0;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls == "R" && unit.counter == 104);
+    team.calls.clear();
+    team.meeting = 4;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls.empty() && unit.counter == 102);
+    GC.info.divisor = 0;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls.empty() && unit.counter == 102);
+    GC.info.divisor = INT_MIN;
+    GC.info.bonusDivisor = 4;
+    team.meeting = INT_MAX;
+    unit.counter = INT_MAX;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls == "B" && unit.counter == INT_MAX * static_cast<int64_t>(2020) / 2048);
+    team.calls.clear();
+    GC.info.divisor = INT_MAX;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls == "B");
+    team.calls.clear();
+    GC.info.divisor = 1;
+    unit.counter = INT_MAX;
+    unit.doCounterFixture(1, team, decay);
+    assert(team.calls == "BR" && unit.counter == INT_MAX);
+    unit.counter = 3;
+    unit.AI_changeShareRelativeProgressCounter(1, -3);
+    assert(unit.counter == 0);
+
+    std::cout << cases << " ordinary and " << extremeCases
+              << " signed-edge score cases passed. War, counter and RNG order checks passed.\n";
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
     p = Path(directory)
-    (p/'check.cpp').write_text(prefix+'\n'+method+'\n'+main)
+    war_fixture = """
+void CvPlayerAI::updateAttitudeFixture(PlayerTypes ePlayer, int iAttitude, Team const& kOurTeam)
+{
+""" + war_update + "\n}"
+    counter_fixture = """
+void CvPlayerAI::doCounterFixture(PlayerTypes ePlayer, Team const& kOurTeam, scaled rDecayFactor)
+{
+    CvGame const& kGame = GC.getGame();
+    CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+    CvPlayerAI kPlayer;
+    int const iTotalPlayers = kGame.getCivPlayersEverAlive();
+    int const eCooperationAttitudeThreshold = kPersonality.getShareRelativeProgressCooperationAttitudeThreshold();
+    bool const bWeAreDoingBadly = kGame.getPlayerRank(getID()) * eCooperationAttitudeThreshold >= iTotalPlayers;
+""" + delay + """
+    for (int pair = 0; pair < 1; ++pair)
+    {
+""" + counter_update + "\n    }\n}"
+    (p/'check.cpp').write_text('\n'.join((prefix, helpers, method, counter_change, war_fixture,
+                                         counter_fixture, main)))
     subprocess.run(['g++','-std=c++03','-Wall','-Wextra','-Werror','-pedantic',
-                    '-fsanitize=address,undefined','-g',str(p/'check.cpp'),'-o',str(p/'check')],check=True)
+                    '-fno-exceptions','-fsanitize=address,undefined','-g',str(p/'check.cpp'),'-o',str(p/'check')],check=True)
     subprocess.run([str(p/'check')],check=True,env=dict(os.environ,
                    ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1'))

@@ -7696,13 +7696,17 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 	//iAttitude += AI_getColonyAttitude(ePlayer); // advc.130r
 	iAttitude += AI_getAttitudeExtra(ePlayer);
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	iAttitude += AI_getShareRelativeProgressAttitude(ePlayer, iAttitude);
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+	__int64 iFinalAttitude = iAttitude + AI_getShareRelativeProgressAttitude(ePlayer, iAttitude);
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-	/*  advc.sha: Moved to the end and added parameter; the partial result for
-		iAttitude now factors in. */
-	iAttitude += AI_getWarAttitude(ePlayer, iAttitude);
+	// Apply advc.sha's at-war ceiling to the full-width subtotal.
+	iFinalAttitude += AI_getWarAttitude(ePlayer);
+	if (GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
+		iFinalAttitude = std::min<__int64>(0, iFinalAttitude);
 
-	m_aiAttitude[ePlayer] = range(iAttitude, -100, 100);
+	m_aiAttitude[ePlayer] = static_cast<int>(
+			std::max<__int64>(-100, std::min<__int64>(100, iFinalAttitude)));
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 	// <advc.130e>
 	if(bUpdateWorstEnemy)
 		GET_TEAM(getTeam()).AI_updateWorstEnemy(); // </advc.130e>
@@ -8660,10 +8664,25 @@ int CvPlayerAI::AI_getLostWarAttitude(PlayerTypes ePlayer) const // obsolete
 // END: Show Hidden Attitude Mod </advc.sha>
 
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
-int CvPlayerAI::AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPartialSum) const
+// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+static int const SHARE_RELATIVE_PROGRESS_SCALE = 2048; // Same quantization as scaled.
+
+static __int64 roundShareRelativeProgressRatio(__int64 iNumerator, __int64 iDenominator)
+{
+	FAssert(iDenominator > 0);
+	if (iNumerator < 0)
+		return -((-iNumerator + iDenominator / 2) / iDenominator);
+	return (iNumerator + iDenominator / 2) / iDenominator;
+}
+// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+
+__int64 CvPlayerAI::AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPartialSum) const
 {
 	CvLeaderHeadInfo const& kOurPersonality = GC.getInfo(getPersonalityType());
-	if (kOurPersonality.getShareRelativeProgressAttitudeChangeDivisor() == 0)
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+	int const iDivisor = kOurPersonality.getShareRelativeProgressAttitudeChangeDivisor();
+	if (iDivisor == 0)
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 	{
 		return 0;
 	}
@@ -8687,18 +8706,27 @@ int CvPlayerAI::AI_getShareRelativeProgressAttitude(PlayerTypes ePlayer, int iPa
 	}
 	// XANA (note): rAttitude states how worried/annoyed we are that both we and ePlayer are doing poorly in the overall rankings.
 	// <ChatGPT 2026-10-31: preserve fractions in the existing rank formula>
-	scaled const rRankAverage(iOurRank + iTheirRank, 2 * (iTotalPlayers - 1));
-	scaled const rCounter(AI_getShareRelativeProgressCounter(ePlayer),
-			kOurPersonality.getShareRelativeProgressAttitudeChangeDivisor());
-	scaled const rAttitude = kOurPersonality.getShareRelativeProgressAttitudeChange() +
-			(rRankAverage - fixp(0.5)) * rCounter;
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+	int const iScale = SHARE_RELATIVE_PROGRESS_SCALE;
+	__int64 const iRankAverage = roundShareRelativeProgressRatio(
+			iScale * (iOurRank + iTheirRank), 2 * (iTotalPlayers - 1));
+	__int64 const iCounter = static_cast<__int64>(iScale) *
+			AI_getShareRelativeProgressCounter(ePlayer);
+	__int64 const iCounterRatio = (iDivisor < 0 ?
+			roundShareRelativeProgressRatio(-iCounter, -static_cast<__int64>(iDivisor)) :
+			roundShareRelativeProgressRatio(iCounter, iDivisor));
+	__int64 const iRankTerm = roundShareRelativeProgressRatio(
+			(iRankAverage - iScale / 2) * iCounterRatio, iScale);
+	__int64 const iBase = kOurPersonality.getShareRelativeProgressAttitudeChange();
+	__int64 const iAttitude = roundShareRelativeProgressRatio(
+			iBase * iScale + iRankTerm, iScale);
 	// </ChatGPT 2026-10-31>
-	if (kOurPersonality.getShareRelativeProgressAttitudeChangeLimit() == 0)
-	{
-		return rAttitude.round();
-	}
-	int const iAbsChangeLimit = abs(kOurPersonality.getShareRelativeProgressAttitudeChangeLimit());
-	return range(rAttitude.round(), -iAbsChangeLimit, iAbsChangeLimit);
+	__int64 const iLimit = kOurPersonality.getShareRelativeProgressAttitudeChangeLimit();
+	if (iLimit == 0)
+		return iAttitude;
+	__int64 const iAbsLimit = (iLimit < 0 ? -iLimit : iLimit);
+	return std::max(-iAbsLimit, std::min(iAbsLimit, iAttitude));
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 }
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 
@@ -18708,8 +18736,13 @@ void CvPlayerAI::AI_changeShareRelativeProgressCounter(PlayerTypes eIndex, int i
 {
 	FAssertMsg(eIndex >= 0, "eIndex is expected to be non-negative (invalid Index)");
 	FAssertMsg(eIndex < MAX_PLAYERS, "eIndex is expected to be within maximum bounds (invalid Index)");
-	m_aiShareRelativeProgressCounter[eIndex] = (m_aiShareRelativeProgressCounter[eIndex] + iChange);
-	FAssert(AI_getShareRelativeProgressCounter(eIndex) >= 0);
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+	__int64 const iCounter = static_cast<__int64>(
+			AI_getShareRelativeProgressCounter(eIndex)) + iChange;
+	FAssert(iCounter >= 0);
+	AI_setShareRelativeProgressCounter(eIndex, static_cast<int>(
+			std::max<__int64>(0, std::min<__int64>(MAX_INT, iCounter))));
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 }
 // XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 
@@ -19414,6 +19447,11 @@ void CvPlayerAI::AI_doCounter()
 	int const iTotalPlayers = kGame.getCivPlayersEverAlive();
 	AttitudeTypes eCooperationAttitudeThreshold = (AttitudeTypes)kPersonality.getShareRelativeProgressCooperationAttitudeThreshold();
 	bool const bWeAreDoingBadly = kGame.getPlayerRank(getID()) * eCooperationAttitudeThreshold >= iTotalPlayers;
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
+	__int64 const iShareProgressDivisor = kPersonality.getShareRelativeProgressAttitudeChangeDivisor();
+	__int64 const iShareProgressDelay = 2 * (iShareProgressDivisor < 0 ?
+			-iShareProgressDivisor : iShareProgressDivisor);
+	// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 	// XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	// <advc.130k>
 	scaled rDecayFactor = 1 - GET_TEAM(getTeam()).AI_getDiploDecay();
@@ -19464,72 +19502,84 @@ void CvPlayerAI::AI_doCounter()
 		// </advc.130p>
 		// <advc.149>
 		int iAttitudeDiv = kPersonality.getBonusTradeAttitudeDivisor();
-		if(iAttitudeDiv <= 0)
+		// XANA: 12-07-2026 Update Dynamic Rank without bonus-trade dependence (ChatGPT)
+		// Preserve the old skip when both features are disabled.
+		if (iAttitudeDiv <= 0 && iShareProgressDivisor == 0)
 			continue;
-		//int iBonusImports = getNumTradeBonusImports(eCiv);
-		// Same scale as the above, but taking into account utility.
-		scaled rBonusVal = AI_bonusImportValue(ePlayer);
-		int iBonusTrade = AI_getBonusTradeCounter(ePlayer);
-		if (rBonusVal <= iBonusTrade / (fixp(1.2) * iAttitudeDiv))
+		if (iAttitudeDiv > 0)
 		{
-			/*  BtS decreases the BonusTradeCounter by 1 + kPlayer.getNumCities() / 4,
-				but let's just do exponential decay instead. */
-			AI_setBonusTradeCounter(ePlayer,
-					(AI_getBonusTradeCounter(ePlayer) * rDecayFactor).floor());
-		}
-		else
-		{
-			scaled rIncr = rBonusVal;
-			if (rBonusVal.isPositive())
+			//int iBonusImports = getNumTradeBonusImports(eCiv);
+			// Same scale as the above, but taking into account utility.
+			scaled rBonusVal = AI_bonusImportValue(ePlayer);
+			int iBonusTrade = AI_getBonusTradeCounter(ePlayer);
+			if (rBonusVal <= iBonusTrade / (fixp(1.2) * iAttitudeDiv))
 			{
-				scaled rCapitalBonuses;
-				if (hasCapital())
-				{
-					rCapitalBonuses = scaled::max(0,
-							getCapital()->countUniqueBonuses() - rBonusVal);
-				}
-				scaled rExportable;
-				FOR_EACH_ENUM(Bonus)
-				{
-					int iAvail = kPlayer.getNumAvailableBonuses(eLoopBonus) +
-							kPlayer.getBonusExport(eLoopBonus);
-					if (iAvail > 1)
-						rExportable += std::min(iAvail - 1, 3);
-				}
-				/*	Weighted mean of rCapitalBonuses and a multiple of rExportable,
-					but no more than 5/3 times rCapitalBonuses. */
-				scaled rWeight1 = (rCapitalBonuses + std::min(rCapitalBonuses * fixp(5/3.),
-						fixp(2.4) * std::max(rBonusVal, rExportable))) / 2;
-				scaled rWeight2(400, iAttitudeDiv);
-				if (rWeight1 >= rWeight2)
-					rIncr = (rBonusVal / rWeight1) * rWeight2;
+				/*  BtS decreases the BonusTradeCounter by 1 + kPlayer.getNumCities() / 4,
+					but let's just do exponential decay instead. */
+				AI_setBonusTradeCounter(ePlayer,
+						(AI_getBonusTradeCounter(ePlayer) * rDecayFactor).floor());
 			}
-			AI_changeBonusTradeCounter(ePlayer, kOurTeam.AI_randomCounterChange(
-					(fixp(1.25) * iAttitudeDiv *
-					kPersonality.getBonusTradeAttitudeChangeLimit()).round(),
-					rIncr / 2)); // Halved b/c it's a binomial distrib w/ 2 trials
-			// <advc.036>
+			else
 			{
-				int iOldGoldTraded = AI_getGoldTradedTo(ePlayer);
-				int iNewGoldTraded = (rDecayFactor * iOldGoldTraded).floor();
-				AI_changeGoldTradedTo(ePlayer, iNewGoldTraded - iOldGoldTraded);
-			} // </advc.036>
-		} // </advc.149> </advc.130k>
+				scaled rIncr = rBonusVal;
+				if (rBonusVal.isPositive())
+				{
+					scaled rCapitalBonuses;
+					if (hasCapital())
+					{
+						rCapitalBonuses = scaled::max(0,
+								getCapital()->countUniqueBonuses() - rBonusVal);
+					}
+					scaled rExportable;
+					FOR_EACH_ENUM(Bonus)
+					{
+						int iAvail = kPlayer.getNumAvailableBonuses(eLoopBonus) +
+								kPlayer.getBonusExport(eLoopBonus);
+						if (iAvail > 1)
+							rExportable += std::min(iAvail - 1, 3);
+					}
+					/*	Weighted mean of rCapitalBonuses and a multiple of rExportable,
+						but no more than 5/3 times rCapitalBonuses. */
+					scaled rWeight1 = (rCapitalBonuses + std::min(rCapitalBonuses * fixp(5/3.),
+							fixp(2.4) * std::max(rBonusVal, rExportable))) / 2;
+					scaled rWeight2(400, iAttitudeDiv);
+					if (rWeight1 >= rWeight2)
+						rIncr = (rBonusVal / rWeight1) * rWeight2;
+				}
+				AI_changeBonusTradeCounter(ePlayer, kOurTeam.AI_randomCounterChange(
+						(fixp(1.25) * iAttitudeDiv *
+						kPersonality.getBonusTradeAttitudeChangeLimit()).round(),
+						rIncr / 2)); // Halved b/c it's a binomial distrib w/ 2 trials
+				// <advc.036>
+				{
+					int iOldGoldTraded = AI_getGoldTradedTo(ePlayer);
+					int iNewGoldTraded = (rDecayFactor * iOldGoldTraded).floor();
+					AI_changeGoldTradedTo(ePlayer, iNewGoldTraded - iOldGoldTraded);
+				} // </advc.036>
+			} // </advc.149> </advc.130k>
+		}
+		// XANA: 12-07-2026 Update Dynamic Rank without bonus-trade dependence (ChatGPT)
 		// XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
+		// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 		if (bWeAreDoingBadly &&
 			kGame.getPlayerRank(ePlayer) * eCooperationAttitudeThreshold >= iTotalPlayers &&
 			// Don't cooperate immediately if just met
-			kOurTeam.AI_getHasMetCounter(kPlayer.getTeam()) >
-			2 * abs(kPersonality.getShareRelativeProgressAttitudeChangeDivisor()))
+			kOurTeam.AI_getHasMetCounter(kPlayer.getTeam()) > iShareProgressDelay)
 		{
 			AI_changeShareRelativeProgressCounter(ePlayer,
 					kOurTeam.AI_randomCounterChange());
 		}
 		else
 		{
-			AI_setShareRelativeProgressCounter(ePlayer,
-					(AI_getShareRelativeProgressCounter(ePlayer) * rDecayFactor).floor());
+			__int64 const iCounter = AI_getShareRelativeProgressCounter(ePlayer);
+			int const iScale = SHARE_RELATIVE_PROGRESS_SCALE;
+			// Scaling back by the binary denominator recovers the fixed-point integer exactly.
+			int const iDecayUnits = static_cast<int>(rDecayFactor.getDouble() * iScale);
+			__int64 const iDecayed = iCounter * iDecayUnits / iScale;
+			AI_setShareRelativeProgressCounter(ePlayer, static_cast<int>(
+					std::max<__int64>(0, std::min<__int64>(MAX_INT, iDecayed))));
 		}
+		// XANA: 12-07-2026 Keep Dynamic Rank arithmetic in range (ChatGPT)
 		// XANA: 11-29-2025 Leader Specific Dynamic Rank Diplomacy
 	}
 
