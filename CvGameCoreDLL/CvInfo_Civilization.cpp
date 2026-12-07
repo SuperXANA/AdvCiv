@@ -1566,6 +1566,11 @@ std::string CvDiplomacyInfo::getDynamicDiplomacyTextForPlayers(int iPlayer, int 
 	// Poll without blocking. Python decodes the returned UTF-8 byte string.
 	int const iGameTurn = GC.getGame().getGameTurn();
 	LlmDiploProducer::poll(iGameTurn);
+	// XANA: 12-06-2026 Honor the live diplomacy display toggle (ChatGPT)
+	// Still reap completions, but do not consume a cached line while disabled.
+	if (!GC.getDefineBOOL("LLM_DIPLOMACY_ENABLED"))
+		return std::string();
+	// XANA: 12-06-2026 Honor the live diplomacy display toggle (ChatGPT)
 	return DIPLOMGR.getDynamicDiplomacyTextForPlayers(static_cast<PlayerTypes>(iPlayer),
 		static_cast<PlayerTypes>(iOtherPlayer), (DiploCommentTypes)GC.getInfoTypeForString(getType()), iGameTurn);
 }

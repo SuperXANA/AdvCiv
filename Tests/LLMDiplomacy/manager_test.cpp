@@ -122,6 +122,52 @@ static int deliver(char const* text,DynamicResponseFilter const* filter=NULL) {
  assert(mgr().submitResponse(mgr().getSessionID(),PLAYER_0,COMMENT_0,group,text,(int)std::strlen(text)));
  mgr().processPendingResponses(); return group;
 }
+// XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
+static int g_polls=0;
+static int g_finishedGroup=-1;
+namespace LlmDiploProducer {
+ void poll(int turn) {
+  requireMain(); assert(turn==42); ++g_polls;
+  if(g_finishedGroup>=0) {
+   assert(mgr().submitResponse(mgr().getSessionID(),PLAYER_0,COMMENT_0,g_finishedGroup,"finished",8));
+   g_finishedGroup=-1;
+  }
+ }
+}
+class CvDiplomacyInfo {
+public:
+ char const* getType() const { return "AI_DIPLOCOMMENT_GREETINGS"; }
+ std::string getDynamicDiplomacyTextForPlayers(int iPlayer,int iOtherPlayer) const;
+};
+#include "CvDiplomacyInfoDisplay.inc"
+static void checkLiveDisable() {
+ CvGame::resetCache();
+ DynamicResponseFilter context;
+ context.eRecipient=PLAYER_1; context.iGameTurn=42;
+ int const cached=deliver("cached",&context);
+ g_finishedGroup=registerOne(&context);
+ int const rngBefore=g_rngCalls, pollsBefore=g_polls;
+ CvDiplomacyInfo info;
+ // Changing the define does not require a new game or invalidating the cache.
+ GC.diplomacyEnabled=0;
+ for(int i=0;i<4;++i)
+  check(info.getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1).empty(),
+       "disabling generation immediately leaves display on XML");
+ check(g_polls==pollsBefore+4 && g_finishedGroup==-1,
+       "disabling display still polls and reaps the completed request");
+ check(g_rngCalls==rngBefore && mgr().getDiplomacyText(PLAYER_0,COMMENT_0,cached,0)=="cached",
+       "disabled reads consume neither a cached display nor asynchronous RNG");
+ GC.diplomacyEnabled=1;
+ for(int i=0;i<3;++i)
+  check(info.getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1)=="cached",
+       "re-enabled display gets each of the three original cached uses");
+ check(g_rngCalls==rngBefore+3 && mgr().getDiplomacyText(PLAYER_0,COMMENT_0,cached,0).empty(),
+       "only enabled displays consume cache lifetime and asynchronous RNG");
+ check(info.getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1)=="finished",
+       "already-started work can be selected again only after re-enabling");
+ CvGame::resetCache();
+}
+// XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
 struct Work {
  unsigned long session;
  int groups[33];
@@ -143,6 +189,9 @@ int main() {
  checkLazyResponses();
  // XANA: 12-06-2026 Check lazy diplomacy cache ownership (ChatGPT)
  CvGame::initCache();
+ // XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
+ checkLiveDisable();
+ // XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
  unsigned long session=mgr().getSessionID();
  check(session!=0 && mgr().getNumResponses(PLAYER_0,COMMENT_0)==0,"main-thread initialization creates a live empty cache");
  int a=deliver("A"), b=deliver("B");

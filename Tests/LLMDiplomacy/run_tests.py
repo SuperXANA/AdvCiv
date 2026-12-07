@@ -34,6 +34,12 @@ def main():
             shutil.copy2(source / filename, work / filename)
         (work / 'CvStructs.h').write_text('#ifndef TEST_STRUCTS_H\n#define TEST_STRUCTS_H\n#include "CvGameCoreDLL.h"\n' + extract_block(source / 'CvStructs.h') + '#endif\n')
         (work / 'CvStructs.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvStructs.h"\n' + extract_block(source / 'CvStructs.cpp'))
+        # XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
+        info = (source / 'CvInfo_Civilization.cpp').read_text()
+        start = info.index('std::string CvDiplomacyInfo::getDynamicDiplomacyTextForPlayers(')
+        end = info.index('\n}\n', start) + 3
+        (work / 'CvDiplomacyInfoDisplay.inc').write_text(info[start:end])
+        # XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
         compiler = os.environ.get('CXX', 'g++')
         flags = ['-std=c++03', '-pedantic-errors', '-Wall', '-Wextra', '-pthread', '-I.', '-g']
         env = dict(os.environ)

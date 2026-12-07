@@ -39,8 +39,27 @@ struct PlayerStub {
 extern PlayerStub g_players[MAX_PLAYERS];
 inline PlayerStub& getPlayer(PlayerTypes p) { requireMain(); assert(p>=0 && p<MAX_PLAYERS); return g_players[p]; }
 #define GET_PLAYER(p) getPlayer(p)
+// XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
+struct GameStub {
+ int getGameTurn() const { requireMain(); return 42; }
+};
+// XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
 struct GlobalStub {
  CvRandom random;
+ // XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
+ GameStub game;
+ int diplomacyEnabled;
+ GlobalStub():diplomacyEnabled(1) {}
+ GameStub const& getGame() const { requireMain(); return game; }
+ bool getDefineBOOL(char const* name) const {
+  requireMain(); assert(std::strcmp(name,"LLM_DIPLOMACY_ENABLED")==0);
+  return diplomacyEnabled>0;
+ }
+ int getInfoTypeForString(char const* name) const {
+  requireMain(); assert(std::strcmp(name,"AI_DIPLOCOMMENT_GREETINGS")==0);
+  return COMMENT_0;
+ }
+ // XANA: 12-06-2026 Exercise the actual live diplomacy define gate (ChatGPT)
  int getNumCivilizationInfos() const { requireMain(); return 3; }
  int getNumLeaderHeadInfos() const { requireMain(); return 3; }
  int getNumDiplomacyInfos() const { requireMain(); return 2; }
