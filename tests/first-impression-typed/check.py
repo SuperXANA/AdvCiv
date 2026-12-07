@@ -59,7 +59,17 @@ if args.verify_assets:
     assert set(pairs) == {-2, -1, 1, 2}
     main = records(installed)
     assert not any(children(x, "FirstImpressionChanges") for x in main)
-    assert "FirstImpressionChanges" in (raw / "CIV4CivilizationsSchema.xml").read_text()
+    # XANA: 12-07-2026 Check optional First Impression XDR child (ChatGPT)
+    schema = ET.parse(raw / "CIV4CivilizationsSchema.xml").getroot()
+    types = {item.attrib["name"]: item for item in children(schema, "ElementType")}
+    assert "minOccurs" not in types["FirstImpressionChanges"].attrib
+    group, = [item for item in children(types["LeaderHeadInfo"], "element")
+              if item.attrib["type"] == "FirstImpressionChanges"]
+    assert group.attrib.get("minOccurs", "1") == "0"
+    group_counts = [len(children(x, "FirstImpressionChanges")) for x in supplied]
+    assert max(group_counts) == 1 and 0 in group_counts
+    print("%d authored leaders omit the optional FirstImpressionChanges list" % group_counts.count(0))
+    # XANA: 12-07-2026 Check optional First Impression XDR child (ChatGPT)
     assert "FirstImpressionChanges" not in (installed / "CIV4CivilizationsSchema.xml").read_text()
     print("%d retained source leaders, %d canonical pairs, %d installed leaders without these lists"
           % (len(supplied), len(pairs), len(main)))
