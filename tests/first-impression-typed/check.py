@@ -85,15 +85,28 @@ STUB = r"""
 #include <vector>
 typedef char TCHAR;
 typedef std::string CvString;
+// XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
 static int diagnostics = 0;
+#ifdef FASSERT_ENABLE
 #define FAssertMsg(expr, msg) do { if (!(expr)) ++diagnostics; } while (false)
+#define EXPECT_DIAGNOSTICS(n) assert(diagnostics == (n))
+#else
+#define FAssertMsg(expr, msg) ((void)0)
+#define EXPECT_DIAGNOSTICS(n) assert(diagnostics == 0)
+#endif
+// XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
 #define SAFE_DELETE(p) do { delete (p); (p) = NULL; } while (false)
 
-enum LeaderHeadTypes { LEADER_ZERO, LEADER_ONE, LEADER_TWO };
-struct Leader { char const* type; char const* getType() const { return type; } };
+// XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+enum { LEADER_TEST_SLOTS = 149 };
+enum LeaderHeadTypes { LEADER_ZERO, LEADER_ONE, LEADER_TWO, LEADER_FIXTURE_LAST = LEADER_TEST_SLOTS - 1 };
+struct Leader { std::string type; char const* getType() const { return type.c_str(); } };
+// XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
 struct Globals
 {
-    Leader leaders[3];
+    // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+    Leader leaders[LEADER_TEST_SLOTS];
+    // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
     int count, typeReads;
     Globals() : count(3), typeReads(0)
     {
@@ -107,7 +120,9 @@ struct Globals
         if (std::strcmp(type, "TECH_MEDITATION") == 0)
             return 1;
         for (int i = 0; i < count; ++i)
-            if (leaders[i].type && std::strcmp(type, leaders[i].type) == 0)
+            // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+            if (leaders[i].type == type)
+            // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
                 return i;
         return -1;
     }
@@ -312,6 +327,26 @@ void checkDeferredLoading()
 # XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
 
 DRIVER = r"""
+// XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+void checkLargeLeaderRegistry()
+{
+    FXml x;
+    GC.count = LEADER_TEST_SLOTS;
+    for (int i = 0; i < GC.count; ++i)
+    {
+        char type[32];
+        std::sprintf(type, "LEADER_FIXTURE_%d", i);
+        GC.leaders[i].type = type;
+        x.rows.push_back(Row(GC.leaders[i].getType(), i - 74));
+    }
+    CvLeaderHeadInfo entry;
+    entry.read(x);
+    for (int i = 0; i < GC.count; ++i)
+        assert(entry.get(i) == i - 74);
+    std::puts("All 149 First Impression slots preserve their signed values");
+}
+// XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+
 int main()
 {
     {
@@ -326,7 +361,9 @@ int main()
             return 0;
         }
         assert(entry.m_piFirstImpressionModifier == NULL && entry.get(1) == 0);
-        assert(diagnostics == 1);
+        // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+        EXPECT_DIAGNOSTICS(1);
+        // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
     }
     {
         CvLeaderHeadInfo entry;
@@ -340,7 +377,9 @@ int main()
         zero.rows.push_back(Row("", 8));
         entry.read(zero);
         assert(entry.m_piFirstImpressionModifier == NULL);
-        assert(diagnostics == 1);
+        // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+        EXPECT_DIAGNOSTICS(1);
+        // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
     }
     {
         CvLeaderHeadInfo entry;
@@ -363,7 +402,9 @@ int main()
         entry.read(next);
         assert(entry.m_piFirstImpressionModifier == owned);
         assert(entry.get(0) == 4 && entry.get(1) == -8 && entry.get(2) == 0);
-        assert(diagnostics == 5);
+        // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+        EXPECT_DIAGNOSTICS(5);
+        // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
         FXml missing(false);
         entry.read(missing);
         assert(entry.m_piFirstImpressionModifier == owned);
@@ -380,6 +421,9 @@ int main()
         GC.count = 3;
     }
     @CHECK_DEFERRED@
+    // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+    checkLargeLeaderRegistry();
+    // XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
     std::puts("First-impression typed reads, default/override behavior and cursor checks passed");
 }
 """
@@ -426,6 +470,10 @@ with tempfile.TemporaryDirectory() as tmp:
     opts = ["-std=c++03", "-fno-exceptions", "-Wall", "-Wextra", "-Werror", "-pedantic-errors"]
     if os.environ.get("FIRST_IMPRESSION_SANITIZE", "1") == "1":
         opts += ["-fsanitize=undefined", "-fno-sanitize-recover=all"]
-    subprocess.run([os.environ.get("CXX", "g++"), *opts, str(cpp), "-o", str(binary)],
-                   check=True)
-    subprocess.run([str(binary)], check=True)
+    # XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
+    for flags in ([], ["-DFASSERT_ENABLE"]):
+        print("FASSERT_ENABLE " + ("on" if flags else "off"), flush=True)
+        subprocess.run([os.environ.get("CXX", "g++"), *opts, *flags, str(cpp), "-o", str(binary)],
+                       check=True)
+        subprocess.run([str(binary)], check=True)
+    # XANA: 12-07-2026 Check First Impression with assertions and 149 leader slots (ChatGPT)
