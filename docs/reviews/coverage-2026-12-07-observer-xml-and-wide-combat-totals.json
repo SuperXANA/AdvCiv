@@ -1,0 +1,424 @@
+{
+  "schema_version": 1,
+  "repository": "SuperXANA/AdvCiv",
+  "snapshot_date": "2026-12-07",
+  "recorded_at_utc": "2026-12-07T16:17:51.203575+00:00",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "0dadc76fa8600ea65e03194f0c68bc6bc5151ffd",
+    "path": "docs/reviews/coverage-2026-12-07-attitude-and-migration.json"
+  },
+  "inventory_count": 84,
+  "initial_ref_delta": {},
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "26185fcbd67828376df28c65b539e080a4a0bfad",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "65eb7fcb94ecdcce8ff7beee35fe0a9336014f68",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "a81082c958fb83bd35bfd8d490947cd1a20a2910",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "c86c3752276540352f7c892af9a75334b0f55f68",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "126b9d296f6f1ad69fb5d04423673720a77ab5b9",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "65694402d5e77c049f881ee549cfb64d2b40bc24",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c0cf6c632348b32ec9040c632c5e8d0a4cc63c37",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "348f651f19875d28c2788d63d6487fbe65eb76f9",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "3bf77fdb64fc4e87994a6582b2b0d8c39d6efc2c",
+    "PartnerDiplomacyBuild-ChatGPT": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+    "PortalMist-ChatGPT": "29243f03034becbdee6d664199e72c5f73992b33",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "0f83bbbfe4b611577b8f01bc596f9e7c8e1850a7",
+    "PromotionHPDraft-ChatGPT": "cb6dca289d91849fa0ef0be7099dd11d9a092f05",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "04b13062e5722618fbacd9163a57db96fe98e5ed",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "016efd030b2cfe0f7bc9f8edffceef5d9b964fc8",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "publication_ref_delta": {
+    "FavoriteUnitCombatDraft-ChatGPT": {
+      "old": "46cbd7f57fe0dd5792504321dea80c40fc0cb78c",
+      "new": "c19da3bdfe94540e70caa855ebe092e3e2365e0e"
+    },
+    "GenderCounterDraft-ChatGPT": {
+      "old": "f127d03db270afba4c72f0df764b3ec6dec002ff",
+      "new": "65694402d5e77c049f881ee549cfb64d2b40bc24"
+    },
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "old": "0dadc76fa8600ea65e03194f0c68bc6bc5151ffd",
+      "new": "3bf77fdb64fc4e87994a6582b2b0d8c39d6efc2c"
+    },
+    "PromotionXPBuild-ChatGPT": {
+      "old": "941af05aff0e6d587bd93174268716375065a7ec",
+      "new": "04b13062e5722618fbacd9163a57db96fe98e5ed"
+    },
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "old": "42484d726674d5333ebc9eff6e2a9e54fb93cb92",
+      "new": "fdbaef985a180e95d2fc501eed8a230860e8a38c"
+    }
+  },
+  "review_plan": [
+    "Read dated project context and prior coverage. Reconcile all 84 heads against the latest published ledger before selecting review work.",
+    "Rotate through Observer offline file handling, Favorite Unit Combat schema integration and Gender XML reads. Reproduce actionable failures against the exact old source.",
+    "Trace signed trait and promotion arithmetic from XDR inputs through the effective quotes and XP, preserving independent features and versioned save contracts.",
+    "Validate only changed DLL inputs using complete source overlays on the pinned 1.14 baseline and the local MSVC 7.1 builders. Verify actual MSBuild logs, Git input manifests and binary checksums before publication."
+  ],
+  "branch_updates": [
+    {
+      "branch": "ObserverMCP-ParallelValidation-ChatGPT",
+      "user_source_sha": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+      "reviewed_source_sha": "0dadc76fa8600ea65e03194f0c68bc6bc5151ffd",
+      "feature_commit": "3bf77fdb64fc4e87994a6582b2b0d8c39d6efc2c",
+      "coverage": "Offline validation with a regular input and normal output, hard-link alias, and append-redirected standard output.",
+      "findings": [
+        {
+          "id": "OBSERVER-VALIDATION-FILE-ALIAS",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/0dadc76fa8600ea65e03194f0c68bc6bc5151ffd/tools/observer/receiver.py#L312",
+          "issue": "Path equality misses distinct hard links. Opening output in write mode truncated the input and the CLI reported successful validation of zero snapshots. Inherited append-mode stdout could instead append a duplicate to the input.",
+          "fix": "Open the input first, compare the open descriptors, and truncate only a distinct named regular output.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/3bf77fdb64fc4e87994a6582b2b0d8c39d6efc2c/tools/observer/receiver.py#L334",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/3bf77fdb64fc4e87994a6582b2b0d8c39d6efc2c/tests/observer/test_receiver.py#L247"
+        }
+      ],
+      "focused_checks": "Old CLI reproduced 543-to-0 byte truncation and 543-to-1086 byte append. Corrected cases exit 2 and preserve the original 543 bytes. 29 receiver/reassembly and 26 smoke tests passed, with one intermittent existing subprocess-deadline failure in an earlier concurrent run that passed in isolation.",
+      "native": {
+        "status": "Python and tests only. Same DLL tree as the prior verified Observer v2 matrix.",
+        "identical_dll_tree": "1cad979e9ff93289917832f2b5041a4067e7f648",
+        "historical_tested_commit": "f663a476025edf9e0b45a100d748b815c4e33a47",
+        "historical_run": "https://github.com/SuperXANA/AdvCiv/actions/runs/42529427140"
+      },
+      "remaining": "Live installed Civ IV and SSH validation remain outstanding. Shell truncation via stdout redirection occurs before the receiver can inspect the file.",
+      "published_head": "3bf77fdb64fc4e87994a6582b2b0d8c39d6efc2c"
+    },
+    {
+      "branch": "FavoriteUnitCombatDraft-ChatGPT",
+      "user_source_sha": "799082c323ea44335c66b9714e1a9bb365c12095",
+      "reviewed_source_sha": "46cbd7f57fe0dd5792504321dea80c40fc0cb78c",
+      "published_head": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+      "coverage": "Installed and authored XDR element definitions and order, typed XML parsing fixture, and neutrality of the 54 installed baseline-derived leader records.",
+      "findings": [
+        {
+          "id": "FAVORITE-COMBAT-INSTALLED-SCHEMA",
+          "status": "Closed the previously recorded omission in the assistant overlay.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/46cbd7f57fe0dd5792504321dea80c40fc0cb78c/CvGameCoreDLL/CvXMLLoadUtilitySet.cpp#L695",
+          "issue": "The game loads the installed Civilization schema, which lacked the optional FavoriteUnitCombats declaration supplied by the authored schema.",
+          "fix": "Copy the two authored XANA blocks into the installed schema without changing leader records or the root authored schema.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/c19da3bdfe94540e70caa855ebe092e3e2365e0e/Assets/XML/Civilizations/CIV4CivilizationsSchema.xml#L200",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/c19da3bdfe94540e70caa855ebe092e3e2365e0e/tests/favorite-combat-typed/check.py#L61"
+        }
+      ],
+      "focused_checks": "Typed loader and XDR declaration comparison passed. Checked 149 retained source records, 28 authored weight pairs across 10 categories, and 54 neutral installed leaders. All eight native XANA blocks are preserved and 100 cache cycles passed. Prior installed schema failed the new fixture.",
+      "native": {
+        "status": "XML and tests only. DLL tree matches the verified earlier full Release and Debug rebuilds.",
+        "identical_dll_tree": "42756774a0f25f515712fcd125a279a8a4ca6dfe",
+        "historical_tested_commit": "179021c065255db49aacc4e6260669290d75d872",
+        "historical_run": "https://github.com/SuperXANA/AdvCiv/actions/runs/47625927134",
+        "historical_artifacts": {
+          "Release": 15978220852,
+          "Debug": 15977299280
+        }
+      },
+      "remaining": "User's authored leader roster remains in the source overlay. Installed Civ IV XDR parser and gameplay were not exercised."
+    },
+    {
+      "branch": "GenderCounterDraft-ChatGPT",
+      "user_source_sha": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+      "reviewed_source_sha": "f127d03db270afba4c72f0df764b3ec6dec002ff",
+      "feature_commit": "b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9",
+      "coverage": "Three typed leader gender XML references and the six schema-optional gender attitude numeric fields, plus existing registration, save, counter, attitude and UI fixtures.",
+      "findings": [
+        {
+          "id": "GENDER-TYPED-LEADER-REFERENCE",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/f127d03db270afba4c72f0df764b3ec6dec002ff/CvGameCoreDLL/CvInfo_Civilization.cpp#L962",
+          "issue": "The global ID lookup accepted a foreign info with the same in-range numeric index. TECH_MEDITATION and GENDER_FEMALE both have index 1 in the fixture's pinned schemas and data.",
+          "fix": "Check bounds and canonical name in the actual gender registry. Preserve omitted and empty values and let explicit NONE clear them.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9/CvGameCoreDLL/CvInfo_Civilization.cpp#L953"
+        },
+        {
+          "id": "GENDER-OPTIONAL-ATTITUDE-FIELDS",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/f127d03db270afba4c72f0df764b3ec6dec002ff/CvGameCoreDLL/CvInfo_Civilization.cpp#L1016",
+          "issue": "The inherited mandatory-field helper could assert in Debug when a schema-optional number was omitted and the inherited value was zero.",
+          "fix": "Set the field only on a successful optional XML read. Omitted values preserve defaults, and an explicit zero still replaces a nonzero default.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9/CvGameCoreDLL/CvInfo_Civilization.cpp#L974"
+        }
+      ],
+      "focused_checks": "73 typed reference and 144 optional-field C++03/UBSan cases passed with exact production statements and XML getter bodies. Prior source reproduced each bug. Existing Gender registration, save, counter, attitude, paranoia, switch and tooltip fixtures passed.",
+      "remaining": "Installed-game XML and UI testing with the authored Gender assets remain outstanding.",
+      "published_head": "65694402d5e77c049f881ee549cfb64d2b40bc24",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Debug and Release Rebuilds. The tests-only tip has the identical DLL tree.",
+        "local_only": true,
+        "github_actions_run": null,
+        "identical_dll_tree": "41e6cd73abcd3df061b72949f0d5c38ab4414df6",
+        "source_scope": "Every tracked root C/C++/header/inline input matched exact Git blobs. All baseline DLL paths were retained. Windows used its configured project files.",
+        "configs": {
+          "Debug": {
+            "tested_commit": "b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:56.34",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "aea62dee6763ddf95ced76c4935b35f19cc8f8fce8bd77f9d4d60d9610cc9893"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "e656bd2f63ed403ca75e6daed16f9c3464020f0f0495ce135671088ac26266b3",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25214976,
+              "sha256": "3d348c52788e5034a0c96c3d1cb617b844d2c316cb4d920917d0be30d646ac67"
+            },
+            "local_run": "local-20261207160713",
+            "runner": "civ4-build-runner-2",
+            "local_artifact_directory": "GenderCounterDraft-ChatGPT_b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9_Debug_runlocal-20261207160713-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "pdb": {
+              "size_bytes": 70691840,
+              "sha256": "a0d63c96a4a8ecbab8a917e05af448f22b6fc8449e2b27169c46b1125eac456c",
+              "guid": "0f03bd51-2d55-4438-b3c7-db98b6cf746c",
+              "age": 1
+            }
+          },
+          "Release": {
+            "tested_commit": "b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:10.73",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "f315e94ec39c397b42d05fffea498ff251a1e81a896c2851a56d6dc529ed1bde"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "e656bd2f63ed403ca75e6daed16f9c3464020f0f0495ce135671088ac26266b3",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6574080,
+              "sha256": "0df3e28a7363408e21be1f6d2fc8a9229c29299ba3d10102a1c6d218fe53b591"
+            },
+            "local_run": "local-20261207160713",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "GenderCounterDraft-ChatGPT_b4c4d2d52e8b15e9ee8a54acf2d4dbc7b1a974f9_Release_runlocal-20261207160713-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      }
+    },
+    {
+      "branch": "PromotionXPBuild-ChatGPT",
+      "user_source_sha": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+      "reviewed_source_sha": "941af05aff0e6d587bd93174268716375065a7ec",
+      "feature_commit": "04b13062e5722618fbacd9163a57db96fe98e5ed",
+      "coverage": "Signed promotion XP through incremental add/remove, reconstruction on load, attack and defense accessors, ground and air XP rewards, and the Advanced Combat Odds display.",
+      "findings": [
+        {
+          "id": "PROMOTION-XP-SIGNED-TOTAL-AND-SCALING",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/941af05aff0e6d587bd93174268716375065a7ec/CvGameCoreDLL/CvUnit.cpp#L10431",
+          "award_source": "https://github.com/SuperXANA/AdvCiv/blob/941af05aff0e6d587bd93174268716375065a7ec/CvGameCoreDLL/CvUnit.cpp#L1230",
+          "odds_source": "https://github.com/SuperXANA/AdvCiv/blob/941af05aff0e6d587bd93174268716375065a7ec/CvGameCoreDLL/ACOText.cpp#L114",
+          "issue": "Removing an INT_MIN contribution and multiplying large XP by combat strength used signed int arithmetic before the existing cap. Raw sums and base values could also overflow.",
+          "fix": "Use reversible wide promotion totals. Apply a bounded wide strength ratio before the existing ground, air and odds caps. Preserve published int and Python signatures and leave the save bytes unchanged.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/04b13062e5722618fbacd9163a57db96fe98e5ed/CvGameCoreDLL/CvUnit.cpp#L8222",
+          "odds_correction": "https://github.com/SuperXANA/AdvCiv/blob/04b13062e5722618fbacd9163a57db96fe98e5ed/CvGameCoreDLL/ACOText.cpp#L117",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/04b13062e5722618fbacd9163a57db96fe98e5ed/tests/promotion-xp/check.py"
+        }
+      ],
+      "focused_checks": "Strict C++03 ASan/UBSan 600 reference awards, extreme delta apply/remove, reconstruction, int/Python getter contracts and source-derived ground, air and odds call sites passed. Old source controls reproduced -1 * INT_MIN and 1500000000 * 2 signed overflow. CvUnit save/read methods are byte-identical to the reviewed source.",
+      "remaining": "Installed Civ IV combat, odds UI and save/load verification. Inherited air role selection remains the documented design question.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Debug Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "identical_dll_tree": "d5123d20feaaebee75740642c74c79d2b2b19aca",
+        "source_scope": "All tracked root C/C++/header/inline inputs matched Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Debug": {
+            "tested_commit": "04b13062e5722618fbacd9163a57db96fe98e5ed",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:43.23",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "838f68d3a98cb3e072fd627197d3b33fa472f74ef58d4d69221d6c8be59118b6"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "8958aec4d20eec89c3a39bd8535eb107fd8089f0b66325b88e2171495f4c8c0e",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25194496,
+              "sha256": "f918d9c9eb9822fcf33003e6cb38a6987c17162743a2ce4439cf4980bae5e35f"
+            },
+            "local_run": "local-20261207161315",
+            "runner": "civ4-build-runner-2",
+            "local_artifact_directory": "PromotionXPBuild-ChatGPT_04b13062e5722618fbacd9163a57db96fe98e5ed_Debug_runlocal-20261207161315-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "pdb": {
+              "size_bytes": 70642688,
+              "sha256": "0b2505719f6c0d7e5909cf437cad1a4d2cd9d8a6a543086250d8ba8f75bd4d63",
+              "guid": "c78facb4-bc6b-4b3e-8427-32cdd509358b",
+              "age": 1
+            }
+          }
+        }
+      },
+      "published_head": "04b13062e5722618fbacd9163a57db96fe98e5ed"
+    },
+    {
+      "branch": "UnitCombatUpgradeXML-ChatGPT",
+      "user_source_sha": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+      "reviewed_source_sha": "42484d726674d5333ebc9eff6e2a9e54fb93cb92",
+      "feature_commit": "bb2804d43303b75d75a7d4f99ba10b8c2a41bb26",
+      "published_head": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+      "coverage": "Signed per-unit-combat trait totals at update, removal, effective quote clamp, and player save formats through version 25.",
+      "findings": [
+        {
+          "id": "UNIT-COMBAT-UPGRADE-WIDE-TRAIT-TOTALS",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/42484d726674d5333ebc9eff6e2a9e54fb93cb92/CvGameCoreDLL/CvPlayer.cpp#L608",
+          "sum_source": "https://github.com/SuperXANA/AdvCiv/blob/42484d726674d5333ebc9eff6e2a9e54fb93cb92/CvGameCoreDLL/CvPlayer.cpp#L20371",
+          "issue": "Signed trait updates can overflow in int accumulation or when negating INT_MIN during removal. Clamping stored totals early would break removal and order independence.",
+          "fix": "Keep exact wide raw totals while retaining the existing effective quote clamp. Version 25 writes 64-bit map values. Version 24 reads the original persisted int totals and widens them without using current XML. Earlier saves reconstruct from valid leader traits and consume no additional stream bytes, including for unused player slots.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/bb2804d43303b75d75a7d4f99ba10b8c2a41bb26/CvGameCoreDLL/CvPlayer.cpp#L610",
+          "codec": "https://github.com/SuperXANA/AdvCiv/blob/bb2804d43303b75d75a7d4f99ba10b8c2a41bb26/CvGameCoreDLL/CvPlayer.cpp#L14421",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/tests/upgrade-typed/check_upgrade_totals.py#L304"
+        }
+      ],
+      "focused_checks": "Production-derived C++03 ASan/UBSan coverage passed old-width v24 and wide v25 codec round trips, v23 no-consumption reconstruction including unused slots, changed-XML legacy reads, and signed arithmetic. Old source reproduced both overflows. 182 quote cases and prior typed XML/cursor tests passed.",
+      "remaining": "New version 25 saves require the updated DLL. Installed Civ IV upgrade and save/load verification remains outstanding.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild. The tests-only tip has the identical DLL tree.",
+        "local_only": true,
+        "github_actions_run": null,
+        "identical_dll_tree": "4727e378e0c221e4f6f4e480b41eae3ae8b1edc8",
+        "source_scope": "All tracked root C/C++/header/inline inputs matched Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "bb2804d43303b75d75a7d4f99ba10b8c2a41bb26",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:05.68",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "4de2b37e5f6300536590bc2b163ea13da04cb281fa8c4999a5256ee3c894fb7d"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "b49dc1fa8391fa3134a6414509ff2aae0108f227d002f0b503053e69638530f1",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6569984,
+              "sha256": "233d48737dcd0f4a54fb73b6d80657e6dac533b9be4ee49b790e033d50cc3ca1"
+            },
+            "local_run": "local-20261207161145",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "UnitCombatUpgradeXML-ChatGPT_bb2804d43303b75d75a7d4f99ba10b8c2a41bb26_Release_runlocal-20261207161145-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      }
+    }
+  ],
+  "additional_read_only_coverage": {
+    "PartnerDiplomacyBuild-ChatGPT": {
+      "reviewed_source_sha": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+      "coverage": "Checked fresh response allocation, own and counterparty selector direction, typed filters and veto behavior. Inactive authored example still requires its intended leader records.",
+      "native_status": "Identical DLL tree to verified Release/Debug commit 663326186ac8220a8e80490773df8d000644b523, run 47602324407."
+    },
+    "ColonyLeaderBuild-ChatGPT": {
+      "reviewed_source_sha": "246441f00e54d9026de647c99a0feaf4c712d52c",
+      "coverage": "Read typed second-pass resolution, candidate filtering and synchronized split score. No additional actionable finding.",
+      "native_status": "Identical DLL tree to verified Release/Debug commit 1052076b386dea620863f3fea137adad2f5dcfc9, run 47540150006."
+    },
+    "FreePromotionLoaderBuild-ChatGPT": {
+      "reviewed_source_sha": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+      "coverage": "Read map storage, parser call site and integration boundary. Authored consumers and schema remain a prerequisite.",
+      "native_status": "Identical DLL tree to the passed Release/Debug run 40556617050 at f5c7d3e40717fa2ac19324c70ee38882473632e3. Prior evidence verifies build and artifact upload."
+    }
+  },
+  "retained_skips": {
+    "inherited": "0dadc76fa8600ea65e03194f0c68bc6bc5151ffd:docs/reviews/coverage-2026-12-07-attitude-and-migration.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only. The source has no DLL implementation to overlay."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "historical_failure_commit": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "identical_dll_tree": "743375b499d19a9422f7f21e1872ad7632464448",
+      "status": "Retained the existing MSVC C2027 CvPlot.h:988 size assertion hold."
+    }
+  },
+  "assistant_consolidations": [],
+  "consolidation_audit": "No outstanding same-feature assistant consolidation was found. Prior supersession records remain in force.",
+  "mapscript_scope": "The reviewed changes do not touch Equus.py or require changes in MLPCiv.",
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": true,
+  "stop_gate_scope": "Verified the new native changes and the remote branch inventory. No outstanding eligible failed or missing native run was identified. Prior authored and installed-game dependencies remain."
+}
