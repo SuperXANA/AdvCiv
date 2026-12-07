@@ -140,6 +140,10 @@ CvPlayer players[2];
 struct PortalNetwork {
     struct Portal { int iX, iY, iCity; Status eStatus; PlayerTypes eUser; };
     std::vector<Portal> m_portals;
+    // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+    bool sourceAvailable;
+    bool isSourcePresent() const { return sourceAvailable; }
+    // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
     int getNumPortals() const { return static_cast<int>(m_portals.size()); }
     Portal const& getPortalAt(int i) const { return m_portals.at(i); }
     Portal const* getPortal(CvPlot const&) const;
@@ -201,6 +205,9 @@ void addPortal(int x, CvCity const& city) {
 
 void setup() {
     portals.clear();
+    // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+    GC.game.network.sourceAvailable = true;
+    // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
     player.id = FIRST;
     player.cities.clear();
     GC.trigger.features.clear();
@@ -327,7 +334,9 @@ int main() {
 
     // Keep the stored link marked active except where explicitly testing the
     // cached status. Every live disruption must rule it out at selection time.
-    for (int scenario = 0; scenario < 9; ++scenario) {
+    // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+    for (int scenario = 0; scenario < 10; ++scenario) {
+    // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
         setup();
         addPortal(5, cityB);
         CvPlot& plot = *targetPlot(5);
@@ -341,6 +350,9 @@ int main() {
         case 6: player.cities.pop_back(); break;
         case 7: portals[0].eStatus = PORTAL_BLOCKED; break;
         case 8: plot.feature = ANOTHER_MIST; break;
+        // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+        case 9: GC.game.network.sourceAvailable = false; break;
+        // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
         }
         city = NULL;
         assert(!choose(city, NULL, plots) && rngCalls == 0);
