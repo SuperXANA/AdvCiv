@@ -130,7 +130,7 @@ void PortalNetwork::doTurn()
 	updateLinks();
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	if (bWasSourceAvailable != isSourcePresent() && GC.getGame().isFinalInitialized())
-		CvPlayerAI::AI_updateAttitudes();
+		refreshAttitudes();
 	if (!isSourcePresent())
 		return;
 	// (Arrivals create units, but can't add or remove portals.)
@@ -958,11 +958,31 @@ void PortalNetwork::updateLinks(bool bRecomputeLinks)
 	}
 	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 	{
-		if (itPlayer->isAlive() && abUpdate[itPlayer->getID()])
+		// <XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
+		if (!itPlayer->isAlive() || !abUpdate[itPlayer->getID()])
+			continue;
+		if (bRecomputeLinks)
 			itPlayer->updateTradeRoutes();
+		else
+		{
+			FOR_EACH_CITY_VAR(pCity, *itPlayer)
+				pCity->updateTradeYields();
+		}
+		// </XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
 	}
 }
 // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+
+// <XANA 12-07-2026: ChatGPT refresh Portal diplomacy without mutating trade memory>
+void PortalNetwork::refreshAttitudes() const
+{
+	for (PlayerAIIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
+	{
+		for (PlayerIter<MAJOR_CIV> itTarget; itTarget.hasNext(); ++itTarget)
+			itPlayer->AI_updateAttitude(itTarget->getID(), false);
+	}
+}
+// </XANA 12-07-2026: ChatGPT refresh Portal diplomacy without mutating trade memory>
 
 /*	Something comes through an active portal on its own accord:
 	raiders, or recruits for the managing city. */

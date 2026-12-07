@@ -1183,6 +1183,9 @@ public:
 	int getTradeRoutes() const;																					// Exposed to Python
 	void clearTradeRoutes();
 	void updateTradeRoutes();
+	// <XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
+	void updateTradeYields(bool bAssignRoutes = false);
+	// </XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
 
 	void clearOrderQueue();																						// Exposed to Python
 	//void pushOrder(OrderTypes eOrder, int iData1, int iData2, bool bSave, bool bPop, bool bAppend, bool bForce = false);

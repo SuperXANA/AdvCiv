@@ -9403,7 +9403,7 @@ void CvGame::onAllGameDataRead()
 	{
 		m_pPortals->updateLinks(false);
 		if (isFinalInitialized())
-			CvPlayerAI::AI_updateAttitudes();
+			m_pPortals->refreshAttitudes();
 	}
 	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// <advc.enum>

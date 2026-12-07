@@ -9738,17 +9738,24 @@ void CvCity::updateTradeRoutes()  // advc: refactored
 		}
 		SAFE_DELETE_ARRAY(aiBestValue);
 	}
+	// <XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
+	updateTradeYields(true);
+}
 
+void CvCity::updateTradeYields(bool bAssignRoutes)
+{
 	int iTradeProfit = 0;
-	for (int i = 0; i < iMaxTradeRoutes; i++)
+	for (size_t i = 0; i < m_aTradeCities.size(); i++)
 	{
-		CvCity* pLoopCity = getTradeCity(i);
+		CvCity* pLoopCity = getTradeCity(static_cast<int>(i));
 		if (pLoopCity != NULL)
 		{
-			pLoopCity->setTradeRoute(kOwner.getID(), true);
+			if (bAssignRoutes)
+				pLoopCity->setTradeRoute(getOwner(), true);
 			iTradeProfit += calculateTradeProfit(pLoopCity);
 		}
 	}
+	// </XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
 	// <XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
 	int const iPortalBaseProfit = GC.getGame().getPortals().getTradeProfit(*this);
 	iTradeProfit += calculatePortalTradeProfit(iPortalBaseProfit, iTradeProfit);

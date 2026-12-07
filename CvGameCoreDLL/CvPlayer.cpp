@@ -732,7 +732,7 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 	{
 		kGame.getPortals().updateLinks(false);
 		if (kGame.isFinalInitialized())
-			CvPlayerAI::AI_updateAttitudes();
+			kGame.getPortals().refreshAttitudes();
 	}
 	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 
@@ -8740,7 +8740,7 @@ void CvPlayer::setAlive(bool bNewValue)
 		updatePlotGroups();
 		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		if (bPortalSourceChanged && kGame.isFinalInitialized())
-			CvPlayerAI::AI_updateAttitudes();
+			kGame.getPortals().refreshAttitudes();
 		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		if (kGame.isMPOption(MPOPTION_SIMULTANEOUS_TURNS) ||
 			kGame.getNumGameTurnActive() == 0 ||
@@ -8775,7 +8775,7 @@ void CvPlayer::setAlive(bool bNewValue)
 
 		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		if (bPortalSourceChanged && kGame.isFinalInitialized())
-			CvPlayerAI::AI_updateAttitudes();
+			kGame.getPortals().refreshAttitudes();
 		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		setTurnActive(false);
 
