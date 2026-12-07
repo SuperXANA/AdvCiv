@@ -7640,7 +7640,9 @@ bool CvPlayerAI::AI_hasTradedWithTeam(TeamTypes eTeam) const
 }
 
 // static
-AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(int iAttitudeVal)
+// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(__int64 iAttitudeVal)
+// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 {
 	// <advc.148> Get the thresholds from XML
 	if (iAttitudeVal >= GC.getDefineINT(CvGlobals::RELATIONS_THRESH_FRIENDLY))
@@ -7687,7 +7689,9 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 	}
 	int const iOldAttitude = m_aiAttitude[ePlayer]; // advc.001
 	// <advc.sha> Now computed in subroutines
-	int iAttitude = AI_getFirstImpressionAttitude(ePlayer);
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+	__int64 iAttitude = AI_getFirstImpressionAttitude(ePlayer);
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 	iAttitude += AI_getTeamSizeAttitude(ePlayer);
 	//iAttitude += AI_getLostWarAttitude(ePlayer);
 	iAttitude += AI_getRankDifferenceAttitude(ePlayer);
@@ -7721,7 +7725,9 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 		iAttitude now factors in. */
 	iAttitude += AI_getWarAttitude(ePlayer, iAttitude);
 
-	m_aiAttitude[ePlayer] = range(iAttitude, -100, 100);
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+	m_aiAttitude[ePlayer] = AI_clampAttitude(iAttitude);
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 	// <advc.130e>
 	if(bUpdateWorstEnemy)
 		GET_TEAM(getTeam()).AI_updateWorstEnemy(); // </advc.130e>
@@ -7972,9 +7978,18 @@ int CvPlayerAI::warSuccessAttitudeDivisor() const
 	return GC.getWAR_SUCCESS_CITY_CAPTURING() + (2 * AI_getCurrEraFactor()).round();
 }
 
-int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPartialSum) const
+// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+int CvPlayerAI::AI_clampAttitude(__int64 iAttitudeVal)
 {
-	int iAttitude = 0;
+	return static_cast<int>(std::max<__int64>(-100, std::min<__int64>(100, iAttitudeVal)));
+}
+// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+
+// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+__int64 CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ __int64 iPartialSum) const
+{
+	__int64 iAttitude = 0;
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 
 	if (!GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
 		return 0;
@@ -7995,8 +8010,10 @@ int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPart
 		iAttitude += range(iAttitudeChange, -iLimit, iLimit);
 	}
 	// <advc.sha> Bring it down to 0 at most
-	if (iPartialSum > MIN_INT && iPartialSum + iAttitude > 0)
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
+	if (iPartialSum != LLONG_MIN && iPartialSum + iAttitude > 0)
 		iAttitude = -iPartialSum; // </advc.sha>
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 	return iAttitude;
 }
 

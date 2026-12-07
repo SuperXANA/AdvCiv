@@ -267,9 +267,11 @@ public:
 	void getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer, PlayerTypes eTargetPlayer,
 			bool bConstCache = false); // advc.sha
 	// <advc>
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 	void appendToAttitudeBreakdown(CvWStringBuffer& szBreakdown, int iPass,
-			int iAttitudeChange, int& iTotal,
-			char const* szTextKey, char const* szTextKeyAlt = NULL); // </advc>
+			__int64 iAttitudeChange, __int64& iTotal, char const* szTextKey,
+			char const* szTextKeyAlt = NULL, char const* szWideTextKey = NULL); // </advc>
+	// XANA: 12-07-2026 Keep Family Relations attitude totals in range (ChatGPT)
 	void getVassalInfoString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer); // K-Mod
 	void getWarWearinessString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer, PlayerTypes eTargetPlayer) const; // K-Mod
 	//void getEspionageString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer, PlayerTypes eTargetPlayer);
