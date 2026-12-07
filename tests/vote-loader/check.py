@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
-"""Actual readPass3 with a tree/cursor stub; not an engine XML or DLL test."""
+"""Historical pointer-form vote loader with a tree and cursor stub.
+
+Run staging-check.py for the current staged XML loader and no-argument finalizer.
+"""
 import os
 import pathlib
 import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
-source = pathlib.Path(os.environ.get('VOTE_LOADER_SOURCE',
-    str(root / 'CvGameCoreDLL/CvInfo_Civilization.cpp'))).read_text()
+# XANA: 12-07-2026 Pin the historical pointer-form fixture (ChatGPT)
+source_override = os.environ.get('VOTE_LOADER_SOURCE')
+if source_override:
+    source = pathlib.Path(source_override).read_text()
+else:
+    historical = '45de0c4d322d916e2bafe8a250457d263d3808d2'
+    source = subprocess.check_output([
+        'git', '-C', str(root), 'show', historical + ':CvGameCoreDLL/CvInfo_Civilization.cpp',
+    ], text=True)
+if 'bool CvLeaderHeadInfo::readPass3()' in source:
+    raise SystemExit('This fixture needs the pointer-form readPass3. Use staging-check.py for current code.')
+# XANA: 12-07-2026 Pin the historical pointer-form fixture (ChatGPT)
 start = source.index('bool CvLeaderHeadInfo::readPass3(')
 method = source[start:source.index('\n}', start) + 2]
 fixture = r'''
