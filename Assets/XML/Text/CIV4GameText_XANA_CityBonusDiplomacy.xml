@@ -12,4 +12,22 @@
 	</TEXT>
 	<!-- XANA: 10-27-2026 Resource-attitude help text -->
 	<!-- XANA: 05-11-2025 City Bonus Diplomacy Modifier -->
+	<!-- XANA: 12-07-2026 Keep signed City Bonus attitude totals exact (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_XANA_CITY_BONUS_WIDE_WAR_ATTITUDE</Tag>
+		<English>%s1: "War attitude"</English>
+		<French>%s1: "Attitude en temps de guerre"</French>
+		<German>%s1: "Haltung im Krieg"</German>
+		<Italian>%s1: "Atteggiamento in guerra"</Italian>
+		<Spanish>%s1: "Actitud en guerra"</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_XANA_CITY_BONUS_WIDE_ATTITUDE_TOWARDS</Tag>
+		<English>%s1_attitude (%s2_score) towards %s3_leader</English>
+		<French>%s1_attitude (%s2_score) envers %s3_leader</French>
+		<German>%s1_attitude (%s2_score) gegen&#252;ber %s3_leader</German>
+		<Italian>%s1_attitude (%s2_score) confronti di %s3_leader</Italian>
+		<Spanish>Actitud hacia %s3_leader: %s1_attitude (%s2_score)</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Keep signed City Bonus attitude totals exact (ChatGPT) -->
 </Civ4GameText>

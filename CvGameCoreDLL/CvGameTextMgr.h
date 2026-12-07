@@ -268,12 +268,16 @@ public:
 			bool bConstCache = false); // advc.sha
 	// <advc>
 	void appendToAttitudeBreakdown(CvWStringBuffer& szBreakdown, int iPass,
-			int iAttitudeChange, int& iTotal,
-			char const* szTextKey, char const* szTextKeyAlt = NULL); // </advc>
+			// XANA: 12-07-2026 Keep signed City Bonus attitude totals exact (ChatGPT)
+			__int64 iAttitudeChange, __int64& iTotal, char const* szTextKey,
+			char const* szTextKeyAlt = NULL, char const* szWideTextKey = NULL); // </advc>
+	// XANA: 12-07-2026 Keep signed City Bonus attitude totals exact (ChatGPT)
 	// XANA: 05-11-2025 City Bonus Diplomacy Modifier
 	void appendToAttitudeBreakdownWithExtraDescription(CvWStringBuffer& szBreakdown, int iPass,
-			int iAttitudeChange, int& iTotal,
-			char const* szTextKey, char const* szTextKeyAlt = NULL, 
+			// XANA: 12-07-2026 Keep signed City Bonus attitude totals exact (ChatGPT)
+			int iAttitudeChange, __int64& iTotal,
+			// XANA: 12-07-2026 Keep signed City Bonus attitude totals exact (ChatGPT)
+			char const* szTextKey, char const* szTextKeyAlt = NULL,
 			wchar const* szExtraDescription = L"");
 	// XANA: 05-11-2025 City Bonus Diplomacy Modifier
 	void getVassalInfoString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer); // K-Mod
