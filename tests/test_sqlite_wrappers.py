@@ -89,6 +89,30 @@ int main() {
  assert(sqlite3_open("newer.db",&disk)==SQLITE_OK);sqlite3_stmt* saved=NULL;
  assert(sqlite3_prepare_v2(disk,"SELECT v FROM sentinel",-1,&saved,NULL)==SQLITE_OK);assert(sqlite3_step(saved)==SQLITE_ROW);assert(sqlite3_column_int(saved,0)==73);sqlite3_finalize(saved);
  assert(sqlite3_prepare_v2(disk,"PRAGMA user_version",-1,&saved,NULL)==SQLITE_OK);assert(sqlite3_step(saved)==SQLITE_ROW);assert(sqlite3_column_int(saved,0)==2);sqlite3_finalize(saved);sqlite3_close(disk);testDatabasePath=":memory:";
+ // XANA: 12-06-2026 Reject NUL-containing schema files before bootstrap.
+ const char* schemaFile=".\\Assets\\SQL\\CvGameDatabaseSchema.sql";
+ const char* nulSuffixes[]={" CREATE TABLE intended(v);", " THIS IS INVALID;", ""};
+ testDatabasePath="nul-schema.db";
+ for (int i=0;i<3;i++) {
+  { std::ofstream script(schemaFile,std::ios::binary);
+    script<<"CREATE TABLE partial(v); PRAGMA user_version=1;";
+    script.put('\0');
+    script<<nulSuffixes[i]; }
+  assert(!DB.init());assert(!DB.isValid());assert(DB.m_sqlite==NULL);
+  assert(sqlite3_open("nul-schema.db",&disk)==SQLITE_OK);
+  assert(sqlite3_prepare_v2(disk,"SELECT * FROM partial",-1,&saved,NULL)!=SQLITE_OK);assert(saved==NULL);
+  assert(sqlite3_prepare_v2(disk,"PRAGMA user_version",-1,&saved,NULL)==SQLITE_OK);
+  assert(sqlite3_step(saved)==SQLITE_ROW);assert(sqlite3_column_int(saved,0)==0);
+  sqlite3_finalize(saved);sqlite3_close(disk);
+ }
+ { std::ofstream script(schemaFile,std::ios::binary);
+   script<<"CREATE TABLE intended(v); INSERT INTO intended VALUES(73); PRAGMA user_version=1;"; }
+ assert(DB.init());assert(DB.isValid());
+ { SQLiteStatement complete("after-nul-schema","SELECT v FROM intended");
+   assert(complete.exec());assert(complete.getInt(0)==73); }
+ assert(DB.uninit());
+ assert(std::remove(schemaFile)==0);testDatabasePath=":memory:";
+ // XANA: END verification for NUL-containing schema files.
 #endif
  // Tests below explicitly provide a ready in-memory DB; no game schema is invented.
  DB.m_sqlite=new SQLiteConnection(CvWString(":memory:"));assert(DB.m_sqlite->open());

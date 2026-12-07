@@ -289,6 +289,12 @@ bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
 					std::vector<char> kBuffer(static_cast<size_t>(size));
 					if (kFile.read(&kBuffer[0], size))
 					{
+						// XANA: 12-06-2026 Reject truncated schema scripts before bootstrap (ChatGPT)
+						// sqlite3_exec consumes a C string. A NUL can hide the tail
+						// after the prefix has already set the expected user_version.
+						if (std::find(kBuffer.begin(), kBuffer.end(), '\0') != kBuffer.end())
+							return false;
+						// XANA: END reject truncated schema scripts before bootstrap.
 						szFileData = CvString(std::string(kBuffer.begin(), kBuffer.end()).c_str());
 					}
 				}
