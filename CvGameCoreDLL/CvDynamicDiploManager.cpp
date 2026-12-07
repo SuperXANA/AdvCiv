@@ -386,7 +386,7 @@ int CvDynamicDiploManager::getNumDiplomacyText(PlayerTypes eAIPlayer, DiploComme
 }
 
 CvString CvDynamicDiploManager::getDynamicDiplomacyTextForPlayers(PlayerTypes eAIPlayer,
-	PlayerTypes eOtherPlayer, DiploCommentTypes eComment) const
+	PlayerTypes eOtherPlayer, DiploCommentTypes eComment, int iGameTurn) const
 {
 	if (!isMainThread())
 		return CvString();
@@ -413,7 +413,8 @@ CvString CvDynamicDiploManager::getDynamicDiplomacyTextForPlayers(PlayerTypes eA
 	std::vector<std::pair<int, int> > aCandidates;
 	for (int iGroup = 0; iGroup < pResponse->getNumResponseGroups(); ++iGroup)
 	{
-		if (!pResponse->getCivilizationTypes(iGroup, eCiv)
+		if (!pResponse->m_aResponseGroups[iGroup].limits.matchesContext(eOtherPlayer, iGameTurn)
+			|| !pResponse->getCivilizationTypes(iGroup, eCiv)
 			|| !pResponse->getLeaderHeadTypes(iGroup, eLeader)
 			|| !pResponse->getAttitudeTypes(iGroup, eAttitude)
 			|| !pResponse->getDiplomacyPowerTypes(iGroup, ePower))

@@ -610,6 +610,8 @@ void DynamicResponseFilter::setDefaultValues()
 {
     abActiveCivilizations.clear(); abActiveLeaders.clear();
     abActiveAttitudes.clear(); abActivePowers.clear();
+    eRecipient = NO_PLAYER;
+    iGameTurn = -1;
 }
 
 void DynamicResponseFilter::setCivilizationTypeEnabled(CivilizationTypes eCiv)

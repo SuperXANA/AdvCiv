@@ -65,6 +65,7 @@
     <ClCompile Include="..\CvDLLWidgetData.cpp" />
     <ClCompile Include="..\CvEventReporter.cpp" />
     <ClCompile Include="..\CvFractal.cpp" />
+    <ClCompile Include="..\CvDynamicDiploManager.cpp" />
     <ClCompile Include="..\CvGame.cpp" />
     <ClCompile Include="..\CvGameAI.cpp" />
     <ClCompile Include="..\CvGameCoreDLL.cpp" />
@@ -92,6 +93,9 @@
     <ClCompile Include="..\CvInfo_Unit.cpp" />
     <ClCompile Include="..\CvInfo_Water.cpp" />
     <ClCompile Include="..\CvInitCore.cpp" />
+    <ClCompile Include="..\CvLlmDiploJson.cpp" />
+    <ClCompile Include="..\CvLlmDiploProducer.cpp" />
+    <ClCompile Include="..\CvLlmDiploTransport.cpp" />
     <ClCompile Include="..\CvMap.cpp" />
     <ClCompile Include="..\CvMapGenerator.cpp" />
     <ClCompile Include="..\CvMemoryManager.cpp" />
@@ -248,6 +252,7 @@
     <ClInclude Include="..\CvDLLUtilityIFaceBase.h" />
     <ClInclude Include="..\CvDLLWidgetData.h" />
     <ClInclude Include="..\CvDLLXMLIFaceBase.h" />
+    <ClInclude Include="..\CvDynamicDiploManager.h" />
     <ClInclude Include="..\CvEnumMacros.h" />
     <ClInclude Include="..\CvEnums.h" />
     <ClInclude Include="..\CvEventReporter.h" />
@@ -283,6 +288,10 @@
     <ClInclude Include="..\CvInfo_Unit.h" />
     <ClInclude Include="..\CvInfo_Water.h" />
     <ClInclude Include="..\CvInitCore.h" />
+    <ClInclude Include="..\CvLlmDiploEndpoint.h" />
+    <ClInclude Include="..\CvLlmDiploJson.h" />
+    <ClInclude Include="..\CvLlmDiploProducer.h" />
+    <ClInclude Include="..\CvLlmDiploTransport.h" />
     <ClInclude Include="..\CvMap.h" />
     <ClInclude Include="..\CvMapGenerator.h" />
     <ClInclude Include="..\CvMemoryManager.h" />

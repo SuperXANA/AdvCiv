@@ -361,7 +361,7 @@ class CvDiplomacy:
 		
 	def setAIComment (self, eComment, *args):
 		" Handles the determining the AI comments"
-		AIString = self.getDiplomacyComment(eComment)
+		AIString = self.getDiplomacyComment(eComment, not args)
 
 		if DebugLogging:
 			print "CvDiplomacy.setAIComment: %s" %(eComment,)
@@ -427,7 +427,7 @@ class CvDiplomacy:
 	
 		return
 
-	def getDiplomacyComment (self, eComment):
+	def getDiplomacyComment (self, eComment, bGenerate=False):
 		"Function to get the user String"
 		debugString = "CvDiplomacy.getDiplomacyComment: %s" %(eComment,)
 		eComment = int(eComment)
@@ -444,7 +444,7 @@ class CvDiplomacy:
 				CvUtil.pyAssert(True, "CvDiplomacy.getDiplomacyComment: %s does not have a DiplomacyTextInfo" %(eComment,))
 				return szFailString %(eComment,)
 			
-			szString = self.filterUserResponse(DiplomacyTextInfo)
+			szString = self.filterUserResponse(DiplomacyTextInfo, bGenerate)
 			
 		else:
 			szString = szFailString %(eComment,)
@@ -464,7 +464,7 @@ class CvDiplomacy:
 				return true
 		return false
 		
-	def filterUserResponse(self, diploInfo):
+	def filterUserResponse(self, diploInfo, bGenerate=False):
 		"pick the user's response from a CvDiplomacyTextInfo, based on response conditions"
 		if (self.diploScreen.getWhoTradingWith() == -1):
 			return ""
@@ -474,15 +474,17 @@ class CvDiplomacy:
 		responses = []
 
 		# XANA: 05-23-2026 LLM Text Diplomacy Generation
-		# Read one complete local presentation result. The DLL owns filtering,
-		# selection and lifetime accounting; Python never writes the cache.
-		# User response buttons keep their authored XML text and action meanings.
-		if diploInfo.getType().startswith("AI_DIPLOCOMMENT_"):
+		# Only unparameterized AI presentation lines can use generated text.
+		# The DLL polls without waiting and owns filtering and lifetime accounting.
+		bGenerate = bGenerate and diploInfo.getType().startswith("AI_DIPLOCOMMENT_")
+		if bGenerate:
+			iSpeaker = self.diploScreen.getWhoTradingWith()
+			iRecipient = CyGame().getActivePlayer()
 			szDynamic = diploInfo.getDynamicDiplomacyTextForPlayers(
-				self.diploScreen.getWhoTradingWith(), CyGame().getActivePlayer())
+				iSpeaker, iRecipient)
 			if szDynamic:
 				self.setLastResponseID(-1)
-				return szDynamic
+				return szDynamic.decode("utf-8")
 		# XANA: 05-23-2026 LLM Text Diplomacy Generation
 		# An unavailable, expired or filtered response falls back to XML.
 		for i in range(diploInfo.getNumResponses()):
@@ -529,7 +531,10 @@ class CvDiplomacy:
 		if (numResponses>0):
 			iResponse = gc.getASyncRand().get(numResponses, "Python Diplomacy ASYNC")
 			self.setLastResponseID(iResponse)
-			return responses[iResponse]
+			szAuthored = responses[iResponse]
+			if bGenerate:
+				diploInfo.queueDynamicDiplomacyText(iSpeaker, iRecipient, szAuthored)
+			return szAuthored
 
 		return ""	# no responses matched
 

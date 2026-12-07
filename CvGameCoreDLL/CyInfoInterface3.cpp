@@ -474,6 +474,7 @@ void CyInfoPythonInterface3()
 		.def("getDiplomacyText", &CvDiplomacyInfo::getDiplomacyText, "string (int i, int j)")
 	// XANA: 05-23-2026 LLM Text Diplomacy Generation
 		.def("getDynamicDiplomacyTextForPlayers", &CvDiplomacyInfo::getDynamicDiplomacyTextForPlayers, "string (int iPlayer, int iOtherPlayer)")
+		.def("queueDynamicDiplomacyText", &CvDiplomacyInfo::queueDynamicDiplomacyText, "void (int iPlayer, int iOtherPlayer, string authoredKey)")
 		.def("getNumDynamicResponses", &CvDiplomacyInfo::getNumDynamicResponses, "int (int iPlayer)")
 
 		.def("isDynamicResponseForCivilization", &CvDiplomacyInfo::getCivilizationTypesForDynamicResponses, "bool (int iPlayer, int i)")

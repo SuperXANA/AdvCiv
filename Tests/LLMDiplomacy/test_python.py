@@ -23,7 +23,9 @@ sys.modules['CvPythonExtensions'] = cv
 sys.modules['CvUtil'] = types.ModuleType('CvUtil')
 ph = types.ModuleType('PyHelpers'); ph.PyPlayer = object
 sys.modules['PyHelpers'] = ph
-source = (Path(sys.argv[1]) / 'Python/CvDiplomacy.py').read_text()
+repo = Path(sys.argv[1])
+source = (repo / 'Assets/Python/CvDiplomacy.py').read_text()
+assert source == (repo / 'Python/CvDiplomacy.py').read_text()
 converted = str(RefactoringTool(get_fixers_from_package('lib2to3.fixes')).refactor_string(source, 'CvDiplomacy.py'))
 namespace = {}
 exec(compile(converted, 'CvDiplomacy.py', 'exec'), namespace)
@@ -32,24 +34,37 @@ obj.iLastResponseID = 12
 obj.diploScreen = types.SimpleNamespace(getWhoTradingWith=lambda: 7)
 
 class Info:
-    def __init__(self, kind, text): self.kind, self.text, self.calls = kind, text, []
+    def __init__(self, kind, text): self.kind, self.text, self.calls, self.queued = kind, text, [], []
     def getType(self): return self.kind
     def getDynamicDiplomacyTextForPlayers(self, *args): self.calls.append(args); return self.text
+    def queueDynamicDiplomacyText(self, *args): self.queued.append(args)
     def getNumResponses(self): return 1
     def getAttitudeTypes(self, *args): return False
     getCivilizationTypes = getLeaderHeadTypes = getDiplomacyPowerTypes = getAttitudeTypes
     def getNumDiplomacyText(self, i): return 1
     def getDiplomacyText(self, i, j): return 'XML fallback'
 
-ai = Info('AI_DIPLOCOMMENT_FIRST_CONTACT', 'Generated greeting')
-assert obj.filterUserResponse(ai) == 'Generated greeting'
-assert ai.calls == [(7, 3)] and obj.iLastResponseID == -1 and rand.calls == 0
-empty = Info('AI_DIPLOCOMMENT_DECLARE_WAR', '')
-assert obj.filterUserResponse(empty) == 'XML fallback'
-assert empty.calls == [(7, 3)] and rand.calls == 1
-user = Info('USER_DIPLOCOMMENT_WAR', 'Generated button text')
-assert obj.filterUserResponse(user) == 'XML fallback'
-assert not user.calls and rand.calls == 2
+ai = Info('AI_DIPLOCOMMENT_GREETINGS', 'Grüße, Reisender.'.encode('utf-8'))
+assert obj.filterUserResponse(ai, True) == 'Grüße, Reisender.'
+assert ai.calls == [(7, 3)] and not ai.queued and obj.iLastResponseID == -1 and rand.calls == 0
+empty = Info('AI_DIPLOCOMMENT_GREETINGS', b'')
+assert obj.filterUserResponse(empty, True) == 'XML fallback'
+assert empty.calls == [(7, 3)] and empty.queued == [(7, 3, 'XML fallback')] and rand.calls == 1
+user = Info('USER_DIPLOCOMMENT_WAR', b'Generated button text')
+assert obj.filterUserResponse(user, True) == 'XML fallback'
+assert not user.calls and not user.queued and rand.calls == 2
+assert obj.filterUserResponse(ai) == 'XML fallback'
+assert ai.calls == [(7, 3)] and not ai.queued and rand.calls == 3
+
+displayed = []
+obj.diploScreen.setAIString = lambda text, args: displayed.append((text, args))
+obj.diploScreen.setAIComment = lambda *_: None
+obj.determineResponses = obj.performHeadAction = lambda *_: None
+gc.getDiplomacyInfo = lambda _: ai
+obj.setAIComment(0, 'argument')
+obj.setAIComment(0)
+assert displayed == [('XML fallback', ('argument',)), ('Grüße, Reisender.', ())]
+assert ai.calls == [(7, 3), (7, 3)] and not ai.queued
 obj.diploScreen = types.SimpleNamespace(getWhoTradingWith=lambda: -1)
-assert obj.filterUserResponse(ai) == '' and ai.calls == [(7, 3)]
-print('PASS Python 2 grammar, single AI getter with integer IDs, XML fallback, authored user buttons, absent contact')
+assert obj.filterUserResponse(ai, True) == '' and ai.calls == [(7, 3), (7, 3)]
+print('PASS Python 2 grammar, UTF-8 AI getter, asynchronous queue on XML fallback, unchanged parameterized lines and user buttons')

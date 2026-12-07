@@ -165,6 +165,16 @@ int main() {
  check(mgr().getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1,COMMENT_0)=="wrong civilization","current main-thread state controls presentation filtering");
  g_players[0].civ=CIV_0;
  CvGame::resetCache();
+ DynamicResponseFilter context;
+ context.eRecipient=PLAYER_1; context.iGameTurn=42;
+ deliver("same turn and recipient",&context);
+ rngBefore=g_rngCalls;
+ check(mgr().getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_2,COMMENT_0,42).empty()
+       && mgr().getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1,COMMENT_0,43).empty()
+       && g_rngCalls==rngBefore,"another recipient or turn cannot consume generated prose");
+ check(mgr().getDynamicDiplomacyTextForPlayers(PLAYER_0,PLAYER_1,COMMENT_0,42)=="same turn and recipient",
+       "matching recipient and turn can see generated prose");
+ CvGame::resetCache();
  Work w; w.session=mgr().getSessionID(); w.blockedMainAPIs=false;
  for(int i=0;i<33;++i) w.groups[i]=registerOne();
  pthread_t thread;

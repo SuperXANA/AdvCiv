@@ -12,6 +12,36 @@
 
 <Civ4Defines xmlns="x-schema:CIV4GlobalDefinesSchema.xml">
 
+	<!-- Optional AI diplomacy prose from an OpenAI-compatible server.
+		 By default only loopback and private IPv4 destinations are allowed.
+		 Set ALLOW_PAID to 1 and HTTPS to 1 to opt in to a public service.
+		 Set ENABLED to 0 to use only the original XML diplomacy lines.
+		 Host is a bare hostname or address, not a URL. Do not put keys in XML. -->
+	<Define>
+		<DefineName>LLM_DIPLOMACY_ENABLED</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>LLM_DIPLOMACY_HOST</DefineName>
+		<DefineTextVal>127.0.0.1</DefineTextVal>
+	</Define>
+	<Define>
+		<DefineName>LLM_DIPLOMACY_PORT</DefineName>
+		<iDefineIntVal>8080</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>LLM_DIPLOMACY_MODEL</DefineName>
+		<DefineTextVal>local-model</DefineTextVal>
+	</Define>
+	<Define>
+		<DefineName>LLM_DIPLOMACY_ALLOW_PAID</DefineName>
+		<iDefineIntVal>0</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>LLM_DIPLOMACY_HTTPS</DefineName>
+		<iDefineIntVal>0</iDefineIntVal>
+	</Define>
+
 	<!-- advc.002b: The DLL needs to know (well, it's not crucial ...) the
 		 font size of Size2_Normal in Civ4Theme_Common.thm. AdvCiv sets that
 		 to 16. If a mod-mod changes Size2_Normal, then FONT_SIZE_FACTOR should

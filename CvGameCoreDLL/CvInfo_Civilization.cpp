@@ -4,6 +4,8 @@
 #include "CvXMLLoadUtility.h"
 // XANA: 05-23-2026 LLM Text Diplomacy Generation
 #include "CvDynamicDiploManager.h"
+#include "CvLlmDiploProducer.h"
+#include "CvGame.h"
 // XANA: 05-23-2026 LLM Text Diplomacy Generation
 
 
@@ -1561,10 +1563,17 @@ std::string CvDiplomacyInfo::getDiplomacyTextForDynamicResponses(int iPlayer, in
 }
 std::string CvDiplomacyInfo::getDynamicDiplomacyTextForPlayers(int iPlayer, int iOtherPlayer) const
 {
-	// Return an owned string across the Python boundary. The manager takes one
-	// local snapshot before filtering, selecting and counting the chosen line.
+	// Poll without blocking. Python decodes the returned UTF-8 byte string.
+	int const iGameTurn = GC.getGame().getGameTurn();
+	LlmDiploProducer::poll(iGameTurn);
 	return DIPLOMGR.getDynamicDiplomacyTextForPlayers(static_cast<PlayerTypes>(iPlayer),
-		static_cast<PlayerTypes>(iOtherPlayer), (DiploCommentTypes)GC.getInfoTypeForString(getType()));
+		static_cast<PlayerTypes>(iOtherPlayer), (DiploCommentTypes)GC.getInfoTypeForString(getType()), iGameTurn);
+}
+
+void CvDiplomacyInfo::queueDynamicDiplomacyText(int iPlayer, int iOtherPlayer, char const* szAuthoredKey) const
+{
+	LlmDiploProducer::queue(static_cast<PlayerTypes>(iPlayer), static_cast<PlayerTypes>(iOtherPlayer),
+		(DiploCommentTypes)GC.getInfoTypeForString(getType()), getType(), szAuthoredKey);
 }
 // XANA: 05-23-2026 LLM Text Diplomacy Generation
 

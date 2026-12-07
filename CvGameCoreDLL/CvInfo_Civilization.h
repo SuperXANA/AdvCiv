@@ -513,6 +513,7 @@ public: // advc: All the const functions are exposed to Python
 
 	std::string getDiplomacyTextForDynamicResponses(int iPlayer, int i, int j) const;
 	std::string getDynamicDiplomacyTextForPlayers(int iPlayer, int iOtherPlayer) const;
+	void queueDynamicDiplomacyText(int iPlayer, int iOtherPlayer, char const* szAuthoredKey) const;
 	// XANA: 05-23-2026 LLM Text Diplomacy Generation
 	#if ENABLE_XML_FILE_CACHE
 	void read(FDataStreamBase* stream);

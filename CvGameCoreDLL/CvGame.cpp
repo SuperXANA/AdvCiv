@@ -30,6 +30,7 @@
 #include "CvBugOptions.h" // K-Mod
 // XANA: 05-23-2026 LLM Text Diplomacy Generation
 #include "CvDynamicDiploManager.h"
+#include "CvLlmDiploProducer.h"
 // XANA: 05-23-2026 LLM Text Diplomacy Generation
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
@@ -55,6 +56,7 @@ CvGame::CvGame() :
 
 CvGame::~CvGame()
 {
+	LlmDiploProducer::shutdown();
 	uninit();
 	SAFE_DELETE(m_pRiseFall); // advc.700
 	SAFE_DELETE(m_pSpah); // advc.250b

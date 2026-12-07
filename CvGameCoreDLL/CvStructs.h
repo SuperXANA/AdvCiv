@@ -583,6 +583,11 @@ struct DynamicResponseFilter
 {
     std::vector<char> abActiveCivilizations, abActiveLeaders;
     std::vector<char> abActiveAttitudes, abActivePowers;
+    PlayerTypes eRecipient;
+    int iGameTurn;
+    DynamicResponseFilter() : eRecipient(NO_PLAYER), iGameTurn(-1) {}
+    bool matchesContext(PlayerTypes eOther, int iTurn) const
+    { return (eRecipient == NO_PLAYER || eRecipient == eOther) && (iGameTurn < 0 || iGameTurn == iTurn); }
     void setDefaultValues();
     void setCivilizationTypeEnabled(CivilizationTypes eCiv);
     void setLeaderHeadTypeEnabled(LeaderHeadTypes eLeader);

@@ -35,7 +35,8 @@ public:
 
 	// Main-thread display selection: filters atomically and consumes only the
 	// selected presentation response; uses the asynchronous UI RNG.
-	CvString getDynamicDiplomacyTextForPlayers(PlayerTypes eAIPlayer, PlayerTypes eOtherPlayer, DiploCommentTypes eComment) const;
+	CvString getDynamicDiplomacyTextForPlayers(PlayerTypes eAIPlayer, PlayerTypes eOtherPlayer,
+		DiploCommentTypes eComment, int iGameTurn = -1) const;
 
 	// Pure main-thread inspection; these getters do not consume response uses.
 	int getNumResponses(PlayerTypes eAIPlayer, DiploCommentTypes eComment) const;
