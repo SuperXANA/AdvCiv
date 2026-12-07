@@ -7,14 +7,32 @@
 	<TEXT>
 		<Tag>TXT_KEY_DEFEATED_UNIT_EXPERIENCE_MODIFIER</Tag>
 		<English>Base combat experience for defeating this unit changes by %d1_XPChange %s2_TextInfo.</English>
+		<!-- XANA: 12-07-2026 Localize promotion XP help (ChatGPT) -->
+		<French>L'exp&#233;rience de combat de base obtenue en battant cette unit&#233; varie de %d1_XPChange %s2_TextInfo.</French>
+		<German>Die Basiskampferfahrung &#228;ndert sich um %d1_XPChange, wenn diese Einheit %s2_TextInfo besiegt wird.</German>
+		<Italian>L'esperienza base di combattimento ottenuta sconfiggendo questa unit&#224; varia di %d1_XPChange %s2_TextInfo.</Italian>
+		<Spanish>La experiencia base de combate por derrotar a esta unidad var&#237;a en %d1_XPChange %s2_TextInfo.</Spanish>
+		<!-- XANA: 12-07-2026 Localize promotion XP help (ChatGPT) -->
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_FOR_ATTACKING_AGAINST_UNIT</Tag>
 		<English>while attacking</English>
+		<!-- XANA: 12-07-2026 Localize promotion XP help (ChatGPT) -->
+		<French>en attaque</French>
+		<German>beim Angriff</German>
+		<Italian>in attacco</Italian>
+		<Spanish>al atacar</Spanish>
+		<!-- XANA: 12-07-2026 Localize promotion XP help (ChatGPT) -->
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_FOR_DEFENDING_AGAINST_UNIT</Tag>
 		<English>while defending</English>
+		<!-- XANA: 12-07-2026 Localize promotion XP help (ChatGPT) -->
+		<French>en d&#233;fense</French>
+		<German>bei der Verteidigung</German>
+		<Italian>in difesa</Italian>
+		<Spanish>al defenderse</Spanish>
+		<!-- XANA: 12-07-2026 Localize promotion XP help (ChatGPT) -->
 	</TEXT>
 	<!-- XANA: 03-25-2025 Promotion XP Changes -->
 </Civ4GameText>
