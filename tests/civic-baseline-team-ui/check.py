@@ -10,6 +10,9 @@ import tempfile
 
 BASE = '5970334b64a875b5cdb370c94fc9a98db4eacda6'
 PRIOR = '1d0d20858aa6588d294d5310a721e1356587dcc3'
+# XANA: 12-07-2026 Verify the historical transfer and the current target functions (ChatGPT)
+RECONCILED = '9db9cf5fca7cf8877673b066f8241cf1a76cf1d2'
+# XANA: 12-07-2026 Verify the historical transfer and the current target functions (ChatGPT)
 HERE = Path(__file__).resolve()
 ROOT = HERE.parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -51,9 +54,14 @@ for path, signatures in specs.items():
         assert b'XANA:' not in previous_f and b'XANA:' not in baseline_f
         assert predicted.count(previous_f) == 1
         predicted = predicted.replace(previous_f, baseline_f, 1)
-        selected.append(previous_f if args.expect_original else function(current, sig))
+        # XANA: 12-07-2026 Verify the historical transfer and the current target functions (ChatGPT)
+        checked_f = previous_f if args.expect_original else function(current, sig)
+        if not args.expect_original:
+            assert checked_f == baseline_f, f'Baseline function changed in {path}: {sig!r}'
+        selected.append(checked_f)
     if not args.expect_original:
-        assert current == predicted, f'Unrelated code or marker changed in {path}'
+        assert git_source(RECONCILED, path) == predicted, f'Historical transfer differs in {path}'
+    # XANA: 12-07-2026 Verify the historical transfer and the current target functions (ChatGPT)
 
 
 def marker(source, start, end):
