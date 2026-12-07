@@ -9,6 +9,9 @@ import socket
 import threading
 import time
 import unittest
+# XANA: 12-07-2026 Simulate decoder recursion failure (ChatGPT)
+from unittest import mock
+# XANA: 12-07-2026 Simulate decoder recursion failure (ChatGPT)
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -115,6 +118,16 @@ class ProtocolTests(unittest.TestCase):
         for line in bad:
             with self.subTest(line=line), self.assertRaises(receiver.ProtocolError):
                 receiver.parse_snapshot(line)
+
+    # XANA: 12-07-2026 Simulate decoder recursion failure (ChatGPT)
+    def test_decoder_recursion_failure_is_a_protocol_error(self):
+        line = frame()
+        with mock.patch.object(receiver.json, "loads",
+                               side_effect=RecursionError("decoder nesting limit")):
+            with self.assertRaisesRegex(receiver.ProtocolError, "invalid JSON: decoder nesting limit"):
+                receiver.parse_snapshot(line)
+        self.assertEqual(receiver.parse_snapshot(line), snapshot())
+    # XANA: 12-07-2026 Simulate decoder recursion failure (ChatGPT)
 
     def test_reject_invalid_scalar_types_and_bounds(self):
         cases = [

@@ -73,8 +73,10 @@ def parse_snapshot(line):
     try:
         snapshot = json.loads(line.decode("ascii"), object_pairs_hook=_unique_object,
                               parse_constant=_nonfinite)
-    except (UnicodeError, ValueError) as exc:
+    # XANA: 12-07-2026 Report decoder recursion as an invalid frame (ChatGPT)
+    except (UnicodeError, ValueError, RecursionError) as exc:
         raise ProtocolError("invalid JSON: " + str(exc)) from exc
+    # XANA: 12-07-2026 Report decoder recursion as an invalid frame (ChatGPT)
     _object(snapshot, FIELDS, "snapshot")
     if snapshot["protocol"] != "advciv-observer":
         raise ProtocolError("unsupported protocol")
