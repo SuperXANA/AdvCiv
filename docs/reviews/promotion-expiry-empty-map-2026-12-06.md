@@ -7,3 +7,12 @@ This isolated change starts at [PromotionExpiryDraft-ChatGPT `5ab9abf0634f901ab0
 The exact-source fixture contrasts the old and new loop using the baseline map check and integer indexing. The shipped XML contains 125 promotions, with deadlines on Combat I, II and III at indices 0, 1 and 2. An unallocated deadline map now incurs zero promotion flag probes, down from 125 per call, including when a unit owns an untimed promotion. A cleared but allocated map reads 125 integer slots without reading flags. A nonempty map adds a prefix scan before the existing loop, one to three integers for shipped metadata timers, but potentially 125 for an event or edited deadline on the last promotion. This is a probe count, not a claim of a speedup for every unit or a load-time benchmark.
 
 The fixture agrees on past, current and future expiry, infinite and zero deadlines, and stale deadlines on absent promotions. The existing extracted deadline/grant cases also still pass. This note alone does not claim native or in-game validation.
+
+## Native validation
+
+[Exact tested commit 54b1823f7b2c249b4c5490d7b1322e2ae79905a5](https://github.com/SuperXANA/AdvCiv/commit/54b1823f7b2c249b4c5490d7b1322e2ae79905a5) passed both configurations of the [MSVC 7.1 run](https://github.com/SuperXANA/AdvCiv/actions/runs/47728582479). The extracted MSBuild logs reported zero warnings and errors, both 349-entry manifests matched pinned inputs, and the Debug PDB matched its DLL.
+
+| Configuration | DLL and MSBuild log | Source diagnostics |
+|---|---|---|
+| Release | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47728582479/artifacts/16021375520) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47728582479/artifacts/16020687211) |
+| Debug | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47728582479/artifacts/16020672436) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47728582479/artifacts/16020842025) |
