@@ -65,6 +65,10 @@ public:
 	// Text keys of the cities on the far side
 	int getNumRemoteCities() const { return (int)m_aszRemoteCities.size(); }
 	CvWString getRemoteCityName(int iIndex) const;
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	char const* getRemoteCityKey(int iIndex) const;
+	int findRemoteCity(std::string const& szKey) const;
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 	// Weights for choosing what comes through. 0 if the class can't appear.
 	int getRecruitWeight(UnitClassTypes eUnitClass) const
 	{

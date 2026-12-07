@@ -111,6 +111,28 @@ CvWString CvPortalWorldInfo::getRemoteCityName(int iIndex) const
 	return gDLL->getText(m_aszRemoteCities[iIndex]);
 }
 
+// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+char const* CvPortalWorldInfo::getRemoteCityKey(int iIndex) const
+{
+	if (iIndex < 0 || iIndex >= getNumRemoteCities())
+		return "";
+	return m_aszRemoteCities[iIndex].c_str();
+}
+
+int CvPortalWorldInfo::findRemoteCity(std::string const& szKey) const
+{
+	if (!szKey.empty())
+	{
+		for (int i = 0; i < getNumRemoteCities(); i++)
+		{
+			if (szKey == getRemoteCityKey(i))
+				return i;
+		}
+	}
+	return -1;
+}
+// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+
 
 bool CvPortalLeaderInfo::read(CvXMLLoadUtility* pXML)
 {

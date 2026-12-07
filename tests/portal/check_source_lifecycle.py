@@ -174,6 +174,9 @@ struct PortalNetwork {
     // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     std::vector<Portal> m_portals;
     bool m_bInitialized, m_bSourcePresent, m_bSourceAvailable;
+    // <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+    bool m_bLostDestinationOnLoad;
+    // </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
     int m_iSourceCities;
     PlayerTypes m_eCalibrateNext;
     int startSpawns, arrivals, banishments, spawns, fades, entries, relinks;

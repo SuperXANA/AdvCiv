@@ -30,6 +30,9 @@ void PortalNetwork::reset()
 {
 	m_portals.clear();
 	m_bInitialized = false;
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	m_bLostDestinationOnLoad = false;
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 	m_bSourcePresent = false;
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	m_bSourceAvailable = false;
@@ -194,7 +197,9 @@ void PortalNetwork::doTurn()
 
 void PortalNetwork::write(FDataStreamBase* pStream) const
 {
-	uint uiFlag = 0;
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	uint uiFlag = 1;
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 	pStream->Write(uiFlag);
 	pStream->Write(m_bInitialized);
 	pStream->Write(m_bSourcePresent);
@@ -205,8 +210,13 @@ void PortalNetwork::write(FDataStreamBase* pStream) const
 		Portal const& kPortal = m_portals[i];
 		pStream->Write(kPortal.iX);
 		pStream->Write(kPortal.iY);
-		pStream->Write((int)kPortal.eWorld);
-		pStream->Write(kPortal.iRemoteCity);
+		// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+		CvPortalWorldInfo const* pWorld = (kPortal.eWorld != NO_PORTALWORLD ?
+				&GC.getInfo(kPortal.eWorld) : NULL);
+		char const* szType = (pWorld != NULL ? pWorld->getType() : NULL);
+		pStream->WriteString(szType != NULL ? szType : "");
+		pStream->WriteString(pWorld != NULL ? pWorld->getRemoteCityKey(kPortal.iRemoteCity) : "");
+		// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 		pStream->Write(kPortal.iFluctuation);
 		pStream->Write(kPortal.iFindCooldown);
 		pStream->Write(kPortal.iTurnCreated);
@@ -222,6 +232,9 @@ void PortalNetwork::read(FDataStreamBase* pStream)
 	reset();
 	uint uiFlag;
 	pStream->Read(&uiFlag);
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	FAssertMsg(uiFlag <= 1, "Unknown Portal Network save version");
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 	pStream->Read(&m_bInitialized);
 	pStream->Read(&m_bSourcePresent);
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
@@ -237,12 +250,45 @@ void PortalNetwork::read(FDataStreamBase* pStream)
 		int iTmp;
 		pStream->Read(&kPortal.iX);
 		pStream->Read(&kPortal.iY);
-		pStream->Read(&iTmp);
-		kPortal.eWorld = (PortalWorldTypes)iTmp;
-		// The XML may have changed since the game was saved
-		if (kPortal.eWorld >= GC.getNumPortalWorldInfos())
-			kPortal.eWorld = NO_PORTALWORLD;
-		pStream->Read(&kPortal.iRemoteCity);
+		// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+		if (uiFlag == 0)
+		{
+			// Legacy ordinals require the original XML order.
+			int iWorld, iCity;
+			pStream->Read(&iWorld);
+			pStream->Read(&iCity);
+			if (iWorld >= 0 && iWorld < GC.getNumPortalWorldInfos())
+			{
+				kPortal.eWorld = static_cast<PortalWorldTypes>(iWorld);
+				if (iCity >= 0 && iCity < GC.getInfo(kPortal.eWorld).getNumRemoteCities())
+					kPortal.iRemoteCity = iCity;
+			}
+			else if (iWorld != NO_PORTALWORLD)
+				m_bLostDestinationOnLoad = true;
+		}
+		else
+		{
+			std::string szWorld, szCity;
+			pStream->ReadString(szWorld);
+			pStream->ReadString(szCity);
+			if (!szWorld.empty())
+			{
+				FOR_EACH_ENUM(PortalWorld)
+				{
+					CvPortalWorldInfo const& kWorld = GC.getInfo(eLoopPortalWorld);
+					char const* szType = kWorld.getType();
+					if (szType != NULL && szWorld == szType)
+					{
+						kPortal.eWorld = eLoopPortalWorld;
+						kPortal.iRemoteCity = kWorld.findRemoteCity(szCity);
+						break;
+					}
+				}
+				if (kPortal.eWorld == NO_PORTALWORLD)
+					m_bLostDestinationOnLoad = true;
+			}
+		}
+		// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 		pStream->Read(&kPortal.iFluctuation);
 		pStream->Read(&kPortal.iFindCooldown);
 		pStream->Read(&kPortal.iTurnCreated);
@@ -254,6 +300,21 @@ void PortalNetwork::read(FDataStreamBase* pStream)
 		m_portals.push_back(kPortal);
 	}
 }
+
+// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+void PortalNetwork::onAllGameDataRead()
+{
+	bool const bSourceChanged = refreshSourceAvailability();
+	if (bSourceChanged || m_bLostDestinationOnLoad)
+	{
+		m_bLostDestinationOnLoad = false;
+		// A removed XML world can leave saved trade yields behind.
+		updateLinks(false);
+	}
+	if (bSourceChanged && GC.getGame().isFinalInitialized())
+		refreshAttitudes();
+}
+// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 
 // Called at the end of CvPlot::setFeatureType
 void PortalNetwork::featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature,

@@ -90,6 +90,9 @@ public:
 	void doTurn();
 	void read(FDataStreamBase* pStream);
 	void write(FDataStreamBase* pStream) const;
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	void onAllGameDataRead();
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 
 	// Notifications from the core game classes
 	void featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature, FeatureTypes eNewFeature);
@@ -160,6 +163,9 @@ public:
 private:
 	std::vector<Portal> m_portals;
 	bool m_bInitialized;
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	bool m_bLostDestinationOnLoad;
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	bool m_bSourcePresent; // Serialized snapshot for scheduled transitions.
 	bool m_bSourceAvailable; // Derived gate for current gameplay.

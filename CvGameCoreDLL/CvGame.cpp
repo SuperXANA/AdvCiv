@@ -9399,12 +9399,9 @@ void CvGame::onAllGameDataRead()
 	} // </advc.opt>
 	m_bAllGameDataRead = true;
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
-	if (m_pPortals->refreshSourceAvailability())
-	{
-		m_pPortals->updateLinks(false);
-		if (isFinalInitialized())
-			m_pPortals->refreshAttitudes();
-	}
+	// <XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
+	m_pPortals->onAllGameDataRead();
+	// </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// <advc.enum>
 	if (m_uiSaveFlag < 21)

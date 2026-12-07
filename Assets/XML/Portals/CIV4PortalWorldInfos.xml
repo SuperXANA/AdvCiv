@@ -1,4 +1,8 @@
 <?xml version="1.0"?>
+<!-- XANA 12-07-2026: ChatGPT save Portal destinations by XML key -->
+<!-- Keep each world's Type and its RemoteCity text keys stable for saved games.
+     Order and translated text may change. -->
+<!-- XANA 12-07-2026: ChatGPT end save Portal destinations by XML key -->
 <!-- mlp.portal: Off-map worlds that Portal Mists lead to. Element docs are in
 	 CIV4PortalSchema.xml. Which leader's mists lead where is set in
 	 CIV4PortalLeaderInfos.xml. All numbers are first-draft placeholders. -->
