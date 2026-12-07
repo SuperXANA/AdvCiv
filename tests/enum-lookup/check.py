@@ -7,6 +7,7 @@ import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
 header = (root / "CvGameCoreDLL/CvGlobals.h").read_text()
+# XANA: 12-07-2026 Cover enum lookup against registered info (ChatGPT)
 implementation = (root / "CvGameCoreDLL/CvGlobals.cpp").read_text()
 marker = "// XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)"
 validator = implementation.split(marker)[1] if marker in implementation else ""
@@ -132,6 +133,7 @@ int main() {
     return 0;
 }
 '''.replace("@DECLARATION@", declaration).replace("@PROXY@", proxy).replace("@VALIDATOR@", validator)
+# XANA: 12-07-2026 Cover enum lookup against registered info (ChatGPT)
 with tempfile.TemporaryDirectory() as temp:
     source = pathlib.Path(temp) / "enum_lookup.cpp"
     source.write_text(fixture)
