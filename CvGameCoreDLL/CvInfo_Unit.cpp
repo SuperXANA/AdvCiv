@@ -2329,7 +2329,11 @@ bool CvPromotionInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&m_pbFeatureDoubleMove, "FeatureDoubleMoves", GC.getNumFeatureInfos());
 	pXML->SetVariableListTagPair(&m_pbUnitCombat, "UnitCombats", GC.getNumUnitCombatInfos());
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
-	pXML->GetChildXmlValByName(&m_iExpireTurns, "iExpireTurns", -1 /* XANA (note): if iExpireTurns == 0, promotion won't expire & is marked with [-1] for identification */);
+	// XANA: 12-07-2026 ChatGPT leave unspecified promotion deadlines unset
+	// Omitted metadata leaves the unit's deadline map empty. Explicit negative
+	// durations still mark an infinite duration.
+	pXML->GetChildXmlValByName(&m_iExpireTurns, "iExpireTurns", 0);
+	// XANA: 12-07-2026 ChatGPT leave unspecified promotion deadlines unset
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
 
 	return true;

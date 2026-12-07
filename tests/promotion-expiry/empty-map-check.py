@@ -38,6 +38,15 @@ def actual_block(text, signature):
 expiry = actual_block(source, r"void CvUnit::doExpireTempPromotions\(\)")
 guard = "m_aiPromotionExpireTurns.isAnyNonDefault()"
 assert (guard not in expiry) if args.negative_control else (guard in expiry)
+# XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
+info = (ROOT / "CvGameCoreDLL/CvInfo_Unit.cpp").read_text(encoding="latin-1")
+read_duration = re.search(
+    r'pXML->GetChildXmlValByName\(&m_iExpireTurns, "iExpireTurns", [^;]+;', info
+).group()
+grant = actual_block(source, r"void CvUnit::setHasPromotion\(PromotionTypes ePromotion, bool bNewValue\)")
+grant_duration = grant.split("// XANA: 05-17-2025 Timed Promotion Expiry Turns")[1]
+schedule = actual_block(source, r"static int promotionExpireTurn\(int iTurns\)")
+# XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
 records = ET.parse(ROOT / "Assets/XML/Units/CIV4PromotionInfos.xml").findall(".//{*}PromotionInfo")
 timed = [(i, row.findtext("{*}Type"), row.findtext("{*}iExpireTurns"))
          for i, row in enumerate(records) if row.findtext("{*}iExpireTurns")]
@@ -46,6 +55,7 @@ assert timed == [(0, "PROMOTION_COMBAT1", "3"), (1, "PROMOTION_COMBAT2", "7"),
 assert len(records) > 5
 
 fixture = r'''
+#include <algorithm>
 #include <cassert>
 #include <climits>
 #include <cstddef>
@@ -82,8 +92,37 @@ struct DeadlineMap {
     #undef BITSIZE
 };
 
-struct Game { int getGameTurn() const { return 12; } };
-struct Globals { Game getGame() const { return Game(); } } GC;
+// XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
+typedef int PromotionTypes;
+typedef long __int64;
+typedef char Require64BitLong[sizeof(__int64) == 8 ? 1 : -1];
+int const MAX_INT = INT_MAX;
+#define FAssertMsg(condition, message) assert(condition)
+struct Xml {
+    int const* duration;
+    void GetChildXmlValByName(int* out, const char*, int defaultValue) const {
+        *out = (duration == NULL ? defaultValue : *duration);
+    }
+};
+struct PromotionInfo {
+    int m_iExpireTurns;
+    void read(Xml const* pXML) { @READ_DURATION@ }
+    int getExpireTurns() const { return m_iExpireTurns; }
+};
+struct CvGame {
+    int getGameTurn() const { return 12; }
+    char getGameSpeedType() const { return 0; }
+};
+struct SpeedInfo { int getTrainPercent() const { return 100; } };
+struct Globals {
+    PromotionInfo promos[promotionCount];
+    CvGame game;
+    CvGame const& getGame() const { return game; }
+    PromotionInfo const& getInfo(PromotionTypes promotion) const { return promos[promotion]; }
+    SpeedInfo getInfo(char) const { return SpeedInfo(); }
+} GC;
+@SCHEDULE@
+// XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
 #define FOR_EACH_ENUM(Promotion) for (int eLoopPromotion=0; eLoopPromotion<promotionCount; ++eLoopPromotion)
 struct CvUnit {
     bool held[promotionCount];
@@ -105,13 +144,25 @@ struct CvUnit {
         held[p]=true;
         m_aiPromotionExpireTurns.set(p,duration);
     }
+    // XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
+    void setPromotionExpireTurn(int p, int turn) { m_aiPromotionExpireTurns.set(p, turn); }
+    void grantFromXml(int ePromotion, int const* duration) {
+        Xml xml = {duration};
+        GC.promos[ePromotion].read(&xml);
+        held[ePromotion] = true;
+        int const iChange = 1;
+        @GRANT_DURATION@
+    }
+    // XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
     void doExpireTempPromotions();
 };
 @METHOD@
 
 void verifyUnallocated(bool hasUntimed) {
     CvUnit unit;
-    if (hasUntimed) unit.grant(3, 0);
+    // XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
+    if (hasUntimed) unit.grantFromXml(3, NULL);
+    // XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
     assert(!unit.m_aiPromotionExpireTurns.isAllocated());
     unit.doExpireTempPromotions();
     assert(unit.held[3] == hasUntimed);
@@ -155,6 +206,17 @@ int main() {
     verifyPositive(2, 13);
     verifyPositive(lastPromotion, 12);
 
+    // XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
+    CvUnit declared;
+    int const permanent = 0, infinite = -5, finite = 3;
+    declared.grantFromXml(3, &permanent);
+    assert(!declared.m_aiPromotionExpireTurns.isAllocated());
+    declared.grantFromXml(4, &infinite);
+    assert(declared.getPromotionExpireTurn(4) == -1);
+    declared.grantFromXml(5, &finite);
+    assert(declared.getPromotionExpireTurn(5) == 15);
+    // XANA: 12-07-2026 ChatGPT exercise omitted promotion duration through the grant path
+
     CvUnit mixed;
     mixed.grant(0, -1); // Infinite remains retained.
     mixed.grant(1, 12);
@@ -177,7 +239,8 @@ int main() {
 }
 '''.replace("@PROMOTIONS@", str(len(records))).replace(
     "@OLD_SOURCE@", "true" if args.negative_control else "false").replace(
-    "@METHOD@", expiry).replace(
+    "@METHOD@", expiry).replace("@READ_DURATION@", read_duration).replace(
+    "@SCHEDULE@", schedule).replace("@GRANT_DURATION@", grant_duration).replace(
     "@MAP@", "\n\n".join(actual_block(enum_map, signature) for signature in (
         r"static int arraySize\(\)", r"bool isAnyNonDefault\(\) const",
         r"int keyToIndex\(CompactE ceKey\) const", r"CompactV getCompact\(CompactE ceKey\) const",
