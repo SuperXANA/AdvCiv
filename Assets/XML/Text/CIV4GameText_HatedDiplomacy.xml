@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText xmlns="http://www.firaxis.com">
+	<!-- XANA: 12-07-2026 Localize Hated Civic and Religion attitude rows (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_ENEMY_CIVIC</Tag>
+		<English>%D1: "You have adopted a civic we oppose."</English>
+		<French>%D1 : "Vous avez adopt&#233; une doctrine politique &#224; laquelle nous sommes oppos&#233;s."</French>
+		<German>%D1: "Ihr habt eine Staatsform eingef&#252;hrt, die wir ablehnen."</German>
+		<Italian>%D1: "Avete adottato una forma di governo a cui ci opponiamo."</Italian>
+		<Spanish>%D1: "Hab&#233;is adoptado una doctrina pol&#237;tica a la que nos oponemos."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_ENEMY_RELIGION</Tag>
+		<English>%D1: "Your state religion is one we oppose."</English>
+		<French>%D1 : "Nous sommes oppos&#233;s &#224; votre religion d'&#201;tat."</French>
+		<German>%D1: "Wir lehnen eure Staatsreligion ab."</German>
+		<Italian>%D1: "Siamo contrari alla vostra religione di Stato."</Italian>
+		<Spanish>%D1: "Nos oponemos a vuestra religi&#243;n estatal."</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Localize Hated Civic and Religion attitude rows (ChatGPT) -->
+</Civ4GameText>
