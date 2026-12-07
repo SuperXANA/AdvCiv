@@ -11,3 +11,12 @@ The single label helper now follows this file's pre-existing [Random Personaliti
 ## Checks
 
 `python3 tests/personality/check_tooltip_visibility.py --sanitize --negative-control /path/to/original/CvGameTextMgr.cpp` ran the two extracted production tooltip methods in strict C++03 with UBSan and no exceptions. The old control displayed both named demo personalities in non-debug random play. The corrected source passed ten cases, including normal labels, Random Personalities, explicit Debug, custom player names with unchanged traits, and human, barbarian, empty-description and missing-personality exclusions. The fixture also checks the shipped Pericles pool, the weighted Alexander variants and both descriptions from the installed XML. The fixture does not run the Civ IV UI.
+
+## Native validation
+
+[Exact tested commit e85e6e3a0110ef9acc6a7f3b4a99c2281e2779cc](https://github.com/SuperXANA/AdvCiv/commit/e85e6e3a0110ef9acc6a7f3b4a99c2281e2779cc) passed both configurations of the [MSVC 7.1 run](https://github.com/SuperXANA/AdvCiv/actions/runs/47727955990). The extracted MSBuild logs reported zero warnings and errors, both 349-entry manifests matched pinned inputs, and the Debug PDB matched its DLL.
+
+| Configuration | DLL and MSBuild log | Source diagnostics |
+|---|---|---|
+| Release | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47727955990/artifacts/16020871260) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47727955990/artifacts/16020327652) |
+| Debug | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47727955990/artifacts/16021155608) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47727955990/artifacts/16020901120) |
