@@ -54,6 +54,9 @@ class CvEnumType;
 class CvGlobals
 {
 	friend class CvXMLLoadUtility;
+	// XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
+	friend class CvEnumType;
+	// XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
 	/*  advc: Removed the std::vector<Cv...Info*>& getters for each info type.
 		Comments in CvGlobals.cpp had said that those getters were
 		"For Moose - XML Load Util and CvInfos."
@@ -987,28 +990,28 @@ public:
     template <typename EnumType>
     operator EnumType() const
     {
+        // XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
+        int iIndex = CvGlobals::getConstInstance().getInfoTypeForString(m_szType.c_str(), m_bHideAssert);
 #ifdef FASSERT_ENABLE
     	// XANA: 10-31-2026 Preserve baseline optional-name sentinels (ChatGPT)
-    	if (!m_szType.empty() && m_szType != "NONE")
-    		VALIDATE_ENUM(static_cast<EnumType*>(NULL));
-    	// XANA (note): We must acquire a NULL pointer of this Enum Type, in order to ensure the proper overload of the function is called, therefore the call shall reference what Enum prefix we are validating for.
+        if (iIndex >= 0 && !m_szType.empty() && m_szType != "NONE")
+            VALIDATE_ENUM(static_cast<EnumType*>(NULL), iIndex);
+        // XANA (note): The typed NULL pointer selects the validation overload for the destination enum.
 #endif
-    	return static_cast<EnumType>(CvGlobals::getConstInstance().getInfoTypeForString(m_szType.c_str(), m_bHideAssert));
+        return static_cast<EnumType>(iIndex);
+        // XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
     }
 private:
 #ifdef FASSERT_ENABLE
+    // XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
     template <typename T>
-    void VALIDATE_ENUM(T*) const {} // XANA (note): Required, this by-default must do nothing, we'll let the compiler generate the functions which validate Enum typing.
-    #define VALIDATE_ENUM_TYPE(Name, Prefix) \
-        void VALIDATE_ENUM(Name##Types*) const \
-        { \
-            FAssertMsg(strncmp(m_szType.c_str(), #Prefix "_", sizeof(#Prefix)) == 0, \
-                "Type mismatch: Expected " #Prefix "_ prefix but m_szType didn't provide a matching Enum Type. Was the GET_ENUM function attempting to assign CIVIC_SOMETHING to a UnitTypes variable?"); \
-        }
+    void VALIDATE_ENUM(T*, int) const {} // XANA (note): Required, this by-default must do nothing, we'll let the compiler generate the functions which validate Enum typing.
+    #define VALIDATE_ENUM_TYPE(Name, Dummy) void VALIDATE_ENUM(Name##Types*, int iIndex) const;
     // Info classes in DO_FOR_EACH_INT_INFO_TYPE have no corresponding enum.
     DO_FOR_EACH_DYN_INFO_TYPE(VALIDATE_ENUM_TYPE)
-    DO_FOR_EACH_STATIC_INFO_TYPE(VALIDATE_ENUM_TYPE) 
+    DO_FOR_EACH_STATIC_INFO_TYPE(VALIDATE_ENUM_TYPE)
     #undef VALIDATE_ENUM_TYPE
+    // XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
 #endif
     // Own the name so a stored proxy survives its caller's temporary string.
     CvString m_szType;

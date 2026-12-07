@@ -1040,6 +1040,24 @@ int CvGlobals::getInfoTypeForString(const char* szType, bool bHideAssert,
 	return -1;
 }
 
+// XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
+#ifdef FASSERT_ENABLE
+// The global name map stores class-local indices. Confirm that the entry
+// at that index in the requested class has the same XML name.
+#define VALIDATE_ENUM_TYPE(Name, Dummy) \
+void CvEnumType::VALIDATE_ENUM(Name##Types*, int iIndex) const \
+{ \
+    const std::vector<Cv##Name##Info*>& aInfos = CvGlobals::getConstInstance().m_pa##Name##Info; \
+    const char* szRegistered = (iIndex < static_cast<int>(aInfos.size()) ? aInfos[iIndex]->getType() : NULL); \
+    FAssertMsg(szRegistered != NULL && m_szType == szRegistered, \
+        "GET_ENUM type mismatch: expected an XML name registered for " #Name "Types."); \
+}
+DO_FOR_EACH_DYN_INFO_TYPE(VALIDATE_ENUM_TYPE)
+DO_FOR_EACH_STATIC_INFO_TYPE(VALIDATE_ENUM_TYPE)
+#undef VALIDATE_ENUM_TYPE
+#endif
+// XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)
+
 void CvGlobals::setInfoTypeFromString(const char* szType, int idx)
 {
 	FAssertMsg(szType != NULL, "null info type string");

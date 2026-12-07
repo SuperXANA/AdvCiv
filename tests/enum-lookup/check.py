@@ -7,6 +7,9 @@ import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
 header = (root / "CvGameCoreDLL/CvGlobals.h").read_text()
+implementation = (root / "CvGameCoreDLL/CvGlobals.cpp").read_text()
+marker = "// XANA: 12-07-2026 Check enum lookup against registered info (ChatGPT)"
+validator = implementation.split(marker)[1] if marker in implementation else ""
 macros = root / "CvGameCoreDLL/CvEnumMacros.h"
 start = header.index("class CvEnumType\n{")
 end = header.index("// XANA: 03-21-2026 Easy Enum Lookup", start)
@@ -18,9 +21,10 @@ fixture = r'''
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 #include "CvEnumMacros.h"
 typedef std::string CvString;
-#define DECLARE_ENUM(Name, Prefix) enum Name##Types { Name##TestValue = 0 };
+#define DECLARE_ENUM(Name, Prefix) enum Name##Types { Name##TestNone = -1, Name##TestValue = 0, Name##TestMax = 31 };
 DO_FOR_EACH_DYN_INFO_TYPE(DECLARE_ENUM)
 DO_FOR_EACH_STATIC_INFO_TYPE(DECLARE_ENUM)
 #undef DECLARE_ENUM
@@ -28,18 +32,56 @@ int assertionCount = 0;
 bool hideAssertSeen = false;
 #define FAssertMsg(condition, message) do { if (!(condition)) ++assertionCount; } while (false)
 class CvEnumType;
+struct TestInfo {
+    const char* name;
+    const char* getType() const { return name; }
+};
+#define DECLARE_INFO(Name, Prefix) typedef TestInfo Cv##Name##Info;
+DO_FOR_EACH_DYN_INFO_TYPE(DECLARE_INFO)
+DO_FOR_EACH_STATIC_INFO_TYPE(DECLARE_INFO)
+#undef DECLARE_INFO
 class CvGlobals {
+    friend class CvEnumType;
+#define DECLARE_INFO(Name, Prefix) std::vector<TestInfo*> m_pa##Name##Info;
+    DO_FOR_EACH_DYN_INFO_TYPE(DECLARE_INFO)
+    DO_FOR_EACH_STATIC_INFO_TYPE(DECLARE_INFO)
+#undef DECLARE_INFO
 public:
+    CvGlobals() {
+        static TestInfo warrior = {"UNIT_WARRIOR"};
+        static TestInfo civic = {"CIVIC_POLICE_STATE"};
+        static TestInfo voteSource = {"DIPLOVOTE_UN"};
+        static TestInfo newConcept = {"CONCEPT_ESPIONAGE"};
+        static TestInfo truCiv = {"TRU_AMERICA"};
+        static TestInfo truLeader = {"TRU_ALEXANDER"};
+        static TestInfo truBonus = {"TRU_COAL"};
+        static TestInfo unitArt = {"UNIT_ARTSTYLE_TEST"};
+        m_paUnitInfo.resize(18, &warrior);
+        m_paCivicInfo.resize(24, &civic);
+        m_paVoteSourceInfo.push_back(&voteSource);
+        m_paNewConceptInfo.push_back(&newConcept);
+        m_paTruCivInfo.push_back(&truCiv);
+        m_paTruLeaderInfo.push_back(&truLeader);
+        m_paTruBonusInfo.push_back(&truBonus);
+        m_paUnitArtStyleInfo.push_back(&unitArt);
+    }
     static CvGlobals const& getConstInstance() { static CvGlobals globals; return globals; }
     int getInfoTypeForString(char const* name, bool hideAssert) const {
         hideAssertSeen = hideAssert;
         if (std::strcmp(name, "UNIT_WARRIOR") == 0) return 17;
         if (std::strcmp(name, "CIVIC_POLICE_STATE") == 0) return 23;
+        if (std::strcmp(name, "DIPLOVOTE_UN") == 0 ||
+            std::strcmp(name, "CONCEPT_ESPIONAGE") == 0 ||
+            std::strcmp(name, "TRU_AMERICA") == 0 ||
+            std::strcmp(name, "TRU_ALEXANDER") == 0 ||
+            std::strcmp(name, "TRU_COAL") == 0 ||
+            std::strcmp(name, "UNIT_ARTSTYLE_TEST") == 0) return 0;
         return -1;
     }
     @DECLARATION@
 };
 @PROXY@
+@VALIDATOR@
 #define GC CvGlobals::getConstInstance()
 int main() {
     UnitTypes copy = GET_ENUM("UNIT_WARRIOR");
@@ -70,16 +112,26 @@ int main() {
 #undef CHECK_SENTINELS
     assert(sentinelCases > 0 && assertionCount == 0);
     std::printf("%d typed sentinel conversions passed\n", sentinelCases);
-        UnitTypes mismatch = GET_ENUM("CIVIC_POLICE_STATE");
-    (void)mismatch;
+    VoteSourceTypes voteSource = GET_ENUM("DIPLOVOTE_UN");
+    NewConceptTypes newConcept = GET_ENUM("CONCEPT_ESPIONAGE");
+    TruCivTypes truCiv = GET_ENUM("TRU_AMERICA");
+    TruLeaderTypes truLeader = GET_ENUM("TRU_ALEXANDER");
+    TruBonusTypes truBonus = GET_ENUM("TRU_COAL");
+    assert(voteSource == 0 && newConcept == 0 && truCiv == 0 && truLeader == 0 && truBonus == 0);
+    assert(assertionCount == 0);
+
+    UnitTypes wrongIndex = GET_ENUM("CIVIC_POLICE_STATE");
+    UnitTypes overlappingPrefix = GET_ENUM("UNIT_ARTSTYLE_TEST");
+    TruCivTypes sharedPrefix = GET_ENUM("TRU_ALEXANDER");
+    assert(static_cast<int>(wrongIndex) == 23 && overlappingPrefix == 0 && sharedPrefix == 0);
 #ifdef FASSERT_ENABLE
-    assert(assertionCount == 1);
+    assert(assertionCount == 3);
 #else
     assert(assertionCount == 0);
 #endif
     return 0;
 }
-'''.replace("@DECLARATION@", declaration).replace("@PROXY@", proxy)
+'''.replace("@DECLARATION@", declaration).replace("@PROXY@", proxy).replace("@VALIDATOR@", validator)
 with tempfile.TemporaryDirectory() as temp:
     source = pathlib.Path(temp) / "enum_lookup.cpp"
     source.write_text(fixture)
