@@ -221,7 +221,7 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getDiploWarIntroMusicScriptIds(int i) const;
 	int getDiploWarMusicScriptIds(int i) const;
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	scaled getWarUtilityAspect(int i) const;
+	bool getWarUtilityAspectWeight(int i, int& iPercent) const;
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
 
 	// (not exposed to Python)
@@ -343,8 +343,21 @@ protected:
 	int* m_piDiploWarIntroMusicScriptIds;
 	int* m_piDiploWarMusicScriptIds;
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	int* m_prWarUtilityAspects;
+	struct WarUtilityAspectWeight
+	{
+		int iPercent;
+		bool bPresent;
+	};
+	// Keep the owned array POD for the defaults copy constructor.
+	WarUtilityAspectWeight* m_prWarUtilityAspects;
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
+	void setWarUtilityAspectWeight(int i, int iPercent, bool bExplicit);
+	void readWarUtilityAspectWeights(CvXMLLoadUtility& kXML, char const* szTag,
+			bool bExplicit);
+	#if ENABLE_XML_FILE_CACHE
+	void readWarUtilityAspectWeights(FDataStreamBase& kStream);
+	void writeWarUtilityAspectWeights(FDataStreamBase& kStream) const;
+	#endif
 	
 	// <advc.xmldefault>
 	static CvXMLLoadUtility* m_pXML;

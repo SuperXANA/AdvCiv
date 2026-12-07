@@ -2,6 +2,7 @@
 
 #include "CvGameCoreDLL.h"
 #include "CvXMLLoadUtility.h"
+#include "WarUtilityAspectAI.h"
 
 
 CvCivilizationInfo::CvCivilizationInfo() :
@@ -658,14 +659,128 @@ int CvLeaderHeadInfo::getDiploWarMusicScriptIds(int i) const
 }
 
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-scaled CvLeaderHeadInfo::getWarUtilityAspect(int i) const
+bool CvLeaderHeadInfo::getWarUtilityAspectWeight(int i, int& iPercent) const
 {
 	FAssertBounds(0, GC.getNumWarUtilityAspectAIInfos(), i);
-	if (i < 0 || i >= GC.getNumWarUtilityAspectAIInfos())
-		return 0;
-	return m_prWarUtilityAspects ? per100(m_prWarUtilityAspects[i]) : 0; // advc.003t
+	if (i < 0 || i >= GC.getNumWarUtilityAspectAIInfos() ||
+			m_prWarUtilityAspects == NULL || !m_prWarUtilityAspects[i].bPresent)
+		return false;
+	iPercent = m_prWarUtilityAspects[i].iPercent;
+	return true;
 }
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
+
+namespace
+{
+	int warUtilityAspectId(char const* szType)
+	{
+		int const i = GC.getInfoTypeForString(szType, true);
+		// The global table returns local indices from many unrelated info classes.
+		if (i < 0 || i >= GC.getNumWarUtilityAspectAIInfos())
+			return -1;
+		char const* szAspectType = GC.getInfo((WarUtilityAspectAITypes)i).getType();
+		return (szAspectType != NULL && std::strcmp(szType, szAspectType) == 0 ? i : -1);
+	}
+}
+
+void CvLeaderHeadInfo::setWarUtilityAspectWeight(int i, int iPercent, bool bExplicit)
+{
+	int const iCount = GC.getNumWarUtilityAspectAIInfos();
+	FAssertBounds(0, iCount, i);
+	if (i < 0 || i >= iCount)
+		return;
+	bool const bPresent = bExplicit || iPercent != 0;
+	if (m_prWarUtilityAspects == NULL)
+	{
+		if (!bPresent)
+			return;
+		m_prWarUtilityAspects = new WarUtilityAspectWeight[iCount];
+		for (int j = 0; j < iCount; j++)
+		{
+			m_prWarUtilityAspects[j].iPercent = 0;
+			m_prWarUtilityAspects[j].bPresent = false;
+		}
+	}
+	m_prWarUtilityAspects[i].iPercent = iPercent;
+	m_prWarUtilityAspects[i].bPresent = bPresent;
+}
+
+void CvLeaderHeadInfo::readWarUtilityAspectWeights(CvXMLLoadUtility& kXML,
+		char const* szTag, bool bExplicit)
+{
+	CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
+	FXml* pXML = kXML.GetXML();
+	if (!kParser.SetToChildByTagName(pXML, szTag))
+		return;
+	if (kParser.SetToChild(pXML))
+	{
+		while (kXML.SkipToNextVal())
+		{
+			CvString szType;
+			int iPercent = 0;
+			if (kXML.GetChildXmlValByName(szType, "WarAspectType") &&
+					kXML.GetChildXmlValByName(&iPercent, "iWeightModifier"))
+			{
+				int const i = warUtilityAspectId(szType.c_str());
+				if (i >= 0)
+					setWarUtilityAspectWeight(i, iPercent, bExplicit);
+				else
+				{
+					gDLL->logMsg("xml.log", CvString::format("Invalid UWAI aspect %s in %s (%s)",
+							szType.c_str(), szTag, GC.getCurrentXMLFile().GetCString()));
+				}
+			}
+			if (!kParser.NextSibling(pXML))
+				break;
+		}
+		kParser.SetToParent(pXML);
+	}
+	kParser.SetToParent(pXML);
+}
+
+#if ENABLE_XML_FILE_CACHE
+void CvLeaderHeadInfo::readWarUtilityAspectWeights(FDataStreamBase& kStream)
+{
+	SAFE_DELETE_ARRAY(m_prWarUtilityAspects);
+	int iEntries = 0;
+	kStream.Read(&iEntries);
+	for (int j = 0; j < iEntries; j++)
+	{
+		CvString szType;
+		int iPercent = 0;
+		kStream.ReadString(szType);
+		kStream.Read(&iPercent);
+		int const i = warUtilityAspectId(szType.c_str());
+		if (i >= 0)
+			setWarUtilityAspectWeight(i, iPercent, true);
+	}
+}
+
+void CvLeaderHeadInfo::writeWarUtilityAspectWeights(FDataStreamBase& kStream) const
+{
+	int const iCount = GC.getNumWarUtilityAspectAIInfos();
+	int iEntries = 0;
+	if (m_prWarUtilityAspects != NULL)
+	{
+		for (int i = 0; i < iCount; i++)
+		{
+			if (m_prWarUtilityAspects[i].bPresent)
+				iEntries++;
+		}
+	}
+	kStream.Write(iEntries);
+	if (iEntries == 0)
+		return;
+	for (int i = 0; i < iCount; i++)
+	{
+		if (m_prWarUtilityAspects[i].bPresent)
+		{
+			kStream.WriteString(GC.getInfo((WarUtilityAspectAITypes)i).getType());
+			kStream.Write(m_prWarUtilityAspects[i].iPercent);
+		}
+	}
+}
+#endif
 
 const TCHAR* CvLeaderHeadInfo::getLeaderHead() const
 {
@@ -813,9 +928,7 @@ void CvLeaderHeadInfo::read(FDataStreamBase* stream)
 	m_piDiploWarMusicScriptIds = new int[GC.getNumEraInfos()];
 	stream->Read(GC.getNumEraInfos(), m_piDiploWarMusicScriptIds);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	SAFE_DELETE_ARRAY(m_prWarUtilityAspects);
-	m_prWarUtilityAspects = new int[GC.getNumWarUtilityAspectAIInfos()];
-	stream->Read(GC.getNumWarUtilityAspectAIInfos(), m_prWarUtilityAspects);
+	readWarUtilityAspectWeights(*stream);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
 }
 
@@ -924,7 +1037,7 @@ void CvLeaderHeadInfo::write(FDataStreamBase* stream)
 	stream->Write(GC.getNumEraInfos(), m_piDiploWarIntroMusicScriptIds);
 	stream->Write(GC.getNumEraInfos(), m_piDiploWarMusicScriptIds);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	stream->Write(GC.getNumWarUtilityAspectAIInfos(), m_prWarUtilityAspects);
+	writeWarUtilityAspectWeights(*stream);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
 }
 #endif
@@ -1092,7 +1205,8 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarIntroMusicScriptIds, "DiplomacyIntroMusicWar", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarMusicScriptIds, "DiplomacyMusicWar", GC.getNumEraInfos());
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	pXML->SetVariableListTagPair(&m_prWarUtilityAspects, "WarAspectWeightModifiers", GC.getNumWarUtilityAspectAIInfos());
+	readWarUtilityAspectWeights(*pXML, "WarAspectWeightModifiers", false);
+	readWarUtilityAspectWeights(*pXML, "WarAspectWeightOverrides", true);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
 
 	m_pXML = NULL; // advc.xmldefault

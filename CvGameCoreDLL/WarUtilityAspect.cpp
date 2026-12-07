@@ -71,6 +71,17 @@ int WarUtilityAspect::evaluate(MilitaryAnalyst const& kMilitaryAnalyst)
 	PROFILE_FUNC();
 	this->m_pMilitaryAnalyst = &kMilitaryAnalyst;
 	m_pAgentPlayer = &(GET_PLAYER(kMilitaryAnalyst.getAgentPlayer()));
+	WarUtilityAspectAITypes const eAspect = xmlID();
+	int iLeaderPercent = 0;
+	bool const bLeaderWeight = kOurPersonality.getWarUtilityAspectWeight(eAspect, iLeaderPercent);
+	if (bLeaderWeight && iLeaderPercent == 0)
+	{
+		if (!m_kReport.isMute())
+			log("%s disabled for this leader by XML (0 percent)", aspectName());
+		// The same aspect instance accumulates utility across team members.
+		reset();
+		return utility();
+	}
 	m_pAgentCache = &m_pAgentPlayer->uwai().getCache();
 
 	int iOverallUtility = preEvaluate();
@@ -93,8 +104,7 @@ int WarUtilityAspect::evaluate(MilitaryAnalyst const& kMilitaryAnalyst)
 		m_iU += iOverallUtility;
 	}
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	scaled rXMLAdjustPerLeader = kOurPersonality.getWarUtilityAspect(xmlID());
-	scaled rXMLAdjust = (rXMLAdjustPerLeader != 0) ? rXMLAdjustPerLeader : getUWAI().aspectWeight(xmlID());
+	scaled rXMLAdjust = bLeaderWeight ? per100(iLeaderPercent) : getUWAI().aspectWeight(eAspect);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
 	if (m_iU != 0 && rXMLAdjust != 1)
 	{

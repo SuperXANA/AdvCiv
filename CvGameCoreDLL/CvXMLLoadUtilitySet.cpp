@@ -695,7 +695,9 @@ bool CvXMLLoadUtility::LoadPreMenuGlobals()
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
 	LoadGlobalClassInfo(GC.m_paWarUtilityAspectAIInfo, "CIV4WarUtilityAspectAIInfos", "GameInfo", "Civ4WarUtilityAspectAIInfos/WarUtilityAspectAIInfos/WarUtilityAspectAIInfo", false);
 // XANA: 11-01-2025 Leader Specific War Utility Aspect Weights
-	LoadGlobalClassInfo(GC.m_paLeaderHeadInfo, "CIV4LeaderHeadInfos", "Civilizations", "Civ4LeaderHeadInfos/LeaderHeadInfos/LeaderHeadInfo", false, &CvDLLUtilityIFaceBase::createLeaderHeadInfoCacheObject);
+	// The leader cache still tracks only leader XML, not the UWAI aspect table.
+	// Keep this experiment on the XML path even if global caching is enabled.
+	LoadGlobalClassInfo(GC.m_paLeaderHeadInfo, "CIV4LeaderHeadInfos", "Civilizations", "Civ4LeaderHeadInfos/LeaderHeadInfos/LeaderHeadInfo", false);
 	LoadGlobalClassInfo(GC.m_paColorInfo, "CIV4ColorVals", "Interface", "Civ4ColorVals/ColorVals/ColorVal", false);
 	LoadGlobalClassInfo(GC.m_paPlayerColorInfo, "CIV4PlayerColorInfos", "Interface", "Civ4PlayerColorInfos/PlayerColorInfos/PlayerColorInfo", false);
 	LoadGlobalClassInfo(GC.m_paEffectInfo, "CIV4EffectInfos", "Misc", "Civ4EffectInfos/EffectInfos/EffectInfo", false);

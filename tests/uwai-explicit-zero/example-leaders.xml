@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Illustrative MLPCiv snippets for offline tests only. This wrapper is not
+     a Civ4 asset, and the example leader IDs are not installation targets.
+     Copy only the nested override blocks when trying a real leader record.
+     Unlisted aspects keep the usual inherited or global weight. -->
+<ExampleLeaderProfiles>
+	<LeaderHeadInfo>
+		<Type>LEADER_EXAMPLE_SWEET_DREAMS</Type>
+		<!-- Ignore expected monetary reparations and war for its own sake.
+		     Risk, Effort and Tactical Situation still apply when weighing
+		     whether an action will leave her foals safer. -->
+		<WarAspectWeightOverrides>
+			<WarAspectWeightModifier>
+				<WarAspectType>WARUTILITYASPECTAI_GREED_FOR_CASH</WarAspectType>
+				<iWeightModifier>0</iWeightModifier>
+			</WarAspectWeightModifier>
+			<WarAspectWeightModifier>
+				<WarAspectType>WARUTILITYASPECTAI_BELLICOSITY</WarAspectType>
+				<iWeightModifier>0</iWeightModifier>
+			</WarAspectWeightModifier>
+		</WarAspectWeightOverrides>
+	</LeaderHeadInfo>
+	<LeaderHeadInfo>
+		<Type>LEADER_EXAMPLE_NUL_MARLUK</Type>
+		<!-- Ignore satisfaction at an enemy's devastation and the reward
+		     for honoring a paid war. Keep Military Victory, Risk and Tactical
+		     Situation so Yggdrasil's game still weighs strategic outcomes. -->
+		<WarAspectWeightOverrides>
+			<WarAspectWeightModifier>
+				<WarAspectType>WARUTILITYASPECTAI_LOATHING</WarAspectType>
+				<iWeightModifier>0</iWeightModifier>
+			</WarAspectWeightModifier>
+			<WarAspectWeightModifier>
+				<WarAspectType>WARUTILITYASPECTAI_HIRED_HAND</WarAspectType>
+				<iWeightModifier>0</iWeightModifier>
+			</WarAspectWeightModifier>
+		</WarAspectWeightOverrides>
+	</LeaderHeadInfo>
+	<LeaderHeadInfo>
+		<Type>LEADER_EXAMPLE_EQUESTRIAN</Type>
+		<!-- A conventional Equestrian leader can ignore war for its own sake
+		     while still weighing attacks on friends (Fidelity), border pressure
+		     (Border Disputes), the Risk of losses and the Effort of war. -->
+		<WarAspectWeightOverrides>
+			<WarAspectWeightModifier>
+				<WarAspectType>WARUTILITYASPECTAI_BELLICOSITY</WarAspectType>
+				<iWeightModifier>0</iWeightModifier>
+			</WarAspectWeightModifier>
+		</WarAspectWeightOverrides>
+	</LeaderHeadInfo>
+</ExampleLeaderProfiles>
