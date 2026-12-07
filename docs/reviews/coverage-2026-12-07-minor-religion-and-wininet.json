@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "repository": "SuperXANA/AdvCiv",
+  "snapshot_date": "2026-12-07",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "9e2cd511b8d1abad525bd59e94cbdb774cb7a14e",
+    "path": "docs/reviews/coverage-2026-12-07-save-migration-promotion-and-portal.json"
+  },
+  "review_plan": [
+    "Recover the dated lore, feature and builder records. Reconcile the most recently published coverage ledger with all live remote heads and retain earlier skips and supersession records.",
+    "Rotate into older complete overlays with independent source and provenance review. Use a production-derived regression to reproduce and correct the Civic building-city religion transition on its existing assistant branch.",
+    "Rebuild the Civic Release DLL on the complete pinned baseline overlay. Run the existing LLM diplomacy WinINet fixture with a Windows loopback client and local mock.",
+    "Verify MSBuild logs, Git source hashes, and the local DLL before publishing only assistant refs with both CI skip tags."
+  ],
+  "initial_ref_delta": {},
+  "inventory_count": 84,
+  "publication_ref_delta": {
+    "CivicScrollDraft-ChatGPT": {
+      "old": "65eb7fcb94ecdcce8ff7beee35fe0a9336014f68",
+      "new": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8"
+    }
+  },
+  "branch_updates": {
+    "CivicScrollDraft-ChatGPT": {
+      "reviewed_source_sha": "65eb7fcb94ecdcce8ff7beee35fe0a9336014f68",
+      "authored_source_sha": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+      "feature_commit": "4d0ae95d5a096a070c4aee0d216026b2858e39e2",
+      "published_head": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8",
+      "dll_tree": "5664acc0e79dec78d992ec8032152257ce96e06e",
+      "finding": {
+        "id": "CIVIC-MINOR-RELIGION-JOINING-HAPPINESS",
+        "function": "CvCity::processBuilding",
+        "issue": "The building trigger granted temporary happiness unconditionally, including when the city already had the minor religion or CvPlayer::foundReligion chose another city.",
+        "source": "https://github.com/SuperXANA/AdvCiv/blob/65eb7fcb94ecdcce8ff7beee35fe0a9336014f68/CvGameCoreDLL/CvCity.cpp#L3087",
+        "founding_city_selection": "https://github.com/SuperXANA/AdvCiv/blob/65eb7fcb94ecdcce8ff7beee35fe0a9336014f68/CvGameCoreDLL/CvPlayer.cpp#L7090",
+        "correction": "https://github.com/SuperXANA/AdvCiv/blob/4d0ae95d5a096a070c4aee0d216026b2858e39e2/CvGameCoreDLL/CvCity.cpp#L3089",
+        "scope": "Require an absent-to-present transition in the building city. Preserve the existing founding-city selection, natural-spread path, authored timers and save fields."
+      },
+      "focused_checks": "Production-extracted C++03 fixture exercised founding elsewhere, founding locally, joining from an existing slot, and an already-present religion for all four temporary-happiness settings. Prior source failed the building-join assertion. Existing timer, tooltip, city/player codecs, team and resource invalidation, organization, religion eligibility/weights, and Python UI checks passed. The team and resource fixture retains the whole-file check on its original reconciliation commit and checks only the restored functions at the current tip.",
+      "remaining": "Installed-game population, diplomacy UI and save/reload behavior remain unverified.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Rebuild",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "Windows root C/C++/header/inline files match exact Git blobs. Complete baseline DLL tree retained. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "4d0ae95d5a096a070c4aee0d216026b2858e39e2",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:49.04",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "465f88ec33ade6c1f9326930337fa03474850768803f228d56c2de422f61c425"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "37d0cbc28af86d6fa43ffca17628993e36ef3292833778521955a7d882e8d6f9",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6582272,
+              "sha256": "8d761778dee914e758e5d814bb3df24bb861cd698ff2b6e628d7ea5f90049f89"
+            },
+            "local_run": "local-20261207190656",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "CivicScrollDraft-ChatGPT_4d0ae95d5a096a070c4aee0d216026b2858e39e2_Release_runlocal-20261207190656-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        },
+        "published_tip_dll_tree_matches": true
+      }
+    },
+    "LLMDiplomacyTextBuild-ChatGPT": {
+      "reviewed_source_sha": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+      "authored_source_sha": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+      "dll_tree": "7be172b0f6a66d915abe227e619874a937a065fe",
+      "transport_check": {
+        "status": "All six cases passed",
+        "source": "https://github.com/SuperXANA/AdvCiv/blob/434207d1fa7f1c16335a20e98bd1a97f8479c905/CvGameCoreDLL/CvLlmDiploTransport.cpp#L215",
+        "fixture": "https://github.com/SuperXANA/AdvCiv/blob/434207d1fa7f1c16335a20e98bd1a97f8479c905/Tests/LLMDiplomacy/run_wininet_test.py",
+        "coverage": [
+          "IPv4 and localhost UTF-8 response",
+          "Redirect rejection",
+          "HTTP error",
+          "Malformed JSON",
+          "Response size limit",
+          "Expected request content and synthetic bearer omission"
+        ],
+        "compiler": "Microsoft Visual C++ Toolkit 2003 13.10.6030 x86 (_MSC_VER == 1310)",
+        "compiler_flags": "/EHsc /W4 /WX /D_CRT_SECURE_NO_WARNINGS",
+        "build_host": "CIV4-BUILD-SYS2",
+        "input_sha256_manifest": "46843b50be4bb7cdb401e4e04e8517a43ad7376863975e318f60bb29e0add8cb",
+        "verified_git_input_files": 6,
+        "client_pe32_sha256": "d84f39248f1e0c42ff68e6f90905059ca3a6ba20859ac6ba375447e4f8c52358",
+        "compile_log_sha256": "80ae822eb31665b70aaa55e4ce1d0b9e982bf87344d09a009f371a63413511c9",
+        "fixture_log_sha256": "be63cfdd18659dabc08ca1eb06307e34fbe2dbd715992d98e2ab63f38d581405",
+        "execution": "Compiled the production transport and JSON code with the existing standalone client and a minimal test PCH. Ran the exact Python fixture with a temporary loopback-only SSH reverse tunnel to the Linux mock. Verified listener closure and removed the Windows scratch directory.",
+        "limits": "Standalone HTTP transport. Installed-game UI, worker lifecycle, HTTPS and live-provider traffic remain unverified."
+      },
+      "native": {
+        "status": "The current DLL tree matches the previously verified Release and Debug candidate.",
+        "tested_commit": "29a614b8e5c9a94d9c9086cf447d102300554b5c",
+        "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/47727005632"
+      }
+    }
+  },
+  "additional_read_only_coverage": {
+    "SidSaysDiscoveryBuild-ChatGPT": {
+      "reviewed_source_sha": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+      "coverage": "Parsed all three localization files and compared per-language format arguments with matching pinned AdvCiv keys. Exact DLL tree matches verified 770e9e4f0984f3099b7eaa8c261bbaa51a1e0756, run 41255403884."
+    },
+    "RenegadeDiplomacyBuild-ChatGPT": {
+      "reviewed_source_sha": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+      "coverage": "Read human-team willingness guards, local roll, and leader XML defaults/bounds. Retain existing Release and Debug local rebuild evidence."
+    },
+    "AISurvivorSQLiteBuild-ChatGPT": {
+      "reviewed_source_sha": "26185fcbd67828376df28c65b539e080a4a0bfad",
+      "coverage": "Checked bootstrap enablement and schema gate. Exact DLL tree matches verified afd86eb272169ac6e82d32dd9b3566414b700ec7, run 47720327546. Production persistence awaits an authored schema."
+    },
+    "SerializationHelpersBuild-ChatGPT": {
+      "reviewed_source_sha": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+      "coverage": "Checked primitive and string forwarding and header integration. Exact DLL tree matches verified ca30529184c37257ef49172c6d0be7af0729c5ff, run 41278422639."
+    },
+    "ColonyLeaderBuild-ChatGPT": {
+      "reviewed_source_sha": "246441f00e54d9026de647c99a0feaf4c712d52c",
+      "coverage": "Checked colony personality second-pass handling. Exact DLL tree matches verified 1052076b386dea620863f3fea137adad2f5dcfc9, run 47540150006."
+    },
+    "PartnerDiplomacyBuild-ChatGPT": {
+      "reviewed_source_sha": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+      "coverage": "Checked response selector and veto evidence. Exact DLL tree matches verified 663326186ac8220a8e80490773df8d000644b523, run 47602324407."
+    }
+  },
+  "retained_skips": {
+    "inherited": "9e2cd511b8d1abad525bd59e94cbdb774cb7a14e:docs/reviews/coverage-2026-12-07-save-migration-promotion-and-portal.json",
+    "UniqueCivicsReligions": {
+      "source": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+      "status": "Authored source still references a missing changeUnhappinessTimer implementation. The Civic assistant overlay has its own separately verified implementation."
+    },
+    "FreePromotionLoaderBuild-ChatGPT": {
+      "source": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+      "tested_commit": "f5c7d3e40717fa2ac19324c70ee38882473632e3",
+      "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40556617050",
+      "status": "Historical Release and Debug success and artifact upload were recorded. GitHub currently lists no downloadable artifacts. Runtime validation awaits the authored XML schema and promotion consumer."
+    },
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only authored snapshot with no DLL implementation."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "tested_failure": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "identical_dll_tree": "743375b499d19a9422f7f21e1872ad7632464448",
+      "status": "Existing MSVC C2027 object-size assertion at CvPlot.h:988.",
+      "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    }
+  },
+  "assistant_consolidations": [],
+  "consolidation_audit": "Current same-feature assistant histories and supersession records were reviewed. No additional consolidation surfaced.",
+  "mapscript_scope": "Civic building/religion and LLM transport coverage did not touch a map callback or Equus.py.",
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": true,
+  "stop_gate_scope": "Reconciled all live ref heads, verified the scoped source correction and transport check, and found no eligible unresolved DLL build in the inherited evidence. Documented authored-integration and installed-game checks remain open.",
+  "recorded_at_utc": "2026-12-07T19:12:05.583Z",
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "26185fcbd67828376df28c65b539e080a4a0bfad",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "126b9d296f6f1ad69fb5d04423673720a77ab5b9",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "65694402d5e77c049f881ee549cfb64d2b40bc24",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c0cf6c632348b32ec9040c632c5e8d0a4cc63c37",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "348f651f19875d28c2788d63d6487fbe65eb76f9",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "9e2cd511b8d1abad525bd59e94cbdb774cb7a14e",
+    "PartnerDiplomacyBuild-ChatGPT": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "401d26f6b965c70c5bb829b7cca0067cb7b50c24",
+    "PortalMist-ChatGPT": "b3526e25bbe11441cad166415631a041c5bec922",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "bd71fa06b035e4cd510b2d5f188d471b4352bccf",
+    "PromotionHPDraft-ChatGPT": "cb6dca289d91849fa0ef0be7099dd11d9a092f05",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "04b13062e5722618fbacd9163a57db96fe98e5ed",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "016efd030b2cfe0f7bc9f8edffceef5d9b964fc8",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  }
+}
