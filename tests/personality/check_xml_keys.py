@@ -18,6 +18,13 @@ STUBS = r'''
 #include <vector>
 
 typedef char TCHAR;
+// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+#define FAssert(condition) assert(condition)
+#define FAssertMsg(condition, message) assert(condition)
+#define FErrorMsg(message) assert(false)
+#define SAFE_DELETE_ARRAY(array) do { delete[] (array); (array) = NULL; } while (false)
+enum { CONTACT_PEACE_TREATY, NUM_CONTACT_TYPES, MEMORY_TRADED_TECH_TO_US = 0 };
+// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 struct CvString : std::string
 {
 	CvString(char const* text = "") : std::string(text) {}
@@ -111,6 +118,9 @@ struct Globals
 	int getTypesEnum(char const* type, bool) const { return std::strcmp(type, "YIELD_FOOD") == 0 ? 0 : -1; }
 	int getInfoTypeForString(char const* type, bool) const
 	{
+		// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+		if (std::strcmp(type, "CONTACT_PEACE_TREATY") == 0) return CONTACT_PEACE_TREATY;
+		// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 		if (std::strcmp(type, "TRAIT_AGGRESSIVE") == 0) return 1;
 		for (int i = 0; i < PERSONALITY_COUNT; i++)
 			if (personalities[i].type && std::strcmp(type, personalities[i].type) == 0) return i;
@@ -150,6 +160,11 @@ struct CvXMLLoadUtility
 	void SetVariableListTagPair(bool**, char const*, int) { assert(m_pFXml->parents.empty()); }
 	void SetVariableListTagPairForAudioScripts(int**, char const*, int = 0) { assert(m_pFXml->parents.empty()); }
 #include "iterator-declaration.inc"
+// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+	template<class T> void InitList(T** pptList, int iLength, T tDefault);
+	void errorMessage(char const*) { assert(false); }
+#include "list-loader.inc"
+// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 };
 int CvXMLLoadUtility::errors = 0;
 // The Win32 build does not need separate storage for this constant, but GCC's pair does.
@@ -186,9 +201,49 @@ void add(Node& list, char const* tag, char const* key, char const* weight)
 	list.children.push_back(entry);
 }
 
+// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+bool isDefaultsType() { return false; }
+
+int checkContactArrays(std::string const& scenario)
+{
+	bool const bHasRand = (scenario == "contact-both");
+	bool const bHasDelay = (scenario != "contact-empty");
+	Node root("LeaderPersonalityInfo"), rands("ContactRands"), delays("ContactDelays");
+	if (bHasRand)
+		add(rands, "ContactRand", "CONTACT_PEACE_TREATY", "6");
+	if (bHasDelay)
+		add(delays, "ContactDelay", "CONTACT_PEACE_TREATY", "9");
+	root.children.push_back(rands);
+	if (bHasDelay)
+		root.children.push_back(delays);
+	FXml xml(root);
+	CvXMLLoadUtility reader(&xml);
+	CvXMLLoadUtility* pXML = &reader;
+	int* m_piContactRand = NULL;
+	int* m_piContactDelay = NULL;
+	int* m_piMemoryAttitudePercent = NULL;
+#define FASSERT_ENABLE
+#define FOR_EACH_ENUM(Contact) for (int eLoopContact = 0; eLoopContact < NUM_CONTACT_TYPES; eLoopContact++)
+#include "personality-contact-read.inc"
+#undef FOR_EACH_ENUM
+#undef FASSERT_ENABLE
+	assert(xml.current == &root && xml.parents.empty());
+	assert(bHasRand ? m_piContactRand[CONTACT_PEACE_TREATY] == 6 : m_piContactRand == NULL);
+	assert(bHasDelay ? m_piContactDelay[CONTACT_PEACE_TREATY] == 9 : m_piContactDelay == NULL);
+	delete[] m_piContactRand;
+	delete[] m_piContactDelay;
+	std::cout << "Personality XML contact case passed: " << scenario << std::endl;
+	return 0;
+}
+// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+
 int main(int argc, char** argv)
 {
 	std::string scenario = argc > 1 ? argv[1] : "valid";
+	// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+	if (scenario.compare(0, 8, "contact-") == 0)
+		return checkContactArrays(scenario);
+	// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 	bool const bWrongOnly = scenario == "fallback" || scenario == "recovery";
 	Node root("LeaderHeadInfo"), p("Personalities"), l("RandomPersonalityLeaders");
 	if (scenario != "valid" && scenario != "empty")
@@ -249,7 +304,10 @@ def section(source, first, last):
 
 
 def main():
-    cases = ("valid", "trait", "global", "fallback", "recovery", "empty")
+    # XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+    cases = ("valid", "trait", "global", "fallback", "recovery", "empty",
+             "contact-empty", "contact-delay", "contact-both")
+    # XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, default=Path(__file__).resolve().parents[2] / "CvGameCoreDLL")
     parser.add_argument("--case", choices=("all",) + cases, default="all")
@@ -269,6 +327,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix="advciv-personality-xml-") as directory:
         path = Path(directory)
         (path / "iterator-declaration.inc").write_text(declarations, encoding="latin-1")
+        # XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+        list_loader = section(header, "\ttemplate<typename T>\n\tvoid SetVariableListTagPair(", "\n\t// <advc.003t>\n")
+        (path / "list-loader.inc").write_text(list_loader, encoding="latin-1")
+        init_list = section(header, "template <class T>\nvoid CvXMLLoadUtility::InitList(", "/*\tadvc: All call locations")
+        personality_read = section(leader, "bool CvLeaderPersonalityInfo::read(CvXMLLoadUtility* pXML)",
+                                   "void CvLeaderPersonalityInfo::readInt")
+        contact_arrays = section(personality_read, "\tpXML->SetVariableListTagPair(&m_piContactRand,", "\tpXML->SetVariableListTagPair(&m_piMemoryDecayRand,")
+        contact_asserts = section(personality_read, "\t#ifdef FASSERT_ENABLE", "\treturn true;")
+        (path / "personality-contact-read.inc").write_text(contact_arrays + contact_asserts, encoding="latin-1")
+        functions += init_list
+        # XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
         (path / "fixture.cpp").write_text(STUBS + functions + CASES, encoding="latin-1")
         exe = path / "fixture"
         subprocess.run([

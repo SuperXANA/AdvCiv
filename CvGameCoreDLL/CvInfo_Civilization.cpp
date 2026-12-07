@@ -937,12 +937,14 @@ bool CvLeaderPersonalityInfo::read(CvXMLLoadUtility* pXML)
 	#ifdef FASSERT_ENABLE
 	if (!isDefaultsType())
 	{
+		// XANA: 12-07-2026 Validate optional personality contact arrays (ChatGPT)
+		// ContactDelays can be present when ContactRands is absent.
 		if (m_piContactRand != NULL)
 		{
 			FOR_EACH_ENUM(Contact)
 				FAssert(m_piContactRand[eLoopContact] >= 0);
 		}
-		FAssert(m_piContactDelay == NULL || m_piContactRand[CONTACT_PEACE_TREATY] >= 0);
+		// XANA: 12-07-2026 Validate optional personality contact arrays (ChatGPT)
 		FAssert(m_piMemoryAttitudePercent == NULL || m_piMemoryAttitudePercent[MEMORY_TRADED_TECH_TO_US] != -1);
 	}
 	#endif // </advc.xmldefault>
