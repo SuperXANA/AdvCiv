@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText>
+	<!-- XANA: 12-07-2026 Localize promotion maximum hit point changes (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_PROMOTION_GIVES_EXTRA_MAX_HP</Tag>
+		<English>Maximum hit points change by %d1_HitPoints</English>
+		<French>Les points de vie maximum changent de %d1_HitPoints</French>
+		<German>Maximale Trefferpunkte &#228;ndern sich um %d1_HitPoints</German>
+		<Italian>I punti ferita massimi cambiano di %d1_HitPoints</Italian>
+		<Spanish>Los puntos de vida m&#225;ximos cambian en %d1_HitPoints</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Localize promotion maximum hit point changes (ChatGPT) -->
+</Civ4GameText>
