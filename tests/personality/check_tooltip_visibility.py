@@ -107,7 +107,7 @@ void expect(LeaderPersonalityTypes personality, bool random, bool debug, bool hu
 
 int main(int argc, char** argv)
 {
-	bool const original = argc == 2 && std::string(argv[1]) == "original";
+	bool const concealedControl = argc == 2 && std::string(argv[1]) == "concealed-control";
 	GC.variants[ALEXANDER].key = L"TXT_KEY_LEADERPERSONALITY_ALEXANDER";
 	GC.variants[STATESMAN].key = L"TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN";
 	GC.variants[UNNAMED].key = L"";
@@ -115,10 +115,10 @@ int main(int argc, char** argv)
 	GC.traits[PHILOSOPHICAL].label = L"Philosophical";
 	expect(ALEXANDER, false, false, false, false, 1, L", TXT_KEY_LEADERPERSONALITY_ALEXANDER");
 	expect(STATESMAN, false, false, false, false, 1, L", TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN");
-	expect(ALEXANDER, true, false, false, false, original ? 1 : 0,
-			original ? L", TXT_KEY_LEADERPERSONALITY_ALEXANDER" : L"");
-	expect(STATESMAN, true, false, false, false, original ? 1 : 0,
-			original ? L", TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN" : L"");
+	expect(ALEXANDER, true, false, false, false, concealedControl ? 0 : 1,
+			concealedControl ? L"" : L", TXT_KEY_LEADERPERSONALITY_ALEXANDER");
+	expect(STATESMAN, true, false, false, false, concealedControl ? 0 : 1,
+			concealedControl ? L"" : L", TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN");
 	expect(STATESMAN, true, true, false, false, 1, L", TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN");
 	expect(ALEXANDER, false, true, false, false, 1, L", TXT_KEY_LEADERPERSONALITY_ALEXANDER");
 	expect(ALEXANDER, false, false, true, false, 0);
@@ -164,7 +164,7 @@ def verify_shipped_case(root):
     assert english["TXT_KEY_LEADERPERSONALITY_ALEXANDER_STATESMAN"] == "the Statesman"
 
 
-def run_cpp(actual, compiler, sanitize, original):
+def run_cpp(actual, compiler, sanitize, concealed_control):
     source = actual.read_text(encoding="latin1")
     methods = "".join(extract(source, method) for method in ("parsePlayerPersonality", "parsePlayerTraits"))
     with tempfile.TemporaryDirectory() as tmp:
@@ -176,22 +176,22 @@ def run_cpp(actual, compiler, sanitize, original):
             flags += ["-fsanitize=undefined", "-fno-sanitize-recover=all"]
         binary = root / "check"
         subprocess.run([compiler] + flags + [str(root / "check.cpp"), "-o", str(binary)], check=True)
-        subprocess.run([str(binary)] + (["original"] if original else []), check=True)
+        subprocess.run([str(binary)] + (["concealed-control"] if concealed_control else []), check=True)
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--cxx", default="g++")
     cli.add_argument("--sanitize", action="store_true")
-    cli.add_argument("--negative-control", type=Path, help="Uncorrected CvGameTextMgr.cpp")
+    cli.add_argument("--negative-control", type=Path, help="CvGameTextMgr.cpp with the label-concealment regression")
     args = cli.parse_args()
     root = Path(__file__).resolve().parents[2]
     verify_shipped_case(root)
     if args.negative_control:
-        run_cpp(args.negative_control, args.cxx, args.sanitize, original=True)
-        print("Original control reveals both stock descriptions with Random Personalities.")
-    run_cpp(root / "CvGameCoreDLL" / "CvGameTextMgr.cpp", args.cxx, args.sanitize, original=False)
-    print("PASS: ten tooltip cases preserve ordinary traits and names and conceal non-debug random variants.")
+        run_cpp(args.negative_control, args.cxx, args.sanitize, concealed_control=True)
+        print("Parent control reproduces both missing descriptions in non-debug Random Personalities.")
+    run_cpp(root / "CvGameCoreDLL" / "CvGameTextMgr.cpp", args.cxx, args.sanitize, concealed_control=False)
+    print("PASS: ten tooltip cases preserve ordinary traits and names and show rolled variant labels.")
 
 
 if __name__ == "__main__":
