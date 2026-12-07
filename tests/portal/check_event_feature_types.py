@@ -57,6 +57,11 @@ PRELUDE = r'''
 #include <string>
 #include <vector>
 
+// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+#include <algorithm>
+#include <stdint.h>
+typedef int64_t __int64;
+// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 typedef std::string CvString;
 typedef char TCHAR;
 enum { MAX_INT = INT_MAX };

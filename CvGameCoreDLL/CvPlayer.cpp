@@ -16849,6 +16849,31 @@ int CvPlayer::getEventCost(EventTypes eEvent, PlayerTypes eOtherPlayer, bool bRa
 }
 
 
+// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+static __int64 drawWideEventRoll(__int64 iTotalWeight)
+{
+	FAssert(iTotalWeight > CvRandom::getRange());
+	int iBits = 0;
+	for (__int64 iMaximum = iTotalWeight - 1; iMaximum > 0; iMaximum >>= 1)
+		iBits++;
+
+	// Every RNG call can represent a full power-of-two chunk of up to 15 bits.
+	// Reject values outside the pool so even its smallest entries keep a slot.
+	__int64 iRoll;
+	do
+	{
+		iRoll = 0;
+		for (int iRemaining = iBits; iRemaining > 0;)
+		{
+			int const iChunkBits = std::min(iRemaining, 15);
+			iRoll = (iRoll << iChunkBits) | SyncRandNum(1 << iChunkBits);
+			iRemaining -= iChunkBits;
+		}
+	} while (iRoll >= iTotalWeight);
+	return iRoll;
+}
+// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+
 void CvPlayer::doEvents()
 {
 	if (GC.getGame().isOption(GAMEOPTION_NO_EVENTS))
@@ -16889,8 +16914,12 @@ void CvPlayer::doEvents()
 		bNewEventEligible = false;
 	}
 
-	std::vector<std::pair<EventTriggeredData*,int> > aePossibleEventTriggerWeights;
-	int iTotalWeight = 0;
+	// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+	// Both the number of triggers and their individual weights are int-sized.
+	typedef std::vector<std::pair<EventTriggeredData*,__int64> > EventTriggerWeights;
+	EventTriggerWeights aePossibleEventTriggerWeights;
+	__int64 iTotalWeight = 0;
+	// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 	FOR_EACH_ENUM(EventTrigger)
 	{
 		int iWeight = getEventTriggerWeight(eLoopEventTrigger);
@@ -16911,10 +16940,13 @@ void CvPlayer::doEvents()
 	if (iTotalWeight > 0)
 	{
 		bool bFired = false;
-		int iValue = SyncRandNum(iTotalWeight);
-		for (std::vector<std::pair<EventTriggeredData*,int> >::iterator it =
+		// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+		__int64 const iValue = (iTotalWeight <= CvRandom::getRange() ?
+				SyncRandNum(static_cast<int>(iTotalWeight)) : drawWideEventRoll(iTotalWeight));
+		for (EventTriggerWeights::iterator it =
 			aePossibleEventTriggerWeights.begin();
 			it != aePossibleEventTriggerWeights.end(); ++it)
+		// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 		{
 			EventTriggeredData* pTriggerData = it->first;
 			if (pTriggerData != NULL)
@@ -17336,7 +17368,10 @@ int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 	if (kTrigger.getProbability() < 0)
 		return kTrigger.getProbability();
 
-	int iProbability = kTrigger.getProbability();
+	// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+	__int64 const iMaxWeight = MAX_INT;
+	__int64 iProbability = kTrigger.getProbability();
+	// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 
 	if (kTrigger.isProbabilityUnitMultiply() && kTrigger.getNumUnits() > 0)
 	{
@@ -17346,12 +17381,16 @@ int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 			if (pLoopUnit->getTriggerValue(eTrigger, NULL, true) != MIN_INT)
 				iUnits++;
 		}
-		iProbability *= iUnits;
+		// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+		iProbability = std::min(iProbability * iUnits, iMaxWeight);
+		// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 	}
 
 	if (kTrigger.isProbabilityBuildingMultiply() && kTrigger.getNumBuildings() > 0)
 	{
-		int iBuildings = 0;
+		// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+		__int64 iBuildings = 0;
+		// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 		for (int i = 0; i < kTrigger.getNumBuildingsRequired(); ++i)
 		{
 			if (kTrigger.getBuildingRequired(i) != NO_BUILDINGCLASS)
@@ -17360,7 +17399,9 @@ int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 						kTrigger.getBuildingRequired(i));
 			}
 		}
-		iProbability *= iBuildings;
+		// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+		iProbability = std::min(iProbability * std::min(iBuildings, iMaxWeight), iMaxWeight);
+		// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 	}
 	/*	<mlp.portal> Triggers that need a Portal Mist: Can't fire w/o a linked
 		mist (don't waste the die roll then), and every additional linked mist
@@ -17387,7 +17428,9 @@ int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 		}
 	} // </mlp.portal>
 
-	return iProbability;
+	// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+	return static_cast<int>(std::min(iProbability, iMaxWeight));
+	// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 }
 
 

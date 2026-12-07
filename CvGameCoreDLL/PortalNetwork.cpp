@@ -536,8 +536,13 @@ int PortalNetwork::getEventWeightPercent(PlayerTypes ePlayer) const
 	int const iLinks = countActiveLinks(ePlayer);
 	if (iLinks <= 1)
 		return 100;
-	return std::min(std::max(100, iPORTAL_EVENT_WEIGHT_MAX),
-			100 + (iLinks - 1) * iPORTAL_EVENT_WEIGHT_PER_LINK);
+	// <XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
+	// An additional link can only increase event frequency. A negative
+	// configured bonus must not become a negative trigger weight.
+	__int64 const iWeightMax = std::max(100, iPORTAL_EVENT_WEIGHT_MAX);
+	__int64 const iWeightPerLink = std::max(0, iPORTAL_EVENT_WEIGHT_PER_LINK);
+	return static_cast<int>(std::min(iWeightMax, 100 + (iLinks - 1) * iWeightPerLink));
+	// </XANA 12-07-2026: ChatGPT keep Portal event weights within RNG bounds>
 }
 
 
