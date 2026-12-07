@@ -947,6 +947,42 @@ const CvArtInfoLeaderhead* CvLeaderHeadInfo::getArtInfo() const
 	return ARTFILEMGR.getLeaderheadArtInfo( getArtDefineTag());
 }
 
+// XANA: 12-07-2026 Validate leader gender references against the gender registry (ChatGPT)
+namespace
+{
+	GenderTypes readLeaderGender(CvXMLLoadUtility& kXML, TCHAR const* szTag,
+		GenderTypes eInherited)
+	{
+		CvString szGender;
+		kXML.GetChildXmlValByName(szGender, szTag, "");
+		if (szGender.empty())
+			return eInherited;
+		int const iGender = kXML.FindInInfoClass(szGender);
+		if (iGender < 0)
+			return NO_GENDER;
+		if (iGender < GC.getNumGenderInfos())
+		{
+			GenderTypes const eGender = static_cast<GenderTypes>(iGender);
+			TCHAR const* szCanonical = GC.getInfo(eGender).getType();
+			if (szCanonical != NULL && szGender == szCanonical)
+				return eGender;
+		}
+		FAssertMsg(false, "Expected a gender type in leader XML");
+		return NO_GENDER;
+	}
+
+	void readOptionalGenderAttitude(CvXMLLoadUtility& kXML, TCHAR const* szTag,
+		int& iAttitude)
+	{
+		// The XML utility uses MIN_INT as the mandatory sentinel.
+		// Omission of these optional fields preserves the copied default.
+		int iValue = 0;
+		if (kXML.GetChildXmlValByName(&iValue, szTag, 0))
+			iAttitude = iValue;
+	}
+}
+// XANA: 12-07-2026 Validate leader gender references against the gender registry (ChatGPT)
+
 bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 {
 	if (!base_t::read(pXML))
@@ -959,8 +995,9 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		calls through CvLeaderHeadInfo::GetChildXmlValByName. */
 	m_pXML = pXML;
 // XANA: 10-25-2025 Gender Specific Diplomacy
-	pXML->SetInfoIDFromChildXmlVal(m_eGender,
-			"Gender");
+	// XANA: 12-07-2026 Validate leader gender references against the gender registry (ChatGPT)
+	m_eGender = readLeaderGender(*pXML, "Gender", m_eGender);
+	// XANA: 12-07-2026 Validate leader gender references against the gender registry (ChatGPT)
 // XANA: 10-25-2025 Gender Specific Diplomacy
 	GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");
 	GetChildXmlValByName(m_iBaseAttitude, "iBaseAttitude");
@@ -1013,12 +1050,14 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iDifferentReligionAttitudeDivisor, "iDifferentReligionAttitudeDivisor");
 	GetChildXmlValByName(m_iDifferentReligionAttitudeChangeLimit, "iDifferentReligionAttitudeChangeLimit");
 // XANA: 10-25-2025 Gender Specific Diplomacy
-	GetChildXmlValByName(m_iFavoriteGenderAttitudeChange, "iFavoriteGenderAttitudeChange");
-	GetChildXmlValByName(m_iFavoriteGenderAttitudeDivisor, "iFavoriteGenderAttitudeDivisor");
-	GetChildXmlValByName(m_iFavoriteGenderAttitudeChangeLimit, "iFavoriteGenderAttitudeChangeLimit");
-	GetChildXmlValByName(m_iHateGenderAttitudeChange, "iHateGenderAttitudeChange");
-	GetChildXmlValByName(m_iHateGenderAttitudeDivisor, "iHateGenderAttitudeDivisor");
-	GetChildXmlValByName(m_iHateGenderAttitudeChangeLimit, "iHateGenderAttitudeChangeLimit");
+	// XANA: 12-07-2026 Respect optional gender attitude XML fields (ChatGPT)
+	readOptionalGenderAttitude(*pXML, "iFavoriteGenderAttitudeChange", m_iFavoriteGenderAttitudeChange);
+	readOptionalGenderAttitude(*pXML, "iFavoriteGenderAttitudeDivisor", m_iFavoriteGenderAttitudeDivisor);
+	readOptionalGenderAttitude(*pXML, "iFavoriteGenderAttitudeChangeLimit", m_iFavoriteGenderAttitudeChangeLimit);
+	readOptionalGenderAttitude(*pXML, "iHateGenderAttitudeChange", m_iHateGenderAttitudeChange);
+	readOptionalGenderAttitude(*pXML, "iHateGenderAttitudeDivisor", m_iHateGenderAttitudeDivisor);
+	readOptionalGenderAttitude(*pXML, "iHateGenderAttitudeChangeLimit", m_iHateGenderAttitudeChangeLimit);
+	// XANA: 12-07-2026 Respect optional gender attitude XML fields (ChatGPT)
 // XANA: 10-25-2025 Gender Specific Diplomacy
 	GetChildXmlValByName(m_iBonusTradeAttitudeDivisor, "iBonusTradeAttitudeDivisor");
 	GetChildXmlValByName(m_iBonusTradeAttitudeChangeLimit, "iBonusTradeAttitudeChangeLimit");
@@ -1085,10 +1124,10 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteReligion,
 			"FavoriteReligion");
 // XANA: 10-25-2025 Gender Specific Diplomacy
-	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteGender,
-			"FavoriteGender");
-	pXML->SetInfoIDFromChildXmlVal(m_eHateGender,
-			"HateGender");
+	// XANA: 12-07-2026 Validate leader gender references against the gender registry (ChatGPT)
+	m_eFavoriteGender = readLeaderGender(*pXML, "FavoriteGender", m_eFavoriteGender);
+	m_eHateGender = readLeaderGender(*pXML, "HateGender", m_eHateGender);
+	// XANA: 12-07-2026 Validate leader gender references against the gender registry (ChatGPT)
 // XANA: 10-25-2025 Gender Specific Diplomacy
 
 	pXML->SetVariableListTagPair(&m_pbTraits, "Traits", GC.getNumTraitInfos());
