@@ -9,3 +9,12 @@
 The patch keeps the same pointer and request-state matrix dimensions, initially with NULL response objects. Only a valid main-thread reservation instantiates the response for that pair. Existing cold-slot read results are unchanged because the old object had no groups and returned zero, false, or empty. The worker still does not allocate. Repeat reservations preserve object identity and group order, and reset releases the live objects before clearing the old session. No XML, Python, transport, object layout, or save fields changed.
 
 The existing strict C++03 actual-source fixture now checks allocation-free cold reads, worker rejection on a dormant slot, independent pairs, object reuse on repeated reservation, and reset deletion plus old-generation rejection. The Windows/game APIs remain stubs. No prompt producer or live Civ IV run is claimed.
+
+## Native validation
+
+[Exact tested commit f5e7b0f32f8bab5267b350cf7d570e178e5c340e](https://github.com/SuperXANA/AdvCiv/commit/f5e7b0f32f8bab5267b350cf7d570e178e5c340e) passed both configurations of the [MSVC 7.1 run](https://github.com/SuperXANA/AdvCiv/actions/runs/47720555774). The extracted MSBuild logs reported zero warnings and errors, both 352-entry manifests matched pinned inputs, and the Debug PDB matched its DLL.
+
+| Configuration | DLL and MSBuild log | Source diagnostics |
+|---|---|---|
+| Release | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47720555774/artifacts/16017122817) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47720555774/artifacts/16017721522) |
+| Debug | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47720555774/artifacts/16017681411) | [archive](https://github.com/SuperXANA/AdvCiv/actions/runs/47720555774/artifacts/16017756302) |
