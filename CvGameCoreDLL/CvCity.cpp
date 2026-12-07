@@ -7160,12 +7160,55 @@ int CvCity::calculateTradeProfitTimes100(CvCity const* pCity) const // advc: con
 	on the partner city don't. */
 int CvCity::getPortalTradeProfit() const
 {
-	int iProfit = GC.getGame().getPortals().getTradeProfit(*this);
-	if (iProfit <= 0)
+	// <XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
+	int const iBaseProfit = GC.getGame().getPortals().getTradeProfit(*this);
+	if (iBaseProfit <= 0)
 		return 0;
-	iProfit *= totalTradeModifier();
-	iProfit /= 10000;
-	return iProfit;
+
+	int iOrdinaryProfit = 0;
+	int const iRoutes = getTradeRoutes();
+	for (int i = 0; i < iRoutes; i++)
+	{
+		CvCity const* pTradeCity = getTradeCity(i);
+		if (pTradeCity != NULL)
+			iOrdinaryProfit += calculateTradeProfit(pTradeCity);
+	}
+	return calculatePortalTradeProfit(iBaseProfit, iOrdinaryProfit);
+}
+
+int CvCity::calculatePortalTradeProfit(int iBaseProfit, int iOrdinaryProfit) const
+{
+	if (iBaseProfit <= 0)
+		return 0;
+
+	__int64 const iProfit = (static_cast<__int64>(iBaseProfit) * totalTradeModifier()) / 10000;
+	if (iProfit == 0)
+		return 0;
+	__int64 const iCombinedProfit = iOrdinaryProfit + iProfit;
+	if (iProfit < MIN_INT || iProfit > MAX_INT ||
+		iCombinedProfit < MIN_INT || iCombinedProfit > MAX_INT)
+	{
+		FAssertMsg(false, "Portal Mist trade profit exceeds the city profit range");
+		return 0;
+	}
+	CvPlayer const& kOwner = GET_PLAYER(getOwner());
+	FOR_EACH_ENUM(Yield)
+	{
+		int const iModifier = kOwner.getTradeYieldModifier(eLoopYield);
+		if (iModifier <= 0)
+			continue;
+		__int64 const iTradeYield = (std::max<__int64>(0, iCombinedProfit) * iModifier) / 100;
+		int const iNonTradeYield = getBaseYieldRate(eLoopYield) - getTradeYield(eLoopYield);
+		// Both cached yields use signed shorts. The UI also converts the portal alone.
+		if (iTradeYield > MAX_SHORT || iTradeYield + iNonTradeYield > MAX_SHORT ||
+			std::max<__int64>(0, iProfit) * iModifier > MAX_INT)
+		{
+			FAssertMsg(false, "Portal Mist trade yield exceeds the city yield range");
+			return 0;
+		}
+	}
+	return static_cast<int>(iProfit);
+	// </XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
 }
 
 
@@ -9706,7 +9749,10 @@ void CvCity::updateTradeRoutes()  // advc: refactored
 			iTradeProfit += calculateTradeProfit(pLoopCity);
 		}
 	}
-	iTradeProfit += getPortalTradeProfit(); // mlp.portal
+	// <XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
+	int const iPortalBaseProfit = GC.getGame().getPortals().getTradeProfit(*this);
+	iTradeProfit += calculatePortalTradeProfit(iPortalBaseProfit, iTradeProfit);
+	// </XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
 	FOR_EACH_ENUM(Yield)
 	{
 		// XXX could take this out if handled when CvPlotGroup changes...

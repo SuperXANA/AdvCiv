@@ -1311,6 +1311,10 @@ public:
 	virtual void AI_setAssignWorkDirty(bool bNewValue) = 0;
 
 protected:
+	// <XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
+	int calculatePortalTradeProfit(int iBaseProfit, int iOrdinaryProfit) const;
+	// </XANA 12-07-2026: ChatGPT check Portal Mist trade yield capacity>
+
 	// <advc.003u>
 	CvCity();
 	/*  Subclasses need to call this; not called by base.
