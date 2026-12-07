@@ -58,6 +58,16 @@ void PortalNetwork::init()
 void PortalNetwork::doTurn()
 {
 	PROFILE_FUNC();
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
+	// The game's regular attitude update runs before this tick. Record which
+	// players qualify now so a first or last live link can refresh their totals.
+	bool abHadLink[MAX_PLAYERS] = {};
+	if (isSourcePresent() && !m_portals.empty())
+	{
+		for (PlayerIter<MAJOR_CIV> it; it.hasNext(); ++it)
+			abHadLink[it->getID()] = (countActiveLinks(it->getID()) > 0);
+	}
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 	if (!m_bInitialized) // Scenario or savegame from before the portal system
 		init();
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
@@ -129,7 +139,10 @@ void PortalNetwork::doTurn()
 	}
 	updateLinks();
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
-	if (bWasSourceAvailable != isSourcePresent() && GC.getGame().isFinalInitialized())
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
+	bool const bSourceChanged = (bWasSourceAvailable != isSourcePresent());
+	if (bSourceChanged && GC.getGame().isFinalInitialized())
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 		refreshAttitudes();
 	if (!isSourcePresent())
 		return;
@@ -146,6 +159,25 @@ void PortalNetwork::doTurn()
 		if (SyncRandSuccess1000(scaleProb(iProb)))
 			doArrival(kPortal);
 	}
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
+	// Source transitions already use the full cache refresh above.
+	if (!bSourceChanged && isSourcePresent() && GC.getGame().isFinalInitialized())
+	{
+		bool abLinkChanged[MAX_PLAYERS] = {};
+		bool bAnyLinkChanged = false;
+		for (PlayerIter<MAJOR_CIV> it; it.hasNext(); ++it)
+		{
+			PlayerTypes const ePlayer = it->getID();
+			if (abHadLink[ePlayer] != (countActiveLinks(ePlayer) > 0))
+			{
+				abLinkChanged[ePlayer] = true;
+				bAnyLinkChanged = true;
+			}
+		}
+		if (bAnyLinkChanged)
+			refreshAttitudes(abLinkChanged);
+	}
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 }
 
 
@@ -993,14 +1025,25 @@ void PortalNetwork::refreshTradeYields(CvPlayer& kPlayer) const
 // </XANA 12-07-2026: ChatGPT refresh Portal trade before player turn accounting>
 
 // <XANA 12-07-2026: ChatGPT refresh Portal diplomacy without mutating trade memory>
-void PortalNetwork::refreshAttitudes() const
+// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
+void PortalNetwork::refreshAttitudes(bool const* abLinkChanged) const
 {
 	for (PlayerAIIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 	{
+		if (abLinkChanged != NULL)
+		{
+			CvPortalLeaderInfo const* pInfo = getLeaderInfo(itPlayer->getPersonalityType());
+			if (pInfo == NULL || pInfo->get(CvPortalLeaderInfo::UserAttitude) == 0)
+				continue;
+		}
 		for (PlayerIter<MAJOR_CIV> itTarget; itTarget.hasNext(); ++itTarget)
-			itPlayer->AI_updateAttitude(itTarget->getID(), false);
+		{
+			if (abLinkChanged == NULL || abLinkChanged[itTarget->getID()])
+				itPlayer->AI_updateAttitude(itTarget->getID(), false);
+		}
 	}
 }
+// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 // </XANA 12-07-2026: ChatGPT refresh Portal diplomacy without mutating trade memory>
 
 /*	Something comes through an active portal on its own accord:

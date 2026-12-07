@@ -105,8 +105,11 @@ public:
 	bool refreshSourceAvailability();
 	// Between turns, refresh the trade of cached users without rewriting their links.
 	void updateLinks(bool bRecomputeLinks = true);
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 	// Refresh attitude totals while keeping worst enemies and trade memories in place.
-	void refreshAttitudes() const;
+	// A supplied mask limits the update to targets whose live link eligibility changed.
+	void refreshAttitudes(bool const* abLinkChanged = NULL) const;
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 	bool isSourcePresent() const { return m_bSourceAvailable; }
 	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 

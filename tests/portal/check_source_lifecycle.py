@@ -12,12 +12,20 @@ PRELUDE = r'''
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <vector>
 
 enum PlayerTypes { NO_PLAYER = -1, FIRST, SECOND, THIRD, MAX_PLAYERS };
 enum CivPlayerTypes { FIRST_CIV, SECOND_CIV, THIRD_CIV };
 enum LeaderHeadTypes { NO_LEADER = -1, ORDINARY, SOURCE_ONE, SOURCE_TWO };
 enum PortalStatus { PORTAL_DORMANT, PORTAL_ACTIVE };
+// <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+enum PortalWorldTypes { NO_PORTALWORLD = -1, WORLD };
+int rngCalls;
+int SyncRandNum(int) { ++rngCalls; return 0; }
+bool SyncRandSuccess1000(int n) { if (n > 0) ++rngCalls; return false; }
+int range(int n, int low, int high) { return std::max(low, std::min(n, high)); }
+// </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 enum { MAJOR_CIV };
 struct CvUnit {};
 struct CvPlot {};
@@ -36,7 +44,11 @@ struct CvPlayer {
     // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     std::vector<CvCity*> tradeCities;
     int attitudeRefreshes, worstEnemyRefreshes;
-    void AI_updateAttitude(PlayerTypes, bool updateWorstEnemy) {
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    int targetRefreshes[MAX_PLAYERS];
+    void AI_updateAttitude(PlayerTypes target, bool updateWorstEnemy) {
+        ++targetRefreshes[target];
+        // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
         ++attitudeRefreshes;
         if (updateWorstEnemy)
             ++worstEnemyRefreshes;
@@ -45,6 +57,9 @@ struct CvPlayer {
     bool isAlive() const { return alive; }
     PlayerTypes getID() const { return id; }
     LeaderHeadTypes getLeaderType() const { return leader; }
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    LeaderHeadTypes getPersonalityType() const { return leader; }
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     int getNumCities() const { return cities; }
     void updateTradeRoutes() { ++tradeRefreshes; }
 } players[MAX_PLAYERS];
@@ -71,22 +86,60 @@ struct PlayerIter {
             ++index;
     }
     // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    static int count() {
+        int n = 0;
+        for (PlayerIter it; it.hasNext(); ++it)
+            ++n;
+        return n;
+    }
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 };
 // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
 template<int status>
 struct PlayerAIIter : PlayerIter<status> {};
 #define FOR_EACH_CITY_VAR(name, player) for (size_t i = 0; i < (player).tradeCities.size(); ++i) for (CvCity* name = (player).tradeCities[i]; name != NULL; name = NULL)
 // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+// <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+struct CvPortalWorldInfo {
+    enum Field { FluctuationStep, FluctuationMin, FluctuationMax, ArrivalProb };
+    int get(Field) const { return 0; }
+};
 struct CvPortalLeaderInfo {
-    enum Field { Source };
-    bool get(Field) const { return true; }
+    enum Field { Source, UserAttitude };
+    bool source;
+    int attitude;
+    int get(Field field) const { return field == Source ? source : attitude; }
+};
+struct Game {
+    bool finalized;
+    bool isFinalInitialized() const { return finalized; }
+};
+struct Map {
+    CvPlot plot;
+    CvPlot const& getPlot(int, int) const { return plot; }
 };
 struct Globals {
     bool requireSource;
+    Game game;
+    Map map;
+    CvPortalWorldInfo world;
     bool getDefineBOOL(const char*, bool) const { return requireSource; }
+    int getDefineINT(const char*, int value) const { return value; }
+    Game const& getGame() const { return game; }
+    Map const& getMap() const { return map; }
+    CvPortalWorldInfo const& getInfo(PortalWorldTypes) const { return world; }
 } GC;
 struct PortalNetwork {
-    struct Portal { PortalStatus eStatus; PlayerTypes eUser; };
+    struct Portal {
+        PortalStatus eStatus;
+        PlayerTypes eUser;
+        bool connected;
+        int iX, iY;
+        PortalWorldTypes eWorld;
+        int iFluctuation, iFindCooldown;
+    };
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     std::vector<Portal> m_portals;
     bool m_bInitialized, m_bSourcePresent, m_bSourceAvailable;
     int m_iSourceCities;
@@ -101,22 +154,42 @@ struct PortalNetwork {
     bool refreshSourceAvailability();
     void updateLinks(bool = true);
     // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
-    void refreshAttitudes() const;
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    void refreshAttitudes(bool const* = NULL) const;
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     bool isSourcePresent() const { return m_bSourceAvailable; }
     CvPortalLeaderInfo const* getLeaderInfo(LeaderHeadTypes leader) const {
-        static CvPortalLeaderInfo const source = CvPortalLeaderInfo();
-        return leader == SOURCE_ONE || leader == SOURCE_TWO ? &source : NULL;
+        // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+        static CvPortalLeaderInfo const sourceOne = { true, -3 };
+        static CvPortalLeaderInfo const sourceTwo = { true, 0 };
+        return leader == SOURCE_ONE ? &sourceOne : (leader == SOURCE_TWO ? &sourceTwo : NULL);
+        // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     }
     void syncWithMap() {}
     void ensureStartPortals() { ++startSpawns; }
     void sourceArrived() { ++arrivals; }
     void sourceBanished() { ++banishments; }
     void spawnRandomPortal() { ++spawns; }
-    void fadeRandomPortal() { ++fades; }
-    void updateLink(Portal& portal) const {
-        portal.eStatus = isSourcePresent() ? PORTAL_ACTIVE : PORTAL_DORMANT;
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    void fadeRandomPortal() {
+        ++fades;
+        if (!m_portals.empty())
+            m_portals.erase(m_portals.begin());
     }
+    int getNumPortals() const { return static_cast<int>(m_portals.size()); }
+    int countActiveLinks(PlayerTypes) const;
+    void removePortal(CvPlot const&) { ++fades; }
+    void doArrival(Portal const&) { assert(false); }
+    static int scaleProb(int n) { return n; }
+    CvCity const* getActiveManagingCity(Portal const& portal, CvPlot const&, PlayerTypes) const {
+        static CvCity city = {};
+        return portal.connected ? &city : NULL;
+    }
+    void updateLink(Portal& portal) const {
+        portal.eStatus = isSourcePresent() && portal.connected ? PORTAL_ACTIVE : PORTAL_DORMANT;
+    }
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 };
 '''
 
@@ -150,7 +223,9 @@ int main(int argc, char** argv) {
     network.init();
     assert(network.isSourcePresent() && network.startSpawns == 1);
     assert(network.m_iSourceCities == 3);
-    PortalNetwork::Portal const portal = { PORTAL_ACTIVE, THIRD };
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    PortalNetwork::Portal const portal = { PORTAL_ACTIVE, THIRD, true, 0, 0, WORLD, 0, 0 };
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     network.m_portals.push_back(portal);
     CvUnit unit;
     CvPlot plot;
@@ -182,6 +257,28 @@ int main(int argc, char** argv) {
     network.unitEntered(unit, plot);
     if (!GC.requireSource) {
         assert(network.entries == 2);
+        // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+        GC.game.finalized = true;
+        players[FIRST].alive = true;
+        players[SECOND].leader = SOURCE_TWO;
+        PortalNetwork::Portal const newlyConnected = { PORTAL_DORMANT, SECOND, true, 0, 0, WORLD, 0, 0 };
+        network.m_portals.push_back(newlyConnected);
+        network.doTurn();
+        assert(players[FIRST].targetRefreshes[SECOND] == 1);
+        assert(players[FIRST].targetRefreshes[THIRD] == 0);
+        assert(players[SECOND].attitudeRefreshes == 0 && players[THIRD].attitudeRefreshes == 0);
+        assert(players[FIRST].worstEnemyRefreshes == 0 && rngCalls == 0);
+        network.doTurn();
+        assert(players[FIRST].targetRefreshes[SECOND] == 1);
+        network.m_portals.push_back(newlyConnected);
+        network.doTurn(); // An additional link makes no difference to attitude.
+        assert(players[FIRST].targetRefreshes[SECOND] == 1);
+        players[FIRST].cities = 1; // The scheduled fade removes THIRD's only link.
+        network.doTurn();
+        assert(network.fades == 1 && network.countActiveLinks(THIRD) == 0);
+        assert(players[FIRST].targetRefreshes[THIRD] == 1);
+        assert(players[FIRST].targetRefreshes[SECOND] == 1);
+        // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
         return 0;
     }
     assert(network.entries == 1);
@@ -193,15 +290,26 @@ int main(int argc, char** argv) {
     network.doTurn();
     assert(!network.m_bSourcePresent && network.banishments == 1);
     assert(network.fades == 0 && network.arrivals == 0);
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    assert(players[THIRD].tradeRefreshes == 1);
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     players[FIRST].alive = true;
     assert(!network.sourceLeaderChanged(NO_LEADER, SOURCE_ONE));
     network.unitEntered(unit, plot);
     assert(network.entries == 1);
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    GC.game.finalized = true;
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     network.doTurn();
     assert(network.isSourcePresent() && network.arrivals == 1 && network.spawns == 0);
     // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
-    network.updateLinks();
-    assert(players[THIRD].tradeRefreshes == 1 && players[SECOND].tradeRefreshes == 0);
+    // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    // The complete scheduled turn now exercises the trade refresh directly.
+    assert(players[THIRD].tradeRefreshes == 2 && players[SECOND].tradeRefreshes == 0);
+    assert(players[FIRST].attitudeRefreshes == 3);
+    assert(players[SECOND].attitudeRefreshes == 5 && players[THIRD].attitudeRefreshes == 5);
+    assert(players[FIRST].worstEnemyRefreshes == 0 && players[SECOND].worstEnemyRefreshes == 0);
+    // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     assert(managingCity.yieldRefreshes == 1 && sharedCity.yieldRefreshes == 1);
     // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     network.unitEntered(unit, plot);
@@ -231,9 +339,10 @@ def main():
         # <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
         'void PortalNetwork::updateLinks(', 'void PortalNetwork::refreshAttitudes(')]
         # </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
-    turn = section(code, 'void PortalNetwork::doTurn()')
-    definitions.append(turn[:turn.index('\n\tif (m_bSourcePresent)')] +
-                       '\n\t(void)bWasSourceAvailable;\n}')
+    # <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    definitions.extend(section(code, signature) for signature in (
+        'void PortalNetwork::doTurn()', 'int PortalNetwork::countActiveLinks('))
+    # </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     entry = section(code, 'void PortalNetwork::unitEntered(')
     definitions.append(entry[:entry.index('\n\tint const iPortal')] +
                        '\n\t(void)kUnit; (void)kPlot; ++entries;\n}')
@@ -247,7 +356,9 @@ def main():
                        check=True)
         for mode in ('required', 'optional'):
             subprocess.run([str(executable), mode], check=True)
-    print('PASS: immediate source loss, cached trade refresh, load gate and scheduled reactivation')
+    # <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    print('PASS: source loss, trade cache, load gate, reactivation and scheduled link diplomacy')
+    # </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 
 
 if __name__ == '__main__':
