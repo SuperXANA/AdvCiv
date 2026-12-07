@@ -34,6 +34,9 @@ void PortalNetwork::reset()
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	m_bSourceAvailable = false;
 	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+	m_bUpdatingScheduledLinks = false;
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 	m_iSourceCities = 0;
 	m_eCalibrateNext = NO_PLAYER;
 }
@@ -68,6 +71,10 @@ void PortalNetwork::doTurn()
 			abHadLink[it->getID()] = (countActiveLinks(it->getID()) > 0);
 	}
 	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+	// Compare settled link eligibility after the turn's feature changes and relinking.
+	m_bUpdatingScheduledLinks = true;
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 	if (!m_bInitialized) // Scenario or savegame from before the portal system
 		init();
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
@@ -138,6 +145,10 @@ void PortalNetwork::doTurn()
 		}
 	}
 	updateLinks();
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+	// Unit creation callbacks during arrivals can now change features independently.
+	m_bUpdatingScheduledLinks = false;
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 	bool const bSourceChanged = (bWasSourceAvailable != isSourcePresent());
@@ -266,12 +277,18 @@ void PortalNetwork::featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature,
 			return;
 		}
 		Portal const& kPortal = m_portals[iPortal];
-		if (kPortal.eUser != NO_PLAYER)
+		// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+		PlayerTypes const eUser = kPortal.eUser;
+		if (eUser != NO_PLAYER)
 		{
 			if (kPortal.eStatus == PORTAL_ACTIVE)
-				GET_PLAYER(kPortal.eUser).updateTradeRoutes();
-			announce(gDLL->getText("TXT_KEY_PORTAL_APPEARED"), &kPlot, kPortal.eUser);
+			{
+				GET_PLAYER(eUser).updateTradeRoutes();
+				refreshFeatureAttitude(eUser, &kPlot);
+			}
+			announce(gDLL->getText("TXT_KEY_PORTAL_APPEARED"), &kPlot, eUser);
 		}
+		// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 		return;
 	}
 	int const iPortal = findPortal(kPlot.getX(), kPlot.getY());
@@ -282,10 +299,32 @@ void PortalNetwork::featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature,
 	if (kOldPortal.eUser != NO_PLAYER)
 	{
 		if (kOldPortal.eStatus == PORTAL_ACTIVE)
+		{
+			// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 			GET_PLAYER(kOldPortal.eUser).updateTradeRoutes();
+			refreshFeatureAttitude(kOldPortal.eUser, NULL);
+			// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+		}
 		announce(gDLL->getText("TXT_KEY_PORTAL_FADED"), &kPlot, kOldPortal.eUser, false);
 	}
 }
+
+// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+void PortalNetwork::refreshFeatureAttitude(PlayerTypes eUser, CvPlot const* pAddedPlot) const
+{
+	if (m_bUpdatingScheduledLinks || !isSourcePresent() || !GC.getGame().isFinalInitialized())
+		return;
+	if (pAddedPlot != NULL && !isLinked(*pAddedPlot, eUser))
+		return;
+	// The removed feature is already gone. Refresh when no other live link
+	// remains, even if the removed scheduled link was temporarily blocked.
+	if (countActiveLinks(eUser) != (pAddedPlot != NULL ? 1 : 0))
+		return;
+	bool abLinkChanged[MAX_PLAYERS] = {};
+	abLinkChanged[eUser] = true;
+	refreshAttitudes(abLinkChanged);
+}
+// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 
 // Called by CvUnit::setXY when a unit has moved onto a portal feature
 void PortalNetwork::unitEntered(CvUnit& kUnit, CvPlot const& kPlot)

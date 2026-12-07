@@ -23,12 +23,36 @@ enum PortalStatus { PORTAL_DORMANT, PORTAL_ACTIVE };
 enum PortalWorldTypes { NO_PORTALWORLD = -1, WORLD };
 int rngCalls;
 int SyncRandNum(int) { ++rngCalls; return 0; }
-bool SyncRandSuccess1000(int n) { if (n > 0) ++rngCalls; return false; }
+// <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+bool SyncRandSuccess1000(int n) {
+    if (n > 0)
+        ++rngCalls;
+    return n == 1000;
+}
+// </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
 int range(int n, int low, int high) { return std::max(low, std::min(n, high)); }
 // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 enum { MAJOR_CIV };
 struct CvUnit {};
-struct CvPlot {};
+// <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+enum FeatureTypes { NO_FEATURE = -1, MIST };
+struct CvPlot {
+    FeatureTypes feature;
+    int x;
+    PlayerTypes owner;
+    bool blocked;
+    int getX() const { return x; }
+    int getY() const { return 0; }
+};
+struct CvFeatureInfo {
+    bool isPortal() const { return true; }
+};
+struct Engine {
+    char const* getText(char const* key) const { return key; }
+} engine;
+Engine* const gDLL = &engine;
+#define FErrorMsg(message) assert(false)
+// </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
 // <XANA 12-07-2026: ChatGPT refresh Portal trade without reselecting partners>
 struct CvCity {
     int yieldRefreshes;
@@ -103,7 +127,10 @@ struct PlayerAIIter : PlayerIter<status> {};
 // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 struct CvPortalWorldInfo {
     enum Field { FluctuationStep, FluctuationMin, FluctuationMax, ArrivalProb };
-    int get(Field) const { return 0; }
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    int arrivalProbability;
+    int get(Field field) const { return field == ArrivalProb ? arrivalProbability : 0; }
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
 };
 struct CvPortalLeaderInfo {
     enum Field { Source, UserAttitude };
@@ -116,8 +143,10 @@ struct Game {
     bool isFinalInitialized() const { return finalized; }
 };
 struct Map {
-    CvPlot plot;
-    CvPlot const& getPlot(int, int) const { return plot; }
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    CvPlot plots[3];
+    CvPlot const& getPlot(int x, int) const { return plots[x]; }
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
 };
 struct Globals {
     bool requireSource;
@@ -129,6 +158,9 @@ struct Globals {
     Game const& getGame() const { return game; }
     Map const& getMap() const { return map; }
     CvPortalWorldInfo const& getInfo(PortalWorldTypes) const { return world; }
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    CvFeatureInfo getInfo(FeatureTypes) const { return CvFeatureInfo(); }
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
 } GC;
 struct PortalNetwork {
     struct Portal {
@@ -158,6 +190,27 @@ struct PortalNetwork {
     void refreshAttitudes(bool const* = NULL) const;
     // </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     // </XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    bool m_bUpdatingScheduledLinks;
+    bool simulateFeatureCallbacks;
+    int arrivalFeatureRemovals;
+    void refreshFeatureAttitude(PlayerTypes, CvPlot const*) const;
+    void featureChanged(CvPlot&, FeatureTypes, FeatureTypes);
+    int findPortal(int, int) const;
+    Portal const* getPortal(CvPlot const&) const;
+    bool isLinked(CvPlot const&, PlayerTypes) const;
+    void addPortal(CvPlot const& plot) {
+        Portal portal = { PORTAL_DORMANT, plot.owner, true, plot.x, 0, WORLD, 0, 0 };
+        updateLink(portal);
+        m_portals.push_back(portal);
+    }
+    void changePlotFeature(CvPlot& plot, FeatureTypes feature) {
+        FeatureTypes const old = plot.feature;
+        plot.feature = feature;
+        featureChanged(plot, old, feature);
+    }
+    void announce(char const*, CvPlot const*, PlayerTypes, bool = true) const {}
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     bool isSourcePresent() const { return m_bSourceAvailable; }
     CvPortalLeaderInfo const* getLeaderInfo(LeaderHeadTypes leader) const {
         // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
@@ -174,18 +227,35 @@ struct PortalNetwork {
     // <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     void fadeRandomPortal() {
         ++fades;
+        // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+        if (simulateFeatureCallbacks) {
+            changePlotFeature(GC.map.plots[m_portals.front().iX], NO_FEATURE);
+            return;
+        }
+        // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
         if (!m_portals.empty())
             m_portals.erase(m_portals.begin());
     }
     int getNumPortals() const { return static_cast<int>(m_portals.size()); }
     int countActiveLinks(PlayerTypes) const;
     void removePortal(CvPlot const&) { ++fades; }
-    void doArrival(Portal const&) { assert(false); }
-    static int scaleProb(int n) { return n; }
-    CvCity const* getActiveManagingCity(Portal const& portal, CvPlot const&, PlayerTypes) const {
-        static CvCity city = {};
-        return portal.connected ? &city : NULL;
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    void doArrival(Portal const& portal) {
+        assert(simulateFeatureCallbacks);
+        ++arrivalFeatureRemovals;
+        changePlotFeature(GC.map.plots[portal.iX], NO_FEATURE);
     }
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    static int scaleProb(int n) { return n; }
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    CvCity const* getActiveManagingCity(Portal const& portal, CvPlot const& plot,
+            PlayerTypes owner) const {
+        static CvCity city = {};
+        return portal.connected && plot.feature == MIST && !plot.blocked &&
+                portal.eStatus == PORTAL_ACTIVE && portal.eUser == owner && plot.owner == owner ?
+                &city : NULL;
+    }
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     void updateLink(Portal& portal) const {
         portal.eStatus = isSourcePresent() && portal.connected ? PORTAL_ACTIVE : PORTAL_DORMANT;
     }
@@ -194,6 +264,68 @@ struct PortalNetwork {
 '''
 
 DRIVER = r'''
+// <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+void checkFeatureChanges() {
+    PortalNetwork network = PortalNetwork();
+    network.reset();
+    network.init();
+    network.simulateFeatureCallbacks = true;
+    CvPlot& first = GC.map.plots[0];
+    CvPlot& second = GC.map.plots[1];
+    first.feature = second.feature = NO_FEATURE;
+    second.owner = THIRD;
+    CvPlayer& observer = players[FIRST];
+
+    network.changePlotFeature(first, MIST);
+    network.changePlotFeature(first, NO_FEATURE);
+    assert(observer.targetRefreshes[THIRD] == 0); // Game initialization.
+
+    GC.game.finalized = true;
+    network.m_eCalibrateNext = SECOND; // Calibration and the link owner differ.
+    network.changePlotFeature(first, MIST);
+    assert(network.countActiveLinks(THIRD) == 1 && observer.targetRefreshes[THIRD] == 1);
+    assert(players[THIRD].tradeRefreshes == 3 && players[SECOND].tradeRefreshes == 0);
+    network.changePlotFeature(second, MIST);
+    assert(network.countActiveLinks(THIRD) == 2 && observer.targetRefreshes[THIRD] == 1);
+    network.changePlotFeature(first, NO_FEATURE);
+    assert(network.countActiveLinks(THIRD) == 1 && observer.targetRefreshes[THIRD] == 1);
+    network.changePlotFeature(second, NO_FEATURE);
+    assert(network.countActiveLinks(THIRD) == 0 && observer.targetRefreshes[THIRD] == 2);
+    assert(players[THIRD].tradeRefreshes == 6 && players[SECOND].tradeRefreshes == 0);
+
+    network.changePlotFeature(first, MIST);
+    first.blocked = true;
+    network.changePlotFeature(first, NO_FEATURE);
+    assert(observer.targetRefreshes[THIRD] == 4);
+    first.blocked = false;
+    network.changePlotFeature(first, MIST);
+    first.owner = SECOND;
+    network.changePlotFeature(first, NO_FEATURE);
+    assert(observer.targetRefreshes[THIRD] == 6 && observer.targetRefreshes[SECOND] == 0);
+    first.owner = THIRD;
+
+    network.m_bSourceAvailable = false;
+    network.changePlotFeature(first, MIST);
+    network.changePlotFeature(first, NO_FEATURE);
+    assert(observer.targetRefreshes[THIRD] == 6);
+    network.m_bSourceAvailable = true;
+    network.changePlotFeature(first, MIST);
+    network.changePlotFeature(second, MIST);
+    network.m_portals[1].eStatus = PORTAL_DORMANT;
+    players[FIRST].cities -= 1; // A scheduled fade replaces a live link.
+    network.doTurn();
+    assert(first.feature == NO_FEATURE && second.feature == MIST);
+    assert(network.countActiveLinks(THIRD) == 1 && observer.targetRefreshes[THIRD] == 7);
+
+    network.m_bSourcePresent = network.m_bSourceAvailable = false;
+    GC.world.arrivalProbability = 1000;
+    network.doTurn(); // Arrivals can mutate features after the source refresh.
+    assert(network.arrivalFeatureRemovals == 1 && network.countActiveLinks(THIRD) == 0);
+    assert(observer.targetRefreshes[THIRD] == 9 && observer.targetRefreshes[SECOND] == 1);
+    assert(observer.worstEnemyRefreshes == 0 && rngCalls == 1);
+}
+// </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     GC.requireSource = std::strcmp(argv[1], "optional") != 0;
@@ -208,6 +340,15 @@ int main(int argc, char** argv) {
     players[THIRD].id = THIRD;
     players[THIRD].leader = ORDINARY;
     players[THIRD].alive = true;
+    // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    CvPlot const plots[] = { { MIST, 0, THIRD, false }, { MIST, 1, SECOND, false },
+            { MIST, 2, SECOND, false } };
+    std::copy(plots, plots + 3, GC.map.plots);
+    if (std::strcmp(argv[1], "features") == 0) {
+        checkFeatureChanges();
+        return 0;
+    }
+    // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     CvCity managingCity = { 0 };
     CvCity sharedCity = { 0 };
@@ -261,7 +402,9 @@ int main(int argc, char** argv) {
         GC.game.finalized = true;
         players[FIRST].alive = true;
         players[SECOND].leader = SOURCE_TWO;
-        PortalNetwork::Portal const newlyConnected = { PORTAL_DORMANT, SECOND, true, 0, 0, WORLD, 0, 0 };
+        // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+        PortalNetwork::Portal newlyConnected = { PORTAL_DORMANT, SECOND, true, 1, 0, WORLD, 0, 0 };
+        // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
         network.m_portals.push_back(newlyConnected);
         network.doTurn();
         assert(players[FIRST].targetRefreshes[SECOND] == 1);
@@ -270,6 +413,9 @@ int main(int argc, char** argv) {
         assert(players[FIRST].worstEnemyRefreshes == 0 && rngCalls == 0);
         network.doTurn();
         assert(players[FIRST].targetRefreshes[SECOND] == 1);
+        // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+        newlyConnected.iX = 2;
+        // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
         network.m_portals.push_back(newlyConnected);
         network.doTurn(); // An additional link makes no difference to attitude.
         assert(players[FIRST].targetRefreshes[SECOND] == 1);
@@ -343,6 +489,14 @@ def main():
     definitions.extend(section(code, signature) for signature in (
         'void PortalNetwork::doTurn()', 'int PortalNetwork::countActiveLinks('))
     # </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
+    # <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    definitions.extend(section(code, signature) for signature in (
+        'void PortalNetwork::featureChanged(', 'int PortalNetwork::findPortal(',
+        'PortalNetwork::Portal const* PortalNetwork::getPortal(', 'bool PortalNetwork::isLinked('))
+    signature = 'void PortalNetwork::refreshFeatureAttitude('
+    if signature in code:
+        definitions.append(section(code, signature))
+    # </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     entry = section(code, 'void PortalNetwork::unitEntered(')
     definitions.append(entry[:entry.index('\n\tint const iPortal')] +
                        '\n\t(void)kUnit; (void)kPlot; ++entries;\n}')
@@ -354,10 +508,14 @@ def main():
                         '-Wextra', '-Werror', '-fno-exceptions', '-fsanitize=undefined',
                         '-fno-sanitize-recover=all', str(cpp), '-o', str(executable)],
                        check=True)
-        for mode in ('required', 'optional'):
+        # <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+        for mode in ('required', 'optional', 'features'):
             subprocess.run([str(executable), mode], check=True)
+        # </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     # <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
-    print('PASS: source loss, trade cache, load gate, reactivation and scheduled link diplomacy')
+    # <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    print('PASS: source loss, trade cache, load gate, reactivation and scheduled/direct link diplomacy')
+    # </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     # </XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
 
 

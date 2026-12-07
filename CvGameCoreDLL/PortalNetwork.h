@@ -168,6 +168,10 @@ private:
 	// Not saved; only set while spawnPortal places a feature.
 	PlayerTypes m_eCalibrateNext;
 	mutable std::vector<PortalLeaderTypes> m_aeLeaderInfo; // cache; by LeaderHeadTypes
+	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
+	bool m_bUpdatingScheduledLinks; // Transient state for the scheduled Portal tick.
+	void refreshFeatureAttitude(PlayerTypes eUser, CvPlot const* pAddedPlot) const;
+	// </XANA 12-07-2026: ChatGPT refresh attitudes after Portal feature changes>
 
 	int findPortal(int iX, int iY) const;
 	void addPortal(CvPlot const& kPlot);
