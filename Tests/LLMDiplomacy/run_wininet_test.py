@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual WinINet transport against a loopback OpenAI-style stub."""
 import argparse
+from collections import deque
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
@@ -24,7 +25,8 @@ def response(content):
 
 class StubHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
-        pass
+        if getattr(self.server, 'show_requests', False):
+            super().log_message(*args)
 
     def do_GET(self):
         self.server.requests.append((self.path, {}, b''))
@@ -120,15 +122,34 @@ def run_fixture(executable, launcher, test_alias):
             thread.join()
 
 
+def serve_for_game(port):
+    with HTTPServer(('127.0.0.1', port), StubHandler) as server:
+        server.requests = deque(maxlen=1)
+        server.show_requests = True
+        server.scenario = (200, response('Welcome to our court, traveler.'), None)
+        print('Listening on http://127.0.0.1:{}{} (Ctrl+C to stop)'.format(server.server_port, PATH), flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--exe', type=Path, help='reuse a compiled wininet_test.exe')
     source.add_argument('--compiler', help='cl (default on Windows) or a MinGW C++ compiler')
+    source.add_argument('--serve-only', action='store_true', help='run a loopback mock for the game; do not build a client')
+    parser.add_argument('--port', type=int, default=8080, help='loopback port for --serve-only (default 8080)')
     parser.add_argument('--launcher', help='optional launcher, for example wine')
     parser.add_argument('--hosts-file-alias', action='store_true',
                         help='also test {} when mapped to 127.0.0.1'.format(LOOPBACK_ALIAS))
     args = parser.parse_args()
+    if args.serve_only:
+        if not 0 <= args.port <= 65535:
+            parser.error('--port must be between 0 and 65535')
+        serve_for_game(args.port)
+        return
     if not (args.exe or args.compiler or os.name == 'nt'):
         parser.error('use a Windows Developer Command Prompt or supply a Windows compiler and launcher')
     if args.hosts_file_alias:

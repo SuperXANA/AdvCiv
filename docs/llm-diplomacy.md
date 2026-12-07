@@ -61,10 +61,15 @@ See the [LLM diplomacy test instructions](../Tests/LLMDiplomacy/README.md) for
 the C++03 and Windows WinINet tests. The Windows transport test uses a
 loopback mock and does not need a model, API key or paid endpoint.
 
-For an in-game check, point the game to a local test server that returns
-HTTP 200 and a short string in `choices[0].message.content`, for example
-`{"choices":[{"message":{"content":"Welcome to our court, traveler."}}]}`.
-Check that the server received the configured model and a `messages` array,
-and that the next eligible conversation can display the test line. Stop the
-server or set `LLM_DIPLOMACY_ENABLED` to `0` and check that diplomacy still
-shows the original XML.
+For an in-game check without a model or compiler, run this on the same machine
+as the game with Python 3.8 or later:
+
+```text
+python Tests/LLMDiplomacy/run_wininet_test.py --serve-only
+```
+
+With the default XML, watch for a `POST /v1/chat/completions` in the console.
+The next eligible conversation can display "Welcome to our court, traveler."
+Use `--port` if 8080 is in use and set the same port in XML. Stop the server
+or set `LLM_DIPLOMACY_ENABLED` to `0` and check that diplomacy still shows the
+original XML.
