@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Regression tests for comments that contain literal XML examples."""
+# XANA: 12-07-2026 Exercise CDATA in leader XML migration (ChatGPT)
+"""Regression tests for comments and CDATA that contain literal XML examples."""
+# XANA: 12-07-2026 Exercise CDATA in leader XML migration (ChatGPT)
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -81,6 +83,31 @@ class MigrationComments(unittest.TestCase):
                      for e in ET.fromstring(variants).findall("./LeaderPersonalityInfos/LeaderPersonalityInfo")],
                     [("LEADERPERSONALITY_REAL", "8"), ("LEADERPERSONALITY_NEXT", "6")])
     # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
+
+    # XANA: 12-07-2026 Exercise CDATA in leader XML migration (ChatGPT)
+    def test_cdata_preserves_literal_markup_in_leader_text(self):
+        description = "<Description><![CDATA[Example </LeaderHeadInfo>\n<Personalities>]]></Description>"
+        sample = LEADERS.replace("<iBasePeaceWeight>8", description + "\n            <iBasePeaceWeight>8")
+        leaders, variants, count, moved = convert(sample)
+        self.assertEqual((count, moved), (1, 1))
+        self.assertIn(description, leaders)
+        self.assertEqual(ET.fromstring(leaders).findtext(".//Description"),
+                         "Example </LeaderHeadInfo>\n<Personalities>")
+        self.assertEqual(ET.fromstring(variants).findtext(".//Type"), "LEADERPERSONALITY_REAL")
+
+    def test_cdata_type_supplies_variant_key_and_moved_text_stays_literal(self):
+        leader_type = "<Type><![CDATA[LEADER_REAL]]></Type>"
+        peace_weight = "<iBasePeaceWeight><![CDATA[8]]></iBasePeaceWeight>"
+        sample = LEADERS.replace("<Type>LEADER_REAL</Type>", leader_type)
+        sample = sample.replace("<iBasePeaceWeight>8</iBasePeaceWeight>", peace_weight)
+        leaders, variants, count, moved = convert(sample)
+        self.assertEqual((count, moved), (1, 1))
+        self.assertIn(leader_type, leaders)
+        self.assertIn(peace_weight, variants)
+        self.assertEqual(ET.fromstring(leaders).findtext(".//PersonalityType"), "LEADERPERSONALITY_REAL")
+        self.assertEqual(ET.fromstring(variants).findtext(".//Type"), "LEADERPERSONALITY_REAL")
+        self.assertEqual(ET.fromstring(variants).findtext(".//iBasePeaceWeight"), "8")
+    # XANA: 12-07-2026 Exercise CDATA in leader XML migration (ChatGPT)
 
 
 if __name__ == "__main__":

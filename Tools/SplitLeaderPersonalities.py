@@ -43,7 +43,9 @@ LEADER_ELEMENTS = frozenset((
 # (the schema expects it right after ArtDefineTag).
 INSERT_AFTER = ("ArtDefineTag", "Civilopedia", "Description", "Type")
 
-TOKEN = re.compile(r"<!--.*?-->|<\?.*?\?>|<[^>]*>", re.S)
+# XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
+TOKEN = re.compile(r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<[^>]*>", re.S)
+# XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
 TAG_NAME = re.compile(r"</?\s*([\w:.-]+)")
 
 PERSONALITY_FILE_COMMENT = """\
@@ -83,8 +85,17 @@ class Block(object):
 
     def leader_type(self):
         text = self.child_text("Type")
-        type_xml = TOKEN.sub(lambda m: "" if m.group(0).startswith("<!--")
-                             else m.group(0), text or "")
+        # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
+        def type_token(match):
+            token = match.group(0)
+            if token.startswith("<!--"):
+                return ""
+            if token.startswith("<![CDATA["):
+                return token[len("<![CDATA["):-len("]]>")]
+            return token
+
+        type_xml = TOKEN.sub(type_token, text or "")
+        # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
         m = re.search(r"<Type>\s*([^<\s]+)\s*</Type>", type_xml)
         if not m:
             fail("LeaderHeadInfo without a Type near offset %d" % self.start)
@@ -113,8 +124,10 @@ def parse(text):
     child = None  # (name, start offset) of the block child being scanned
     children = []  # (name, start, end) of the current block's children
     for start, end, tok in tokens:
-        if tok.startswith("<!--") or tok.startswith("<?"):
+        # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
+        if tok.startswith(("<!--", "<?", "<![CDATA[")):
             continue
+        # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
         name = TAG_NAME.match(tok).group(1)
         closing = tok.startswith("</")
         selfclosing = tok.endswith("/>")
