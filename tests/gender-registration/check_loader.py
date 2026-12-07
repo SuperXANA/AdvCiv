@@ -1,3 +1,4 @@
+# XANA: 12-07-2026 Exercise leader gender XML loading (ChatGPT)
 """Exercise gender-specific statements from the leader XML reader."""
 
 import argparse
@@ -307,3 +308,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# XANA: 12-07-2026 Exercise leader gender XML loading (ChatGPT)
