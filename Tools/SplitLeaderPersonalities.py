@@ -105,18 +105,21 @@ class Block(object):
 def parse(text):
     """Returns the list of LeaderHeadInfo Blocks in text."""
     tokens = [(m.start(), m.end(), m.group(0)) for m in TOKEN.finditer(text)]
-    comments = [(s, e) for s, e, t in tokens if t.startswith("<!--")]
+    # XANA: 12-07-2026 Keep multiline XML tokens intact during leader migration (ChatGPT)
+    opaque_prefixes = ("<!--", "<?", "<![CDATA[")
+    opaque_spans = [(start, end) for start, end, token in tokens
+                    if token.startswith(opaque_prefixes)]
 
     def line_end(pos):
-        """Offset just past the line that pos is on - without cutting a
-        comment that begins on that line in half."""
+        """Offset past the current line, keeping multiline XML tokens whole."""
         while True:
             nl = text.find("\n", pos)
             bound = len(text) if nl < 0 else nl + 1
-            inside = [e for s, e in comments if s < bound < e]
+            inside = [end for start, end in opaque_spans if start < bound < end]
             if not inside:
                 return bound
             pos = inside[0]
+    # XANA: 12-07-2026 Keep multiline XML tokens intact during leader migration (ChatGPT)
 
     blocks = []
     stack = []  # names of the open elements
@@ -125,8 +128,10 @@ def parse(text):
     children = []  # (name, start, end) of the current block's children
     for start, end, tok in tokens:
         # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
-        if tok.startswith(("<!--", "<?", "<![CDATA[")):
+        # XANA: 12-07-2026 Reuse the multiline token prefixes during leader migration (ChatGPT)
+        if tok.startswith(opaque_prefixes):
             continue
+        # XANA: 12-07-2026 Reuse the multiline token prefixes during leader migration (ChatGPT)
         # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
         name = TAG_NAME.match(tok).group(1)
         closing = tok.startswith("</")

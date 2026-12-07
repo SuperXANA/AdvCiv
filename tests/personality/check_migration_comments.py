@@ -109,6 +109,25 @@ class MigrationComments(unittest.TestCase):
         self.assertEqual(ET.fromstring(variants).findtext(".//iBasePeaceWeight"), "8")
     # XANA: 12-07-2026 Exercise CDATA in leader XML migration (ChatGPT)
 
+    # XANA: 12-07-2026 Exercise multiline token boundaries in leader XML migration (ChatGPT)
+    def test_multiline_tokens_stay_with_moved_element(self):
+        field = "<iBasePeaceWeight>8</iBasePeaceWeight>"
+        for token in ("<?editor metadata\n                retained verbatim?>",
+                      "<![CDATA[\n                ]]>"):
+            with self.subTest(token=token):
+                sample = LEADERS.replace(
+                    field, field + " " + token + "\n"
+                    "            <FavoriteCivic>NONE</FavoriteCivic>")
+                ET.fromstring(sample)
+
+                leaders, variants, count, moved = convert(sample)
+                self.assertEqual((count, moved), (1, 1))
+                self.assertEqual(ET.fromstring(variants).findtext(".//iBasePeaceWeight"), "8")
+                self.assertEqual(ET.fromstring(leaders).findtext(".//FavoriteCivic"), "NONE")
+                self.assertIn(token, variants)
+                self.assertNotIn(token, leaders)
+    # XANA: 12-07-2026 Exercise multiline token boundaries in leader XML migration (ChatGPT)
+
 
 if __name__ == "__main__":
     unittest.main()
