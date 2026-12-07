@@ -21889,6 +21889,11 @@ void CvPlayerAI::AI_proposeWarTrade(PlayerTypes eHireling)
 				{
 					iBestValue = iValue;
 					eBestTarget = kTarget.getID();
+					// <XANA 12-07-2026: ChatGPT restore baseline war trade price>
+					// <advc.104o> Moved up (as in SAS)
+					iBestTeamPrice = kOurTeam.AI_declareWarTradeVal(
+							eBestTarget, kHireling.getTeam()); // </advc.104o>
+					// </XANA 12-07-2026: ChatGPT restore baseline war trade price>
 				}
 			}
 		}
