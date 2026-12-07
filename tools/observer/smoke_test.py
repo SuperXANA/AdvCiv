@@ -330,6 +330,15 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None, operator_in
             if kind in ("advance", "reload"):
                 samples = [(index, item) for index, item in samples
                            if (item["game_session"]["id"] == baseline["game_session"]["id"]) == (kind == "advance")]
+            # XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT)
+            world_changed = False
+            if kind == "advance":
+                world_id = baseline["game_session"]["world_instance"]["id"].lower()
+                world_samples = [(index, item) for index, item in samples
+                                 if item["game_session"]["world_instance"]["id"].lower() == world_id]
+                world_changed = len(world_samples) != len(samples)
+                samples = world_samples
+            # XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT)
             # XANA: 2026-12-06 ObserverMCP - match the advanced turn, not a trailing baseline frame
             reference_samples = samples
             if kind == "advance":
@@ -342,7 +351,9 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None, operator_in
                     and event["connection_id"] == connection]
             ready = bool(eofs) if kind == "shutdown" else (len(samples) >= stage.get("min_snapshots", 1) and bool(matched))
             # XANA: 2026-12-06 ObserverMCP - advanced turn reference end
-            if ready or capture.fatal or (tunnel is not None and tunnel.poll() is not None) or time.monotonic() >= deadline:
+            # XANA: 12-07-2026 Observer finish advance on a confirmed world change (ChatGPT)
+            if world_changed or ready or capture.fatal or (tunnel is not None and tunnel.poll() is not None) or time.monotonic() >= deadline:
+                # XANA: 12-07-2026 Observer finish advance on a confirmed world change (ChatGPT)
                 # XANA: 2026-12-06 ObserverMCP - freeze one checkpoint evidence window
                 total_new = capture.total - cursor
                 # XANA: 2026-12-06 ObserverMCP - freeze one checkpoint evidence window end
@@ -361,9 +372,15 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None, operator_in
         check(checks, name + ".evidence_window", "not_run",
               "more than 512 snapshots arrived during checkpoint; inspect disk journals or shorten the action",
               **common)
+    # XANA: 12-07-2026 Observer explain collection ended by world replacement (ChatGPT)
+    collection_reason = "no qualifying snapshots before deadline; verify opt-in, gameplay and forwarding"
+    if samples:
+        collection_reason = "snapshots received after checkpoint"
+    elif world_changed:
+        collection_reason = "world changed before any qualifying advance snapshots arrived"
     check(checks, name + ".collection", "passed" if len(samples) >= stage.get("min_snapshots", 1) else "failed",
-          "snapshots received after checkpoint" if samples else "no qualifying snapshots before deadline; verify opt-in, gameplay and forwarding",
-          qualifying_snapshots=len(samples), total_new_snapshots=total_new, **common)
+          collection_reason, qualifying_snapshots=len(samples), total_new_snapshots=total_new, **common)
+    # XANA: 12-07-2026 Observer explain collection ended by world replacement (ChatGPT)
     # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint count end
     if samples:
         check(checks, name + ".python_types", "passed", "existing Receiver returned exact-schema dictionaries with real integers and text",
@@ -387,15 +404,23 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None, operator_in
         turns = [baseline["game_session"]["world_instance"]["state"]["game_turn"]]
         turns += [item["game_session"]["world_instance"]["state"]["game_turn"] for _, item in samples]
         progressed = any(turn > turns[0] for turn in turns[1:]) and all(a <= b for a, b in zip(turns, turns[1:]))
-        check(checks, name + ".turn_advance", "not_run" if overflow else ("passed" if progressed else ("failed" if samples else "not_run")),
-              "nondecreasing turns with advancement in the baseline session" if progressed else "no qualifying uninterrupted turn advancement",
-              baseline=baseline, observed_turns=turns[1:], **common)
+        # XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT)
+        if world_changed:
+            check(checks, name + ".turn_advance", "failed", "world changed during advance",
+                  baseline=baseline, observed_turns=turns[1:], **common)
+        else:
+            check(checks, name + ".turn_advance", "not_run" if overflow else ("passed" if progressed else ("failed" if samples else "not_run")),
+                  "nondecreasing turns with advancement in the baseline world" if progressed else "no qualifying uninterrupted turn advancement",
+                  baseline=baseline, observed_turns=turns[1:], **common)
+        # XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT)
         # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint session window
         changed_session = any(item["game_session"]["id"] != baseline["game_session"]["id"]
                               for _, item in window)
         # XANA: 2026-12-06 ObserverMCP - use the frozen checkpoint session window end
-        check(checks, name + ".same_session", "failed" if changed_session else ("not_run" if overflow else ("passed" if samples else "not_run")),
+        # XANA: 12-07-2026 Observer report session evidence across worlds (ChatGPT)
+        check(checks, name + ".same_session", "failed" if changed_session else ("not_run" if overflow else ("passed" if window else "not_run")),
               "session changed during advance" if changed_session else "advance session continuity", **common)
+        # XANA: 12-07-2026 Observer report session evidence across worlds (ChatGPT)
     if kind == "reload":
         check(checks, name + ".session_change", "passed" if samples else "failed",
               "new session after externally reported reload" if samples else "new reload session was not observed",

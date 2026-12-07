@@ -170,6 +170,11 @@ For a complete manual scenario:
    baseline turn. A late-arriving frame from the baseline turn can count
    toward collection but cannot satisfy the reference.
    <!-- XANA: 2026-12-06 ObserverMCP - advance reference matching end -->
+   <!-- XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT) -->
+   Advance evidence comes from the baseline world instance. If a replacement
+   world appears within the same session during the checkpoint, the turn
+   advance check fails, including when the regenerated map repeats the seed.
+   <!-- XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT) -->
 3. At the reload stage, reload the earlier saved game. Confirm the operation
    completed and independently check the loaded turn. Include the action flag:
 

@@ -280,6 +280,30 @@ class SmokeRunnerTests(unittest.TestCase):
         self.assertEqual(statuses(result)["advance.turn_advance"], "failed")
         self.assertEqual(result["exit_code"], 1)
 
+    # XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT)
+    def test_regenerated_world_cannot_satisfy_advance(self):
+        def hook(item, capture, checkpoint):
+            if item["kind"] == "observe":
+                self.producer.connect(capture)
+                self.producer.send(capture, frame(), expected_count=1)
+            else:
+                replacement = snapshot(2, turn=43)
+                world = replacement["game_session"]["world_instance"]
+                world.update(id="89abcdef-00000002", sequence=2)
+                state(replacement)["capture_id"] = 2
+                data = (json.dumps(replacement, separators=(",", ":")) + "\n").encode("ascii")
+                self.producer.send(capture, data, expected_count=2)
+
+        result = self.run_plan([stage(), stage("advance", "advance", timeout=0.1,
+                                              expected_turn=43)], hook)
+        checks = statuses(result)
+        self.assertEqual(checks["advance.collection"], "failed")
+        self.assertEqual(checks["advance.expected_turn"], "not_run")
+        self.assertEqual(checks["advance.turn_advance"], "failed")
+        self.assertEqual(checks["advance.same_session"], "passed")
+        self.assertEqual(result["exit_code"], 1)
+    # XANA: 12-07-2026 Observer advance must stay in the baseline world (ChatGPT)
+
     # XANA: 2026-12-06 ObserverMCP - stale advance reference regression
     def test_trailing_baseline_frame_cannot_match_advanced_turn(self):
         def player_frame(identifier, capture_id, turn, index):
