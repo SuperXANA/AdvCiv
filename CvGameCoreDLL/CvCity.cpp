@@ -3078,13 +3078,18 @@ void CvCity::processBuilding(BuildingTypes eBuilding, int iChange, bool bObsolet
 					}
 					else setHasCorporation(eMinorCorporation, true, true);
 					ReligionTypes eMinorReligion = kHybridOrg.getTriggerReligion();
+					// XANA: 12-07-2026 Check prior city membership before granting joining happiness (ChatGPT)
+					bool const bHadMinorReligion = isHasReligion(eMinorReligion);
+					// XANA: 12-07-2026 Check prior city membership before granting joining happiness (ChatGPT)
 					if (!kGame.isReligionSlotTaken(eMinorReligion))
 					{
 						kOwner.foundReligion(eMinorReligion, eMinorReligion, true);
 					}
 					else setHasReligion(eMinorReligion, true, true);
-					
-					setCityChangesDueToMinorReligionJoining(eHybridOrganization);
+					// XANA: 12-07-2026 Only grant happiness when the religion joins this city (ChatGPT)
+					if (!bHadMinorReligion && isHasReligion(eMinorReligion))
+						setCityChangesDueToMinorReligionJoining(eHybridOrganization);
+					// XANA: 12-07-2026 Only grant happiness when the religion joins this city (ChatGPT)
 				}
 			}
 			// XANA: 06-27-2026 Unique Civics and Religions

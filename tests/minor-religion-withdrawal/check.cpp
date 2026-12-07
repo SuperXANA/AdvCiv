@@ -13,9 +13,16 @@ int const MAX_INT = INT_MAX;
 #define FOR_EACH_ENUM(Name) for (int eLoop##Name = 0; eLoop##Name < 1; ++eLoop##Name)
 enum HybridOrganizationTypes { HYBRID_ZERO, HYBRID_ONE, HYBRID_DISABLED };
 
+// XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+enum ReligionTypes { MINOR_RELIGION };
+// XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+
 struct CvHybridOrganizationInfo {
     int duration;
     int getWithdrawalUnhappinessTurns() const { return duration; }
+    // XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+    ReligionTypes getTriggerReligion() const { return MINOR_RELIGION; }
+    // XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
 };
 struct Info {
     int getHappyBonus() const { return 0; }
@@ -60,13 +67,35 @@ struct CvCity {
     int dirtyCalls;
     int pendingReligion;
     int observedAnger;
+    // XANA: 12-07-2026 Initialize the fixture's religion membership (ChatGPT)
     CvCity() : immune(false), otherAnger(0), dirtyCalls(0),
-               pendingReligion(-1), observedAnger(0) { @INITIALIZATION@ }
+               pendingReligion(-1), observedAnger(0), hasMinorReligion(false) { @INITIALIZATION@ }
+    // XANA: 12-07-2026 Initialize the fixture's religion membership (ChatGPT)
     void AI_setAssignWorkDirty(bool dirty) { assert(dirty); ++dirtyCalls; }
     int unhappyLevel(int iExtra = 0) const;
     int happyLevel() const;
     void setCityChangesDueToMinorReligionJoining(HybridOrganizationTypes);
     void setCityChangesDueToMinorReligionLeaving(HybridOrganizationTypes);
+    // XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+    bool hasMinorReligion;
+    bool isHasReligion(ReligionTypes) const { return hasMinorReligion; }
+    void setHasReligion(ReligionTypes, bool value, bool) { hasMinorReligion = value; }
+    void buildingJoin(bool slotTaken, CvCity& foundingCity) {
+        struct Game {
+            bool taken;
+            bool isReligionSlotTaken(ReligionTypes) const { return taken; }
+        } kGame = {slotTaken};
+        struct Owner {
+            CvCity& destination;
+            void foundReligion(ReligionTypes religion, ReligionTypes, bool) {
+                destination.setHasReligion(religion, true, true);
+            }
+        } kOwner = {foundingCity};
+        HybridOrganizationTypes const eHybridOrganization = HYBRID_ONE;
+        CvHybridOrganizationInfo const& kHybridOrg = GC.getInfo(eHybridOrganization);
+        @BUILDING_JOIN@
+    }
+    // XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
     void doProduction(bool) { observedAnger = unhappyLevel(); }
     void doDecay() {}
     void doReligion() {
@@ -157,6 +186,17 @@ int main(int argc, char** argv) {
     GC.hybrid[HYBRID_ZERO].duration = 1;
     GC.hybrid[HYBRID_ONE].duration = 4;
     GC.hybrid[HYBRID_DISABLED].duration = 0;
+    // XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+    for (int scenario = 0; scenario < 4; ++scenario) {
+        CvCity city;
+        CvCity other;
+        city.hasMinorReligion = scenario == 3;
+        city.buildingJoin(scenario >= 2, scenario == 0 ? other : city);
+        assert(other.hasMinorReligion == (scenario == 0));
+        assert(city.hasMinorReligion == (scenario != 0));
+        assert(city.getHappinessTimer() == (scenario == 1 || scenario == 2 ? 4 : 0));
+    }
+    // XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
     int lifecycleCases = 0, streamCases = 0, boundsCases = 0;
     for (int duration = 1; duration <= 6; ++duration) {
         GC.hybrid[HYBRID_ZERO].duration = duration;

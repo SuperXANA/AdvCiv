@@ -36,6 +36,11 @@ def through(source, start, end):
 
 constructor = method(city, 'CvCity::CvCity()')
 turn = method(city, 'void CvCity::doTurn()')
+building = method(city, 'void CvCity::processBuilding(')
+# XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+building_join_start = building.index('ReligionTypes eMinorReligion =')
+building_join_end = building.index('\n\t\t\t\t}', building_join_start)
+# XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
 reader = method(city, 'void CvCity::read(')
 writer = method(city, 'void CvCity::write(')
 members = ['m_iHurryAngerTimer', 'm_iConscriptAngerTimer',
@@ -69,6 +74,9 @@ values = {
     'INITIALIZATION': '\n'.join(re.search(r'\b' + name + r' = 0;', constructor).group()
                                for name in members),
     'TURN': turn_slice,
+    # XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
+    'BUILDING_JOIN': building[building_join_start:building_join_end],
+    # XANA: 12-07-2026 Exercise the building-triggered religion transition (ChatGPT)
     'READ': through(reader, 'uint uiFlag=0;', 'pStream->Read(&uiFlag);') + '\n' +
             through(reader, 'pStream->Read(&m_iHappinessTimer);',
                     'pStream->Read(&m_iMilitaryHappinessUnits);'),
