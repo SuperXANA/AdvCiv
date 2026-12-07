@@ -18,6 +18,10 @@ import socket
 import sys
 import threading
 import time
+# XANA: 12-07-2026 Protect the Observer validation input file (ChatGPT)
+import os
+import stat
+# XANA: 12-07-2026 Protect the Observer validation input file (ChatGPT)
 
 
 MAX_LINE_BYTES = 4096  # Includes the terminating LF.
@@ -295,6 +299,20 @@ class Receiver:
             self.close()
 
 
+# XANA: 12-07-2026 Protect the Observer validation input file (ChatGPT)
+def _open_without_truncating(path, flags):
+    return os.open(path, flags & ~os.O_TRUNC)
+
+
+def _file_status(stream):
+    try:
+        return os.fstat(stream.fileno())
+    except (AttributeError, OSError):
+        # Console replacements such as an in-memory stream may have no file handle.
+        return None
+# XANA: 12-07-2026 Protect the Observer validation input file (ChatGPT)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", choices=("127.0.0.1",), default="127.0.0.1")
@@ -303,25 +321,41 @@ def main(argv=None):
     parser.add_argument("--output", help="write accepted snapshots as NDJSON (default stdout)")
     parser.add_argument("--validate", metavar="FILE", help="validate an offline NDJSON file and exit")
     args = parser.parse_args(argv)
+    # XANA: 12-07-2026 Protect the Observer validation input file (ChatGPT)
+    source = None
+    # XANA: 12-07-2026 Protect the Observer validation input file (ChatGPT)
     output = None
     try:
         if not 1 <= args.port <= 65535:
             parser.error("--port must be between 1 and 65535")
         if not 0.1 <= args.idle_timeout <= 300:
             parser.error("--idle-timeout must be between 0.1 and 300")
-        if args.output and args.validate:
-            from pathlib import Path
-            if Path(args.output).resolve() == Path(args.validate).resolve():
-                parser.error("--output must not overwrite the file being validated")
-        output = open(args.output, "w", encoding="utf-8", buffering=1) if args.output else sys.stdout
+        # XANA: 12-07-2026 Check opened files before truncating output (ChatGPT)
+        if args.validate:
+            source = open(args.validate, "rb")
+        if args.output:
+            opener = _open_without_truncating if source is not None else None
+            output = open(args.output, "w", encoding="utf-8", buffering=1, opener=opener)
+        else:
+            output = sys.stdout
+        if source is not None:
+            source_status = os.fstat(source.fileno())
+            output_status = os.fstat(output.fileno()) if args.output else _file_status(output)
+            if (output_status is not None and stat.S_ISREG(source_status.st_mode)
+                    and os.path.samestat(source_status, output_status)):
+                parser.error("output must not overwrite the file being validated")
+            if args.output and stat.S_ISREG(output_status.st_mode):
+                output.truncate(0)
+        # XANA: 12-07-2026 Check opened files before truncating output (ChatGPT)
 
         def emit(snapshot):
             output.write(json.dumps(snapshot, separators=(",", ":"), ensure_ascii=True) + "\n")
             output.flush()
 
-        if args.validate:
-            with open(args.validate, "rb") as source:
-                count = validate_stream(source, emit)
+        # XANA: 12-07-2026 Reuse the checked validation input (ChatGPT)
+        if source is not None:
+            count = validate_stream(source, emit)
+        # XANA: 12-07-2026 Reuse the checked validation input (ChatGPT)
             print("validated {} snapshot(s)".format(count), file=sys.stderr)
         else:
             receiver = Receiver(emit, args.host, args.port, args.idle_timeout,
@@ -336,6 +370,10 @@ def main(argv=None):
         print("receiver: " + str(exc), file=sys.stderr)
         return 1
     finally:
+        # XANA: 12-07-2026 Close the checked validation input (ChatGPT)
+        if source is not None:
+            source.close()
+        # XANA: 12-07-2026 Close the checked validation input (ChatGPT)
         if output is not None and output is not sys.stdout:
             output.close()
 

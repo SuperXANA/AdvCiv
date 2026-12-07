@@ -9,6 +9,11 @@ import socket
 import threading
 import time
 import unittest
+# XANA: 12-07-2026 Exercise validation input and output aliases (ChatGPT)
+from contextlib import redirect_stderr, redirect_stdout
+import os
+from tempfile import TemporaryDirectory
+# XANA: 12-07-2026 Exercise validation input and output aliases (ChatGPT)
 # XANA: 12-07-2026 Simulate decoder recursion failure (ChatGPT)
 from unittest import mock
 # XANA: 12-07-2026 Simulate decoder recursion failure (ChatGPT)
@@ -237,6 +242,52 @@ class ProtocolTests(unittest.TestCase):
         for index in range(1000):
             order.accept(snapshot(session=format(index, "x")))
         self.assertEqual(len(order._last), receiver.MAX_SESSIONS)
+
+
+# XANA: 12-07-2026 Exercise validation input and output aliases (ChatGPT)
+class ValidationOutputTests(unittest.TestCase):
+    def test_named_output_must_not_truncate_the_input(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.ndjson"
+            source.touch()
+            hardlink = source.with_name("hardlink.ndjson")
+            symlink = source.with_name("symlink.ndjson")
+            os.link(source, hardlink)
+            symlink.symlink_to(source)
+            for alias in (source, hardlink, symlink):
+                with self.subTest(alias=alias.name), redirect_stderr(io.StringIO()) as errors:
+                    source.write_bytes(frame())
+                    with self.assertRaises(SystemExit) as exited:
+                        receiver.main(["--validate", str(source), "--output", str(alias)])
+                    self.assertEqual(exited.exception.code, 2)
+                    self.assertIn("must not overwrite the file being validated", errors.getvalue())
+                    self.assertEqual(source.read_bytes(), frame())
+
+    def test_redirected_stdout_must_not_append_to_the_input(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.ndjson"
+            source.write_bytes(frame())
+            with source.open("a", encoding="utf-8") as output, redirect_stdout(output):
+                with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exited:
+                    receiver.main(["--validate", str(source)])
+            self.assertEqual(exited.exception.code, 2)
+            self.assertIn("must not overwrite the file being validated", errors.getvalue())
+            self.assertEqual(source.read_bytes(), frame())
+
+    def test_distinct_output_is_replaced_and_stdout_remains_supported(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.ndjson"
+            source.write_bytes(frame())
+            output = source.with_name("output.ndjson")
+            output.write_bytes(frame() + b"stale output")
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(receiver.main(["--validate", str(source), "--output", str(output)]), 0)
+            self.assertEqual(output.read_bytes(), frame())
+            with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                self.assertEqual(receiver.main(["--validate", str(source)]), 0)
+            self.assertEqual(stdout.getvalue().encode("ascii"), frame())
+            self.assertEqual(source.read_bytes(), frame())
+# XANA: 12-07-2026 Exercise validation input and output aliases (ChatGPT)
 
 
 class ReceiverTests(unittest.TestCase):
