@@ -387,9 +387,10 @@ void CvPlayerAI::AI_updateCacheData()
 	int i = 0;
 	FOR_EACH_CITYAI_VAR(pCity, *this)
 	{
-		pCity->AI_setCityValPercent(
-				(1 - stats::percentileRank(
-				rCityValues, rCityValues[i] + scaled::epsilon())).getPercent());
+		// <XANA 12-07-2026: ChatGPT restore city asset ranking>
+		pCity->AI_setCityValPercent(stats::percentileRank(
+				rCityValues, rCityValues[i] + scaled::epsilon()).getPercent());
+		// </XANA 12-07-2026: ChatGPT restore city asset ranking>
 		pCity->AI_updateSafety();
 		i++;
 	} // </advc.139>
@@ -501,6 +502,18 @@ void CvPlayerAI::AI_doTurnUnitsPre()
 	}
 }
 
+// <XANA 12-07-2026: ChatGPT restore unit upgrade priority>
+// advc.131e:
+struct DescByExperience
+{
+	bool operator()(CvUnitAI const* pFirst, CvUnitAI const* pSecond) const
+	{
+		if (pFirst->AI_upgradePriority() != pSecond->AI_upgradePriority())
+			return pFirst->AI_upgradePriority() > pSecond->AI_upgradePriority();
+		return pFirst->getID() < pSecond->getID(); // (mustn't let address break ties)
+	}
+};
+// </XANA 12-07-2026: ChatGPT restore unit upgrade priority>
 
 void CvPlayerAI::AI_doTurnUnitsPost()
 {
@@ -523,7 +536,8 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 	}
 	// BETTER_BTS_AI_MOD, Gold AI, 02/24/10, jdog5000: START
 	//bool bAnyWar = (GET_TEAM(getTeam()).getAnyWarPlanCount(true) > 0);
-	int iStartingGold = getGold();
+	// <XANA 12-07-2026: ChatGPT restore unit upgrade order>
+	int const iStartingGold = getGold();
 	/* BBAI code
 	int iTargetGold = AI_goldTarget();
 	int iUpgradeBudget = (AI_getGoldToUpgradeAllUnits() / (bAnyWar ? 1 : 2));
@@ -543,21 +557,30 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 		int iMaxBudget = AI_goldTarget(true);
 		iUpgradeBudget = std::min(iMaxBudget, getGold() * iMaxBudget /
 				std::max(1, AI_goldTarget(false)));
-	}
-	// K-Mod end
+	} // K-Mod end
 
 	// Always willing to upgrade 1 unit if we have the money
-	iUpgradeBudget = std::max(iUpgradeBudget,1);
+	iUpgradeBudget = std::max(iUpgradeBudget, 1);
 	// BETTER_BTS_AI_MOD: END
 
 	CvPlot const* pLastUpgradePlot = NULL;
-	for (int iPass = 0; iPass < 4; iPass++)
-	{
-		FOR_EACH_UNITAI_VAR(pLoopUnit, *this)
+	// <advc.131e>
+	std::vector<CvUnitAI*> apUnitsByExp;
+	FOR_EACH_UNITAI_VAR(pLoopUnit, *this)
+		apUnitsByExp.push_back(pLoopUnit);
+	std::sort(apUnitsByExp.begin(), apUnitsByExp.end(), DescByExperience());
+	for (int iPass = 0; iPass < 5; iPass++) // Case inserted for upgrade discounts
+	{	// BBAI check moved up to save time
+		if (iPass >= 3 && iStartingGold - getGold() >= iUpgradeBudget)
+			break; // </advc.131e>
+		//FOR_EACH_UNITAI_VAR(pLoopUnit, *this)
+		// <advc.131e>
+		for (std::vector<CvUnitAI*>::iterator itUnit = apUnitsByExp.begin();
+			itUnit != apUnitsByExp.end(); /* Increment later; may want to erase. */)
 		{
+			CvUnitAI* pLoopUnit = *itUnit; // </advc.131e>
 			bool bNoDisband = false;
 			bool bValid = false;
-
 			switch (iPass)
 			{
 			case 0:
@@ -589,23 +612,27 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 				}
 				break;
 			}
+			// <advc.131e>
 			case 2:
+				if (pLoopUnit->getUpgradeDiscount() >= 40)
+					bValid = true;
+				break; // </advc.131e>
+			case 3:
 				/*if (pLoopUnit->cargoSpace() > 0)
 					bValid = true;*/ // BtS
 				// Only normal transports
 				if (pLoopUnit->cargoSpace() > 0 &&
 					pLoopUnit->specialCargo() == NO_SPECIALUNIT)
 				{
-					bValid = iStartingGold - getGold() < iUpgradeBudget;
+					bValid = true;
 				}
 				// Also upgrade escort ships
 				if (pLoopUnit->AI_getUnitAIType() == UNITAI_ESCORT_SEA)
-					bValid = iStartingGold - getGold() < iUpgradeBudget;
+					bValid = true;
 
 				break;
-			case 3:
-				//bValid = true; // BtS
-				bValid = iStartingGold - getGold() < iUpgradeBudget;
+			case 4:
+				bValid = true;
 				break;
 			default:
 				FAssert(false);
@@ -613,14 +640,23 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 			}
 
 			if (!bValid)
+			{
+				++itUnit; // advc.131e
 				continue;
+			}
+			// advc.131e: One upgrade attempt per unit suffices
+			else itUnit = apUnitsByExp.erase(itUnit);
 
 			bool bKilled = false;
 			if (!bNoDisband)
 			{
 				//if (pLoopUnit->canFight()) // BtS
 				// K-Mod - bug fix for the rare case of a barb city spawning on top of an animal
-				if (pLoopUnit->getUnitCombatType() != NO_UNITCOMBAT)
+				if (pLoopUnit->getUnitCombatType() != NO_UNITCOMBAT &&
+					!pLoopUnit->isFound() && // advc: Future-proof; from DoC.
+					/*	advc.131e: Will otherwise need to remove cargo from apUnitsByExp.
+						But probably a bad idea to scrap transports with cargo anyway. */
+					!pLoopUnit->hasCargo())
 				{
 					int iExp = pLoopUnit->getExperience();
 					CvCityAI const* pPlotCity = pLoopUnit->getPlot().AI_getPlotCity();
@@ -675,6 +711,7 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 				pLoopUnit->AI_upgrade(); // CAN DELETE UNIT!!!
 		}
 	}
+	// </XANA 12-07-2026: ChatGPT restore unit upgrade order>
 
 	/*if (isBarbarian()) // advc.300 (moved up)
 		return;*/
@@ -4924,25 +4961,29 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 	}
 
 	// K-Mod. Extra specialist commerce. (Based on my civic evaluation code)
-	bool bSpecialistCommerce = false;
+	// <XANA 12-07-2026: ChatGPT restore specialist commerce valuation>
+	bool bSpecialistCommerce = false; // (advc: Just for saving time)
 	int iTotalBonusSpecialists = -1;
 	int iTotalCurrentSpecialists = -1;
 	FOR_EACH_ENUM(Commerce)
 	{
-		bSpecialistCommerce = kTech.getSpecialistExtraCommerce(eLoopCommerce) != 0;
+		//bSpecialistCommerce = kTechInfo.getSpecialistExtraCommerce(i) != 0;
+		// <advc.001>
+		if (kTech.getSpecialistExtraCommerce(eLoopCommerce) != 0)
+		{
+			bSpecialistCommerce = true;
+			break;
+		} // </advc.001>
 	}
-
 	if (bSpecialistCommerce)
 	{
-		// If there are any bonuses, we need to count our specialists.
- 		// (The value from the bonuses will be applied later.)
+		/*	If there are any bonuses, we need to count our specialists.
+			(The value from the bonuses will be applied later.) */
 		iTotalBonusSpecialists = iTotalCurrentSpecialists = 0;
-
 		FOR_EACH_CITY(pLoopCity, *this)
 		{
 			iTotalBonusSpecialists += pLoopCity->getNumGreatPeople();
 			iTotalBonusSpecialists += pLoopCity->totalFreeSpecialists();
-
 			iTotalCurrentSpecialists += pLoopCity->getNumGreatPeople();
 			iTotalCurrentSpecialists += pLoopCity->getSpecialistPopulation();
 		}
@@ -4956,9 +4997,7 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
  		// Commerce for specialists
  		if (bSpecialistCommerce)
  		{
-			// If there are any bonuses, we need to count our specialists.
- 			// (The value from the bonuses will be applied later.)
-			iTotalBonusSpecialists = iTotalCurrentSpecialists = 0;
+	// </XANA 12-07-2026: ChatGPT restore specialist commerce valuation>
  			iCommerceValue += 4*AI_averageCommerceMultiplier(eLoopCommerce)*
 					(kTech.getSpecialistExtraCommerce(eLoopCommerce) *
 					std::max((getTotalPopulation()+12*iTotalBonusSpecialists) /
@@ -7447,8 +7486,13 @@ bool CvPlayerAI::AI_isWillingToTalk(PlayerTypes ePlayer, /* advc.104l: */ bool b
 			and some of the new code (isPeaceDealPossible) is expensive. */
 		if (gDLL->getDiplomacyPlayer() == getID())
 			return true;
-		if (GET_TEAM(ePlayer).isAlwaysWar() || GET_TEAM(getTeam()).isAlwaysWar())
+		// <XANA 12-07-2026: ChatGPT restore Always-War team diplomacy>
+		if (TEAMID(ePlayer) != getTeam() &&
+			(GET_TEAM(ePlayer).isAlwaysWar() || GET_TEAM(getTeam()).isAlwaysWar()))
+		{
 			return false;
+		}
+		// </XANA 12-07-2026: ChatGPT restore Always-War team diplomacy>
 	} // </advc.104i>
 
 	// <advc.003n> In particular, don't call AI_surrenderTrade on non-major civs.
@@ -14585,7 +14629,8 @@ int CvPlayerAI::AI_totalWaterAreaUnitAIs(CvArea const& kArea,
 	for(size_t i = 0; i < aeUnitAI.size(); i++)
 		iCount += AI_totalAreaUnitAIs(kArea, aeUnitAI[i]);
 	// </advc.081>
-	for (PlayerIter<MAJOR_CIV> it; it.hasNext(); ++it)
+	// <XANA 12-07-2026: ChatGPT restore water-area unit counting>
+	for (PlayerIter<ALIVE> it; it.hasNext(); ++it)
 	{
 		CvPlayer const& kOwner = *it;
 		// <advc.opt> No need to go through cities that our ships can't enter
@@ -14595,7 +14640,7 @@ int CvPlayerAI::AI_totalWaterAreaUnitAIs(CvArea const& kArea,
 		{
 			if (pLoopCity->waterArea() != &kArea)
 				continue;
-			for(size_t j = 0; j < aeUnitAI.size(); j++) // advc.081
+			for (size_t j = 0; j < aeUnitAI.size(); j++) // advc.081
 			{
 				iCount += pLoopCity->getPlot().plotCount(PUF_isUnitAIType,
 						aeUnitAI[j], -1, getID()); // advc.081
@@ -14604,6 +14649,7 @@ int CvPlayerAI::AI_totalWaterAreaUnitAIs(CvArea const& kArea,
 			}
 		}
 	}
+	// </XANA 12-07-2026: ChatGPT restore water-area unit counting>
 	return iCount;
 }
 
@@ -23528,9 +23574,12 @@ int CvPlayerAI::AI_eventValue(EventTypes eEvent,
 				else if (iBuildingValue == -1)
 					iBuildingValue = 300; //Shrine?
 
+				// <XANA 12-07-2026: ChatGPT restore event building valuation>
 				iBuildingValue *= GC.getInfo(GC.getGame().getGameSpeedType()).
 						getConstructPercent();
+				iBuildingValue /= 100; // advc.001 (from SAS; like the K-Mod fix above)
 				iValue += kEvent.getBuildingChange() * iBuildingValue;
+				// </XANA 12-07-2026: ChatGPT restore event building valuation>
 			}
 		}
 	}
@@ -24388,6 +24437,13 @@ int CvPlayerAI::AI_calculateCultureVictoryStage(
 				iVictoryCities, countdownList.end());
 		iWinningCountdown = countdownList[iVictoryCities-1];
 	}
+	// <XANA 12-07-2026: ChatGPT restore cultural victory countdown check>
+	{	// <advc.sas>
+		int iOwnVictoryCountdown = GET_TEAM(getTeam()).AI_getLowestVictoryCountdown();
+		if (iOwnVictoryCountdown >= 0 && iOwnVictoryCountdown < iWinningCountdown)
+			return 1; // </advc.sas>
+	}
+	// </XANA 12-07-2026: ChatGPT restore cultural victory countdown check>
 	if (iCloseToLegendaryCount >= iVictoryCities ||
 		//getCurrentEra() >= (GC.getNumEraInfos() - (2 + AI_getStrategyRand(1) % 2))
 		// K-Mod (note: this matches the above)
@@ -26077,7 +26133,10 @@ void CvPlayerAI::AI_updateStrategyHash()
 			}
 			else if (kVictory.getCityCulture() > 0)
 			{
-				if (m_eStrategyHash & AI_VICTORY_CULTURE1)
+				// <XANA 12-07-2026: ChatGPT restore cultural victory flag query>
+				//if (m_iStrategyHash & AI_VICTORY_CULTURE1) // BBAI
+				if (AI_atVictoryStage(AI_VICTORY_CULTURE1)) // advc.001
+				// </XANA 12-07-2026: ChatGPT restore cultural victory flag query>
 					iAchieveVictories++;
 			}
 			else if (kVictory.getMinLandPercent() > 0 || kVictory.getLandPercent() > 0)
