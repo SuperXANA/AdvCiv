@@ -245,7 +245,9 @@ public:
 	//int AI_getColonyAttitude(PlayerTypes ePlayer) const; // advc.130r
 	// BEGIN: Show Hidden Attitude Mod 01/22/2010
 	int AI_getFirstImpressionAttitude(PlayerTypes ePlayer) const;
-	int AI_getTeamSizeAttitude(PlayerTypes ePlayer) const;
+	// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
+	int AI_getTeamSizeAttitude(PlayerTypes ePlayer, bool bIncludePersonality = true) const;
+	// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 	// advc.sha: One function for both BetterRank and WorseRank
 	int AI_getRankDifferenceAttitude(PlayerTypes ePlayer) const;
 	/*int AI_getLowRankAttitude(PlayerTypes ePlayer) const;

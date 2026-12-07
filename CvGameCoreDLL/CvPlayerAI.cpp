@@ -8574,12 +8574,17 @@ int CvPlayerAI::AI_getFirstImpressionAttitude(PlayerTypes ePlayer) const
 	return iAttitude;
 }
 
-int CvPlayerAI::AI_getTeamSizeAttitude(PlayerTypes ePlayer) const
+// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
+int CvPlayerAI::AI_getTeamSizeAttitude(PlayerTypes ePlayer, bool bIncludePersonality) const
+// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 {
 	return -std::max(0, (GET_TEAM(ePlayer).getNumMembers() -
 			GET_TEAM(getTeam()).getNumMembers()
 // XANA: 11-06-2025 Leader Specific Team Size Attitude Change
-			+ -GC.getInfo(getPersonalityType()).getTeamSizeAttitudeChange()
+// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
+			+ (bIncludePersonality ?
+				-GC.getInfo(getPersonalityType()).getTeamSizeAttitudeChange() : 0)
+// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 // XANA: 11-06-2025 Leader Specific Team Size Attitude Change
 			));
 }

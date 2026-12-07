@@ -16250,9 +16250,12 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 		// <advc.sha> (based on: Show Hidden Attitude Mod 01/22/2010)
 		if (bSHowHiddenAttitude)
 		{
+			// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 			appendToAttitudeBreakdown(szBreakdown, iPass,
-					kPlayer.AI_getTeamSizeAttitude(eTargetPlayer), iTotal,
-					"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE");
+					kPlayer.AI_getTeamSizeAttitude(eTargetPlayer, !bObscurePersonality), iTotal,
+					GET_TEAM(eTargetPlayer).getNumMembers() > GET_TEAM(ePlayer).getNumMembers() ?
+						"TXT_KEY_MISC_ATTITUDE_TEAM_SIZE" : "TXT_KEY_MISC_ATTITUDE_TEAM_SIZE_PERSONALITY");
+			// XANA: 12-07-2026 Respect hidden personalities in the team-size tooltip (ChatGPT)
 			if (!bObscurePersonality) // advc: Moved this check from CvPlayerAI
 			{
 				appendToAttitudeBreakdown(szBreakdown, iPass,
