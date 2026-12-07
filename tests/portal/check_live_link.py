@@ -64,6 +64,9 @@ struct PortalNetwork {
     std::vector<Portal> m_portals;
     CvCity const* manager;
     bool m_bSourcePresent, tech;
+    // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+    bool isSourcePresent() const { return m_bSourcePresent; }
+    // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
     CvCity const* getManagingCity(Portal const&) const { return manager; }
     CvCity const* getActiveManagingCity(Portal const&, CvPlot const&, PlayerTypes) const;
     Portal const* getPortal(CvPlot const& p) const {
@@ -102,6 +105,13 @@ int main() {
     assert(network.countActiveLinks(FIRST) == 1);
     assert(network.getTradeProfit(city) == 300);
     assert(network.getTradeProfit(other) == 150);
+    // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+    network.m_bSourcePresent = false;
+    assert(!network.isLinked(plot, FIRST));
+    assert(network.countActiveLinks(FIRST) == 0);
+    assert(network.getTradeProfit(city) == 0);
+    network.m_bSourcePresent = true;
+    // </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
     for (int i = 0; i < 7; ++i) {
         plot = valid;
         city.disorder = false;

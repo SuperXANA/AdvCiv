@@ -6,6 +6,9 @@
 #include "CvInfo_Terrain.h"
 #include "CvGamePlay.h"
 #include "CvCity.h"
+// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+#include "CvPlayerAI.h"
+// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 #include "CvUnit.h"
 #include "PlotRange.h" // includes CvMap.h, CvPlot.h
 
@@ -28,6 +31,9 @@ void PortalNetwork::reset()
 	m_portals.clear();
 	m_bInitialized = false;
 	m_bSourcePresent = false;
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	m_bSourceAvailable = false;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	m_iSourceCities = 0;
 	m_eCalibrateNext = NO_PLAYER;
 }
@@ -38,6 +44,9 @@ void PortalNetwork::init()
 	m_bInitialized = true;
 	syncWithMap();
 	m_bSourcePresent = checkSourcePresent(&m_iSourceCities);
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	m_bSourceAvailable = m_bSourcePresent;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	/*	(This function can get called repeatedly at game start, namely when
 		the map gets regenerated. ensureStartPortals doesn't place duplicates.) */
 	if (m_bSourcePresent)
@@ -51,9 +60,15 @@ void PortalNetwork::doTurn()
 	PROFILE_FUNC();
 	if (!m_bInitialized) // Scenario or savegame from before the portal system
 		init();
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	bool const bWasSourceAvailable = isSourcePresent();
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	{
 		int iSourceCities = 0;
 		bool const bSource = checkSourcePresent(&iSourceCities);
+		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+		m_bSourceAvailable = bSource;
+		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		if (bSource != m_bSourcePresent)
 		{
 			m_bSourcePresent = bSource;
@@ -113,11 +128,17 @@ void PortalNetwork::doTurn()
 		}
 	}
 	updateLinks();
-	if (!m_bSourcePresent)
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (bWasSourceAvailable != isSourcePresent() && GC.getGame().isFinalInitialized())
+		CvPlayerAI::AI_updateAttitudes();
+	if (!isSourcePresent())
 		return;
 	// (Arrivals create units, but can't add or remove portals.)
 	for (size_t i = 0; i < m_portals.size(); i++)
 	{
+		if (!isSourcePresent())
+			break;
+		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		Portal const& kPortal = m_portals[i];
 		if (kPortal.eStatus != PORTAL_ACTIVE || kPortal.eWorld == NO_PORTALWORLD)
 			continue;
@@ -160,6 +181,10 @@ void PortalNetwork::read(FDataStreamBase* pStream)
 	pStream->Read(&uiFlag);
 	pStream->Read(&m_bInitialized);
 	pStream->Read(&m_bSourcePresent);
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	// Player liveness is available once CvGame::onAllGameDataRead runs.
+	m_bSourceAvailable = m_bSourcePresent;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	pStream->Read(&m_iSourceCities);
 	int iPortals;
 	pStream->Read(&iPortals);
@@ -233,8 +258,10 @@ void PortalNetwork::featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature,
 // Called by CvUnit::setXY when a unit has moved onto a portal feature
 void PortalNetwork::unitEntered(CvUnit& kUnit, CvPlot const& kPlot)
 {
-	if (!m_bInitialized || !m_bSourcePresent)
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (!m_bInitialized || !isSourcePresent())
 		return;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	int const iPortal = findPortal(kPlot.getX(), kPlot.getY());
 	if (iPortal < 0)
 		return;
@@ -342,7 +369,9 @@ bool PortalNetwork::isTradeUnlocked(Portal const& kPortal) const
 CvCity const* PortalNetwork::getActiveManagingCity(Portal const& kPortal,
 	CvPlot const& kPlot, PlayerTypes ePlayer) const
 {
-	if (ePlayer == NO_PLAYER || kPortal.eStatus != PORTAL_ACTIVE ||
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (!isSourcePresent() || ePlayer == NO_PLAYER || kPortal.eStatus != PORTAL_ACTIVE ||
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		kPortal.eUser != ePlayer || kPlot.getOwner() != ePlayer ||
 		!kPlot.isPortal() || kPlot.getPlotGroup(ePlayer) == NULL)
 	{
@@ -361,6 +390,10 @@ CvCity const* PortalNetwork::getActiveManagingCity(Portal const& kPortal,
 
 int PortalNetwork::countActiveLinks(PlayerTypes ePlayer) const
 {
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (!isSourcePresent())
+		return 0;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	int iLinks = 0;
 	for (size_t i = 0; i < m_portals.size(); i++)
 	{
@@ -401,8 +434,10 @@ int PortalNetwork::getTradeProfit(CvCity const& kCity, Portal const** ppPortal,
 		*ppPortal = NULL;
 	if (piSharePercent != NULL)
 		*piSharePercent = 0;
-	if (!m_bSourcePresent || m_portals.empty() || kCity.isDisorder())
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (!isSourcePresent() || m_portals.empty() || kCity.isDisorder())
 		return 0;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	static int const iPORTAL_CONNECTED_CITY_PERCENT = range(GC.getDefineINT(
 			"PORTAL_CONNECTED_CITY_PERCENT", 50), 0, 100);
 	PlayerTypes const eOwner = kCity.getOwner();
@@ -443,8 +478,10 @@ int PortalNetwork::getTradeProfit(CvCity const& kCity, Portal const** ppPortal,
 
 int PortalNetwork::getUserAttitude(PlayerTypes eFromPlayer, PlayerTypes eTowardPlayer) const
 {
-	if (!m_bSourcePresent || m_portals.empty())
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (!isSourcePresent() || m_portals.empty())
 		return 0;
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// Personality rather than leader type, as for all other attitude modifiers.
 	CvPortalLeaderInfo const* pInfo = getLeaderInfo(
 			GET_PLAYER(eFromPlayer).getPersonalityType());
@@ -682,15 +719,23 @@ bool PortalNetwork::checkSourcePresent(int* piSourceCities) const
 {
 	bool bFound = false;
 	int iCities = 0;
-	for (PlayerIter<CIV_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	// An alive change can be visible before CvAgents refreshes its iterators.
+	FOR_EACH_ENUM(CivPlayer)
 	{
-		CvPortalLeaderInfo const* pInfo = getLeaderInfo(itPlayer->getID());
+		CvPlayer const& kPlayer = GET_PLAYER(static_cast<PlayerTypes>(eLoopCivPlayer));
+		if (!kPlayer.isAlive())
+			continue;
+		CvPortalLeaderInfo const* pInfo = getLeaderInfo(kPlayer.getLeaderType());
 		if (pInfo != NULL && pInfo->get(CvPortalLeaderInfo::Source))
 		{
+			if (piSourceCities == NULL)
+				return true;
 			bFound = true;
-			iCities += itPlayer->getNumCities();
+			iCities += kPlayer.getNumCities();
 		}
 	}
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	if (piSourceCities != NULL)
 		*piSourceCities = iCities;
 	// For testing, and for games that aren't supposed to depend on a source.
@@ -698,6 +743,34 @@ bool PortalNetwork::checkSourcePresent(int* piSourceCities) const
 			"PORTAL_REQUIRE_SOURCE", true);
 	return (bFound || !bPORTAL_REQUIRE_SOURCE);
 }
+
+
+// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+bool PortalNetwork::sourceLeaderChanged(LeaderHeadTypes eOldLeader, LeaderHeadTypes eNewLeader)
+{
+	if (!m_bInitialized || !m_bSourcePresent || eOldLeader == eNewLeader)
+		return false;
+	CvPortalLeaderInfo const* pOldInfo = getLeaderInfo(eOldLeader);
+	CvPortalLeaderInfo const* pNewInfo = getLeaderInfo(eNewLeader);
+	if ((pOldInfo == NULL || !pOldInfo->get(CvPortalLeaderInfo::Source)) &&
+		(pNewInfo == NULL || !pNewInfo->get(CvPortalLeaderInfo::Source)))
+	{
+		return false;
+	}
+	return refreshSourceAvailability();
+}
+
+
+bool PortalNetwork::refreshSourceAvailability()
+{
+	if (!m_bInitialized)
+		return false;
+	bool const bAvailable = m_bSourcePresent && checkSourcePresent();
+	bool const bChanged = (m_bSourceAvailable != bAvailable);
+	m_bSourceAvailable = bAvailable;
+	return bChanged;
+}
+// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 
 
 void PortalNetwork::sourceArrived()
@@ -819,7 +892,9 @@ void PortalNetwork::updateLink(Portal& kPortal) const
 {
 	kPortal.eUser = NO_PLAYER;
 	kPortal.iCity = -1;
-	if (!m_bSourcePresent)
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (!isSourcePresent())
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	{
 		kPortal.eStatus = PORTAL_DORMANT;
 		return;
@@ -865,10 +940,12 @@ void PortalNetwork::updateLink(Portal& kPortal) const
 
 /*	Recomputes the link state of all portals and lets the cities of the
 	(old and new) users recalculate their trade yield. */
-void PortalNetwork::updateLinks()
+// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+void PortalNetwork::updateLinks(bool bRecomputeLinks)
 {
 	bool abUpdate[MAX_PLAYERS] = {};
-	for (int iPass = 0; iPass < 2; iPass++)
+	int const iPasses = (bRecomputeLinks ? 2 : 1);
+	for (int iPass = 0; iPass < iPasses; iPass++)
 	{
 		for (size_t i = 0; i < m_portals.size(); i++)
 		{
@@ -881,10 +958,11 @@ void PortalNetwork::updateLinks()
 	}
 	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 	{
-		if (abUpdate[itPlayer->getID()])
+		if (itPlayer->isAlive() && abUpdate[itPlayer->getID()])
 			itPlayer->updateTradeRoutes();
 	}
 }
+// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 
 /*	Something comes through an active portal on its own accord:
 	raiders, or recruits for the managing city. */

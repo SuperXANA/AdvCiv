@@ -2980,7 +2980,11 @@ namespace
 		CvCity const* pCity = kPortals.getManagingCity(*pPortal);
 		wchar const* szCity = (pCity == NULL ? L"" : pCity->getNameKey());
 		szString.append(NEWLINE);
-		switch (pPortal->eStatus)
+		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+		PortalStatusTypes const eStatus = (kPortals.isSourcePresent() ?
+				pPortal->eStatus : PORTAL_DORMANT);
+		switch (eStatus)
+		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		{
 		case PORTAL_DORMANT:
 			szString.append(gDLL->getText("TXT_KEY_PORTAL_STATUS_DORMANT"));
@@ -3002,8 +3006,10 @@ namespace
 			break;
 		default: FErrorMsg("Unknown portal status");
 		}
-		if (pPortal->eStatus == PORTAL_DORMANT)
+		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+		if (eStatus == PORTAL_DORMANT)
 			return;
+		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		// The details of the trade link are the user's business
 		if (pPortal->eStatus == PORTAL_ACTIVE && pPortal->eWorld != NO_PORTALWORLD &&
 			pPortal->eUser != NO_PLAYER &&

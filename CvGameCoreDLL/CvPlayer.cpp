@@ -709,6 +709,11 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 	//clearTraitBonuses(); // Clear old traits
 	processTraits(-1); // advc.003q
 	GC.getInitCore().setLeader(getID(), eNewLeader);
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	CvGame& kGame = GC.getGame();
+	bool const bPortalSourceChanged = isAlive() && !isBarbarian() &&
+			kGame.getPortals().sourceLeaderChanged(eOldLeader, eNewLeader);
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// <advc.tsl>
 	if (bChangeName && (!isHuman() || // Preserve human custom name
 		wcscmp(getName(), GC.getInfo(eOldLeader).getDescription()) == 0))
@@ -721,6 +726,15 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 
 	// Set new personality
 	changePersonalityType();
+
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (bPortalSourceChanged)
+	{
+		kGame.getPortals().updateLinks(false);
+		if (kGame.isFinalInitialized())
+			CvPlayerAI::AI_updateAttitudes();
+	}
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 
 	if (isAlive() || isEverAlive())
 	{
@@ -8685,6 +8699,12 @@ void CvPlayer::setAlive(bool bNewValue)
 	bool const bEverAlive = isEverAlive();
 	m_bAlive = bNewValue;
 	CvGame& kGame = GC.getGame();
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	LeaderHeadTypes const eLeader = getLeaderType();
+	bool const bPortalSourceChanged = !isBarbarian() &&
+			kGame.getPortals().sourceLeaderChanged(bNewValue ? NO_LEADER : eLeader,
+					bNewValue ? eLeader : NO_LEADER);
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// <advc.opt>
 	if (isAlive() && !bEverAlive && getParent() == NO_PLAYER && !isBarbarian())
 		kGame.changeCivPlayersEverAlive(1);
@@ -8701,6 +8721,10 @@ void CvPlayer::setAlive(bool bNewValue)
 			getUWAI().processNewPlayerInGame(getID()); // </advc.104r>
 	}
 	// </advc.agent>
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	if (bPortalSourceChanged)
+		kGame.getPortals().updateLinks(false);
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	// Report event to Python
 	CvEventReporter::getInstance().setPlayerAlive(getID(), bNewValue);
 
@@ -8714,6 +8738,10 @@ void CvPlayer::setAlive(bool bNewValue)
 		if (getNumCities() <= 0)
 			setFoundedFirstCity(false);
 		updatePlotGroups();
+		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+		if (bPortalSourceChanged && kGame.isFinalInitialized())
+			CvPlayerAI::AI_updateAttitudes();
+		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		if (kGame.isMPOption(MPOPTION_SIMULTANEOUS_TURNS) ||
 			kGame.getNumGameTurnActive() == 0 ||
 			(kGame.isSimultaneousTeamTurns() && GET_TEAM(getTeam()).isTurnActive()))
@@ -8745,6 +8773,10 @@ void CvPlayer::setAlive(bool bNewValue)
 		killCities();
 		killAllDeals();
 
+		// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+		if (bPortalSourceChanged && kGame.isFinalInitialized())
+			CvPlayerAI::AI_updateAttitudes();
+		// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 		setTurnActive(false);
 
 		gDLL->endMPDiplomacy();

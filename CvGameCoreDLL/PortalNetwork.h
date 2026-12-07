@@ -92,9 +92,17 @@ public:
 	void featureChanged(CvPlot& kPlot, FeatureTypes eOldFeature, FeatureTypes eNewFeature);
 	void unitEntered(CvUnit& kUnit, CvPlot const& kPlot);
 
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	// Refresh the live gate at identity changes or once player loading is complete.
+	bool sourceLeaderChanged(LeaderHeadTypes eOldLeader, LeaderHeadTypes eNewLeader);
+	bool refreshSourceAvailability();
+	// Between turns, refresh the trade of cached users without rewriting their links.
+	void updateLinks(bool bRecomputeLinks = true);
+	bool isSourcePresent() const { return m_bSourceAvailable; }
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+
 	// The feature type that this class places. NO_FEATURE if XML defines none.
 	FeatureTypes getPortalFeature() const;
-	bool isSourcePresent() const { return m_bSourcePresent; }
 	int getNumPortals() const { return (int)m_portals.size(); }
 	Portal const& getPortalAt(int iIndex) const
 	{
@@ -140,7 +148,10 @@ public:
 private:
 	std::vector<Portal> m_portals;
 	bool m_bInitialized;
-	bool m_bSourcePresent;
+	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+	bool m_bSourcePresent; // Serialized snapshot for scheduled transitions.
+	bool m_bSourceAvailable; // Derived gate for current gameplay.
+	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	int m_iSourceCities; // city count of the portal source as of the last turn
 	// Not saved; only set while spawnPortal places a feature.
 	PlayerTypes m_eCalibrateNext;
@@ -161,7 +172,6 @@ private:
 	CvCity const* getActiveManagingCity(Portal const& kPortal,
 			CvPlot const& kPlot, PlayerTypes ePlayer) const;
 	void updateLink(Portal& kPortal) const;
-	void updateLinks();
 	void doArrival(Portal const& kPortal);
 	UnitTypes chooseUnit(Portal const& kPortal, PlayerTypes eForPlayer, bool bRaider) const;
 	void announce(CvWString const& szText, CvPlot const* pPlot = NULL,
