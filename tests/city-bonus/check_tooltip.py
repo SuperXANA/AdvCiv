@@ -21,13 +21,16 @@ def snippets(path):
     obscurity = re.search(r"bool bObscurePersonality\s*=.+?;", source[pos:start], re.S)
     passes = re.search(r"for \(int iPass\s*=.+?\)\s*\{", source[pos:start], re.S)
     assert obscurity and passes
-    return formatter, obscurity[0], passes[0], source[start:end]
+    total_type = re.search(r"(\w+) iTotal = 0;", source[pos:start]).group(1)
+    return formatter, obscurity[0], passes[0], source[start:end], total_type
 
 
 FIXTURE = r'''
 #include <cassert>
 #include <cstdlib>
 #include <iostream>
+#include <stdint.h>
+#define __int64 int64_t
 #include <string>
 #include <vector>
 
@@ -93,7 +96,7 @@ struct DLL {
 } dll, *gDLL = &dll;
 
 struct CvGameTextMgr {
-    void appendToAttitudeBreakdownWithExtraDescription(CvWStringBuffer&, int, int, int&,
+    void appendToAttitudeBreakdownWithExtraDescription(CvWStringBuffer&, int, int, @TOTAL_TYPE@&,
             char const*, char const*, wchar const*);
     int render(const Game& kGame, const PlayerAI& kPlayer, CvWStringBuffer& szBreakdown);
 };
@@ -101,7 +104,7 @@ struct CvGameTextMgr {
 int CvGameTextMgr::render(const Game& kGame, const PlayerAI& kPlayer, CvWStringBuffer& szBreakdown)
 {
     PlayerTypes const eTargetPlayer = TARGET;
-    int iTotal = 0;
+    @TOTAL_TYPE@ iTotal = 0;
     @OBSCURITY@
     // The old City Bonus block ignored this value. Unrelated lines of the complete
     // getAttitudeString do use it, so preserve compilation of that negative control.
@@ -159,7 +162,7 @@ int main()
 
 def check(path, sanitize, old=False):
     text = FIXTURE
-    for placeholder, fragment in zip(("FORMATTER", "OBSCURITY", "PASS_LOOP", "CITY_BONUS"), snippets(path)):
+    for placeholder, fragment in zip(("FORMATTER", "OBSCURITY", "PASS_LOOP", "CITY_BONUS", "TOTAL_TYPE"), snippets(path)):
         text = text.replace("@" + placeholder + "@", fragment)
     with tempfile.TemporaryDirectory() as temp_dir:
         source = Path(temp_dir) / "tooltip.cpp"

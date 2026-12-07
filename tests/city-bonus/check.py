@@ -30,6 +30,8 @@ formatting=method(text,"void CvGameTextMgr::appendToAttitudeBreakdownWithExtraDe
 code=r"""
 #include <cassert>
 #include <cwchar>
+#include <stdint.h>
+#define __int64 int64_t
 #include <string>
 #include <vector>
 #define FAssertBounds(a,b,c) assert((c)>=(a)&&(c)<(b))
@@ -126,7 +128,7 @@ int main() {
     assert(ai.AI_getBonusPreferenceAttitude(P1,B1)==-3);
     players[P0].cities.clear();
     assert(ai.AI_getBonusPreferenceAttitude(P0,B0)==0);
-    CvGameTextMgr mgr; CvWStringBuffer buffer; int total=0;
+    CvGameTextMgr mgr; CvWStringBuffer buffer; __int64 total=0;
     mgr.appendToAttitudeBreakdownWithExtraDescription(buffer,0,4,total,
         "favored","disfavored",L"Maïs");
     assert(total==4&&dll.key=="favored"&&dll.description==L"Maïs"&&dll.amount==4);
@@ -180,7 +182,15 @@ for leader in leaders:
     assert leader.find("{*}BonusAttitudeChanges") is None
 textroot=ET.parse(ROOT/"Assets/XML/Text/CIV4GameText_XANA_CityBonusDiplomacy.xml").getroot()
 texts={x.find("{*}Tag").text:x.find("{*}English").text for x in textroot}
-assert set(texts)=={"TXT_KEY_MISC_ATTITUDE_FAVORED_BONUS","TXT_KEY_MISC_ATTITUDE_DISFAVORED_BONUS"}
-for line in texts.values(): assert "%D1" in line and "%s2" in line
+for key in ("TXT_KEY_MISC_ATTITUDE_FAVORED_BONUS","TXT_KEY_MISC_ATTITUDE_DISFAVORED_BONUS"):
+    assert "%D1" in texts[key] and "%s2" in texts[key]
+for row in textroot:
+    key = row.findtext("{*}Tag")
+    if "_WIDE_" in key:
+        for language in ("English", "French", "German", "Italian", "Spanish"):
+            line = row.findtext("{*}" + language)
+            assert "%s1" in line
+            if key.endswith("ATTITUDE_TOWARDS"):
+                assert "%s2" in line and "%s3" in line
 print("C++03 city-bonus query, wide-description and XML structure checks passed;",
       len(leaders),"unchanged baseline leaders checked")
