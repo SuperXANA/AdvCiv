@@ -3756,14 +3756,18 @@ void CvGameTextMgr::setHealthHappyBuildActionHelp(CvWStringBuffer& szBuffer,
 			if (iHappyChange != 0)
 			{
 				szBuffer.append(bFirst ? szNewItem : L", "); bFirst = false;
-				szBuffer.append(CvWString::format(L"%s%d%c", iHappyChange > 0 ? "+" : "",
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
+				szBuffer.append(CvWString::format(L"%s%d%c", iHappyChange > 0 ? L"+" : L"",
 						iHappyChange, gDLL->getSymbolID(HAPPY_CHAR)));
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 			}
 			if (iUnhappyChange != 0)
 			{
 				szBuffer.append(bFirst ? szNewItem : L", "); bFirst = false;
-				szBuffer.append(CvWString::format(L"%s%d%c", iUnhappyChange > 0 ? "+" : "",
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
+				szBuffer.append(CvWString::format(L"%s%d%c", iUnhappyChange > 0 ? L"+" : L"",
 						iUnhappyChange, gDLL->getSymbolID(UNHAPPY_CHAR)));
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 			}
 			if (iGoodHealthPercentChange != 0)
 			{
@@ -10333,10 +10337,12 @@ void CvGameTextMgr::setBuildingHelpActual(CvWStringBuffer &szBuffer,
 
 	if (kBuilding.getGreatPeopleRateChange() != 0)
 	{
+		// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 		szTempBuffer.Format(
 				(bInBuildingList ? L"\n%s%d%c" : // advc.004w: Doesn't fit in one line
-				L", %s%d%c"), (kBuilding.getGreatPeopleRateChange() > 0) ? "+" : "",
+				L", %s%d%c"), (kBuilding.getGreatPeopleRateChange() > 0) ? L"+" : L"",
 				kBuilding.getGreatPeopleRateChange(), gDLL->getSymbolID(GREAT_PEOPLE_CHAR));
+		// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 		szBuffer.append(szTempBuffer);
 		UnitClassTypes eGPClass = kBuilding.getGreatPeopleUnitClass(); // advc
 		if (eGPClass != NO_UNITCLASS)
@@ -14277,11 +14283,13 @@ void CvGameTextMgr::setBonusExtraHelp(CvWStringBuffer &szBuffer, BonusTypes eBon
 				CvWString szDescr(kBuilding.getDescription());
 				if(bHighlight)
 					::applyColorToString(szDescr, "COLOR_HIGHLIGHT_TEXT");
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 				szBuffer.append(CvWString::format(L"%c%s%d%% %s",
 						gDLL->getSymbolID(BULLET_CHAR),
-						iProductionMod > 0 ? "+" : "", iProductionMod,
+						iProductionMod > 0 ? L"+" : L"", iProductionMod,
 						gDLL->getText("TXT_KEY_BONUS_SPEED_FOR",
 						szDescr.GetCString()).GetCString()));
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 			}
 		}
 	}
@@ -14323,11 +14331,13 @@ void CvGameTextMgr::setBonusExtraHelp(CvWStringBuffer &szBuffer, BonusTypes eBon
 				continue;
 			// Copy-paste from the building loop
 			szBuffer.append(NEWLINE);
+			// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 			szBuffer.append(CvWString::format(L"%c%s%d%% %s",
 					gDLL->getSymbolID(BULLET_CHAR),
-					iProductionMod > 0 ? "+" : "",
+					iProductionMod > 0 ? L"+" : L"",
 					iProductionMod, gDLL->getText("TXT_KEY_BONUS_SPEED_FOR",
 					kProject.getDescription()).GetCString()));
+			// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 		}
 		// To weed out obsolete units
 		CvCity const* pTrainCity = pCity;
@@ -14371,9 +14381,11 @@ void CvGameTextMgr::setBonusExtraHelp(CvWStringBuffer &szBuffer, BonusTypes eBon
 			if (iSpeed != 0)
 			{
 				szBuffer.append(NEWLINE);
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 				szBuffer.append(CvWString::format(L"%c%s%d%c: ",
-						gDLL->getSymbolID(BULLET_CHAR), iSpeed > 0 ? "+" : "",
+						gDLL->getSymbolID(BULLET_CHAR), iSpeed > 0 ? L"+" : L"",
 						iSpeed, gDLL->getSymbolID(MOVES_CHAR)));
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 				szBuffer.append(kUnit.getDescription());
 			}
 		}
@@ -14611,8 +14623,10 @@ void CvGameTextMgr::setReligionHelpCity(CvWStringBuffer &szBuffer, ReligionTypes
 					if (!bFirst)
 						szBuffer.append(L", ");
 					bFirst = false;
-					szTempBuffer.Format(L"%s%d%c", iRate > 0 ? "+" : "",
+					// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
+					szTempBuffer.Format(L"%s%d%c", iRate > 0 ? L"+" : L"",
 							iRate, GC.getInfo(eLoopCommerce).getChar());
+					// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 					szBuffer.append(szTempBuffer);
 				}
 			}
@@ -14899,9 +14913,11 @@ void CvGameTextMgr::setCorporationHelpCity(CvWStringBuffer &szBuffer,
 				if (bHandled)
 					szBuffer.append(L", ");
 				CvWString szTempBuffer;
-				szTempBuffer.Format(L"%s%d%c", iYieldRate > 0 ? "+" : "",
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
+				szTempBuffer.Format(L"%s%d%c", iYieldRate > 0 ? L"+" : L"",
 						(iYieldRate + 99) / 100,
 						GC.getInfo(eLoopYield).getChar());
+				// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 				szBuffer.append(szTempBuffer);
 				bHandled = true;
 			}
@@ -14924,9 +14940,11 @@ void CvGameTextMgr::setCorporationHelpCity(CvWStringBuffer &szBuffer,
 			if (bHandled)
 				szBuffer.append(L", ");
 			CvWString szTempBuffer;
-			szTempBuffer.Format(L"%s%d%c", iCommerceRate > 0 ? "+" : "",
+			// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
+			szTempBuffer.Format(L"%s%d%c", iCommerceRate > 0 ? L"+" : L"",
 					(iCommerceRate + 99) / 100,
 					GC.getInfo(eLoopCommerce).getChar());
+			// XANA: 12-07-2026 Restore pinned wide tooltip arguments (ChatGPT)
 			szBuffer.append(szTempBuffer);
 			bHandled = true;
 		}

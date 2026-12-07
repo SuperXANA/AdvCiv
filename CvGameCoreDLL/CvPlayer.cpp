@@ -3893,11 +3893,15 @@ bool CvPlayer::canTradeItem(PlayerTypes eWhoTo, TradeData item, bool bTestDenial
 		}
 		break;
 	}
+	// XANA: 12-07-2026 Restore pinned voluntary-vassal war trades (ChatGPT)
 	case TRADE_WAR:
 	{
 		FAssertBounds(0, MAX_CIV_TEAMS, item.m_iData);
 		TeamTypes eTargetTeam = (TeamTypes)item.m_iData;
-		if (!GET_TEAM(eTargetTeam).isAVassal() &&
+		// <advc.104> (correction from SAS)
+		bool bVassalStatusValid = (!GET_TEAM(eTargetTeam).isAVassal() ||
+				(getUWAI().isEnabled() && !GET_TEAM(eTargetTeam).isCapitulated()));
+		if (bVassalStatusValid && // </advc.104>
 			kOurTeam.isHasMet(eTargetTeam) && kToTeam.isHasMet(eTargetTeam) &&
 			kOurTeam.canDeclareWar(eTargetTeam))
 		{
@@ -3905,6 +3909,7 @@ bool CvPlayer::canTradeItem(PlayerTypes eWhoTo, TradeData item, bool bTestDenial
 		}
 		break;
 	}
+	// XANA: 12-07-2026 Restore pinned voluntary-vassal war trades (ChatGPT)
 	case TRADE_EMBARGO:
 	{
 		//PROFILE("CvPlayer::canTradeItem.EMBARGO");
@@ -5066,22 +5071,32 @@ void CvPlayer::found(int iX, int iY)
 		}
 	}
 
+	// XANA: 12-07-2026 Restore pinned Advanced Start trait culture (ChatGPT)
 	if (getAdvancedStartPoints() >= 0)
 	{	// Free border expansion for Creative
-		bool bCreative = false;
+		bool bFreeBorderExp = false; // advc: Renamed from "bCreative"
 		FOR_EACH_ENUM(Trait)
 		{
 			if (hasTrait(eLoopTrait))
 			{
 				if (GC.getInfo(eLoopTrait).getCommerceChange(COMMERCE_CULTURE) > 0)
 				{
-					bCreative = true;
+					bFreeBorderExp = true;
 					break;
 				}
 			}
 		}
-
-		if (bCreative)
+		/*	<advc.908b> Let traits handle this explicitly
+			unless the free culture effect is unused */
+		FOR_EACH_ENUM(Trait)
+		{
+			if (kGame.freeCityCultureFromTrait(eLoopTrait) != 0)
+			{
+				bFreeBorderExp = false;
+				break;
+			}
+		} // </advc.908b>
+		if (bFreeBorderExp)
 		{
 			FOR_EACH_ENUM(CultureLevel)
 			{
@@ -5094,6 +5109,7 @@ void CvPlayer::found(int iX, int iY)
 			}
 		}
 	}
+	// XANA: 12-07-2026 Restore pinned Advanced Start trait culture (ChatGPT)
 	// <advc.104>
 	else
 	{
