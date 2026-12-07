@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText xmlns="http://www.firaxis.com">
+	<!-- XANA: 12-07-2026 Localize Vote Diplomacy attitude rows (ChatGPT) -->
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_VOTE_GOOD</Tag>
+		<English>%D1: "We approve of how you vote."</English>
+		<French>%D1 : "Nous approuvons votre fa&#231;on de voter."</French>
+		<German>%D1: "Wir bef&#252;rworten euer Abstimmungsverhalten."</German>
+		<Italian>%D1: "Approviamo il vostro modo di votare."</Italian>
+		<Spanish>%D1: "Aprobamos vuestra forma de votar."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_ATTITUDE_VOTE_BAD</Tag>
+		<English>%D1: "We disapprove of how you vote."</English>
+		<French>%D1 : "Nous d&#233;sapprouvons votre fa&#231;on de voter."</French>
+		<German>%D1: "Wir missbilligen euer Abstimmungsverhalten."</German>
+		<Italian>%D1: "Disapproviamo il vostro modo di votare."</Italian>
+		<Spanish>%D1: "Desaprobamos vuestra forma de votar."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_XANA_VOTE_WIDE_WAR_ATTITUDE</Tag>
+		<English>%s1: "War attitude"</English>
+		<French>%s1 : "Attitude en temps de guerre"</French>
+		<German>%s1: "Haltung im Krieg"</German>
+		<Italian>%s1: "Atteggiamento in guerra"</Italian>
+		<Spanish>%s1: "Actitud en guerra"</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_XANA_VOTE_WIDE_ATTITUDE_TOWARDS</Tag>
+		<English>%s1_attitude (%s2_score) towards %s3_leader</English>
+		<French>%s1_attitude (%s2_score) envers %s3_leader</French>
+		<German>%s1_attitude (%s2_score) gegen&#252;ber %s3_leader</German>
+		<Italian>%s1_attitude (%s2_score) nei confronti di %s3_leader</Italian>
+		<Spanish>Actitud hacia %s3_leader: %s1_attitude (%s2_score)</Spanish>
+	</TEXT>
+	<!-- XANA: 12-07-2026 Localize Vote Diplomacy attitude rows (ChatGPT) -->
+</Civ4GameText>

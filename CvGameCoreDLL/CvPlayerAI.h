@@ -217,7 +217,9 @@ public:
 		return (AI_getAttitudeFromValue(AI_getAttitudeVal(ePlayer, bForced)));
 	}
 	int AI_getAttitudeVal(PlayerTypes ePlayer, bool bForced = true) const;
-	static AttitudeTypes AI_getAttitudeFromValue(int iAttitudeVal);
+	// XANA: 12-07-2026 Keep signed Vote Diplomacy attitude totals exact (ChatGPT)
+	static AttitudeTypes AI_getAttitudeFromValue(__int64 iAttitudeVal);
+	// XANA: 12-07-2026 Keep signed Vote Diplomacy attitude totals exact (ChatGPT)
 	void AI_updateExpansionistHate(); // advc.130w
 
 	int AI_calculateStolenCityRadiusPlots(PlayerTypes ePlayer,
@@ -226,8 +228,11 @@ public:
 	void AI_updateCloseBorderAttitude(PlayerTypes ePlayer); // K-Mod
 	int AI_getCloseBordersAttitude(PlayerTypes ePlayer) const;
 	int warSuccessAttitudeDivisor() const; // advc.130y, advc.sha
-	int AI_getWarAttitude(PlayerTypes ePlayer,
-			int iPartialSum = MIN_INT) const; // advc.sha
+	// XANA: 12-07-2026 Keep signed Vote Diplomacy attitude totals exact (ChatGPT)
+	static int AI_clampAttitude(__int64 iAttitude);
+	__int64 AI_getWarAttitude(PlayerTypes ePlayer,
+			__int64 iPartialSum = LLONG_MIN) const; // advc.sha
+	// XANA: 12-07-2026 Keep signed Vote Diplomacy attitude totals exact (ChatGPT)
 	int AI_getPeaceAttitude(PlayerTypes ePlayer) const;
 	int AI_getSameReligionAttitude(PlayerTypes ePlayer) const;
 	int AI_getDifferentReligionAttitude(PlayerTypes ePlayer) const;
