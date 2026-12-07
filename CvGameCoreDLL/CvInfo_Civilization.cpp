@@ -519,6 +519,9 @@ namespace
 
 CvLeaderHeadInfo::CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)
 {
+	// XANA: 12-07-2026 Copy the pending colony leader default (ChatGPT)
+	m_aszExtraXMLforPass3 = kOther.m_aszExtraXMLforPass3;
+	// XANA: 12-07-2026 Copy the pending colony leader default (ChatGPT)
 	/*	Better not to memcpy the base class.
 		m_iWonderConstructRand is the first data member of CvLeaderHeadInfo. */
 	memcpy(&m_iWonderConstructRand, &kOther.m_iWonderConstructRand,
@@ -927,6 +930,18 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	if (!base_t::read(pXML))
 		return false;
 
+	// XANA: 12-07-2026 Capture the colony leader default in pass one (ChatGPT)
+	// Defaults are templates and do not receive pass two. Keep the key until
+	// the leader registry is complete, including references to modular leaders.
+	if (isDefaultsType())
+	{
+		CvString szDefault;
+		pXML->GetChildXmlValByName(szDefault, "DerivativeLeader", "");
+		if (!szDefault.empty())
+			m_aszExtraXMLforPass3.assign(1, szDefault);
+	}
+	// XANA: 12-07-2026 Capture the colony leader default in pass one (ChatGPT)
+
 	pXML->GetChildXmlValByName(m_szArtDefineTag, "ArtDefineTag",
 			// advc.xmldefault:
 			m_szArtDefineTag.empty() ? NULL : m_szArtDefineTag.c_str());
@@ -1090,6 +1105,15 @@ bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 	// XANA: 11-01-2026 Omission remains optional when the prior leader index is zero.
 	CvString szDerivativeLeader;
 	pXML->GetChildXmlValByName(szDerivativeLeader, "DerivativeLeader", "");
+	// XANA: 12-07-2026 Apply the inherited colony leader in pass two (ChatGPT)
+	if (!m_aszExtraXMLforPass3.empty())
+	{
+		if (szDerivativeLeader.empty())
+			szDerivativeLeader = m_aszExtraXMLforPass3.front();
+		// Later module passes retain the resolved value unless they override it.
+		m_aszExtraXMLforPass3.clear();
+	}
+	// XANA: 12-07-2026 Apply the inherited colony leader in pass two (ChatGPT)
 	if (!szDerivativeLeader.IsEmpty())
 	{
 		// ChatGPT: Validate the global ID against the loaded leader registry.
