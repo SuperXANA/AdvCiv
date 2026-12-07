@@ -17331,6 +17331,11 @@ void CvGameTextMgr::parsePlayerPersonality(CvWStringBuffer &szBuffer, PlayerType
 	{
 		return;
 	}
+	// XANA: 12-06-2026 Conceal randomized personality names in leader help (ChatGPT)
+	CvGame const& kGame = GC.getGame();
+	if (kGame.isOption(GAMEOPTION_RANDOM_PERSONALITIES) && !kGame.isDebugMode())
+		return;
+	// XANA: 12-06-2026 Conceal randomized personality names in leader help (ChatGPT)
 	CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(kPlayer.getPersonalityType());
 	if (wcslen(kPersonality.getTextKeyWide()) <= 0)
 		return;
