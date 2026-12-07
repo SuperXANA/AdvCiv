@@ -96,6 +96,26 @@ int main(){int cases=0;
         FStaticArray<int,4> d;FDataStreamBase stream(4);failures=1;d.Read(&stream);assert(stream.payloadReads==0);++cases;
         d.Write(&stream);assert(stream.writes==0);d.change(0,5);assert(d.get(0)==0);++cases;
     }
+    // XANA: 12-07-2026 Preserve uninitialized static storage on assignment (ChatGPT)
+    {
+        FStaticArray<Tracked,4> empty, assigned;
+        for (int i = 0; i < 2; ++i)
+        {
+            FStaticArray<Tracked,4> copied(empty);
+            assigned.init(Tracked(8));
+            assigned = empty;
+            assert(Tracked::live.empty());
+            FDataStreamBase stream;
+            empty.Write(&stream);
+            copied.Write(&stream);
+            assigned.Write(&stream);
+            assert(stream.writes == 0);
+            ++cases;
+            empty.init(Tracked(9));
+            empty.uninit();
+        }
+    }
+    // XANA: 12-07-2026 Preserve uninitialized static storage on assignment (ChatGPT)
     assert(Tracked::live.empty());assert(failures==0);assert(assertions>0);
     std::cout<<cases<<" native-return/lifetime cases passed\n";
 }

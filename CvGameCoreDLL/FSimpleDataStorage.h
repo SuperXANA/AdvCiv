@@ -537,14 +537,21 @@ public:
 	{
 		if (this != &kOther)
 		{
+			// XANA: 12-07-2026 Preserve uninitialized static storage on assignment (ChatGPT)
+			if (kOther.m_pArray == NULL)
+			{
+				clear();
+				return *this;
+			}
 			this->reset();
-			if (kOther.m_pArray != NULL && m_pArray != NULL)
+			if (m_pArray != NULL)
 			{
 				for (int i = 0; i < iSIZE; ++i)
 				{
 					this->m_pArray[i] = kOther.m_pArray[i];
 				}
 			}
+			// XANA: 12-07-2026 Preserve uninitialized static storage on assignment (ChatGPT)
 		}
 		return *this;
 	}
