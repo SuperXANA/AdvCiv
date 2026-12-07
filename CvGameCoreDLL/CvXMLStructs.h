@@ -3,6 +3,11 @@
 #ifndef CVXMLSTRUCTS_H
 #define CVXMLSTRUCTS_H
 
+// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
+void readPreferenceOwners(CvXMLLoadUtility* pXML, int& iLeader, int& iCivilization,
+	char const* szLeaderTag, char const* szCivilizationTag);
+// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
+
 // XANA: 04-26-2025 Favorite Technologies for Advanced Civ
 struct TechPreferenceData
 {

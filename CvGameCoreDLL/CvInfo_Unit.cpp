@@ -2657,8 +2657,9 @@ bool CvUnitPreferenceInfo::read(CvXMLLoadUtility* pXML)
 	if (!base_t::read(pXML))
 		return false;
 
-	pXML->SetInfoIDFromChildXmlVal(m_iLeaderType, "LeaderType");
-	pXML->SetInfoIDFromChildXmlVal(m_iCivilizationType, "CivilizationType");
+	// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
+	readPreferenceOwners(pXML, m_iLeaderType, m_iCivilizationType, "LeaderType", "CivilizationType");
+	// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
 
 	if (gDLL->getXMLIFace()->SetToChildByTagName(pXML->GetXML(), "UnitCombatPreferences"))
 	{

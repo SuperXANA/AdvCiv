@@ -2155,8 +2155,9 @@ bool CvEventPreferenceInfo::read(CvXMLLoadUtility* pXML)
 	if (!base_t::read(pXML))
 		return false;
 
-	pXML->SetInfoIDFromChildXmlVal(m_iLeaderType, "Leader");
-	pXML->SetInfoIDFromChildXmlVal(m_iCivilizationType, "Civilization");
+	// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
+	readPreferenceOwners(pXML, m_iLeaderType, m_iCivilizationType, "Leader", "Civilization");
+	// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
 
 	if (gDLL->getXMLIFace()->SetToChildByTagName(pXML->GetXML(), "EventPreferences"))
 	{

@@ -114,6 +114,7 @@ public:
         return x.m_vUnitPrefData.size();
     }
 };
+void readPreferenceOwners(CvXMLLoadUtility*, int&, int&, char const*, char const*) {}
 bool CvInfoBase::read(CvXMLLoadUtility* p) { return p->xml->baseOK; }
 bool Record::read(CvXMLLoadUtility* p) {
     Xml* x=p->xml;

@@ -24,12 +24,15 @@ static int assertions=0;
 typedef std::string CvString;
 enum TechTypes{NO_TECH=-1};enum EventTypes{NO_EVENT=-1};
 enum UnitCombatTypes{NO_UNITCOMBAT=-1};enum UnitClassTypes{NO_UNITCLASS=-1};enum UnitTypes{NO_UNIT=-1};
+enum LeaderHeadTypes{NO_LEADER=-1};enum CivilizationTypes{NO_CIVILIZATION=-1};
 template<class E>struct Category;
 template<>struct Category<TechTypes>{enum{value=0};};
 template<>struct Category<EventTypes>{enum{value=1};};
 template<>struct Category<UnitCombatTypes>{enum{value=2};};
 template<>struct Category<UnitClassTypes>{enum{value=3};};
 template<>struct Category<UnitTypes>{enum{value=4};};
+template<>struct Category<LeaderHeadTypes>{enum{value=5};};
+template<>struct Category<CivilizationTypes>{enum{value=6};};
 struct Info {
     std::string type;bool nullType;
     explicit Info(std::string const& s=""):type(s),nullType(false){}
@@ -38,7 +41,7 @@ struct Info {
 char const* const prefixes[]={"TECH_","EVENT_","UNITCOMBAT_","UNITCLASS_","UNIT_"};
 std::string key(int c,int n){std::ostringstream out;out<<prefixes[c]<<n;return out.str();}
 struct Globals {
-    std::vector<Info> tables[5];std::map<std::string,int> registry;int lookups;
+    std::vector<Info> tables[7];std::map<std::string,int> registry;int lookups;
     void setup(int rotation){registry.clear();lookups=0;
         for(int c=0;c<5;++c){tables[c].clear();for(int n=0;n<(c+rotation)%6;++n){tables[c].push_back(Info(key(c,n)));registry[key(c,n)]=n;}}
     }
@@ -47,11 +50,15 @@ struct Globals {
     int getNumTechInfos()const{return tables[0].size();}int getNumEventInfos()const{return tables[1].size();}
     int getNumUnitCombatInfos()const{return tables[2].size();}int getNumUnitClassInfos()const{return tables[3].size();}
     int getNumUnitInfos()const{return tables[4].size();}
+    int getNumLeaderHeadInfos()const{return tables[5].size();}
+    int getNumCivilizationInfos()const{return tables[6].size();}
 }GC;
 struct CvXMLLoadUtility {
     std::string type;bool present;int scalarReads;int missingMandatory;int fieldMask;bool notPreferred;void* cursor;
     CvXMLLoadUtility():present(true),scalarReads(0),missingMandatory(0),fieldMask(7),notPreferred(false),cursor(this){}
-    bool GetChildXmlValByName(CvString& out,char const*){out=present?type:"";return present;}
+    bool GetChildXmlValByName(CvString& out,char const*,char const* fallback=NULL){
+        out=present?type:(fallback==NULL?"":fallback);return present;
+    }
     bool GetChildXmlValByName(int* out,char const*,int value=INT_MIN){
         ++scalarReads;
         if(fieldMask&1){*out=37;return true;}
@@ -66,6 +73,7 @@ struct CvXMLLoadUtility {
         *out=value;return false;
     }
     void SetInfoIDFromChildXmlVal(int& out,char const*){out=present?GC.getInfoTypeForString(type.c_str()):-1;}
+    int FindInInfoClass(CvString const& key){return GC.getInfoTypeForString(key.c_str());}
 };
 '''
 suffix=r'''

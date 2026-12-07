@@ -9,6 +9,26 @@
 // XANA: 10-31-2026 Validate preference key categories (ChatGPT)
 namespace
 {
+	// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
+	template<class EnumType>
+	int findPreferenceInfoID(CvString const& szType, int iCandidate, int iInfoCount)
+	{
+		if (iCandidate < 0)
+			return -1;
+		if (iCandidate >= iInfoCount)
+		{
+			FAssertMsg(false, "Preference type index is outside its info category");
+			return -1;
+		}
+		char const* szCanonicalType = GC.getInfo(static_cast<EnumType>(iCandidate)).getType();
+		if (szCanonicalType == NULL || std::strcmp(szCanonicalType, szType.c_str()) != 0)
+		{
+			FAssertMsg(false, "Preference type belongs to a different info category");
+			return -1;
+		}
+		return iCandidate;
+	}
+
 	template<class EnumType>
 	bool readPreferenceInfoID(CvXMLLoadUtility* pXML, int& iResult,
 		char const* szTag, int iInfoCount)
@@ -17,26 +37,35 @@ namespace
 		CvString szType;
 		if (!pXML->GetChildXmlValByName(szType, szTag))
 			return false;
-		int const iCandidate = GC.getInfoTypeForString(szType.c_str());
-		if (iCandidate < 0)
-			return false;
-		if (iCandidate >= iInfoCount)
-		{
-			FAssertMsg(false, "Preference type index is outside its info category");
-			return false;
-		}
-		char const* szCanonicalType = GC.getInfo(static_cast<EnumType>(iCandidate)).getType();
-		if (szCanonicalType == NULL || std::strcmp(szCanonicalType, szType.c_str()) != 0)
-		{
-			FAssertMsg(false, "Preference type belongs to a different info category");
-			return false;
-		}
-		iResult = iCandidate;
-		return true;
+		iResult = findPreferenceInfoID<EnumType>(szType,
+			GC.getInfoTypeForString(szType.c_str()), iInfoCount);
+		return iResult >= 0;
 	}
+
+	template<class EnumType>
+	void readOptionalPreferenceOwner(CvXMLLoadUtility* pXML, int& iOwner,
+		char const* szTag, int iInfoCount)
+	{
+		CvString szType;
+		if (pXML->GetChildXmlValByName(szType, szTag, "") && !szType.empty())
+		{
+			int const iCandidate = (szType.compare("NONE") == 0 ? -1 : pXML->FindInInfoClass(szType));
+			iOwner = findPreferenceInfoID<EnumType>(szType, iCandidate, iInfoCount);
+		}
+	}
+	// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
 }
 // XANA: 10-31-2026 Validate preference key categories (ChatGPT)
 
+// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
+void readPreferenceOwners(CvXMLLoadUtility* pXML, int& iLeader, int& iCivilization,
+	char const* szLeaderTag, char const* szCivilizationTag)
+{
+	readOptionalPreferenceOwner<LeaderHeadTypes>(pXML, iLeader, szLeaderTag, GC.getNumLeaderHeadInfos());
+	readOptionalPreferenceOwner<CivilizationTypes>(pXML, iCivilization, szCivilizationTag,
+		GC.getNumCivilizationInfos());
+}
+// XANA: 12-07-2026 Validate optional preference owners (ChatGPT)
 
 
 // XANA: 04-26-2025 Favorite Technologies for Advanced Civ
