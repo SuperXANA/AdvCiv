@@ -19,6 +19,9 @@ class UWAICache;
 class WarUtilityAspect
 {
 public:
+	// XANA: 12-07-2026 Restore baseline polymorphic aspect destruction (ChatGPT)
+	virtual ~WarUtilityAspect() {}
+	// XANA: 12-07-2026 Restore baseline polymorphic aspect destruction (ChatGPT)
 	/*	Returns the computed utility (same as calling the utility accessor
 		afterwards). Sets some protected data members that derived classes should
 		find useful; concrete derived classes should override evaluate(void) instead. */
