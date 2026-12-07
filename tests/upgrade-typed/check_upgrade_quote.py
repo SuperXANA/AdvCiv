@@ -38,6 +38,8 @@ price = function(read("CvGameCoreDLL/CvUnit.cpp", args.expect_original),
                  "int CvUnit::upgradePrice(UnitTypes eUnit) const")
 modifier = function(read("CvGameCoreDLL/CvPlayer.h", args.expect_original),
                     "int getUpgradeCostUnitCombatModifier(UnitCombatTypes eUnitCombat) const")
+modifier_type = "__int64" if "long long" in modifier else "int"
+modifier = modifier.replace("long long", "__int64")
 
 cpp = r"""
 #include <algorithm>
@@ -90,9 +92,9 @@ static struct Globals {
 } GC;
 
 struct ModifierMap {
-    int raw[2];
+    @MODIFIER_TYPE@ raw[2];
     mutable int lookupCount;
-    int get(UnitCombatTypes e) const {
+    @MODIFIER_TYPE@ get(UnitCombatTypes e) const {
         assert(e == UNITCOMBAT_GUN || e == UNITCOMBAT_MELEE);
         ++lookupCount;
         return raw[e];
@@ -179,7 +181,9 @@ int main(int argc, char** argv)
     owner.production[UNIT_TO] = 50;
     int const quotes[] = {INT_MIN, -1, 0, 1, 99, 100, 101, 103, 21474836,
                           21474837, 30000000, INT_MAX / 2, INT_MAX / 2 + 1, INT_MAX};
-    int const raw[] = {INT_MIN, -101, -100, -50, -1, 0, 1, 50, 100, 101, INT_MAX};
+    __int64 const raw[] = {static_cast<__int64>(INT_MIN) * 2, INT_MIN, -101, -100,
+                          -50, -1, 0, 1, 50, 100, 101, INT_MAX,
+                          static_cast<__int64>(INT_MAX) * 2};
     for (unsigned i = 0; i < sizeof(quotes) / sizeof(*quotes); ++i) {
         for (unsigned j = 0; j < sizeof(raw) / sizeof(*raw); ++j) {
             GC.base = quotes[i];
@@ -199,6 +203,7 @@ with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "upgrade_quote.cpp"
     exe = Path(directory) / "upgrade_quote"
     path.write_text(cpp.replace("@PRICE@", price).replace("@MODIFIER@", modifier)
+                   .replace("@MODIFIER_TYPE@", modifier_type)
                    .replace("@ORIGINAL@", "true" if args.expect_original else "false"))
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++03", "-fno-exceptions",
                     "-Wall", "-Wextra", "-Werror", "-pedantic", "-fno-pie", "-no-pie",
@@ -216,4 +221,4 @@ with tempfile.TemporaryDirectory() as directory:
 if args.expect_original:
     print("Original source reproduced signed multiplication and addition overflow.")
 else:
-    print("154 exact-source quote cases, bypass/discount/order controls and both overflow edges passed.")
+    print("182 exact-source quote cases, bypass/discount/order controls and both overflow edges passed.")
