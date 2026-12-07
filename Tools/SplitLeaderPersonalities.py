@@ -124,6 +124,16 @@ def parse(text):
                     fail("empty LeaderHeadInfo element")
                 block = Block()
                 block.start = text.rfind("\n", 0, start) + 1
+                # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
+                block.indent = re.match(r"[ \t]*", text[block.start:start]).group(0)
+                if blocks and start < blocks[-1].end:
+                    # The previous record's tail already contains this line.
+                    # Keep the intervening text once and split at the opening tag.
+                    previous = blocks[-1]
+                    overlap = previous.end - start
+                    previous.tail = previous.tail[:-overlap]
+                    previous.end = block.start = start
+                # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
                 block.depth = len(stack)
                 block.head_end = line_end(end)
                 children = []
@@ -189,7 +199,9 @@ def convert(text):
         ltype = block.leader_type()
         ptype = personality_type(ltype)
         is_defaults = ltype.endswith("_DEFAULTS")
-        block_indent = re.match(r"[ \t]*", block.head).group(0)
+        # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
+        block_indent = block.indent
+        # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
         type_chunk = block.child_text("Type")
         child_indent = re.match(r"[ \t]*", type_chunk.split("\n")[-2 if type_chunk.endswith("\n") else -1]).group(0)
         # Indentation unit: whatever the children have in addition to the block

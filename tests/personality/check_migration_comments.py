@@ -57,6 +57,31 @@ class MigrationComments(unittest.TestCase):
         self.assertIn("<!-- Old opener: <LeaderHeadInfo> -->", leaders)
         self.assertEqual(ET.fromstring(variants).findtext(".//Type"), "LEADERPERSONALITY_REAL")
 
+    # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
+    def test_adjacent_leader_records_preserve_their_shared_line(self):
+        for separator in (" ", " <!-- shared boundary\n        comment --> "):
+            with self.subTest(separator=separator):
+                boundary = "</LeaderHeadInfo>" + separator + "<LeaderHeadInfo>"
+                sample = LEADERS.replace(
+                    "</LeaderHeadInfo>",
+                    boundary + "\n"
+                    "            <Type>LEADER_NEXT</Type>\n"
+                    "            <iBasePeaceWeight>6</iBasePeaceWeight>\n"
+                    "        </LeaderHeadInfo>")
+                leaders, variants, count, moved = convert(sample)
+                self.assertEqual((count, moved), (2, 2))
+                self.assertEqual(leaders.count(boundary), 1)
+                self.assertEqual(
+                    [(e.findtext("Type"), e.findtext(".//PersonalityType"))
+                     for e in ET.fromstring(leaders).findall("./LeaderHeadInfos/LeaderHeadInfo")],
+                    [("LEADER_REAL", "LEADERPERSONALITY_REAL"),
+                     ("LEADER_NEXT", "LEADERPERSONALITY_NEXT")])
+                self.assertEqual(
+                    [(e.findtext("Type"), e.findtext("iBasePeaceWeight"))
+                     for e in ET.fromstring(variants).findall("./LeaderPersonalityInfos/LeaderPersonalityInfo")],
+                    [("LEADERPERSONALITY_REAL", "8"), ("LEADERPERSONALITY_NEXT", "6")])
+    # XANA: 12-07-2026 Preserve adjacent leader XML records (ChatGPT)
+
 
 if __name__ == "__main__":
     unittest.main()
