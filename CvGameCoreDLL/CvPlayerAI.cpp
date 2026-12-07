@@ -7145,36 +7145,35 @@ int CvPlayerAI::AI_techReligionValue(TechTypes eTech, int iPathLength,
 			}
 			iRoll *= 200 + iRaceModifier;
 			iRoll /= 200;
+			// <XANA 12-07-2026: ChatGPT apply the research penalty to the eligible hated religion>
+			int iSlotValue = 0;
 			{
 				int const iRaceModThresh = 10;
 				if (iRaceModifier > iRaceModThresh &&
 					AI_getFlavorValue(FLAVOR_RELIGION) > 0)
 				{
-					iReligionValue += (iRoll *
+					iSlotValue += (iRoll *
 							(iRaceModifier - iRaceModThresh)) / 300;
 				}
 			}
 			// <advc.171> Dial down the randomness
-			iReligionValue += (iRoll * 32) / 100;
+			iSlotValue += (iRoll * 32) / 100;
 			iRoll = (iRoll * 36) / 100; // </advc.171>
 			if (bRandomize)
 			{
-				iReligionValue += kRand.get(iRoll, "AI Research Religion");
+				iSlotValue += kRand.get(iRoll, "AI Research Religion");
 				/*	Note: relation value will be scaled down by other factors
 					in the next section. */
 				iRandomMax += iRoll; // (Note: doesn't include later factors)
 			}
-			else iReligionValue += iRoll / 2; // advc
-		}
+			else iSlotValue += iRoll / 2; // advc
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
-		if (eHateReligion != NO_RELIGION)
-		{
 			if (eLoopReligion == eHateReligion)
-			{
-				iReligionValue /= 3;
-			}
-		}
+				iSlotValue /= 3;
 // XANA: 05-24-2025 Hate Civic and Religion Diplomacy
+			iReligionValue += iSlotValue;
+			// </XANA 12-07-2026: ChatGPT apply the research penalty to the eligible hated religion>
+		}
 	}
 	if (iReligionValue <= 0)
 		return 0;
