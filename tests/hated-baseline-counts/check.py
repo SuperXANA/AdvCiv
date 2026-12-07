@@ -63,9 +63,10 @@ for key, value in {
     fixture = fixture.replace('@' + key + '@', value)
 assert not re.search(r'@[A-Z_]+@', fixture)
 
+# XANA: 12-07-2026 Scope the count regression to its codec inputs (ChatGPT)
+# The extracted codecs use CvPlayer and CvGame. CvPlayerAI.cpp has its own tests.
 assert cv_game == git('show', BASE + ':CvGameCoreDLL/CvGame.cpp')
-assert (ROOT / 'CvGameCoreDLL/CvPlayerAI.cpp').read_text(encoding='latin1') == git(
-    'show', BEFORE + ':CvGameCoreDLL/CvPlayerAI.cpp')
+# XANA: 12-07-2026 Scope the count regression to its codec inputs (ChatGPT)
 
 if not args.expect_original:
     # Match the baseline segments and prove the prior XANA lines are preserved.
