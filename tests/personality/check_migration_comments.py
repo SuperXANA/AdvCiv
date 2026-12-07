@@ -32,6 +32,25 @@ class MigrationComments(unittest.TestCase):
         self.assertEqual(ET.fromstring(leaders).findtext(".//PersonalityType"), expected)
         self.assertEqual(ET.fromstring(variants).findtext(".//Type"), expected)
 
+    # XANA: 12-07-2026 Ignore processing instructions when reading leader Type (ChatGPT)
+    def test_processing_instructions_preserve_real_type(self):
+        leader_type = "<Type>LEADER_REAL</Type>"
+        for instruction, replacement in (
+            ("<?editor <Type>LEADER_OLD</Type>?>", "{}\n            " + leader_type),
+            ("<?editor note?>", "<Type>{}LEADER_REAL</Type>"),
+        ):
+            with self.subTest(instruction=instruction):
+                sample = LEADERS.replace(leader_type, replacement.format(instruction))
+                self.assertEqual(ET.fromstring(sample).findtext(".//Type"), "LEADER_REAL")
+                leaders, variants, count, _ = convert(sample)
+                self.assertEqual(count, 1)
+                self.assertIn(instruction, leaders)
+                self.assertEqual(ET.fromstring(leaders).findtext(".//PersonalityType"),
+                                 "LEADERPERSONALITY_REAL")
+                self.assertEqual(ET.fromstring(variants).findtext(".//Type"),
+                                 "LEADERPERSONALITY_REAL")
+    # XANA: 12-07-2026 Ignore processing instructions when reading leader Type (ChatGPT)
+
     def test_commented_migration_examples_do_not_block_conversion(self):
         sample = LEADERS.replace(
             "<LeaderHeadInfos>",

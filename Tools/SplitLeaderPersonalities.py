@@ -88,8 +88,10 @@ class Block(object):
         # XANA: 12-07-2026 Preserve CDATA during leader XML migration (ChatGPT)
         def type_token(match):
             token = match.group(0)
-            if token.startswith("<!--"):
+            # XANA: 12-07-2026 Ignore processing instructions when reading leader Type (ChatGPT)
+            if token.startswith(("<!--", "<?")):
                 return ""
+            # XANA: 12-07-2026 Ignore processing instructions when reading leader Type (ChatGPT)
             if token.startswith("<![CDATA["):
                 return token[len("<![CDATA["):-len("]]>")]
             return token
