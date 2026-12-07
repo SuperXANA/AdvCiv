@@ -81,22 +81,33 @@ struct UnitInfo {
     bool getFreePromotions(PromotionTypes id) const { return free[id]; }
 };
 
+struct DeadlineMap {
+    int turns[NUM_PROMOTIONS];
+    bool isAnyNonDefault() const {
+        for (int i = 0; i < NUM_PROMOTIONS; ++i) {
+            if (turns[i] != 0)
+                return true;
+        }
+        return false;
+    }
+};
+
 class CvUnit {
     UnitInfo const* m_pUnitInfo;
     bool held[NUM_PROMOTIONS];
-    int deadlines[NUM_PROMOTIONS];
+    DeadlineMap m_aiPromotionExpireTurns;
 public:
     explicit CvUnit(UnitInfo const& info) : m_pUnitInfo(&info) {
         for (int i = 0; i < NUM_PROMOTIONS; ++i) {
             held[i] = false;
-            deadlines[i] = 0;
+            m_aiPromotionExpireTurns.turns[i] = 0;
         }
     }
     bool isHasPromotion(PromotionTypes id) const { return held[id]; }
-    int getPromotionExpireTurn(PromotionTypes id) const { return deadlines[id]; }
+    int getPromotionExpireTurn(PromotionTypes id) const { return m_aiPromotionExpireTurns.turns[id]; }
     void setPromotionExpireTurn(PromotionTypes id, int turn) {
         assert(turn >= -1);
-        deadlines[id] = turn;
+        m_aiPromotionExpireTurns.turns[id] = turn;
     }
     void setHasPromotion(PromotionTypes id, bool value);
     void convert(CvUnit* pUnit);

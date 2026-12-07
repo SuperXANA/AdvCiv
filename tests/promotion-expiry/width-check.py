@@ -61,6 +61,10 @@ template<class E,class V,class C> struct ArrayEnumMap {
     void reset(){values.assign(gCount,0);}
     V get(E i)const{return values.at(i);}
     void set(E i,V v){values.at(i)=static_cast<C>(v);}
+    bool isAnyNonDefault()const{
+        for(int i=0;i<gCount;++i)if(values[i]!=0)return true;
+        return false;
+    }
     void write(FDataStreamBase* s)const{
         bool any=false;for(int i=0;i<gCount;++i)any=any||values[i]!=0;
         s->Write(any);if(any)for(int i=0;i<gCount;++i)s->Write(values[i]);

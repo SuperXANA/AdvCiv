@@ -724,6 +724,11 @@ void CvUnit::doTurnPost()
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
 void CvUnit::doExpireTempPromotions()
 {
+	// XANA: 12-06-2026 ChatGPT skip empty promotion deadline scans
+	// The default map has no deadlines, even if the unit has untimed promotions.
+	if (!m_aiPromotionExpireTurns.isAnyNonDefault())
+		return;
+	// XANA: 12-06-2026 ChatGPT skip empty promotion deadline scans
 	FOR_EACH_ENUM(Promotion)
 	{
 		if (!isHasPromotion(eLoopPromotion))
