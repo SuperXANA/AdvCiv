@@ -57,13 +57,23 @@ if args.verify_assets:
     assert len(pairs) == 28 and {v for k, v in pairs} == {200, 500, 1000}
     main = records(installed)
     assert not any(children(x, "FavoriteUnitCombats") for x in main)
-    schema = (raw / "CIV4CivilizationsSchema.xml").read_text()
-    for element in ("FavoriteUnitCombats", "UnitCombatType", "iFavoriteUnitCombatWeight"):
-        assert element in schema
-    assert "FavoriteUnitCombats" not in (installed / "CIV4CivilizationsSchema.xml").read_text()
+
+    # XANA: 12-07-2026 Enable Favorite Unit Combat in the installed schema (ChatGPT)
+    def favorite_declarations(path):
+        schema = ET.parse(path / "CIV4CivilizationsSchema.xml").getroot()
+        definitions = {node.get("name"): node for node in children(schema, "ElementType")}
+        leader_elements = children(definitions["LeaderHeadInfo"], "element")
+        assert leader_elements[-2].get("type") == "DiplomacyMusicWar"
+        assert leader_elements[-1].attrib == {"type": "FavoriteUnitCombats", "minOccurs": "0"}
+        return [(definitions[name].attrib, [child.attrib for child in definitions[name]])
+                for name in ("UnitCombatType", "iFavoriteUnitCombatWeight",
+                             "FavoriteUnitCombat", "FavoriteUnitCombats")]
+
+    assert favorite_declarations(installed) == favorite_declarations(raw)
     print("%d retained source records, %d authored pairs in %d unit-combat categories, "
-          "%d baseline-derived Assets records without these lists"
+          "%d baseline-derived Assets records without these lists, matching schema declarations"
           % (len(supplied), len(pairs), len({k for k, v in pairs}), len(main)))
+    # XANA: 12-07-2026 Enable Favorite Unit Combat in the installed schema (ChatGPT)
 
 
 STUB = r"""

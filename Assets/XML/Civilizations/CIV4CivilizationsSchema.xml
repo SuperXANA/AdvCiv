@@ -197,6 +197,18 @@
 	<ElementType name="DiplomacyIntroMusicWar" content="eltOnly">
 		<element type="DiploMusicWarEra" minOccurs="0" maxOccurs="*"/>
 	</ElementType>
+	<!-- XANA: 12-07-2026 Enable Favorite Unit Combat in the installed schema (ChatGPT) -->
+	<!-- XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type -->
+	<ElementType name="iFavoriteUnitCombatWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="FavoriteUnitCombat" content="eltOnly">
+		<element type="UnitCombatType"/>
+		<element type="iFavoriteUnitCombatWeight"/>
+	</ElementType>
+	<ElementType name="FavoriteUnitCombats" content="eltOnly">
+		<element type="FavoriteUnitCombat" minOccurs="0" maxOccurs="*"/>
+	</ElementType>
+	<!-- XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type -->
+	<!-- XANA: 12-07-2026 Enable Favorite Unit Combat in the installed schema (ChatGPT) -->
 	<!-- advc.xmldefault: Made many subelements optional (minOccurs 0).
 		 None were optional before except the ones added by advc.ctr. -->
 	<ElementType name="LeaderHeadInfo" content="eltOnly">
@@ -304,6 +316,11 @@
 		<element type="DiplomacyMusicPeace"/>
 		<element type="DiplomacyIntroMusicWar"/>
 		<element type="DiplomacyMusicWar"/>
+	<!-- XANA: 12-07-2026 Enable Favorite Unit Combat in the installed schema (ChatGPT) -->
+	<!-- XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type -->
+		<element type="FavoriteUnitCombats" minOccurs="0"/>
+	<!-- XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type -->
+	<!-- XANA: 12-07-2026 Enable Favorite Unit Combat in the installed schema (ChatGPT) -->
 	</ElementType>
 	<ElementType name="LeaderHeadInfos" content="eltOnly">
 		<element type="LeaderHeadInfo" maxOccurs="*"/>
