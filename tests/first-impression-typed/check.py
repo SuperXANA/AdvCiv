@@ -1,4 +1,4 @@
-"""Exercise the actual first-impression pass-two parser with Civ4 XML stand-ins."""
+"""Exercise the actual First Impression XML passes with Civ4 XML stand-ins."""
 
 import argparse
 import os
@@ -71,11 +71,13 @@ STUB = r"""
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 typedef char TCHAR;
 typedef std::string CvString;
 static int diagnostics = 0;
 #define FAssertMsg(expr, msg) do { if (!(expr)) ++diagnostics; } while (false)
+#define SAFE_DELETE(p) do { delete (p); (p) = NULL; } while (false)
 
 enum LeaderHeadTypes { LEADER_ZERO, LEADER_ONE, LEADER_TWO };
 struct Leader { char const* type; char const* getType() const { return type; } };
@@ -217,18 +219,87 @@ public:
 struct CvLeaderHeadInfo
 {
     int* m_piFirstImpressionModifier;
-    CvLeaderHeadInfo() : m_piFirstImpressionModifier(NULL) {}
-    ~CvLeaderHeadInfo() { delete[] m_piFirstImpressionModifier; }
-    bool readPass2(CvXMLLoadUtility*);
-    int get(int i) const { return m_piFirstImpressionModifier ? m_piFirstImpressionModifier[i] : 0; }
-    void read(FXml& x)
+    // XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+    @PENDING_MEMBERS@
+    CvLeaderHeadInfo() : m_piFirstImpressionModifier(NULL) @PENDING_NULL@ {}
+    CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)
+        : m_piFirstImpressionModifier(NULL) @PENDING_COPY@
+    {
+        (void)kOther;
+        @COPY_BODY@
+    }
+    ~CvLeaderHeadInfo()
+    {
+        delete[] m_piFirstImpressionModifier;
+        @DELETE_BODY@
+    }
+    void readPassOne(FXml& x)
+    {
+        CvXMLLoadUtility reader(x);
+        @READ_ROWS@
+        assert(x.level == 0);
+    }
+    void resolve(FXml& x)
     {
         CvXMLLoadUtility reader(x);
         assert(readPass2(&reader));
         assert(x.level == 0);
     }
+    // XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+    bool readPass2(CvXMLLoadUtility*);
+    int get(int i) const { return m_piFirstImpressionModifier ? m_piFirstImpressionModifier[i] : 0; }
+    void read(FXml& x)
+    {
+        // XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+        readPassOne(x);
+        resolve(x);
+        // XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+    }
 };
 """
+
+# XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+DEFERRED_DRIVER = r"""
+void checkDeferredLoading()
+{
+    FXml original, module;
+    original.rows.push_back(Row("LEADER_ZERO", -7));
+    module.rows.push_back(Row("LEADER_ONE", 5));
+    CvLeaderHeadInfo* leader = new CvLeaderHeadInfo;
+    leader->readPassOne(original);
+    delete leader; // Current generic loader replaces the complete record.
+    leader = new CvLeaderHeadInfo;
+    leader->readPassOne(module);
+    leader->resolve(original); // Earlier XML nodes dispatch to the final object.
+    leader->resolve(module);
+    assert(leader->get(0) == 0 && leader->get(1) == 5);
+    delete leader;
+
+    FXml defaults, omitted(false), cleared;
+    defaults.rows.push_back(Row("LEADER_TWO", -6));
+    cleared.rows.push_back(Row("LEADER_TWO", 0));
+    int const reads = GC.typeReads;
+    GC.count = 0; // No target is registered yet, including the forward reference.
+    CvLeaderHeadInfo* plain;
+    CvLeaderHeadInfo* overridden;
+    {
+        CvLeaderHeadInfo defaultsRecord;
+        defaultsRecord.readPassOne(defaults);
+        plain = new CvLeaderHeadInfo(defaultsRecord);
+        overridden = new CvLeaderHeadInfo(defaultsRecord);
+        plain->readPassOne(omitted);
+        overridden->readPassOne(cleared);
+    } // The loader discards the defaults record after its final pass-one call.
+    assert(GC.typeReads == reads);
+    GC.count = 3;
+    plain->resolve(omitted);
+    overridden->resolve(cleared);
+    assert(plain->get(2) == -6 && overridden->get(2) == 0);
+    delete plain;
+    delete overridden;
+}
+"""
+# XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
 
 DRIVER = r"""
 int main()
@@ -298,6 +369,7 @@ int main()
         assert(entry.m_piFirstImpressionModifier == NULL && GC.typeReads == reads);
         GC.count = 3;
     }
+    @CHECK_DEFERRED@
     std::puts("First-impression typed reads, default/override behavior and cursor checks passed");
 }
 """
@@ -309,10 +381,37 @@ if not header_path.is_file():
 header = header_path.read_text()
 initlist = function(header, "template <class T>\nvoid CvXMLLoadUtility::InitList")
 reader = function(source, "bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)")
+# XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+pass_one_signature = "void CvLeaderHeadInfo::readFirstImpressionChanges(CvXMLLoadUtility* pXML)"
+deferred = pass_one_signature in source
+tokens = ("PENDING_MEMBERS", "PENDING_NULL", "PENDING_COPY", "COPY_BODY", "DELETE_BODY", "READ_ROWS")
+stubs = [""] * len(tokens)
+extra_driver = "" if args.expect_original_alias else DEFERRED_DRIVER
+check_deferred = "" if args.expect_original_alias else "checkDeferredLoading();"
+if deferred:
+    marker = "// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)"
+    info_header = (ROOT / "CvGameCoreDLL/CvInfo_Civilization.h").read_text()
+    member_start = info_header.index(marker)
+    declarations = info_header[member_start:].split(marker, 2)[1]
+    assert "readFirstImpressionChanges(pXML);" in function(source, "bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)")
+    stubs = [
+        declarations,
+        ", m_pFirstImpressionChanges(NULL)",
+        ", m_pFirstImpressionChanges(kOther.m_pFirstImpressionChanges)",
+        function(source, "CvLeaderHeadInfo::CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)").split(marker, 2)[1],
+        function(source, "CvLeaderHeadInfo::~CvLeaderHeadInfo()").split(marker, 2)[1],
+        "readFirstImpressionChanges(&reader);",
+    ]
+    reader = function(source, pass_one_signature) + "\n" + reader
+for token, stub in zip(tokens, stubs):
+    STUB = STUB.replace(f"@{token}@", stub)
+DRIVER = DRIVER.replace("@CHECK_DEFERRED@", check_deferred)
+# XANA: 12-07-2026 Exercise First Impression default and module loading (ChatGPT)
+
 with tempfile.TemporaryDirectory() as tmp:
     cpp = Path(tmp) / "check.cpp"
     binary = Path(tmp) / "check"
-    cpp.write_text(STUB + "\n" + initlist + "\n" + reader + "\n" +
+    cpp.write_text(STUB + "\n" + initlist + "\n" + reader + "\n" + extra_driver +
                    DRIVER.replace("EXPECT_ALIAS", "true" if args.expect_original_alias else "false"))
     opts = ["-std=c++03", "-fno-exceptions", "-Wall", "-Wextra", "-Werror", "-pedantic-errors"]
     if os.environ.get("FIRST_IMPRESSION_SANITIZE", "1") == "1":

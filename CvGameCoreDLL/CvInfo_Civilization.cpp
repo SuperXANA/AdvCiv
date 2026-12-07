@@ -499,8 +499,11 @@ m_piDiploPeaceMusicScriptIds(NULL),
 m_piDiploWarIntroMusicScriptIds(NULL),
 m_piDiploWarMusicScriptIds(NULL),
 // XANA: 05-31-2025 First Impression Modified By Other Leader
-m_piFirstImpressionModifier(NULL)
+m_piFirstImpressionModifier(NULL),
 // XANA: 05-31-2025 First Impression Modified By Other Leader
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
+m_pFirstImpressionChanges(NULL)
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
 {}
 
 // <advc.xmldefault>
@@ -539,6 +542,10 @@ CvLeaderHeadInfo::CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther)
 // XANA: 05-31-2025 First Impression Modified By Other Leader
 	allocCopy(m_piFirstImpressionModifier, kOther.m_piFirstImpressionModifier, GC.getNumLeaderHeadInfos());
 // XANA: 05-31-2025 First Impression Modified By Other Leader
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
+	if (kOther.m_pFirstImpressionChanges != NULL)
+		m_pFirstImpressionChanges = new FirstImpressionChanges(*kOther.m_pFirstImpressionChanges);
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
 } // </advc.xmldefault>
 
 CvLeaderHeadInfo::~CvLeaderHeadInfo()
@@ -559,6 +566,9 @@ CvLeaderHeadInfo::~CvLeaderHeadInfo()
 // XANA: 05-31-2025 First Impression Modified By Other Leader
 	SAFE_DELETE_ARRAY(m_piFirstImpressionModifier);
 // XANA: 05-31-2025 First Impression Modified By Other Leader
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
+	SAFE_DELETE(m_pFirstImpressionChanges);
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
 }
 
 const TCHAR* CvLeaderHeadInfo::getButton() const
@@ -1088,19 +1098,23 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	#endif // </advc.xmldefault>
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarIntroMusicScriptIds, "DiplomacyIntroMusicWar", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarMusicScriptIds, "DiplomacyMusicWar", GC.getNumEraInfos());
+	// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
+	readFirstImpressionChanges(pXML);
+	// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
 
 	m_pXML = NULL; // advc.xmldefault
 	return true;
 }
 
 // XANA: 05-31-2025 First Impression Modified By Other Leader
-bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
+void CvLeaderHeadInfo::readFirstImpressionChanges(CvXMLLoadUtility* pXML)
 {
-	int const iNumLeaders = GC.getNumLeaderHeadInfos();
+	// Pass one copies the defaults and determines the final record for each leader.
 	FXml* pParser = pXML->GetXML();
 	CvDLLXmlIFaceBase& kParser = *gDLL->getXMLIFace();
-	if (iNumLeaders <= 0 || !kParser.SetToChildByTagName(pParser, "FirstImpressionChanges"))
-		return true;
+	if (!kParser.SetToChildByTagName(pParser, "FirstImpressionChanges"))
+		return;
 	if (kParser.SetToChild(pParser))
 	{
 		do
@@ -1115,35 +1129,55 @@ bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 			}
 			if (szLeader.empty() || szLeader == "NONE")
 				continue;
-			int const iLeader = GC.getInfoTypeForString(szLeader.c_str(), true);
-			if (iLeader < 0 || iLeader >= iNumLeaders)
-			{
-				FAssertMsg(false, "Invalid leader type in FirstImpressionChanges");
-				continue;
-			}
-			TCHAR const* szCanonical = GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType();
-			if (szCanonical == NULL || szLeader != szCanonical)
-			{
-				FAssertMsg(false, "Expected a leader type in FirstImpressionChanges");
-				continue;
-			}
 			int iModifier = 0;
 			if (!pXML->GetChildXmlValByName(&iModifier, "iFirstImpressionAttitudeChange", 0))
 			{
 				FAssertMsg(false, "Missing or invalid iFirstImpressionAttitudeChange");
 				continue;
 			}
-			// An explicit zero can clear an inherited modifier.
-			if (m_piFirstImpressionModifier == NULL && iModifier != 0)
-				pXML->InitList(&m_piFirstImpressionModifier, iNumLeaders);
-			if (m_piFirstImpressionModifier != NULL)
-				m_piFirstImpressionModifier[iLeader] = iModifier;
+			if (m_pFirstImpressionChanges == NULL)
+				m_pFirstImpressionChanges = new FirstImpressionChanges;
+			m_pFirstImpressionChanges->push_back(std::make_pair(szLeader, iModifier));
 		} while (kParser.NextSibling(pParser));
 		kParser.SetToParent(pParser);
 	}
 	kParser.SetToParent(pParser);
+}
+
+bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
+{
+	int const iNumLeaders = GC.getNumLeaderHeadInfos();
+	if (iNumLeaders <= 0 || m_pFirstImpressionChanges == NULL)
+		return true;
+	// All leaders are registered now. Multiple files can refer to this final
+	// record in pass two, but only its own collected entries should be applied.
+	for (FirstImpressionChanges::const_iterator it = m_pFirstImpressionChanges->begin();
+		it != m_pFirstImpressionChanges->end(); ++it)
+	{
+		CvString const& szLeader = it->first;
+		int const iLeader = GC.getInfoTypeForString(szLeader.c_str(), true);
+		if (iLeader < 0 || iLeader >= iNumLeaders)
+		{
+			FAssertMsg(false, "Invalid leader type in FirstImpressionChanges");
+			continue;
+		}
+		TCHAR const* szCanonical = GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType();
+		if (szCanonical == NULL || szLeader != szCanonical)
+		{
+			FAssertMsg(false, "Expected a leader type in FirstImpressionChanges");
+			continue;
+		}
+		int const iModifier = it->second;
+		// An explicit zero can clear an inherited modifier.
+		if (m_piFirstImpressionModifier == NULL && iModifier != 0)
+			pXML->InitList(&m_piFirstImpressionModifier, iNumLeaders);
+		if (m_piFirstImpressionModifier != NULL)
+			m_piFirstImpressionModifier[iLeader] = iModifier;
+	}
+	SAFE_DELETE(m_pFirstImpressionChanges);
 	return true;
 }
+// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
 // XANA: 05-31-2025 First Impression Modified By Other Leader
 
 // <advc.xmldefault>

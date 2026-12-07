@@ -348,6 +348,11 @@ protected:
 	// XANA: 05-31-2025 First Impression Modified By Other Leader
 	int* m_piFirstImpressionModifier;
 	// XANA: 05-31-2025 First Impression Modified By Other Leader
+	// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
+	typedef std::vector<std::pair<CvString, int> > FirstImpressionChanges;
+	FirstImpressionChanges* m_pFirstImpressionChanges;
+	void readFirstImpressionChanges(CvXMLLoadUtility* pXML);
+	// XANA: 12-07-2026 Preserve First Impression XML defaults and modular replacements (ChatGPT)
 	// <advc.xmldefault>
 	static CvXMLLoadUtility* m_pXML;
 	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);
