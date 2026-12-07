@@ -32,7 +32,8 @@ typedef char TCHAR;
 typedef std::string CvString;
 int diagnostics = 0;
 int genericBadWrites = 0;
-#define FAssertMsg(b, msg) do { if (!(b)) ++diagnostics; } while (false)
+// Debug AdvCiv assertions are bare compound statements.
+#define FAssertMsg(b, msg) { if (!(b)) ++diagnostics; }
 struct Node {
     Node(char const* tag_, char const* text_ = "") : tag(tag_), text(text_) {}
     std::string tag, text;
@@ -246,6 +247,27 @@ Node response(int scenario) {
             list.children.push_back(row(civ, NULL, NULL, true));
             list.children.push_back(Node("#comment", "trailing comment"));
         }
+        // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+        if (scenario == 7 && k == 0)
+            list.children.push_back(row(civ, "CIVILIZATION_REMOVED", "1"));
+        if (scenario == 8 && k == 2) {
+            list.children.push_back(row(civ, "LEADER_REMOVED", "1"));
+            list.children.push_back(row(civ, valid, "1"));
+            list.children.push_back(row(civ, valid, "0"));
+        }
+        if (scenario == 9 && (k == 1 || k == 3))
+            list.children.push_back(row(civ, "UNKNOWN_KEY", "1"));
+        if (scenario == 10) {
+            list.children.push_back(row(civ, "UNKNOWN_KEY", "0"));
+            list.children.push_back(row(civ, "NONE", "1"));
+            list.children.push_back(row(civ, "", "1"));
+        }
+        if (scenario == 11) {
+            list.children.push_back(row(civ, valid, "1"));
+            list.children.push_back(row(civ, valid, NULL));
+            list.children.push_back(row(civ, valid, "bad boolean"));
+        }
+        // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
         top.children.push_back(list);
     }
     Node text("DiplomacyText");
@@ -261,16 +283,29 @@ void check(ResponseFields const& f, int scenario, bool original) {
             assert(ptrs[i] != NULL && ptrs[i][1]);
             continue;
         }
-        if (scenario != 4 && scenario != 6) { assert(ptrs[i] == NULL); continue; }
+        // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+        bool const bExpectedBit = scenario == 4 || scenario == 6 || scenario == 11;
+        bool const bClearedAllowList = scenario == 8 && i == 2;
+        if (!bExpectedBit && !bClearedAllowList) { assert(ptrs[i] == NULL); continue; }
         int const count = i < 2 ? 3 : 4;
         assert(ptrs[i] != NULL);
-        for (int j = 0; j < count; ++j) assert(ptrs[i][j] == (j == count - 1));
+        for (int j = 0; j < count; ++j) assert(ptrs[i][j] == (bExpectedBit && j == count - 1));
+        // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
     }
+    // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+    if (!original && (scenario == 5 || scenario == 7 || scenario == 8)) {
+        assert(f.m_iNumDiplomacyText == 0);
+        return;
+    }
+    // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
     assert(f.m_iNumDiplomacyText == 1 && f.m_paszDiplomacyText[0] == "TXT_KEY_CONTROL");
 }
 int main(int argc, char**) {
     bool const original = argc > 1;
-    for (int i = 0; i < 7; ++i) {
+    // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+    int const scenarios = original ? 7 : 12;
+    for (int i = 0; i < scenarios; ++i) {
+    // XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
         Node const row = response(i);
         CvXMLLoadUtility activeXML(row);
         CvDiplomacyResponse active;
@@ -296,7 +331,8 @@ int main(int argc, char**) {
     }
     else {
         assert(genericBadWrites == 0 && diagnostics > 0);
-        std::cout << "Partner DLL readers passed 14 C++03 XML/registry cases (active and legacy).\n";
+        std::cout << "Partner DLL readers passed " << 2 * scenarios <<
+            " C++03 XML/registry cases (active and legacy).\n";
     }
 }
 '''

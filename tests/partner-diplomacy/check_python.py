@@ -45,7 +45,9 @@ f.diploScreen = SimpleNamespace(getWhoTradingWith=lambda: 1)
 class Info:
     def __init__(self, rows): self.rows = rows
     def getNumResponses(self): return len(self.rows)
-    def getNumDiplomacyText(self, row): return 1
+    # XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+    def getNumDiplomacyText(self, row): return int('text' in self.rows[row])
+    # XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
     def getDiplomacyText(self, row, item): return self.rows[row]['text']
     def __getattr__(self, name):
         if name.startswith('get'):
@@ -71,6 +73,12 @@ rows = [dict(text='wrong', OtherLeaderHeadTypes=[0]), dict(text='right', OtherLe
 assert f.filterUserResponse(Info(rows)) == 'right'
 before = len(gc.random.calls)
 assert pick(OtherLeaderHeadTypes=[0]) == '' and len(gc.random.calls) == before
+# XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+assert f.filterUserResponse(Info([{}])) == '' and len(gc.random.calls) == before
+assert f.filterUserResponse(Info([{}, dict(text='fallback')])) == 'fallback'
+assert gc.random.calls[-1][0] == 1 and len(gc.random.calls) == before + 1
+before = len(gc.random.calls)
+# XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
 f.diploScreen = SimpleNamespace(getWhoTradingWith=lambda: -1)
 assert pick() == '' and len(gc.random.calls) == before
 bindings = (root / 'CvGameCoreDLL/CyInfoInterface3.cpp').read_text()

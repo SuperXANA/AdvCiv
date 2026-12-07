@@ -1517,12 +1517,18 @@ bool CvDiplomacyResponse::read(CvXMLLoadUtility* pXML)
 {
 	pXML->SetVariableListTagPair(&m_pbCivilizationTypes, "Civilizations", GC.getNumCivilizationInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
-	xanaPartnerDiplomacy::readFilter<CivilizationTypes>(*pXML, m_pbOtherCivilizationTypes, "OtherCivilizations", GC.getNumCivilizationInfos());
+	// XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+	bool const bOtherCivilizationsResolved = xanaPartnerDiplomacy::readFilter<CivilizationTypes>(
+			*pXML, m_pbOtherCivilizationTypes, "OtherCivilizations", GC.getNumCivilizationInfos());
+	// XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
 	xanaPartnerDiplomacy::readFilter<CivilizationTypes>(*pXML, m_pbOtherNotCivilizationTypes, "OtherNotCivilizations", GC.getNumCivilizationInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 	pXML->SetVariableListTagPair(&m_pbLeaderHeadTypes, "Leaders", GC.getNumLeaderHeadInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
-	xanaPartnerDiplomacy::readFilter<LeaderHeadTypes>(*pXML, m_pbOtherLeaderHeadTypes, "OtherLeaders", GC.getNumLeaderHeadInfos());
+	// XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+	bool const bOtherLeadersResolved = xanaPartnerDiplomacy::readFilter<LeaderHeadTypes>(
+			*pXML, m_pbOtherLeaderHeadTypes, "OtherLeaders", GC.getNumLeaderHeadInfos());
+	// XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
 	xanaPartnerDiplomacy::readFilter<LeaderHeadTypes>(*pXML, m_pbOtherNotLeaderHeadTypes, "OtherNotLeaders", GC.getNumLeaderHeadInfos());
 	// XANA: 03-29-2025 Leader_Amd_Civilization-Specific Diplomacy Texts for AdvancedCiv
 	pXML->SetVariableListTagPair(&m_pbAttitudeTypes, "Attitudes", NUM_ATTITUDE_TYPES);
@@ -1532,6 +1538,10 @@ bool CvDiplomacyResponse::read(CvXMLLoadUtility* pXML)
 		pXML->SetStringList(&m_paszDiplomacyText, &m_iNumDiplomacyText);
 		gDLL->getXMLIFace()->SetToParent(pXML->GetXML());
 	}
+	// XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
+	if (!bOtherCivilizationsResolved || !bOtherLeadersResolved)
+		m_iNumDiplomacyText = 0;
+	// XANA: 12-07-2026 Keep unresolved positive partner filters restrictive (ChatGPT)
 	return true;
 }
 
