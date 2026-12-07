@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "repository": "SuperXANA/AdvCiv",
+  "snapshot_date": "2026-12-07",
+  "recorded_at_utc": "2026-12-07T17:17:33.130Z",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "73253b37a3bd57acdd95b1784dae3ec853f23f0f",
+    "path": "docs/reviews/coverage-2026-12-07-observer-xml-and-wide-combat-totals.json"
+  },
+  "inventory_count": 84,
+  "initial_ref_delta": {},
+  "review_plan": [
+    "Recover dated project memory, reconcile the live branch inventory against the latest ledger, and independently audit inherited DLL runs and skips.",
+    "Rotate into enum lookup registration and the Family Relations attitude consumer. Reproduce novel issues against the pinned assistant inputs and implement isolated corrections.",
+    "Build each affected overlay on the complete pinned 1.14 baseline. Use Debug for enum assertions and Release for the Family Relations DLL. Verify actual MSBuild logs, exact root source hashes and DLL checksums before fast-forward publication."
+  ],
+  "publication_ref_delta": {
+    "CodeMacroHelpersBuild-ChatGPT": {
+      "old": "a81082c958fb83bd35bfd8d490947cd1a20a2910",
+      "new": "0389185c12623b8a29e47e693cae72e0d9b48894"
+    },
+    "FamilyRelationsBuild-ChatGPT": {
+      "old": "c86c3752276540352f7c892af9a75334b0f55f68",
+      "new": "56880fc085dcaa379df7b9a6d1eed403f6fa657d"
+    }
+  },
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "26185fcbd67828376df28c65b539e080a4a0bfad",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "65eb7fcb94ecdcce8ff7beee35fe0a9336014f68",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "126b9d296f6f1ad69fb5d04423673720a77ab5b9",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "65694402d5e77c049f881ee549cfb64d2b40bc24",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c0cf6c632348b32ec9040c632c5e8d0a4cc63c37",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "348f651f19875d28c2788d63d6487fbe65eb76f9",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "73253b37a3bd57acdd95b1784dae3ec853f23f0f",
+    "PartnerDiplomacyBuild-ChatGPT": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+    "PortalMist-ChatGPT": "29243f03034becbdee6d664199e72c5f73992b33",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "0f83bbbfe4b611577b8f01bc596f9e7c8e1850a7",
+    "PromotionHPDraft-ChatGPT": "cb6dca289d91849fa0ef0be7099dd11d9a092f05",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "04b13062e5722618fbacd9163a57db96fe98e5ed",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "016efd030b2cfe0f7bc9f8edffceef5d9b964fc8",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "branch_updates": [
+    {
+      "branch": "CodeMacroHelpersBuild-ChatGPT",
+      "user_source_sha": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+      "reviewed_source_sha": "a81082c958fb83bd35bfd8d490947cd1a20a2910",
+      "feature_commit": "e19f29744deda13f5158fd01763b95ff99926532",
+      "coverage": "Global info map registration, class-local index validation, stock XML names, deferred conversion and optional-name behavior.",
+      "findings": [
+        {
+          "id": "ENUMLOOKUP-REGISTERED-CLASS",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/a81082c958fb83bd35bfd8d490947cd1a20a2910/CvGameCoreDLL/CvGlobals.h#L989",
+          "examples": [
+            "https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/Assets/XML/GameInfo/CIV4VoteSourceInfos.xml#L10",
+            "https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/Assets/XML/BasicInfos/CIV4NewConceptInfos.xml#L10"
+          ],
+          "issue": "The Debug proxy asserts on stock Vote Source, New Concept, and True Starts names because their XML prefixes differ from macro labels. Prefix overlap can also accept a name from the wrong class.",
+          "fix": "After the ordinary map lookup succeeds, compare the XML name with the resolved entry in the requested info vector under FASSERT_ENABLE. Keep the proxy conversion and optional-name handling.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/e19f29744deda13f5158fd01763b95ff99926532/CvGameCoreDLL/CvGlobals.cpp#L1043",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/e19f29744deda13f5158fd01763b95ff99926532/tests/enum-lookup/check.py#L115"
+        }
+      ],
+      "focused_checks": "The old proxy asserted on valid stock spellings. Corrected C++03 runs with assertions enabled and disabled passed normal and ASan/UBSan builds. Both modes covered 240 optional-name cases, five stock-name conversions and three mismatched-class cases. The preserved two-dimensional deletion suite passed 115 cases.",
+      "remaining": "The enum helper has no production callers on this independent branch. A test in the installed game remains outstanding.",
+      "published_head": "0389185c12623b8a29e47e693cae72e0d9b48894",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Debug Rebuild. The tests-only tip has the identical DLL tree.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "All root C/C++/header/inline input hashes independently matched the tested Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Debug": {
+            "tested_commit": "e19f29744deda13f5158fd01763b95ff99926532",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:22.46",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "579b28bf3ebea41451d5cee4519f72d5cfecf1db427e86684c45c93a88571386"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "3ad0b6f8d3662069875b2c8d55b26f76fd8c182f5a2e2c6dabf9560bd2b4ba79",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25247744,
+              "sha256": "c981615777404209418c84f375f73f56f84d584d130088b6ee57b9f9007b68d6"
+            },
+            "local_run": "local-20261207170754",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "CodeMacroHelpersBuild-ChatGPT_e19f29744deda13f5158fd01763b95ff99926532_Debug_runlocal-20261207170754-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "pdb": {
+              "size_bytes": 70691840,
+              "sha256": "86e1ee365d3368ccedac8aec3f3318572d820cc11959bf6839e1c29f5ded3218",
+              "guid": "f1164f09-55df-42f0-b1c1-9723f438d4d7",
+              "age": 1
+            }
+          }
+        },
+        "identical_dll_tree": "50a7f9225e0e62503543a04c4322d82f2d59841e"
+      }
+    },
+    {
+      "branch": "FamilyRelationsBuild-ChatGPT",
+      "user_source_sha": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+      "reviewed_source_sha": "c86c3752276540352f7c892af9a75334b0f55f68",
+      "feature_commit": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+      "coverage": "Family relation XML bounds into first impression, AI and visible attitude sums, cache clipping, war adjustment, and localized tooltip formatting.",
+      "findings": [
+        {
+          "id": "FAMILY-RELATIONS-WIDE-ATTITUDE",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/c86c3752276540352f7c892af9a75334b0f55f68/CvGameCoreDLL/CvPlayerAI.cpp#L7690",
+          "bound_source": "https://github.com/SuperXANA/AdvCiv/blob/c86c3752276540352f7c892af9a75334b0f55f68/CvGameCoreDLL/CvInfo_Civilization.cpp#L1576",
+          "tooltip_source": "https://github.com/SuperXANA/AdvCiv/blob/c86c3752276540352f7c892af9a75334b0f55f68/CvGameCoreDLL/CvGameTextMgr.cpp#L16192",
+          "issue": "An authored first-impression bound can produce INT_MIN or INT_MAX. Adding another modifier of the same sign overflows signed int in both the AI calculation and the visible tooltip before the game can clamp the attitude cache.",
+          "fix": "Use wide signed totals through modifiers and the war adjustment, calculate the tooltip war row from the full visible subtotal, and keep the original [-100,100] cache bound. Render extreme values with localized string placeholders.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/56880fc085dcaa379df7b9a6d1eed403f6fa657d/CvGameCoreDLL/CvPlayerAI.cpp#L7693",
+          "tooltip_correction": "https://github.com/SuperXANA/AdvCiv/blob/56880fc085dcaa379df7b9a6d1eed403f6fa657d/CvGameCoreDLL/CvGameTextMgr.cpp#L16342",
+          "formatting": "https://github.com/SuperXANA/AdvCiv/blob/56880fc085dcaa379df7b9a6d1eed403f6fa657d/Assets/XML/Text/HiddenAttitudes_CIV4GameText.xml#L58",
+          "test_fixture_reference": "https://github.com/SuperXANA/AdvCiv/blob/d2b69fe5bb6fa8411a18038fefe4f58d82f1e566/tests/team-size-tooltip/check.cpp"
+        }
+      ],
+      "remaining": "Installed-game attitude and localization behavior still await authored Family Relations XML and schema integration.",
+      "focused_checks": "Production-derived C++03 UBSan ran 6,000 cases covering both signed endpoints, cancellation, visibility, Random Personalities, default war calculation, and tooltip row totals and order. The old AI and tooltip paths each reproduced signed overflow; the old tooltip also reproduced a spurious attitude-cache assertion. Twelve existing reader, mapping and identity-cache checks passed under ASan/UBSan. The two new text records parsed and carried the expected string placeholder positions in all five languages.",
+      "published_head": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "dll_tree": "7bbf83bde126c7550be22439fbeb9485634cb227",
+        "source_scope": "All root C/C++/header/inline input hashes independently matched the tested Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:51.65",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "fbed089f78935eed11a99eb06f1b31177b8d0f992f3c06aea0fd117221651ace"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "90f21b6271c9e3fbd53bde1cf3988585c25cdd7792c0ad08a744354673a69409",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6574080,
+              "sha256": "9fdca4fe5de42e5d7ea93f611741fb818b70e224e642980b6fbac7626d984173"
+            },
+            "local_run": "local-20261207171223",
+            "runner": "civ4-build-runner-2",
+            "local_artifact_directory": "FamilyRelationsBuild-ChatGPT_56880fc085dcaa379df7b9a6d1eed403f6fa657d_Release_runlocal-20261207171223-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      }
+    }
+  ],
+  "additional_read_only_coverage": {
+    "alert-autofix-1": {
+      "reviewed_source_sha": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+      "coverage": "Copilot-attributed ScaledNum::ceil rewrite. Prior comparison still covers the exact unchanged source; no additional finding.",
+      "native_status": "Retained the earlier scoped C++03 evidence without a DLL run.",
+      "prior_record": "e5176d50059ca218dfff9f739458d2738bc5bb99:docs/reviews/coverage-2026-12-07-personality-and-team-size.json"
+    }
+  },
+  "retained_skips": {
+    "inherited": "c144a0ead357ef921359a8c04b582dfe226ee5ed:docs/reviews/coverage-2026-12-07-portal-and-dll-reconciliation.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only authored snapshot with no DLL source to validate."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "tested_failure": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "identical_dll_tree": "743375b499d19a9422f7f21e1872ad7632464448",
+      "status": "Existing MSVC C2027 object-size assertion at CvPlot.h:988.",
+      "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    }
+  },
+  "assistant_consolidations": [],
+  "consolidation_audit": "No outstanding same-feature consolidation surfaced. Prior supersession records remain in force.",
+  "mapscript_scope": "The changes are limited to the AdvCiv enum utility and independent Family Relations feature.",
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": true,
+  "stop_gate_scope": "Reconciled current heads, closed the selected source gaps and verified both new DLLs. No other eligible failed or missing build surfaced. Previously documented authored integration and installed-game checks remain pending."
+}
