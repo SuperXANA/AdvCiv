@@ -16,10 +16,12 @@ follow-up lines in single-player only.
    server's exact model identifier. The shipped value `local-model` is an
    example. If needed, change the host and port in the same file. Restart
    the game after editing it.
-3. In single-player, open a conversation with an AI leader. The first greeting
-   uses the original XML while the request runs. Wait for the server to finish,
-   then reopen the conversation with the same leader on the same turn to see
-   the generated text. If no suitable response is ready, XML stays in use.
+3. In single-player, open a conversation with an AI leader you have already met.
+   The first greeting uses the original XML while the request runs. Wait for
+   the server to finish, then reopen the conversation with the same leader on
+   the same turn to see the generated text. The generic "Something else"
+   exchange can also trigger a request. If no suitable response is ready, XML
+   stays in use.
 
 Use a bare hostname or address for the host, with no scheme, port, path or
 credentials. The default policy accepts IPv4 loopback (`127.0.0.0/8`) and

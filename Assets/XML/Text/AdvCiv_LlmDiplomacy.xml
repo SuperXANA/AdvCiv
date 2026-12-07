@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4GameText xmlns="http://www.firaxis.com">
+	<!-- The argument is already written in the current diplomacy line's language. -->
+	<TEXT>
+		<Tag>TXT_KEY_ADVC_LLM_DIPLOMACY_LINE</Tag>
+		<English>%s1</English>
+		<French>%s1</French>
+		<German>%s1</German>
+		<Italian>%s1</Italian>
+		<Spanish>%s1</Spanish>
+	</TEXT>
+</Civ4GameText>

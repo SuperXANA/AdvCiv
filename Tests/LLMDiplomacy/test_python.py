@@ -2,6 +2,7 @@
 import sys
 import types
 import warnings
+import xml.etree.ElementTree as ET
 from pathlib import Path
 warnings.filterwarnings('ignore', category=DeprecationWarning)
 from lib2to3.refactor import RefactoringTool, get_fixers_from_package
@@ -45,7 +46,8 @@ class Info:
     def getDiplomacyText(self, i, j): return 'XML fallback'
 
 ai = Info('AI_DIPLOCOMMENT_GREETINGS', 'Grüße, Reisender.'.encode('utf-8'))
-assert obj.filterUserResponse(ai, True) == 'Grüße, Reisender.'
+generated_key = 'TXT_KEY_ADVC_LLM_DIPLOMACY_LINE'
+assert obj.filterUserResponse(ai, True) == (generated_key, ('Grüße, Reisender.',))
 assert ai.calls == [(7, 3)] and not ai.queued and obj.iLastResponseID == -1 and rand.calls == 0
 empty = Info('AI_DIPLOCOMMENT_GREETINGS', b'')
 assert obj.filterUserResponse(empty, True) == 'XML fallback'
@@ -63,7 +65,10 @@ obj.determineResponses = obj.performHeadAction = lambda *_: None
 gc.getDiplomacyInfo = lambda _: ai
 obj.setAIComment(0, 'argument')
 obj.setAIComment(0)
-assert displayed == [('XML fallback', ('argument',)), ('Grüße, Reisender.', ())]
+assert displayed == [('XML fallback', ('argument',)), (generated_key, ('Grüße, Reisender.',))]
+text = ET.parse(repo / 'Assets/XML/Text/AdvCiv_LlmDiplomacy.xml').getroot()[0]
+assert text[0].text == generated_key and len(text) == 6
+assert all(language.text == '%s1' for language in text[1:])
 assert ai.calls == [(7, 3), (7, 3)] and not ai.queued
 obj.diploScreen = types.SimpleNamespace(getWhoTradingWith=lambda: -1)
 assert obj.filterUserResponse(ai, True) == '' and ai.calls == [(7, 3), (7, 3)]

@@ -362,12 +362,16 @@ class CvDiplomacy:
 	def setAIComment (self, eComment, *args):
 		" Handles the determining the AI comments"
 		AIString = self.getDiplomacyComment(eComment, not args)
+		bGenerated = isinstance(AIString, tuple)
+		if bGenerated:
+			AIString, args = AIString
 
 		if DebugLogging:
 			print "CvDiplomacy.setAIComment: %s" %(eComment,)
 			if (len(args)):
 				print "args", args
-			AIString = "(%d) - %s" %(self.getLastResponseID(), AIString)
+			if not bGenerated:
+				AIString = "(%d) - %s" %(self.getLastResponseID(), AIString)
 		
 		self.diploScreen.setAIString(AIString, args)
 		self.diploScreen.setAIComment(eComment)
@@ -484,7 +488,9 @@ class CvDiplomacy:
 				iSpeaker, iRecipient)
 			if szDynamic:
 				self.setLastResponseID(-1)
-				return szDynamic.decode("utf-8")
+				# The executable takes a narrow text key and Unicode substitution
+				# arguments, just as it does for the authored leader-name lines.
+				return ("TXT_KEY_ADVC_LLM_DIPLOMACY_LINE", (szDynamic.decode("utf-8"),))
 		# XANA: 05-23-2026 LLM Text Diplomacy Generation
 		# An unavailable, expired or filtered response falls back to XML.
 		for i in range(diploInfo.getNumResponses()):
