@@ -1012,6 +1012,10 @@ protected:
 	UnitPreferenceTypes AI_getCivilizationUnitPreferences() const { return m_eCivilizationUnitDecisionPreference; }
 // XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type
 
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+	void AI_updateDecisionPreferences();
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+
 	friend class CvGameTextMgr;
 	friend class CvPlayer; // advc.003u: So that protected functions can be called through CvPlayer::AI
 };

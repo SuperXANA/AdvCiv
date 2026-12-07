@@ -192,6 +192,12 @@ void CvPlayerAI::AI_reset(bool bConstructor)
 
 	AI_uninit();
 
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+	AI_clearTechPreferences();
+	AI_clearEventPreferences();
+	AI_clearUnitPreferences();
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+
 	m_iPeaceWeight = 0;
 	m_iEspionageWeight = 0;
 	m_iAttackOddsChange = 0;
@@ -23345,9 +23351,9 @@ void CvPlayerAI::read(FDataStreamBase* pStream)
 	// These selections are derived from the loaded leader/civilization and XML,
 	// so rebuild them after reading a save instead of serializing cached IDs.
 	// XANA: 10-31-2026 Rebuild AI preference selections after save load (ChatGPT)
-	AI_updateTechPreferences();
-	AI_updateEventPreferences();
-	AI_updateUnitPreferences();
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+	AI_updateDecisionPreferences();
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
 	// XANA: 10-31-2026 Rebuild AI preference selections after save load (ChatGPT)
 }
 
@@ -30140,6 +30146,15 @@ void CvPlayerAI::AI_updateUnitPreferences()
 	AI_initUnitPreferences();
 }
 // XANA: 06-07-2025 Leader-Specific Favorite Unit Combat Type
+
+// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+void CvPlayerAI::AI_updateDecisionPreferences()
+{
+	AI_updateTechPreferences();
+	AI_updateEventPreferences();
+	AI_updateUnitPreferences();
+}
+// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
 
 // BETTER_BTS_AI_MOD, General AI/ Efficiency (plot danger cache), 08/20/09, jdog5000: START
 /*	The vast majority of checks for plot danger are boolean checks

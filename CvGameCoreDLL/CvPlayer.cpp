@@ -708,6 +708,9 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 	//clearTraitBonuses(); // Clear old traits
 	processTraits(-1); // advc.003q
 	GC.getInitCore().setLeader(getID(), eNewLeader);
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+	AI().AI_updateDecisionPreferences();
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
 	// <advc.tsl>
 	if (bChangeName && (!isHuman() || // Preserve human custom name
 		wcscmp(getName(), GC.getInfo(eOldLeader).getDescription()) == 0))
@@ -810,6 +813,9 @@ void CvPlayer::changeCiv(CivilizationTypes eNewCiv,
 	if (eOldCiv == eNewCiv)
 		return;
 	kInitCore.setCiv(getID(), eNewCiv);
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
+	AI().AI_updateDecisionPreferences();
+	// XANA: 12-07-2026 Refresh AI decision preferences after owner changes (ChatGPT)
 	// <advc.tsl>
 	if (bChangeDescr)
 	{
