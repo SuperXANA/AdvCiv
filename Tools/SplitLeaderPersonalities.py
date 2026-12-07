@@ -26,6 +26,10 @@ import argparse
 import io
 import os
 import re
+# XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
+import stat
+import tempfile
+# XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
 import sys
 
 # Elements that stay with the leader; everything else is AI behavior data.
@@ -238,6 +242,54 @@ def convert(text):
     return "".join(leader_out), pers_text, len(blocks), n_moved
 
 
+# XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
+def write_outputs(leader_path, leader_text, pers_path, pers_text):
+    # Match the former open() behavior for a symlink to the leader XML.
+    leader_path = os.path.realpath(leader_path)
+    existing_personality = pers_path + " already exists; not overwriting it"
+    if os.path.lexists(pers_path):
+        fail(existing_personality)
+    if os.path.normcase(leader_path) == os.path.normcase(os.path.realpath(pers_path)):
+        fail("leader and personality outputs resolve to the same path")
+
+    try:
+        leader_mode = os.stat(leader_path).st_mode
+    except FileNotFoundError:
+        leader_mode = None
+    if leader_mode is not None and not stat.S_ISREG(leader_mode):
+        fail(leader_path + " is not a regular file")
+
+    # Stage the leader on its destination filesystem so replacement is atomic.
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(leader_path)) as leader_dir:
+        staged_leader = os.path.join(leader_dir, os.path.basename(leader_path))
+        with io.open(staged_leader, "w", encoding="latin-1", newline="") as f:
+            f.write(leader_text)
+        if leader_mode is not None:
+            os.chmod(staged_leader, stat.S_IMODE(leader_mode))
+        try:
+            # Exclusive creation also protects against intervening writers on
+            # destinations that do not support hard links.
+            personality_file = io.open(pers_path, "x", encoding="latin-1", newline="")
+        except FileExistsError:
+            fail(existing_personality)
+        personality_stat = None
+        try:
+            with personality_file as f:
+                personality_stat = os.fstat(f.fileno())
+                f.write(pers_text)
+            os.replace(staged_leader, leader_path)
+        except (OSError, UnicodeError):
+            # Only undo the personality file created by this invocation.
+            try:
+                if (personality_stat is not None and
+                        os.path.samestat(personality_stat, os.lstat(pers_path))):
+                    os.unlink(pers_path)
+            except FileNotFoundError:
+                pass
+            raise
+# XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("leader_xml", help="path to CIV4LeaderHeadInfos.xml")
@@ -250,12 +302,12 @@ def main():
     out_dir = args.out_dir or os.path.dirname(os.path.abspath(args.leader_xml))
     leader_path = os.path.join(out_dir, "CIV4LeaderHeadInfos.xml")
     pers_path = os.path.join(out_dir, "CIV4LeaderPersonalityInfos.xml")
-    if os.path.exists(pers_path):
-        fail(pers_path + " already exists; not overwriting it")
-    with io.open(pers_path, "w", encoding="latin-1", newline="") as f:
-        f.write(pers_text)
-    with io.open(leader_path, "w", encoding="latin-1", newline="") as f:
-        f.write(leader_text)
+    # XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
+    try:
+        write_outputs(leader_path, leader_text, pers_path, pers_text)
+    except OSError as exc:
+        fail(str(exc))
+    # XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
     print("%d leaders, %d elements moved" % (n_leaders, n_moved))
     print("wrote " + leader_path)
     print("wrote " + pers_path)
