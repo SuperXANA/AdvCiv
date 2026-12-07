@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "repository": "SuperXANA/AdvCiv",
+  "snapshot_date": "2026-12-07",
+  "recorded_at_utc": "2026-12-07T18:19:02.981051Z",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "2963ec7ea4976b33904ed7ad7fe85409727a5908",
+    "path": "docs/reviews/coverage-2026-12-07-enum-and-family-attitude.json"
+  },
+  "inventory_count": 84,
+  "initial_ref_delta": {},
+  "review_plan": [
+    "Recover dated design and build memory, reconcile all remote heads against the latest ledger and preserve existing skip and supersession records.",
+    "Rotate into the under-reviewed Promotion Expiry grant path and World Fade load migration. Reproduce the defects against exact assistant source snapshots before making isolated corrections.",
+    "Verify the overlapping Portal live-link cache path and World Fade timing while the initial DLL rebuilds run. Keep the source transition, ordinary synchronized draws, and existing save codec behavior. Inspect the pinned MLPCiv Equus callback and authored XML and exercise map fixtures without editing MLPCiv.",
+    "Rebuild every native-changing correction on the complete pinned 1.14 DLL overlays. Verify actual MSBuild results, exact root Git input hashes and PE32 artifacts before fast-forward publication of assistant refs."
+  ],
+  "publication_ref_delta": {
+    "PromotionExpiryDraft-ChatGPT": {
+      "old": "0f83bbbfe4b611577b8f01bc596f9e7c8e1850a7",
+      "new": "bd71fa06b035e4cd510b2d5f188d471b4352bccf"
+    },
+    "PortalMist-ChatGPT": {
+      "old": "29243f03034becbdee6d664199e72c5f73992b33",
+      "new": "b3526e25bbe11441cad166415631a041c5bec922"
+    },
+    "PlotChangeAxisWorldFade-ChatGPT": {
+      "old": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+      "new": "401d26f6b965c70c5bb829b7cca0067cb7b50c24"
+    }
+  },
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "26185fcbd67828376df28c65b539e080a4a0bfad",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "65eb7fcb94ecdcce8ff7beee35fe0a9336014f68",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "126b9d296f6f1ad69fb5d04423673720a77ab5b9",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "65694402d5e77c049f881ee549cfb64d2b40bc24",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c0cf6c632348b32ec9040c632c5e8d0a4cc63c37",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "348f651f19875d28c2788d63d6487fbe65eb76f9",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "2963ec7ea4976b33904ed7ad7fe85409727a5908",
+    "PartnerDiplomacyBuild-ChatGPT": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "401d26f6b965c70c5bb829b7cca0067cb7b50c24",
+    "PortalMist-ChatGPT": "b3526e25bbe11441cad166415631a041c5bec922",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "bd71fa06b035e4cd510b2d5f188d471b4352bccf",
+    "PromotionHPDraft-ChatGPT": "cb6dca289d91849fa0ef0be7099dd11d9a092f05",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "04b13062e5722618fbacd9163a57db96fe98e5ed",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "016efd030b2cfe0f7bc9f8edffceef5d9b964fc8",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "branch_updates": [
+    {
+      "branch": "PromotionExpiryDraft-ChatGPT",
+      "user_source_sha": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+      "reviewed_source_sha": "0f83bbbfe4b611577b8f01bc596f9e7c8e1850a7",
+      "published_head": "bd71fa06b035e4cd510b2d5f188d471b4352bccf",
+      "coverage": "Optional promotion-duration metadata through normal grant, per-unit deadline allocation, and saved sentinel compatibility.",
+      "findings": [
+        {
+          "id": "PROMOTION-EXPIRY-OMITTED-DEADLINE",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/0f83bbbfe4b611577b8f01bc596f9e7c8e1850a7/CvGameCoreDLL/CvInfo_Unit.cpp#L2332",
+          "grant": "https://github.com/SuperXANA/AdvCiv/blob/0f83bbbfe4b611577b8f01bc596f9e7c8e1850a7/CvGameCoreDLL/CvUnit.cpp#L10515",
+          "issue": "Omitted iExpireTurns supplied -1 for 122 of 125 shipped entries. An ordinary grant allocated the 125-entry dense deadline map, caused the expiry sweep to run, and sent a full deadline payload to the writer.",
+          "fix": "Use the unscheduled (zero) default for omission. Explicit negative durations, finite deadlines, event overrides, and the existing save codec keep their established behavior. An old -1 persists because the save does not identify whether it came from omission or explicit XML.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/bd71fa06b035e4cd510b2d5f188d471b4352bccf/CvGameCoreDLL/CvInfo_Unit.cpp#L2335",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/bd71fa06b035e4cd510b2d5f188d471b4352bccf/tests/promotion-expiry/empty-map-check.py#L167"
+        }
+      ],
+      "focused_checks": "The older reader failed the allocation assertion when the fixture ran the actual metadata and grant blocks end to end. The correction also retains the previous unoptimized loop as a negative control and covers explicit zero, negative and positive XML durations. All seven Python-driven checks and three standalone C++03 sanitizer fixtures passed.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "dll_tree": "e3a1649e158553e4e1d22cd507e697fbaf1d425b",
+        "source_scope": "All Windows root C/C++/header/inline input hashes independently matched Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "bd71fa06b035e4cd510b2d5f188d471b4352bccf",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:24.09",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "b3f0a8c5dc7434998741823d7d4d5f8a9ffd7b975cae7a4d867706c81fc7e3a8"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "2bf7c064ce2f65fa531793dad0a3470824b6982511469060e981993836647406",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6569984,
+              "sha256": "47bcc5a5763fd73714080912d498ba8a44f2c165212aec71d17490eadc4f6143"
+            },
+            "local_run": "local-20261207180507",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "PromotionExpiryDraft-ChatGPT_bd71fa06b035e4cd510b2d5f188d471b4352bccf_Release_runlocal-20261207180507-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      },
+      "remaining": "Installed-game timing and save/load were not exercised."
+    },
+    {
+      "branch": "PortalMist-ChatGPT",
+      "user_source_sha": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "reviewed_source_sha": "29243f03034becbdee6d664199e72c5f73992b33",
+      "published_head": "b3526e25bbe11441cad166415631a041c5bec922",
+      "coverage": "Portal feature placement and removal, cached-versus-live diplomacy, link owner, scheduled relink batching, and arrival callback reentrancy.",
+      "findings": [
+        {
+          "id": "PORTAL-FEATURE-LINK-ATTITUDE",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/29243f03034becbdee6d664199e72c5f73992b33/CvGameCoreDLL/PortalNetwork.cpp#L248",
+          "caller": "https://github.com/SuperXANA/AdvCiv/blob/29243f03034becbdee6d664199e72c5f73992b33/CvGameCoreDLL/CyGame.cpp#L1179",
+          "issue": "External feature transitions update live eligibility and trade immediately. Adding the first or removing the last live link could leave the user's AI attitude cache column on the old value into the next player phase.",
+          "fix": "Refresh the affected cached link owner using the existing cache-only path. Batch the scheduled spawn/fade/relink transition and end that batch before synchronized arrival callbacks.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/b3526e25bbe11441cad166415631a041c5bec922/CvGameCoreDLL/PortalNetwork.cpp#L311",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/b3526e25bbe11441cad166415631a041c5bec922/tests/portal/check_source_lifecycle.py#L268"
+        }
+      ],
+      "focused_checks": "All eleven production-derived Portal fixtures passed. Negative controls reproduced an omitted direct refresh, an early refresh during scheduled replacement, and a dropped arrival callback refresh when the batch was kept active too long.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "dll_tree": "c8b2bf4cd16da5259f30694e994907f4224f2204",
+        "source_scope": "All Windows root C/C++/header/inline input hashes independently matched Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "b3526e25bbe11441cad166415631a041c5bec922",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:13.62",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "524a67e6eac274ee314db3de6a824b95a182e870fbf92b28c017e48d53933662"
+            },
+            "verified_root_source_count": 353,
+            "root_source_manifest_sha256": "c13189d8925db2cf605dcea25b3406afaa6f049df8a48791c8d359ccc40a7b6f",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6610944,
+              "sha256": "effd7da8def5541cdcab947bc47786de0ee767dda8a6c1e9c8207de686287cf5"
+            },
+            "local_run": "local-20261207180948",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "PortalMist-ChatGPT_b3526e25bbe11441cad166415631a041c5bec922_Release_runlocal-20261207180948-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      },
+      "remaining": "The earlier save-ordinal compatibility item remains open. Existing saves cannot recover an unknown original destination ordering. No live Civ IV execution."
+    },
+    {
+      "branch": "PlotChangeAxisWorldFade-ChatGPT",
+      "user_source_sha": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+      "reviewed_source_sha": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+      "published_head": "401d26f6b965c70c5bb829b7cca0067cb7b50c24",
+      "coverage": "Post-load migration placement, supported and oversized random widths, authored stage and per-turn fade arithmetic, and stage countdown order.",
+      "findings": [
+        {
+          "id": "WORLD-FADE-LEGACY-SAVE-MIGRATION",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/e40e2e0b2d8703103a522ddb5cadfb8e486f064f/CvGameCoreDLL/CvGame.cpp#L9450",
+          "baseline": "https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/CvGameCoreDLL/CvGame.cpp#L9454",
+          "issue": "The baseline wrapped religion/corporation count migration was nested under old handicap repair, so flags 2–27 and flags 0–1 with valid handicap skipped the count rebuild.",
+          "fix": "Restore the pinned 1.14 migration at the original post-load point after the earlier migrations. Preserve the World Fade cache refresh.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/2e1b4b1eab1f15814175cfba028cbfb24a2e1992/CvGameCoreDLL/CvGame.cpp#L9547"
+        },
+        {
+          "id": "WORLD-FADE-WIDE-TIMING",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/e40e2e0b2d8703103a522ddb5cadfb8e486f064f/CvGameCoreDLL/CvMap.cpp#L428",
+          "rate_source": "https://github.com/SuperXANA/AdvCiv/blob/e40e2e0b2d8703103a522ddb5cadfb8e486f064f/CvGameCoreDLL/PlotTempChangeMap.cpp#L353",
+          "issue": "Integer XML timing values can overflow before the stage/rate clamps, exceed the random generator's unsigned-short width, or overflow the rate plus carried remainder. The old per-tick timer loop also makes a large accepted rate expensive.",
+          "fix": "Widen intermediates and preserve existing single draws for widths up to 65,535. Assemble larger bounded draws from the original MapRand or SyncRand stream with rejection. Interpret inverted nonnegative bounds as a fixed minimum rate with a Debug assertion. Advance timers to the next expiry so each stage transition still runs in feature-before-terrain order.",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/401d26f6b965c70c5bb829b7cca0067cb7b50c24/CvGameCoreDLL/CvMap.cpp#L428",
+          "rate_correction": "https://github.com/SuperXANA/AdvCiv/blob/401d26f6b965c70c5bb829b7cca0067cb7b50c24/CvGameCoreDLL/PlotTempChangeMap.cpp#L380",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/401d26f6b965c70c5bb829b7cca0067cb7b50c24/tests/world-fade/check_timing_limits.py"
+        }
+      ],
+      "focused_checks": "The exact prior overlay failed 14 of 40 source-derived legacy load cases. The baseline and corrected hook passed all 40. The full corrected hook matches the baseline apart from the existing World Fade cache block and the new change marker. On the final timing commit all eleven World Fade/map fixture entry points passed, including 46 timing cases, 366 staged checks, 3744 restoration, 1975 feature-variety, 23 mechanic-cache and 226 normalization cases. On the migration-only predecessor, isolated negative controls reproduced the width 65536 RNG assertion, INT_MAX + 1 in stage timing, and INT_MAX + 99 in per-turn carry. The final fixture checks original draw widths 6, 201 and 65535, large-draw rejection, score/war arithmetic and feature-before-terrain transitions at large rates.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "dll_tree": "41513b5ffb0631215d74b6b960c83168952b870d",
+        "source_scope": "All Windows root C/C++/header/inline input hashes independently matched Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "401d26f6b965c70c5bb829b7cca0067cb7b50c24",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:15.49",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "e61ece3cd55d86ca3d7316caae4194c0127a258b6fd14ac6532a3ebe754970c2"
+            },
+            "verified_root_source_count": 355,
+            "root_source_manifest_sha256": "06d67208dacac7d6b61bca03bf2bc47eb6d868ac82fc439bbbbe700b5ff20eeb",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6623232,
+              "sha256": "87612ed3a17679524c3c70e51c0d83dfcca1be4d9dc04e206686202f14e1ade2"
+            },
+            "local_run": "local-20261207181353",
+            "runner": "civ4-build-runner-2",
+            "local_artifact_directory": "PlotChangeAxisWorldFade-ChatGPT_401d26f6b965c70c5bb829b7cca0067cb7b50c24_Release_runlocal-20261207181353-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      },
+      "intermediate_native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "dll_tree": "ea32db0dbf4490de4aced926baf065a282af1e5e",
+        "source_scope": "All Windows root C/C++/header/inline input hashes independently matched Git blobs. All baseline DLL paths were present. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "2e1b4b1eab1f15814175cfba028cbfb24a2e1992",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:36.40",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "80c0917671a94157a5e5993f08c7d92f08a7a0b93cef46639e67e65aff860132"
+            },
+            "verified_root_source_count": 355,
+            "root_source_manifest_sha256": "45eb5970f72056cc8df570295187e4575b631571650c682b66e6358342d88194",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6623232,
+              "sha256": "5a899e91ba2d9201451735c1ce842aa74a739ebe4a8dc65063c90591e01cc451"
+            },
+            "local_run": "local-20261207180459",
+            "runner": "civ4-build-runner-2",
+            "local_artifact_directory": "PlotChangeAxisWorldFade-ChatGPT_2e1b4b1eab1f15814175cfba028cbfb24a2e1992_Release_runlocal-20261207180459-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          }
+        }
+      },
+      "remaining": "No real game save, setup graphics, or multiplayer session was exercised."
+    }
+  ],
+  "retained_skips": {
+    "inherited": "2963ec7ea4976b33904ed7ad7fe85409727a5908:docs/reviews/coverage-2026-12-07-enum-and-family-attitude.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only authored snapshot with no DLL source to validate."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "tested_failure": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "identical_dll_tree": "743375b499d19a9422f7f21e1872ad7632464448",
+      "status": "Existing MSVC C2027 object-size assertion at CvPlot.h:988.",
+      "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    }
+  },
+  "assistant_consolidations": [],
+  "consolidation_audit": "No outstanding same-feature consolidation or newer user edits surfaced. Inherited supersession entries still apply.",
+  "mapscript_scope": {
+    "repository": "SuperXANA/MLPCiv",
+    "authored_reference": "75fb396ac2d226c8d9cb71c4ece835e940042592",
+    "reviewed_assistant_commits": {
+      "PyEquusStartingAges-ChatGPT": "1aa16a55d46ad80abe4cf1c0c743cc7f75f1e70d",
+      "PyEquusOptionsReconciled-ChatGPT": "23d785755f8c4b75be5cff4e8cdb4c4d39ae012b"
+    },
+    "coverage": "Compared Equus.applyStartingPlotChanges and both installed axis XML files across the pinned snapshots. The callback passes 100 percent; all authored stage jitter widths are 6; the maximum shipped fade random width is 201. Those widths, results, and RNG streams stay on the same path. Four focused Equus tests passed on each assistant snapshot: age selection and dispatch, unchanged base map generation, installed layout, and Python 2.4 source compatibility.",
+    "limitations": "The larger map fixture sweeps were stopped after confirming the affected checks, and installed Civ IV was not exercised.",
+    "mlpciv_ref_mutations": []
+  },
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": true,
+  "stop_gate_scope": "Reconciled all current heads, verified the selected feature work and found no other eligible failed or missing build in the inherited ledger. Existing authored integration and installed-game checks remain open."
+}
