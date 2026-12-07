@@ -278,7 +278,18 @@ void PortalNetwork::unitEntered(CvUnit& kUnit, CvPlot const& kPlot)
 	}
 	int const iGoldMin = kWorld.get(CvPortalWorldInfo::FindGoldMin);
 	int const iGoldMax = kWorld.get(CvPortalWorldInfo::FindGoldMax);
-	int iGold = iGoldMin + SyncRandNum(std::max(1, iGoldMax - iGoldMin + 1));
+	// <XANA 12-07-2026: ChatGPT handle the full Portal Mist gold range>
+	int const iGoldOutcomes = std::max(1, iGoldMax - iGoldMin + 1);
+	int iGold = iGoldMin;
+	if (iGoldOutcomes > CvRandom::getRange())
+	{
+		// All 65,536 signed-short values span two equal halves.
+		int const iHalf = iGoldOutcomes / 2;
+		iGold += SyncRandNum(2) * iHalf;
+		iGold += SyncRandNum(iHalf);
+	}
+	else iGold += SyncRandNum(iGoldOutcomes);
+	// </XANA 12-07-2026: ChatGPT handle the full Portal Mist gold range>
 	iGold = (iGold * (100 + kPortal.iFluctuation)) / 100;
 	if (iGold <= 0)
 		return;
