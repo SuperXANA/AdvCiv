@@ -7166,10 +7166,9 @@ int CvCity::getPortalTradeProfit() const
 		return 0;
 
 	int iOrdinaryProfit = 0;
-	int const iRoutes = getTradeRoutes();
-	for (int i = 0; i < iRoutes; i++)
+	for (size_t i = 0; i < m_aTradeCities.size(); i++)
 	{
-		CvCity const* pTradeCity = getTradeCity(i);
+		CvCity const* pTradeCity = getTradeCity(static_cast<int>(i));
 		if (pTradeCity != NULL)
 			iOrdinaryProfit += calculateTradeProfit(pTradeCity);
 	}
@@ -7199,8 +7198,9 @@ int CvCity::calculatePortalTradeProfit(int iBaseProfit, int iOrdinaryProfit) con
 			continue;
 		__int64 const iTradeYield = (std::max<__int64>(0, iCombinedProfit) * iModifier) / 100;
 		int const iNonTradeYield = getBaseYieldRate(eLoopYield) - getTradeYield(eLoopYield);
+		__int64 const iNewBaseYield = iTradeYield + iNonTradeYield;
 		// Both cached yields use signed shorts. The UI also converts the portal alone.
-		if (iTradeYield > MAX_SHORT || iTradeYield + iNonTradeYield > MAX_SHORT ||
+		if (iTradeYield > MAX_SHORT || iNewBaseYield < 0 || iNewBaseYield > MAX_SHORT ||
 			std::max<__int64>(0, iProfit) * iModifier > MAX_INT)
 		{
 			FAssertMsg(false, "Portal Mist trade yield exceeds the city yield range");

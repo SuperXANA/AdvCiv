@@ -14,6 +14,7 @@ PRELUDE = r'''
 #include <climits>
 #include <cstring>
 #include <stdint.h>
+#include <vector>
 
 typedef int64_t __int64; // MSVC spelling used in the extracted code.
 #define MAX_INT INT_MAX
@@ -45,11 +46,12 @@ struct CvPlayer {
 struct CvCity {
     int cityModifier, ordinaryProfit;
     short baseYield[3], tradeYield[3];
+    std::vector<CvCity const*> m_aTradeCities;
     int totalTradeModifier() const { return cityModifier; }
     int getOwner() const { return 0; }
     int getTradeRoutes() const { return 1; }
-    CvCity const* getTradeCity(int) const { return this; }
-    int calculateTradeProfit(CvCity const*) const { return ordinaryProfit; }
+    CvCity const* getTradeCity(int index) const { return m_aTradeCities[index]; }
+    int calculateTradeProfit(CvCity const* other) const { return other->ordinaryProfit; }
     int getBaseYieldRate(YieldTypes yield) const { return baseYield[yield]; }
     int getTradeYield(YieldTypes yield) const { return tradeYield[yield]; }
     int getPortalTradeProfit() const;
@@ -66,12 +68,17 @@ void check(CvCity const& city, int baseProfit, int expected, int expectedDiagnos
     int const portal = city.getPortalTradeProfit();
     assert(portal == expected);
     assert(diagnostics == expectedDiagnostics);
-    assert(city.calculateTradeYield(0, city.ordinaryProfit + portal) == expectedTotalYield);
+    int totalProfit = portal;
+    for (size_t i = 0; i < city.m_aTradeCities.size(); ++i)
+        totalProfit += city.m_aTradeCities[i]->ordinaryProfit;
+    assert(city.calculateTradeYield(0, totalProfit) == expectedTotalYield);
 }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
-    CvCity city = { 150, 6, { 500, 100, 0 }, { 100, 0, 0 } };
+    CvCity city = { 150, 6, { 500, 100, 0 }, { 100, 0, 0 },
+                    std::vector<CvCity const*>() };
+    city.m_aTradeCities.push_back(&city);
     owner.modifiers[0] = 100;
     owner.modifiers[1] = 50;
     if (std::strcmp(argv[1], "ordinary") == 0) {
@@ -102,6 +109,12 @@ int main(int argc, char** argv) {
     int const fittingPortal = SHRT_MAX - 400 - city.ordinaryProfit;
     check(city, fittingPortal * 100, fittingPortal, 0, SHRT_MAX - 400);
     check(city, (fittingPortal + 1) * 100, 0, 1, 6);
+    // Use stored routes even if the current quota is temporarily lower.
+    CvCity secondRoute = city;
+    secondRoute.ordinaryProfit = 1;
+    city.m_aTradeCities.push_back(&secondRoute);
+    check(city, fittingPortal * 100, 0, 1, 7);
+    city.m_aTradeCities.pop_back();
     // Any positive yield modifier can make a contribution unrepresentable.
     owner.modifiers[0] = 0;
     owner.modifiers[1] = 300;
@@ -110,6 +123,14 @@ int main(int argc, char** argv) {
     owner.modifiers[1] = 0;
     city.cityModifier = INT_MAX;
     check(city, maxBaseProfit, 0, 1, 0);
+    // A negative city modifier must not make the projected base yield negative.
+    city.cityModifier = -100;
+    city.ordinaryProfit = 15;
+    city.baseYield[0] = 1;
+    city.tradeYield[0] = 10;
+    owner.modifiers[0] = 100;
+    check(city, 600, -6, 0, 9);
+    check(city, 700, 0, 1, 15);
     return 0;
 }
 '''
@@ -146,7 +167,7 @@ def main():
         fixed = compile_trade(args.source, directory, 'fixed', args.compiler)
         for case in ('ordinary', 'overflow', 'capacity'):
             subprocess.run([str(fixed), case], check=True)
-        print('PASS: ordinary trade, wide multiplication and both compact yield limits')
+        print('PASS: ordinary trade, wide multiplication, stored routes and compact yield limits')
         if args.negative_control:
             original = compile_trade(args.negative_control, directory, 'original', args.compiler)
             subprocess.run([str(original), 'ordinary'], check=True)
