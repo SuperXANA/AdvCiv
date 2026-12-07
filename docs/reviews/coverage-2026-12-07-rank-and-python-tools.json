@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "repository": "SuperXANA/AdvCiv",
+  "snapshot_date": "2026-12-07",
+  "recorded_at_utc": "2026-12-07T10:13:55+00:00",
+  "extends": {
+    "commit": "6a88d948a53523ff85b5316cec657687558b4d73",
+    "path": "docs/reviews/coverage-2026-12-07-team-size-and-portal-source.json"
+  },
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "inventory_count": 84,
+  "initial_ref_delta": {
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "prior": "e5176d50059ca218dfff9f739458d2738bc5bb99",
+      "intake": "6a88d948a53523ff85b5316cec657687558b4d73",
+      "scope": "Coverage ledger only."
+    }
+  },
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "26185fcbd67828376df28c65b539e080a4a0bfad",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "8a22ad3644b71097ccc4c275872a244735829441",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "91313ffef8f64170cb6c33afdc6a4e62139d602a",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "a81082c958fb83bd35bfd8d490947cd1a20a2910",
+    "ColonyLeaderBuild-ChatGPT": "246441f00e54d9026de647c99a0feaf4c712d52c",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "c86c3752276540352f7c892af9a75334b0f55f68",
+    "FavoriteUnitCombatDraft-ChatGPT": "46cbd7f57fe0dd5792504321dea80c40fc0cb78c",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "1df84534143f4e757d0eed536c1b7628ef5196eb",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "f127d03db270afba4c72f0df764b3ec6dec002ff",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c8f0f3245b43c6741141604ae452dd8ae4a24d8b",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "9854fbccf6bd288ca6b0809f54c90d37996e04a7",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "11e728d5638afafb4fcea88710459708d168d050",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "766466203689f22c103804e9555450f58e0ac604",
+    "PartnerDiplomacyBuild-ChatGPT": "d5dd25735b252f3f5de96563800abc9ccc84b614",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "e40e2e0b2d8703103a522ddb5cadfb8e486f064f",
+    "PortalMist-ChatGPT": "213090822fc1637c4ae7b284f17751a7c1ea0b06",
+    "PreferenceFrameworkDraft-ChatGPT": "7636a29acb5b51efbb9e7595deb67d725a28d09d",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "3ec4e4564ad848973b441de30663af2aa728543c",
+    "PromotionHPDraft-ChatGPT": "0931df68642a609ecebdf40d95d39e1e863c1ba3",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "941af05aff0e6d587bd93174268716375065a7ec",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "7e80aab1490794d2f19ccef76a8028cdc7efeec6",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "c865306d2315ec552c3dca2af173dcac4ff42664",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "42484d726674d5333ebc9eff6e2a9e54fb93cb92",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "807a83ae7f4bdc4d9501a7a13740dab3e884151f",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "publication_ref_delta": {
+    "DynamicRankDraft-ChatGPT": {
+      "prior": "d300ca426aa280e53557cdcad5de274479fa0c53",
+      "published": "a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945"
+    },
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "prior": "246e47e73152ea2275689167b88f81d94ced8420",
+      "published": "9854fbccf6bd288ca6b0809f54c90d37996e04a7"
+    },
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "prior": "6a88d948a53523ff85b5316cec657687558b4d73",
+      "published": "766466203689f22c103804e9555450f58e0ac604"
+    }
+  },
+  "review_plan": [
+    "Compare refreshed fork refs with the preceding immutable ledger and check recorded native evidence and skips.",
+    "Rotate through the Python Observer parser, previously reviewed personality migration, and the older Dynamic Rank signed arithmetic and counter path. Keep fixes on their isolated assistant branches.",
+    "Reproduce distinct failures, verify existing behavior and build the complete pinned overlay for any changed DLL source before publication."
+  ],
+  "branch_updates": {
+    "DynamicRankDraft-ChatGPT": {
+      "reviewed_source_sha": "d300ca426aa280e53557cdcad5de274479fa0c53",
+      "user_source_sha": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+      "feature_commit": "a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945",
+      "coverage": "Signed integer XML inputs, rank normalization, rank counter accumulation and decay, contact delay, bonus-trade independence, war adjustment, compact attitude cache and save format.",
+      "overlay": "Used the complete existing DLL overlay as the selected source. Compared with pinned AdvCiv 1.14 and verified all baseline DLL paths are present. The two DLL files changed by this commit are CvPlayerAI.cpp and CvPlayerAI.h.",
+      "findings": [
+        {
+          "id": "DYNAMIC-RANK-SIGNED-ARITHMETIC",
+          "issue": "An XML base of 1,048,576 overflowed signed fixed-point storage. An INT_MIN limit or divisor overflowed the old abs/negation path, and 2*INT_MAX could turn the contact wait into undefined behavior.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/d300ca426aa280e53557cdcad5de274479fa0c53/CvGameCoreDLL/CvPlayerAI.cpp#L8689-L8701",
+          "accepted_values": "https://github.com/SuperXANA/AdvCiv/blob/d300ca426aa280e53557cdcad5de274479fa0c53/CvGameCoreDLL/CvInfo_Civilization.cpp#L1006-L1010",
+          "contact_wait": "https://github.com/SuperXANA/AdvCiv/blob/d300ca426aa280e53557cdcad5de274479fa0c53/CvGameCoreDLL/CvPlayerAI.cpp#L19519-L19531",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945/CvGameCoreDLL/CvPlayerAI.cpp#L8670-L8728",
+          "war_and_cache": "https://github.com/SuperXANA/AdvCiv/blob/a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945/CvGameCoreDLL/CvPlayerAI.cpp#L7700-L7708",
+          "fix": "Preserve the 2048-unit quantization and signed rounding in wide arithmetic. Carry the wide result through the existing at-war ceiling and the attitude cache clamp. Saturate the persisted rank counter at its existing integer storage boundary."
+        },
+        {
+          "id": "DYNAMIC-RANK-BONUS-TRADE-GATE",
+          "issue": "The bonus-trade divisor guard continued the outer loop and therefore skipped enabled rank counter changes or decay when a leader disabled independent bonus-trade scoring.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/d300ca426aa280e53557cdcad5de274479fa0c53/CvGameCoreDLL/CvPlayerAI.cpp#L19465-L19531",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945/CvGameCoreDLL/CvPlayerAI.cpp#L19505-L19580",
+          "fix": "Constrain the positive bonus divisor guard to the bonus trade body. Update enabled rank independently and preserve the bonus-before-rank RNG order when both features apply."
+        }
+      ],
+      "focused_checks": "2,313,362 ordinary and 700 signed-edge production-extracted C++03 score cases plus war, cache, counter and RNG-order cases. Old expressions reproduced signed multiplication and negation errors under UBSan. Reran 234 optional scalar cases, 22 typed-threshold cases and 192 save alignment and round-trip cases.",
+      "remaining": [
+        "Authored XDR values and installed-game XML, gameplay and save/load are unverified. Save stream layout was preserved.",
+        "CvGameTextMgr::getAttitudeString still omits the rank term, so the full-detail view can report a wrong total and request a redundant cache refresh. The tooltip policy for the new personality-dependent term and authored localization are unspecified. A follow-up could mirror the existing rank/first-impression hidden-attitude gates, compute the cooperation term from the complete pre-war attitude before partitioning signs for rendering, and compare the clamped value to the cache. The current tooltip never sums the newly widened rank value."
+      ],
+      "tooltip_source": "https://github.com/SuperXANA/AdvCiv/blob/a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945/CvGameCoreDLL/CvGameTextMgr.cpp#L16304-L16325",
+      "native": {
+        "status": "Verified complete local MSVC 7.1 Release and Debug Rebuilds.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "All tracked root C/C++/header/inline files matched exact Git blobs. The runners used their configured Windows project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:18.74",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "92a9ec20e0024ab6dd069998be7d91dd0a24f9d3fe203b419a8c05578148482b"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "b7aec3aacad9e2d5c486d45b0f640d1655c7108cb1ef3b1ccd45cf4f84018319",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6565888,
+              "sha256": "78f5a1f998e31977e2fbaa21b6527ca608082eb7ea9cf3b1e21d33c35c8486ad"
+            },
+            "local_run": "local-20261207100856",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "DynamicRankDraft-ChatGPT_a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945_Release_runlocal-20261207100856-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d"
+          },
+          "Debug": {
+            "tested_commit": "a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945",
+            "configuration": "Debug",
+            "compiler": "_MSC_VER_1310",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:52.14",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "a43a730647a469866f87a65be55ac8b007052b7091454d0a26a83c70cc415df4"
+            },
+            "verified_root_source_count": 349,
+            "root_source_manifest_sha256": "b7aec3aacad9e2d5c486d45b0f640d1655c7108cb1ef3b1ccd45cf4f84018319",
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25190400,
+              "sha256": "1a916346277295d1984cd6c3e6c65905046c1389cf6a5af6bee61b08a946aab7"
+            },
+            "local_run": "local-20261207100856",
+            "runner": "civ4-build-runner-2",
+            "local_artifact_directory": "DynamicRankDraft-ChatGPT_a9bd99ebf08ec6a6c7c88d9590ca1cc6fce65945_Debug_runlocal-20261207100856-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "pdb": {
+              "guid": "ddedeb65-f4a0-4d5e-ab0b-fc8a415d0a5f",
+              "age": 1,
+              "size_bytes": 70609920,
+              "sha256": "658c4405b79d603a7fff7c42b6586362a4b4344e1fca47062f41c730bde76c68"
+            }
+          }
+        }
+      }
+    },
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "reviewed_source_sha": "246e47e73152ea2275689167b88f81d94ced8420",
+      "user_source_sha": "092fc12eae758bed5cd49c683a00080beeb74c93",
+      "feature_commit": "9854fbccf6bd288ca6b0809f54c90d37996e04a7",
+      "coverage": "Adjacent LeaderHeadInfo record slicing, output structure, preserved comment and whitespace, and comparison on stock and MLPCiv input.",
+      "findings": [
+        {
+          "id": "PERSONALITY-MIGRATION-ADJACENT-RECORDS",
+          "issue": "Line-aligned record slices overlapped when one leader's closing tag and the next leader's opening tag shared a line. With a space the converter emitted an extra empty leader record. With a multiline boundary comment it emitted mismatched tags.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/246e47e73152ea2275689167b88f81d94ced8420/Tools/SplitLeaderPersonalities.py#L122-L129",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/9854fbccf6bd288ca6b0809f54c90d37996e04a7/Tools/SplitLeaderPersonalities.py#L127-L136",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/9854fbccf6bd288ca6b0809f54c90d37996e04a7/tests/personality/check_migration_comments.py#L60-L84"
+        }
+      ],
+      "focused_checks": "All six personality scripts passed. CLI dry runs on the pinned AdvCiv 1.14 input and on MLPCiv 88b5f5873016bded54011abb09ee8744b043d99e produced both files byte-identically to the previous converter on those inputs. The two runs produced 54 and 146 records and moved 3,202 and 8,852 elements respectively.",
+      "native_status": "Python tool and test only. Verified identical CvGameCoreDLL tree to 5301e87c4330c4b10503d8d31fe9159ab3a954a4, which has recorded Release and Debug builds.",
+      "remaining": "MLPCiv input was read for the dry run. No in-place content migration or installed-game XML loading was performed."
+    },
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "reviewed_source_sha": "6a88d948a53523ff85b5316cec657687558b4d73",
+      "user_source_sha": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+      "feature_commit": "766466203689f22c103804e9555450f58e0ac604",
+      "coverage": "Shared v2 JSON parser error handling and the receiver's existing ProtocolError recovery path.",
+      "findings": [
+        {
+          "id": "OBSERVER-RECEIVER-DECODER-RECURSION",
+          "issue": "A recursion failure from the JSON decoder escaped parse_snapshot and bypassed the live receiver's ProtocolError recovery path.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/6a88d948a53523ff85b5316cec657687558b4d73/tools/observer/receiver.py#L67-L77",
+          "receiver_path": "https://github.com/SuperXANA/AdvCiv/blob/6a88d948a53523ff85b5316cec657687558b4d73/tools/observer/receiver.py#L268-L293",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/766466203689f22c103804e9555450f58e0ac604/tools/observer/receiver.py#L73-L80",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/766466203689f22c103804e9555450f58e0ac604/tests/observer/test_receiver.py#L122-L130"
+        }
+      ],
+      "focused_checks": "A decoder stub demonstrated the old escaping exception. The fixed parser reports ProtocolError and the same test confirms normal parsing after the stub. All 26 receiver/reassembly and 23 smoke tests passed.",
+      "native_status": "Python tool and test only. CvGameCoreDLL tree verified unchanged from the previous branch tip.",
+      "remaining": "Live Civ IV and SSH behavior unverified."
+    }
+  },
+  "retained_skips": {
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only source with no DLL implementation."
+    },
+    "LeaderCivilizationSummoningRandomEvents": {
+      "source": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+      "assistant_head": "9408469df1c280bc24db9aee750ac972bb77028b",
+      "status": "Unchanged authored source still lacks the CvUnit hero/founding and triggered-event integration documented in the existing skip."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "status": "Existing CvPlot.h:988 object-size static assertion hold. No retry on unchanged sources.",
+      "historical_failure_commit": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "historical_run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    },
+    "other": "Authored dependencies, skipped source heads, and superseded branch records are inherited from the preceding ledgers."
+  },
+  "unchanged_validation": "Read the latest verified Team Size, Portal, UWAI and Renegade local builds and the prior Dynamic Rank, Family Relations and Partner Diplomacy native records. No repeated build was warranted for the tooling-only changes.",
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "stop_gate_satisfied": true,
+  "stop_gate_scope": "All refreshed heads compared and the scoped static/tooling and native queue addressed. Installed-game validation remains open."
+}
