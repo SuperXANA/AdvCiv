@@ -417,6 +417,72 @@ class SmokeRunnerTests(unittest.TestCase):
         finally:
             capture.close()
 
+    # XANA: 2026-12-07 ObserverMCP - interactive pipe deadlines and line boundaries
+    def test_interactive_pipe_preserves_queued_evidence_between_stages(self):
+        first = b'{"completed":true,"source":"first"}\n'
+        second = b'{"completed":true,"source":"second"}\r\n'
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd, encoding="utf-8") as source, os.fdopen(write_fd, "wb") as sink:
+            sink.write(first + second)
+            sink.flush()
+            with mock.patch.object(smoke_test.sys, "stdin", source), contextlib.redirect_stdout(io.StringIO()):
+                self.run_plan([stage("first", timeout=0.1), stage("second", timeout=0.1)],
+                              interactive=True)
+        events = (self.root / "result" / "events.ndjson").read_text().splitlines()
+        sources = [event["evidence"]["source"] for event in map(json.loads, events)
+                   if event["event"] == "external_evidence"]
+        self.assertEqual(sources, ["first", "second"])
+
+    def test_interactive_pipe_times_out_on_partial_line_and_discards_its_tail(self):
+        read_fd, write_fd = os.pipe()
+        first = b'{"completed":true,"source":'
+        rest = b'"expired"}\n{"completed":true,"source":"second"}\n'
+        next_stage = threading.Event()
+        with os.fdopen(read_fd, encoding="utf-8") as source, os.fdopen(write_fd, "wb") as sink:
+            sink.write(first)
+            sink.flush()
+
+            def finish_line():
+                # Release the old blocking reader too, so the regression fails promptly.
+                next_stage.wait(1)
+                sink.write(rest)
+                sink.flush()
+
+            def hook(item, capture, checkpoint):
+                if item["name"] == "second":
+                    next_stage.set()
+
+            with mock.patch.object(smoke_test.sys, "stdin", source), contextlib.redirect_stdout(io.StringIO()):
+                writer = threading.Thread(target=finish_line)
+                writer.start()
+                try:
+                    result = self.run_plan([stage("first", timeout=0.1), stage("second", timeout=1)],
+                                           hook, interactive=True)
+                finally:
+                    next_stage.set()
+                    writer.join()
+        self.assertEqual(statuses(result).get("first.action"), "not_run")
+        events = (self.root / "result" / "events.ndjson").read_text().splitlines()
+        sources = [event["evidence"]["source"] for event in map(json.loads, events)
+                   if event["event"] == "external_evidence"]
+        self.assertEqual(sources, ["second"])
+
+    def test_interactive_input_skips_an_oversize_line_and_accepts_final_eof_line(self):
+        first = '{"completed":true,"source":"' + "a" * 65536 + '"}\n'
+        second = '{"completed":true,"source":"rêve"}'
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as source:
+            source.write(first + second)
+            source.seek(0)
+            with mock.patch.object(smoke_test.sys, "stdin", source), contextlib.redirect_stdout(io.StringIO()):
+                result = self.run_plan([stage("first", timeout=0.1), stage("second", timeout=0.1)],
+                                       interactive=True)
+        self.assertEqual(statuses(result).get("first.action"), "failed")
+        events = (self.root / "result" / "events.ndjson").read_text().splitlines()
+        sources = [event["evidence"]["source"] for event in map(json.loads, events)
+                   if event["event"] == "external_evidence"]
+        self.assertEqual(sources, ["rêve"])
+    # XANA: 2026-12-07 ObserverMCP - interactive pipe deadlines and line boundaries end
+
     def test_listener_bind_failure_is_not_reported_as_runtime_pass(self):
         with socket.socket() as occupied:
             occupied.bind(("127.0.0.1", 0))

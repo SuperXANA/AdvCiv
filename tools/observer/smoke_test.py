@@ -183,7 +183,50 @@ def check(checks, name, status, reason, **evidence):
     checks.append(dict(name=name, status=status, reason=reason, **evidence))
 
 
-def get_evidence(stage, args, capture, checkpoint, deadline):
+# XANA: 2026-12-07 ObserverMCP - read interactive evidence through the checkpoint deadline
+class OperatorInput:
+    """Retain unread bytes across checkpoints without blocking on a partial line."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.pending = b""
+        self.discard_line = False
+        self.eof = False
+
+    def readline(self, deadline):
+        import select
+
+        while True:
+            newline = self.pending.find(b"\n")
+            if self.discard_line:
+                self.pending = self.pending[newline + 1:] if newline >= 0 else b""
+                self.discard_line = newline < 0 and not self.eof
+                if newline >= 0:
+                    continue
+            if newline >= 0 or self.eof:
+                end = newline + 1 if newline >= 0 else len(self.pending)
+                line, self.pending = self.pending[:end], self.pending[end:]
+                if len(line) > 65536:
+                    raise ValueError("operator evidence exceeds 64 KiB")
+                return line.decode(self.stream.encoding, self.stream.errors)
+            if len(self.pending) > 65536:
+                self.pending = b""
+                self.discard_line = True
+                raise ValueError("operator evidence exceeds 64 KiB")
+            fd = self.stream.fileno()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+                if self.pending:
+                    self.pending = b""
+                    self.discard_line = True
+                raise TimeoutError
+            chunk = os.read(fd, 4096)
+            self.pending += chunk
+            self.eof = not chunk
+# XANA: 2026-12-07 ObserverMCP - read interactive evidence through the checkpoint deadline end
+
+
+def get_evidence(stage, args, capture, checkpoint, deadline, operator_input=None):
     """External actions are local opt-in adapters, not observer commands."""
     if stage.get("action"):
         if not args.allow_actions:
@@ -216,16 +259,20 @@ def get_evidence(stage, args, capture, checkpoint, deadline):
     elif args.interactive:
         print("Checkpoint {} ({}) is collecting. Perform the action, then enter evidence JSON:".format(
             stage["name"], stage["kind"]), flush=True)
-        # Timed input keeps an unattended interactive run bounded on Linux.
-        import select
-        ready, _, _ = select.select([sys.stdin], [], [], max(0, deadline - time.monotonic()))
-        if not ready:
+        # XANA: 2026-12-07 ObserverMCP - use the shared deadline-aware input reader
+        if operator_input is None:
+            operator_input = OperatorInput(sys.stdin)
+        try:
+            line = operator_input.readline(deadline)
+        except TimeoutError:
             return {}, ("not_run", "operator evidence deadline expired")
-        line = sys.stdin.readline(65537)
+        except UnicodeError as exc:
+            return {}, ("failed", "invalid operator evidence encoding: " + str(exc))
+        except ValueError as exc:
+            return {}, ("failed", str(exc))
+        # XANA: 2026-12-07 ObserverMCP - use the shared deadline-aware input reader end
         if not line:
             return {}, ("not_run", "operator input closed without checkpoint evidence")
-        if len(line) > 65536:
-            return {}, ("failed", "operator evidence exceeds 64 KiB")
         try:
             evidence = read_json(line)
         except ValueError as exc:
@@ -248,7 +295,7 @@ def get_evidence(stage, args, capture, checkpoint, deadline):
     return evidence, None
 
 
-def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
+def run_stage(stage, args, capture, tunnel, checks, stage_hook=None, operator_input=None):
     name, kind = stage["name"], stage["kind"]
     checkpoint = uuid.uuid4().hex
     deadline = time.monotonic() + stage.get("timeout", 60)
@@ -257,7 +304,9 @@ def run_stage(stage, args, capture, tunnel, checks, stage_hook=None):
         start = capture.event("checkpoint_start", checkpoint=checkpoint, name=name, kind=kind)
     if stage_hook is not None:  # Test-only synthetic producer; CLI never sets it.
         stage_hook(stage, capture, checkpoint)
-    evidence, error = get_evidence(stage, args, capture, checkpoint, deadline)
+    # XANA: 2026-12-07 ObserverMCP - keep unread operator input between checkpoints
+    evidence, error = get_evidence(stage, args, capture, checkpoint, deadline, operator_input)
+    # XANA: 2026-12-07 ObserverMCP - keep unread operator input between checkpoints end
     if error:
         check(checks, name + ".action", error[0], error[1], checkpoint=checkpoint)
         return
@@ -395,9 +444,12 @@ def run_capture(args, plan, scope="live_capture", stage_hook=None):
                                        args.ssh_host], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                       stderr=tunnel_log)
             capture.event("ssh_started", process_id=tunnel.pid, remote_port=args.remote_port)
+        # XANA: 2026-12-07 ObserverMCP - share one input reader for the checkpoint sequence
+        operator_input = OperatorInput(sys.stdin) if args.interactive else None
         for stage in plan["stages"]:
             entered_stages.add(stage["name"])
-            run_stage(stage, args, capture, tunnel, checks, stage_hook)
+            run_stage(stage, args, capture, tunnel, checks, stage_hook, operator_input)
+        # XANA: 2026-12-07 ObserverMCP - share one input reader for the checkpoint sequence end
         if tunnel is not None:
             check(checks, "ssh_lifetime", "passed" if tunnel.poll() is None else "failed",
                   "SSH remained running; this alone does not establish forwarding or game observation" if tunnel.poll() is None else "SSH exited; inspect ssh.stderr",
