@@ -255,7 +255,9 @@ TEXT_DEFINITIONS
 
 std::wstring widen(const std::string& text) { return std::wstring(text.begin(), text.end()); }
 
-void check(int own, int other, int modifier, int options, int first, int extra, int borders)
+// XANA: 12-07-2026 Cover a positive war modifier after the team-size penalty (ChatGPT)
+void check(int own, int other, int modifier, int options, int first, int extra, int borders,
+    int warModifier = -3)
 {
     teams[0].members = own;
     teams[1].members = other;
@@ -264,7 +266,7 @@ void check(int own, int other, int modifier, int options, int first, int extra, 
     GC.game.random = (options & 2) != 0;
     GC.game.debug = (options & 4) != 0;
     GC.modifier = modifier;
-    GC.warPenalty = -3;
+    GC.warPenalty = warModifier;
     CvPlayerAI& player = players[0];
     player.first = first;
     player.extra = extra;
@@ -274,8 +276,8 @@ void check(int own, int other, int modifier, int options, int first, int extra, 
     const __int64 term = std::min<__int64>(0, static_cast<__int64>(modifier) - sizeDifference);
     assert(player.AI_getTeamSizeAttitude(target) == term);
     const __int64 subtotal = term + first + extra + borders;
-    const __int64 war = teams[0].war ? std::min<__int64>(-3, -subtotal) : 0;
-    assert(player.AI_getWarAttitude(target) == (teams[0].war ? -3 : 0));
+    const __int64 war = teams[0].war ? std::min<__int64>(warModifier, -subtotal) : 0;
+    assert(player.AI_getWarAttitude(target) == (teams[0].war ? warModifier : 0));
     assert(player.AI_getWarAttitude(target, subtotal) == war);
     player.AI_updateAttitude(target, false);
     assert(player.AI_getAttitudeVal(target, false) == std::max<__int64>(-100, std::min<__int64>(100, subtotal + war)));
@@ -288,7 +290,7 @@ void check(int own, int other, int modifier, int options, int first, int extra, 
     const __int64 displayedTerm = shown ? std::min<__int64>(0,
         static_cast<__int64>(fullyShown ? modifier : 0) - sizeDifference) : 0;
     const __int64 displayedSubtotal = displayedTerm + (fullyShown ? first : 0) + static_cast<__int64>(extra) + borders;
-    const __int64 displayedWar = teams[0].war ? std::min<__int64>(-3, -displayedSubtotal) : 0;
+    const __int64 displayedWar = teams[0].war ? std::min<__int64>(warModifier, -displayedSubtotal) : 0;
 
     assert(GC.lookups == (fullyShown ? 2 : 0));
     const __int64 displayedTotal = displayedSubtotal + displayedWar;
@@ -314,9 +316,17 @@ void check(int own, int other, int modifier, int options, int first, int extra, 
         std::string expected = WAR_KEY;
         if (displayedWar < INT_MIN)
             expected += "_WIDE";
-        assert(text.find(decimal(displayedWar, true) + L": \"" + widen(expected) + L"\"") != std::wstring::npos);
+        const std::wstring row = decimal(displayedWar, true) + L": \"" + widen(expected) + L"\"";
+        const size_t position = text.find(row);
+        assert(position != std::wstring::npos);
+        assert(text.find(row, position + row.size()) == std::wstring::npos);
+        if (displayedWar > 0 && displayedTerm < 0) {
+            const char* key = sizeDifference > 0 ? LARGE_TEAM_KEY : NEUTRAL_TEAM_KEY;
+            assert(position < text.find(widen(key)));
+        }
     }
 }
+// XANA: 12-07-2026 Cover a positive war modifier after the team-size penalty (ChatGPT)
 
 int main()
 {
@@ -341,5 +351,12 @@ int main()
         check(1, 1, 0, options, INT_MAX, 0, INT_MAX);
         cases += 7;
     }
+    // XANA: 12-07-2026 Cover a positive war modifier after the team-size penalty (ChatGPT)
+    check(1, 3, -4, 9, 0, 0, 3, 2);
+    check(1, 3, -4, 9, 0, 0, 3, 5);
+    check(1, 3, -4, 11, 0, 0, 3, 2);
+    check(1, 1, -2, 9, 0, 0, 0, 1);
+    cases += 4;
+    // XANA: 12-07-2026 Cover a positive war modifier after the team-size penalty (ChatGPT)
     std::cout << cases << " team-size, aggregate, war, cache and tooltip cases passed\n";
 }

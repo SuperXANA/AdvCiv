@@ -16192,7 +16192,9 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 
 	CvGame const& kGame = GC.getGame();
 	CvWString szTempBuffer;
-	CvWStringBuffer szBreakdown; // advc.sha
+	// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
+	CvWStringBuffer aBreakdowns[2];
+	// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
 	// <advc.sha>
 	bool bSHowHiddenAttitude = (GC.getDefineBOOL("SHOW_HIDDEN_ATTITUDE") ||
 			kGame.isDebugMode()); // </advc.sha>
@@ -16208,6 +16210,9 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	for (int iPass = 0; iPass < 2; iPass++)
 	{
+		// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
+		CvWStringBuffer& szBreakdown = aBreakdowns[iPass];
+		// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
 		// advc: Use an auxiliary function
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getCloseBordersAttitude(eTargetPlayer), iTotal,
@@ -16341,13 +16346,17 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getPeaceAttitude(eTargetPlayer), iTotal,
 				"TXT_KEY_MISC_ATTITUDE_PEACE");
-		// advc.sha: Moved down so that the correct iTotal can be passed along
-		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
-		appendToAttitudeBreakdown(szBreakdown, iPass,
-				kPlayer.AI_getWarAttitude(eTargetPlayer, iTotal), iTotal,
-				"TXT_KEY_MISC_ATTITUDE_WAR", NULL, "TXT_KEY_MISC_ATTITUDE_WAR_WIDE");
-		// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 	}
+	// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
+	// advc.sha: Moved down so that the correct iTotal can be passed along
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	__int64 const iWarAttitude = kPlayer.AI_getWarAttitude(eTargetPlayer, iTotal);
+	int const iWarPass = (iWarAttitude > 0 ? 0 : 1);
+	appendToAttitudeBreakdown(aBreakdowns[iWarPass], iWarPass,
+			iWarAttitude, iTotal, "TXT_KEY_MISC_ATTITUDE_WAR", NULL,
+			"TXT_KEY_MISC_ATTITUDE_WAR_WIDE");
+	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
+	// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
 	// <advc.004q>
 #ifndef ENABLE_REPRO_TEST
 	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
@@ -16408,7 +16417,10 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 			szAttitude, static_cast<int>(iTotal), szTargetName));
 	// XANA: 12-07-2026 Use wide team-size attitude totals (ChatGPT)
 
-	szBuffer.append(szBreakdown);
+	// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
+	szBuffer.append(aBreakdowns[0]);
+	szBuffer.append(aBreakdowns[1]);
+	// XANA: 12-07-2026 Evaluate tooltip war attitude after both sign groups (ChatGPT)
 	// </advc.004q>
 	/*if (NO_PLAYER != eTargetPlayer) {
 		int iWarWeariness = GET_PLAYER(eTargetPlayer).getModifiedWarWearinessPercentAnger(GET_TEAM(GET_PLAYER(eTargetPlayer).getTeam()).getWarWeariness(eTeam) * std::max(0, 100 + kTeam.getEnemyWarWearinessModifier()));
