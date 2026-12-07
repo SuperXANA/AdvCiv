@@ -19182,7 +19182,8 @@ void CvGameTextMgr::setEventHelp(CvWStringBuffer& szBuffer,
 				szUnit.GetCString()));
 	}
 
-	if (NO_PROMOTION != kEvent.getUnitPromotion())
+	// XANA: 12-07-2026 Require a target for event promotion help (ChatGPT)
+	if (pUnit != NULL && NO_PROMOTION != kEvent.getUnitPromotion())
 	{
 		szBuffer.append(NEWLINE);
 		szBuffer.append(gDLL->getText("TXT_KEY_EVENT_UNIT_PROMOTION",
@@ -19190,6 +19191,7 @@ void CvGameTextMgr::setEventHelp(CvWStringBuffer& szBuffer,
 				GC.getInfo((PromotionTypes)kEvent.getUnitPromotion()).
 				getTextKeyWide()));
 	}
+	// XANA: 12-07-2026 Require a target for event promotion help (ChatGPT)
 
 	FOR_EACH_ENUM(UnitCombat)
 	{
