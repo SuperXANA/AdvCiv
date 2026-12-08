@@ -7070,7 +7070,10 @@ void CvGameTextMgr::parsePromotionHelp(CvWStringBuffer &szBuffer,
 	if (kPromo.getExpireTurns() > 0)
 	{
 		szBuffer.append(pcNewline);
-		szBuffer.append(gDLL->getText("TXT_KEY_PROMOTION_EXPIRE_TURNS", kPromo.getExpireTurns()));
+		// XANA: 12-08-2026 Use the scheduled promotion deadline in duration help (ChatGPT)
+		szBuffer.append(gDLL->getText("TXT_KEY_PROMOTION_EXPIRE_TURNS",
+				CvUnit::getPromotionTurnsUntilExpiry(kPromo.getExpireTurns())));
+		// XANA: 12-08-2026 Use the scheduled promotion deadline in duration help (ChatGPT)
 	}
 	// XANA: 12-07-2026 Show duration help only for finite promotions (ChatGPT)
 // XANA: 05-17-2025 Timed Promotion Expiry Turns

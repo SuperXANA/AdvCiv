@@ -22,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--source", type=Path, default=ROOT / "CvGameCoreDLL/CvUnit.cpp")
 parser.add_argument("--expect-original", action="store_true")
+# XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+parser.add_argument("--previous-promotion-help", type=Path,
+                    help="CvGameTextMgr.cpp with the unscaled promotion tooltip")
+# XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 args = parser.parse_args()
 source = args.source.read_text(encoding="latin-1")
 marker = "// XANA: 05-17-2025 Timed Promotion Expiry Turns"
@@ -32,11 +36,24 @@ event = block(block(source, "void CvUnit::applyEvent(EventTypes eEvent)"),
               "if (kEvent.getUnitPromotion() != NO_PROMOTION)")
 expiry = block(source, "void CvUnit::doExpireTempPromotions()")
 helper = "" if args.expect_original else block(source, "static int promotionExpireTurn(")
+# XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+help_helper = ""
+help_row = ""
+if not args.expect_original:
+    help_helper = block(source, "int CvUnit::getPromotionTurnsUntilExpiry(")
+    help_source = (args.previous_promotion_help or ROOT / "CvGameCoreDLL/CvGameTextMgr.cpp")
+    help_method = block(help_source.read_text(encoding="latin-1"),
+                        "void CvGameTextMgr::parsePromotionHelp(")
+    help_row = block(help_method, "if (kPromo.getExpireTurns() > 0)")
+# XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 
 STUB = r'''
 #include <algorithm>
 #include <cassert>
 #include <climits>
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+#include <cstring>
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 #include <iostream>
 
 // Match the SDK's MSVC signed 64-bit type in the 64-bit Linux host fixture.
@@ -65,14 +82,22 @@ struct SpeedInfo {
 struct CvGame {
     int turn;
     int getGameTurn() const { return turn; }
-    int getGameSpeedType() const { return 0; }
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+    int speedType;
+    int getGameSpeedType() const { return speedType; }
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 };
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+int const NO_GAMESPEED = -1;
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 struct Globals {
     PromotionInfo promotions[NUM_PROMOTIONS];
     SpeedInfo speed;
     CvGame game;
     PromotionInfo const& getInfo(PromotionTypes id) const { return promotions[id]; }
-    SpeedInfo const& getInfo(int) const { return speed; }
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+    SpeedInfo const& getInfo(int id) const { assert(id != NO_GAMESPEED); return speed; }
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
     CvGame const& getGame() const { return game; }
 } GC;
 
@@ -106,6 +131,9 @@ public:
     }
     bool isHasPromotion(PromotionTypes id) const { return held[id]; }
     int getPromotionExpireTurn(PromotionTypes id) const { return m_aiPromotionExpireTurns.turns[id]; }
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+    static int getPromotionTurnsUntilExpiry(int iTurns);
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
     void setPromotionExpireTurn(PromotionTypes id, int turn) { m_aiPromotionExpireTurns.turns[id] = turn; }
     void setHasPromotion(PromotionTypes id, bool value);
     void applyPromotionEvent(CvEventInfo& kEvent);
@@ -113,6 +141,9 @@ public:
 };
 
 @HELPER@
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+@HELP_HELPER@
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 
 void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 {
@@ -128,6 +159,31 @@ void CvUnit::applyPromotionEvent(CvEventInfo& kEvent)
 }
 
 @EXPIRY@
+
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+#if !EXPECT_ORIGINAL
+struct HelpBuffer {
+    int rows, turns;
+    void append(wchar_t const*) {}
+    void append(int value) { ++rows; turns = value; }
+};
+struct DLL {
+    int getText(char const* key, int turns) {
+        assert(std::strcmp(key, "TXT_KEY_PROMOTION_EXPIRE_TURNS") == 0);
+        return turns;
+    }
+} dll;
+DLL* gDLL = &dll;
+
+static HelpBuffer promotionHelp(PromotionInfo const& kPromo)
+{
+    HelpBuffer szBuffer = {0, 0};
+    wchar_t const* pcNewline = L"\n";
+    @HELP_ROW@
+    return szBuffer;
+}
+#endif
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 '''
 
 DRIVER = r'''
@@ -138,6 +194,9 @@ struct Case {
 static void setGame(Case const& test)
 {
     GC.game.turn = test.turn;
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+    GC.game.speedType = 0;
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
     GC.speed.percent = test.percent;
     GC.promotions[PROMOTION_A].duration = 0;
     GC.promotions[PROMOTION_B].duration = 0;
@@ -230,6 +289,42 @@ static void invokeOverflow(int control)
     }
 }
 
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+#if !EXPECT_ORIGINAL
+static void verifyPromotionHelp()
+{
+    Case const cases[] = {
+        {20, 67, 3, 22}, {20, 100, 3, 23}, {20, 150, 3, 24}, {20, 200, 3, 26},
+        {20, 67, 7, 24}, {20, 200, 16, 52}, {20, 67, 1, 20}, {0, 67, 1, 1},
+        {INT_MAX - 1, 200, 3, INT_MAX}, {20, 100, 0, 0}, {20, 100, -1, -1}
+    };
+    unsigned mismatches = 0;
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        Case const& test = cases[i];
+        setGame(test);
+        PromotionInfo const promo = {test.duration};
+        HelpBuffer const rendered = promotionHelp(promo);
+        assert(rendered.rows == (test.duration > 0 ? 1 : 0));
+        if (test.duration <= 0)
+            continue;
+        int const actualTurns = test.deadline - test.turn;
+        assert(rendered.turns == (EXPECT_UNSCALED_HELP ? test.duration : actualTurns));
+        if (rendered.turns != actualTurns)
+            ++mismatches;
+    }
+    GC.game.speedType = NO_GAMESPEED;
+    PromotionInfo const promo = {3};
+    HelpBuffer const unconfigured = promotionHelp(promo);
+    assert(unconfigured.rows == 1 && unconfigured.turns == 3);
+    assert(mismatches == (EXPECT_UNSCALED_HELP ? 7u : 0u));
+    if (EXPECT_UNSCALED_HELP)
+        std::cout << mismatches << " previous tooltip durations differ from the scheduled deadline.\n";
+    else
+        std::cout << "12 promotion-help cases match deadlines or context-free metadata.\n";
+}
+#endif
+// XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+
 int main(int argc, char** argv)
 {
     if (argc > 1) {
@@ -264,12 +359,21 @@ int main(int argc, char** argv)
         cases += verifySchedule(boundary[i]);
     assert(g_diagnostics == before + 4); // Two negative speed settings, both paths.
     std::cout << cases << " scheduling/expiry cases and grant/override/no-op controls passed.\n";
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
+#if !EXPECT_ORIGINAL
+    verifyPromotionHelp();
+#endif
+    // XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 }
 '''
 
+# XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 cpp = (STUB.replace("@HELPER@", helper).replace("@GUARD@", guard).replace("@METADATA@", metadata)
-       .replace("@EVENT@", event).replace("@EXPIRY@", expiry))
-cpp += DRIVER.replace("EXPECT_ORIGINAL", "true" if args.expect_original else "false")
+       .replace("@EVENT@", event).replace("@EXPIRY@", expiry)
+       .replace("@HELP_HELPER@", help_helper).replace("@HELP_ROW@", help_row))
+cpp = ((cpp + DRIVER).replace("EXPECT_ORIGINAL", "1" if args.expect_original else "0")
+       .replace("EXPECT_UNSCALED_HELP", "1" if args.previous_promotion_help else "0"))
+# XANA: 12-08-2026 Check promotion help against real scheduled deadlines (ChatGPT)
 
 with tempfile.TemporaryDirectory(prefix="promotion-expiry-") as directory:
     test_file = Path(directory) / "deadline.cpp"

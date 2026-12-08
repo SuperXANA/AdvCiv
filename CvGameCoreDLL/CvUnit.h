@@ -1080,6 +1080,9 @@ public:
 	}
 	void setPromotionExpireTurn(PromotionTypes ePromo, int iNewValue);
 	void doExpireTempPromotions();
+	// XANA: 12-08-2026 Use the scheduled promotion deadline in duration help (ChatGPT)
+	static int getPromotionTurnsUntilExpiry(int iTurns);
+	// XANA: 12-08-2026 Use the scheduled promotion deadline in duration help (ChatGPT)
 // XANA: 05-17-2025 Timed Promotion Expiry Turns
 
 	// <advc.003u>

@@ -10431,6 +10431,20 @@ static int promotionExpireTurn(int iTurns)
 	return static_cast<int>(iDeadline);
 }
 
+// XANA: 12-08-2026 Use the scheduled promotion deadline in duration help (ChatGPT)
+int CvUnit::getPromotionTurnsUntilExpiry(int iTurns)
+{
+	CvGame const& kGame = GC.getGame();
+	if (iTurns <= 0 || kGame.getGameSpeedType() == NO_GAMESPEED)
+		return iTurns;
+	// A finite promotion can be due this turn at faster speeds. The existing
+	// turn-zero sentinel protection and maximum deadline still apply.
+	__int64 const iRemaining = static_cast<__int64>(promotionExpireTurn(iTurns)) -
+			kGame.getGameTurn();
+	return static_cast<int>(std::min<__int64>(iRemaining, MAX_INT));
+}
+// XANA: 12-08-2026 Use the scheduled promotion deadline in duration help (ChatGPT)
+
 
 void CvUnit::setHasPromotion(PromotionTypes ePromotion, bool bNewValue)
 {
