@@ -26,6 +26,38 @@ PERSONALITY_FILE = "CIV4LeaderPersonalityInfos.xml"
 
 
 class MigrationOutput(unittest.TestCase):
+    # XANA: 12-08-2026 Preserve the encoding declaration in the personality export (ChatGPT)
+    def test_cli_preserves_encoding_declaration_across_line_layouts(self):
+        text = LEADERS.replace("            <iBasePeaceWeight>",
+                               "            <!-- Pr\u00e9f\u00e9rence de paix -->\n"
+                               "            <iBasePeaceWeight>")
+        for layout, declaration, separator, newline in (
+            ("single line", '<?xml version="1.0" encoding="ISO-8859-1"?>', "\n", "\n"),
+            ("multiline CRLF", '<?xml version="1.0"\n    encoding="ISO-8859-1"?>', "\n", "\r\n"),
+            ("same line as root", '<?xml version="1.0" encoding="ISO-8859-1"?>', "", "\n"),
+        ):
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory, "source.xml")
+                out = Path(directory, "export")
+                out.mkdir()
+                original = (declaration + separator + text).replace("\n", newline).encode("latin-1")
+                source.write_bytes(original)
+                ET.parse(source)
+
+                command = [sys.executable, "-X", "faulthandler", str(SCRIPT),
+                           str(source), "--out-dir", str(out)]
+                converted = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(converted.returncode, 0, (command, converted.stderr))
+                self.assertEqual(source.read_bytes(), original)
+                self.assertEqual(ET.parse(out / LEADER_FILE).findtext(".//PersonalityType"),
+                                 "LEADERPERSONALITY_REAL")
+                personality = out / PERSONALITY_FILE
+                expected_prefix = (declaration.replace("\n", newline) + newline).encode("latin-1")
+                self.assertEqual(ET.parse(personality).findtext(".//iBasePeaceWeight"), "8")
+                self.assertTrue(personality.read_bytes().startswith(expected_prefix))
+                self.assertIn("Pr\u00e9f\u00e9rence de paix".encode("latin-1"), personality.read_bytes())
+    # XANA: 12-08-2026 Preserve the encoding declaration in the personality export (ChatGPT)
+
     # XANA: 12-08-2026 Test in-place migration with a noncanonical input name (ChatGPT)
     def test_cli_migrates_selected_input_and_preserves_canonical_sibling(self):
         with tempfile.TemporaryDirectory() as directory:

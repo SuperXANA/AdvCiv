@@ -256,7 +256,11 @@ def convert(text):
             block_indent + "</LeaderPersonalityInfo>" + nl)))
     leader_out.append(text[pos:])
 
-    decl = re.match(r"\s*<\?xml.*?\?>[ \t]*\r?\n", text)
+    # XANA: 12-08-2026 Preserve the encoding declaration in the personality export (ChatGPT)
+    decl = re.match(r"\s*<\?xml\s.*?\?>[ \t]*(?:\r?\n)?", text, re.S)
+    declaration = decl.group(0) if decl else '<?xml version="1.0"?>'
+    if not declaration.endswith("\n"):
+        declaration += nl
     # TOKEN consumes complete comments and processing instructions before
     # looking at tags, so a documented schema example cannot supply attributes.
     root = next((m for m in TOKEN.finditer(text)
@@ -264,13 +268,14 @@ def convert(text):
     if not root:
         fail("root element Civ4LeaderHeadInfos not found")
     pers_text = "".join((
-        decl.group(0) if decl else '<?xml version="1.0"?>' + nl,
+        declaration,
         PERSONALITY_FILE_COMMENT.replace("\n", nl),
         "<Civ4LeaderPersonalityInfos" + root.group(0)[len("<Civ4LeaderHeadInfos"):] + nl,
         "\t<LeaderPersonalityInfos>" + nl,
         "".join(pers_out),
         "\t</LeaderPersonalityInfos>" + nl,
         "</Civ4LeaderPersonalityInfos>" + nl))
+    # XANA: 12-08-2026 Preserve the encoding declaration in the personality export (ChatGPT)
     return "".join(leader_out), pers_text, len(blocks), n_moved
 
 
