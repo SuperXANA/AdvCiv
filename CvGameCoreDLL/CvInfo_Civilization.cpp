@@ -402,11 +402,13 @@ bool CvCivilizationInfo::readPass2(CvXMLLoadUtility* pXML)
 CvLeaderHeadInfo::CvLeaderHeadInfo() :
 m_iWonderConstructRand(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-m_iWonderConstructNewbornEmpireRand(0),
-m_iWonderConstructAnicentEmpireRand(0),
-m_iWonderConstructAreaCompetitivenessRand(0),
-m_iWonderResearchRand(0),
-m_iWonderProductionCovetValue(0),
+// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+m_iWonderConstructNewbornEmpireRand(-1),
+m_iWonderConstructAnicentEmpireRand(-1),
+m_iWonderConstructAreaCompetitivenessRand(-1),
+m_iWonderResearchRand(-1),
+m_iWonderProductionCovetValue(-1),
+// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iBaseAttitude(0),
 m_iBasePeaceWeight(0),
@@ -926,11 +928,14 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	m_pXML = pXML;
 	GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	GetChildXmlValByName(m_iWonderConstructNewbornEmpireRand, "iWonderConstructNewbornEmpireRand");
-	GetChildXmlValByName(m_iWonderConstructAnicentEmpireRand, "iWonderConstructAnicentEmpireRand");
-	GetChildXmlValByName(m_iWonderConstructAreaCompetitivenessRand, "iWonderConstructAreaCompetitivenessRand");
-	GetChildXmlValByName(m_iWonderResearchRand, "iWonderResearchRand");
-	GetChildXmlValByName(m_iWonderProductionCovetValue, "iWonderProductionCovetValue");
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	readWonderPersonalityValue(*pXML, m_iWonderConstructNewbornEmpireRand, "iWonderConstructNewbornEmpireRand");
+	if (!readWonderPersonalityValue(*pXML, m_iWonderConstructAnicentEmpireRand, "iWonderConstructAncientEmpireRand"))
+		readWonderPersonalityValue(*pXML, m_iWonderConstructAnicentEmpireRand, "iWonderConstructAnicentEmpireRand");
+	readWonderPersonalityValue(*pXML, m_iWonderConstructAreaCompetitivenessRand, "iWonderConstructAreaCompetitivenessRand");
+	readWonderPersonalityValue(*pXML, m_iWonderResearchRand, "iWonderResearchRand");
+	readWonderPersonalityValue(*pXML, m_iWonderProductionCovetValue, "iWonderProductionCovetValue");
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	GetChildXmlValByName(m_iBaseAttitude, "iBaseAttitude");
 	GetChildXmlValByName(m_iBasePeaceWeight, "iBasePeaceWeight");
@@ -1083,6 +1088,21 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 }
 // <advc.xmldefault>
 CvXMLLoadUtility* CvLeaderHeadInfo::m_pXML = NULL;
+
+// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+bool CvLeaderHeadInfo::readWonderPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride, TCHAR const* szTag)
+{
+	int iValue;
+	// Keep a value copied from LEADER_DEFAULTS (including zero) on a miss.
+	if (!kXML.GetChildXmlValByName(&iValue, szTag, -1))
+		return false;
+	FAssertMsg(iValue >= 0 && iValue <= MAX_UNSIGNED_SHORT, "Invalid wonder personality value");
+	if (iValue < 0 || iValue > MAX_UNSIGNED_SHORT)
+		return false;
+	iOverride = iValue;
+	return true;
+}
+// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 
 void CvLeaderHeadInfo::GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault)
 {

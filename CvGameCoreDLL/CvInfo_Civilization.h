@@ -118,11 +118,11 @@ public: // advc: All the const functions are exposed to Python except those adde
 
 	int getWonderConstructRand() const { return m_iWonderConstructRand; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int getWonderConstructNewbornEmpireRand() const { return m_iWonderConstructNewbornEmpireRand; }
-	int getWonderConstructAncientEmpireRand() const { return m_iWonderConstructAnicentEmpireRand; }
-	int getWonderConstructAreaCompetitivenessRand() const { return m_iWonderConstructAreaCompetitivenessRand; }
-	int getWonderResearchRand() const { return m_iWonderResearchRand; }
-	int getWonderProductionCovetValue() const { return m_iWonderProductionCovetValue; }
+	int getWonderConstructNewbornEmpireRand() const { return getWonderPersonalityValue(m_iWonderConstructNewbornEmpireRand); }
+	int getWonderConstructAncientEmpireRand() const { return getWonderPersonalityValue(m_iWonderConstructAnicentEmpireRand); }
+	int getWonderConstructAreaCompetitivenessRand() const { return getWonderPersonalityValue(m_iWonderConstructAreaCompetitivenessRand); }
+	int getWonderResearchRand() const { return getWonderPersonalityValue(m_iWonderResearchRand); }
+	int getWonderProductionCovetValue() const { return getWonderPersonalityValue(m_iWonderProductionCovetValue); }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getBaseAttitude() const { return m_iBaseAttitude; }
 	int getBasePeaceWeight() const { return m_iBasePeaceWeight; }
@@ -354,6 +354,13 @@ protected:
 	int* m_piDiploWarIntroMusicScriptIds;
 	int* m_piDiploWarMusicScriptIds;
 	// <advc.xmldefault>
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	int getWonderPersonalityValue(int iOverride) const
+	{
+		return iOverride < 0 ? getWonderConstructRand() : iOverride;
+	}
+	static bool readWonderPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride, TCHAR const* szTag);
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 	static CvXMLLoadUtility* m_pXML;
 	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);
 	// </advc.xmldefault>

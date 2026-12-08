@@ -112,11 +112,61 @@ void UWAI::doXML()
 }
 
 
+// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+void UWAI::applyWonderPersonalityWeight(int iWeight)
+{
+	int CvLeaderHeadInfo::* const apValues[] = {
+		&CvLeaderHeadInfo::m_iWonderConstructNewbornEmpireRand,
+		&CvLeaderHeadInfo::m_iWonderConstructAnicentEmpireRand,
+		&CvLeaderHeadInfo::m_iWonderConstructAreaCompetitivenessRand,
+		&CvLeaderHeadInfo::m_iWonderResearchRand,
+		&CvLeaderHeadInfo::m_iWonderProductionCovetValue,
+	};
+	for (int i = 0; i < ARRAYSIZE(apValues); i++)
+	{
+		std::vector<scaled> arValues;
+		bool bAnyOverride = false;
+		FOR_EACH_ENUM(LeaderHead)
+		{
+			CvLeaderHeadInfo const& kLeader = GC.getInfo(eLoopLeaderHead);
+			if (std::strcmp(kLeader.getType(), "LEADER_BARBARIAN") == 0)
+				continue;
+			int const iValue = kLeader.*apValues[i];
+			bAnyOverride = bAnyOverride || iValue >= 0;
+			arValues.push_back(range(kLeader.getWonderPersonalityValue(iValue), 0, MAX_UNSIGNED_SHORT));
+		}
+		// With no override, inherit the original column after its normal blend.
+		if (!bAnyOverride)
+			continue;
+		int const iTwiceMedian = (stats::median(arValues) * 2).round();
+		FOR_EACH_ENUM2(LeaderHead, eLeader)
+		{
+			CvLeaderHeadInfo& kLeader = GC.getInfo(eLeader);
+			if (std::strcmp(kLeader.getType(), "LEADER_BARBARIAN") == 0)
+				continue;
+			int& iValue = kLeader.*apValues[i];
+			int const iEffective = range(kLeader.getWonderPersonalityValue(iValue), 0, MAX_UNSIGNED_SHORT);
+			// Integer and half-integer medians are exact. Even extrapolation must stay in range.
+			__int64 const iWeighted = iTwiceMedian * 100 +
+					static_cast<__int64>(2 * iEffective - iTwiceMedian) * iWeight;
+			if (iWeighted <= 0)
+				iValue = 0;
+			else if (iWeighted >= MAX_UNSIGNED_SHORT * 200)
+				iValue = MAX_UNSIGNED_SHORT;
+			else iValue = static_cast<int>((iWeighted + 100) / 200);
+		}
+	}
+}
+// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+
 void UWAI::applyPersonalityWeight()
 {
 	int const iWeight = GC.getDefineINT("UWAI_PERSONALITY_PERCENT");
 	if (iWeight == 100)
 		return;
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	applyWonderPersonalityWeight(iWeight);
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 	std::vector<std::vector<int*>*> personalityMatrix;
 	int iMembers = -1;
 	/*	Hack to make this function compatible with unallocated

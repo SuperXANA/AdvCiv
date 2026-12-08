@@ -5505,7 +5505,10 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 		iFactor += AI_atVictoryStage(AI_VICTORY_CULTURE1) ? 15 : 0;
 		iFactor += AI_atVictoryStage(AI_VICTORY_CULTURE2) ? 10 : 0;
 		iFactor /= bAdvancedStart ? 4 : 1;
-		iFactor = iFactor * std::min(iCityCount, iCityTarget) / std::max(1, iCityTarget);
+		// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+		iFactor = static_cast<int>(static_cast<__int64>(iFactor) * std::min(iCityCount, iCityTarget) /
+				std::max(1, iCityTarget));
+		// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 		iFactor += 50; // k146: This puts iFactor around 100, roughly.
 		iValue += (40 // k146: was 200
 				+ iWonderRandom) * iFactor / 100;

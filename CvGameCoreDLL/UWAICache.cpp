@@ -603,15 +603,21 @@ scaled UWAICache::goldPerProdBuildings()
 		arNonWonderCounts.push_back(rMaxNonWonderCount);
 	CvLeaderHeadInfo const& kOwnerPersonality = GC.getInfo(
 			kOwner.getPersonalityType());
-	scaled rMedianDesiredBuildings = stats::median(arNonWonderCounts) +
-			scaled::max(0, stats::median(arWonderCounts) -
+	scaled const rNonWonders = stats::median(arNonWonderCounts);
+	scaled const rWonders = scaled::max(0, stats::median(arWonderCounts) -
 			/*	Assume one useless (small or great) wonder per era, but two for
 				Classical. (Should work well enough with custom eras as well;
 				not adding a bAgeOfWonders flag to CvEraInfo via advc.erai.) */
-			(std::min(5, iOwnerEra) + (iOwnerEra > 0 ? 1 : 0))) *
+			(std::min(5, iOwnerEra) + (iOwnerEra > 0 ? 1 : 0)));
 			// WCR=30 is typical
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-			scaled(kOwnerPersonality.getWonderProductionCovetValue() + 20, 50);
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	scaled const rCovetWeight(kOwnerPersonality.getWonderProductionCovetValue() + 20, 50);
+	// Check before the fixed-point multiply, not after the final utility cap.
+	scaled const rAvailable = scaled(scaled::MAX) - rNonWonders;
+	scaled const rMedianDesiredBuildings = rCovetWeight > 1 && rWonders > rAvailable / rCovetWeight ?
+			scaled(scaled::MAX) : rNonWonders + rWonders * rCovetWeight;
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	// Assume 6 desirable buildings (incl. wonders) made available per era
 	int const iMaxDesiredBuildings = (iOwnerEra + 1) * 6;

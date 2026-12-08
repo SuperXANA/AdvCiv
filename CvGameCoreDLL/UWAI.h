@@ -108,6 +108,9 @@ private:
 	bool m_bInBackground; // status of background switch in XML
 
 	void applyPersonalityWeight();
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	void applyWonderPersonalityWeight(int iWeight);
+	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
 };
 
 #endif

@@ -9,6 +9,14 @@
 	<ElementType name="Strategy" content="textOnly"/>
 	<ElementType name="ArtDefineTag" content="textOnly"/>
 	<ElementType name="iWonderConstructRand" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
+	<ElementType name="iWonderConstructNewbornEmpireRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderConstructAncientEmpireRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderConstructAnicentEmpireRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderConstructAreaCompetitivenessRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderResearchRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderProductionCovetValue" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
 	<ElementType name="iBaseAttitude" content="textOnly" dt:type="int"/>
 	<ElementType name="iBasePeaceWeight" content="textOnly" dt:type="int"/>
 	<ElementType name="iPeaceWeightRand" content="textOnly" dt:type="int"/>
@@ -205,6 +213,14 @@
 		<element type="Civilopedia"/>
 		<element type="ArtDefineTag"/>
 		<element type="iWonderConstructRand"/>
+		<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
+		<element type="iWonderConstructNewbornEmpireRand" minOccurs="0"/>
+		<element type="iWonderConstructAncientEmpireRand" minOccurs="0"/>
+		<element type="iWonderConstructAnicentEmpireRand" minOccurs="0"/>
+		<element type="iWonderConstructAreaCompetitivenessRand" minOccurs="0"/>
+		<element type="iWonderResearchRand" minOccurs="0"/>
+		<element type="iWonderProductionCovetValue" minOccurs="0"/>
+		<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
 		<element type="iBaseAttitude"/>
 		<element type="iBasePeaceWeight"/>
 		<element type="iPeaceWeightRand" minOccurs="0"/>
