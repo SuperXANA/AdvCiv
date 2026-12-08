@@ -611,7 +611,9 @@ public:
 
 	//int AI_goldToUpgradeAllUnits(int iExpThreshold = 0) const;
 	// K-Mod
-	int AI_getGoldToUpgradeAllUnits() const { return m_iUpgradeUnitsCachedGold; }
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
+	__int64 AI_getGoldToUpgradeAllUnits() const { return m_iUpgradeUnitsCachedGold; }
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 	void AI_updateGoldToUpgradeAllUnits();
 	int AI_getAvailableIncome() const { return m_iAvailableIncome; }
 	void AI_updateAvailableIncome();
@@ -795,7 +797,9 @@ protected:
 	int *m_aiAverageCommerceMultiplier;
 	int *m_aiAverageCommerceExchange;
 
-	int m_iUpgradeUnitsCachedGold;
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
+	__int64 m_iUpgradeUnitsCachedGold;
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
 	int m_iAvailableIncome;
 	// K-Mod end
 

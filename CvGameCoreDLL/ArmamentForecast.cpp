@@ -645,9 +645,11 @@ scaled ArmamentForecast::productionFromUpgrades()
 		Actual approach: Rely on CvPlayerAI::AI_updateGoldToUpgradeAllUnits,
 		convert the result into hammers, and (later) the hammers into power. */
 	CvPlayerAI const& kPlayer = GET_PLAYER(m_ePlayer);
-	scaled r = kPlayer.AI_getGoldToUpgradeAllUnits();
-	if (2 * r >= 1)
-		m_kReport.log("Total gold needed for upgrades: %d", r.uround());
+	// XANA: 12-08-2026 Bound the upgrade forecast before fixed-point conversion (ChatGPT)
+	__int64 const iUpgradeGold = kPlayer.AI_getGoldToUpgradeAllUnits();
+	if (iUpgradeGold > 0)
+		m_kReport.log("Total gold needed for upgrades: %I64d", iUpgradeGold);
+	// XANA: 12-08-2026 Bound the upgrade forecast before fixed-point conversion (ChatGPT)
 	/*	kPlayer may not have the funds to make all the upgrades in the medium term.
 		Think of a human player keeping stacks of Warriors around, or a vassal
 		receiving tech quickly from its master. Spend at most iIncomeTurns turns
@@ -661,9 +663,13 @@ scaled ArmamentForecast::productionFromUpgrades()
 	int const iGold = kPlayer.getGold();
 	rIncomeBound = std::max((2 * rIncomeBound + iGold) / 3,
 			(2 * iGold + rIncomeBound) / 3);
-	if (rIncomeBound < r)
+	// XANA: 12-08-2026 Bound the upgrade forecast before fixed-point conversion (ChatGPT)
+	scaled r = rIncomeBound;
+	if (iUpgradeGold > scaled::MAX || rIncomeBound < static_cast<int>(iUpgradeGold))
 		m_kReport.log("Upgrades bounded by income (%d gpt)", rIncome.round());
-	r.decreaseTo(rIncomeBound);
+	else
+		r = static_cast<int>(iUpgradeGold);
+	// XANA: 12-08-2026 Bound the upgrade forecast before fixed-point conversion (ChatGPT)
 	// An approximate inversion of CvUnit::upgradePrice
 	scaled rUpgrCostPerProd = GC.getDefineINT(CvGlobals::UNIT_UPGRADE_COST_PER_PRODUCTION);
 	r /= rUpgrCostPerProd;

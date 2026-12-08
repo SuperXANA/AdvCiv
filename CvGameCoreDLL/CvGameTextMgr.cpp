@@ -4623,8 +4623,10 @@ void CvGameTextMgr::setPlotHelpDebug_AltOnly(CvWStringBuffer& szString, CvPlot c
 					kCityOwner.AI_maxUnitCostPerMil(pCity->area(), iBuildUnitProb)));
 			// K-Mod end
 
-			szString.append(CvWString::format(L"\nUpgrade all units: %d gold",
+			// XANA: 12-08-2026 Display the wide AI upgrade estimate (ChatGPT)
+			szString.append(CvWString::format(L"\nUpgrade all units: %I64d gold",
 					kCityOwner.AI_getGoldToUpgradeAllUnits()));
+			// XANA: 12-08-2026 Display the wide AI upgrade estimate (ChatGPT)
 			// K-Mod
 			{
 				int iValue = 0;

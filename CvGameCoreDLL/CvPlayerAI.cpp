@@ -537,9 +537,13 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 	}
 	else
 	{
+		// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 		int iMaxBudget = AI_goldTarget(true);
-		iUpgradeBudget = std::min(iMaxBudget, getGold() * iMaxBudget /
-				std::max(1, AI_goldTarget(false)));
+		__int64 iTreasuryShare = static_cast<__int64>(getGold()) * iMaxBudget /
+				std::max(1, AI_goldTarget(false));
+		iUpgradeBudget = static_cast<int>(std::max<__int64>(MIN_INT,
+				std::min<__int64>(iMaxBudget, iTreasuryShare)));
+		// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 	} // K-Mod end
 
 	// Always willing to upgrade 1 unit if we have the money
@@ -3834,10 +3838,12 @@ bool CvPlayerAI::AI_isFinancialTrouble() const
 // This function has been heavily edited for K-Mod
 int CvPlayerAI::AI_goldTarget(bool bUpgradeBudgetOnly) const
 {
-	int iGold = 0;
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
+	__int64 iGold = 0;
 
 	// K-Mod.
-	int iUpgradeBudget = AI_getGoldToUpgradeAllUnits();
+	__int64 iUpgradeBudget = AI_getGoldToUpgradeAllUnits();
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 
 	if (iUpgradeBudget > 0)
 	{
@@ -3861,8 +3867,10 @@ int CvPlayerAI::AI_goldTarget(bool bUpgradeBudgetOnly) const
 			}
 		}
 
+		// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 		if (bUpgradeBudgetOnly)
-			return iUpgradeBudget;
+			return static_cast<int>(std::min<__int64>(MAX_INT, iUpgradeBudget));
+		// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 
 		iGold += iUpgradeBudget;
 	}
@@ -3946,7 +3954,10 @@ int CvPlayerAI::AI_goldTarget(bool bUpgradeBudgetOnly) const
 		// K-Mod end
 	}
 
-	return iGold + AI_getExtraGoldTarget();
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
+	iGold += AI_getExtraGoldTarget();
+	return static_cast<int>(std::max<__int64>(MIN_INT, std::min<__int64>(MAX_INT, iGold)));
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 }
 
 // <k146>
@@ -22979,7 +22990,16 @@ void CvPlayerAI::read(FDataStreamBase* pStream)
 
 	//pStream->Read(&m_iUpgradeUnitsCacheTurn); // disabled by K-Mod
 	//pStream->Read(&m_iUpgradeUnitsCachedExpThreshold); // disabled by K-Mod
-	pStream->Read(&m_iUpgradeUnitsCachedGold);
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
+	if (uiFlag >= 23)
+		pStream->Read(&m_iUpgradeUnitsCachedGold);
+	else
+	{
+		int iLegacyUpgradeGold;
+		pStream->Read(&iLegacyUpgradeGold);
+		m_iUpgradeUnitsCachedGold = std::max(0, iLegacyUpgradeGold);
+	}
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
 	// K-Mod
 	if (uiFlag >= 7)
 		pStream->Read(&m_iAvailableIncome);
@@ -23161,7 +23181,10 @@ void CvPlayerAI::write(FDataStreamBase* pStream)
 	//uiFlag = 19; // advc.130n (mostly removed again)
 	//uiFlag = 20; // advc.115f
 	//uiFlag = 21; // advc.130c (remove separate cache for score diff)
-	uiFlag = 22; // advc.130w: Cache for expansionist hate
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
+	//uiFlag = 22; // advc.130w: Cache for expansionist hate
+	uiFlag = 23;
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
 	pStream->Write(uiFlag);
 
 	pStream->Write(m_iPeaceWeight);
@@ -23189,7 +23212,9 @@ void CvPlayerAI::write(FDataStreamBase* pStream)
 
 	//pStream->Write(m_iUpgradeUnitsCacheTurn); // disabled by K-Mod
 	//pStream->Write(m_iUpgradeUnitsCachedExpThreshold); // disabled by K-Mod
-	pStream->Write(m_iUpgradeUnitsCachedGold);
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
+	pStream->Write(m_iUpgradeUnitsCachedGold); // uiFlag >= 23
+	// XANA: 12-08-2026 Save the wide AI upgrade estimate (ChatGPT)
 	pStream->Write(m_iAvailableIncome); // K-Mod. uiFlag >= 7
 
 	pStream->Write(NUM_UNITAI_TYPES, m_aiNumTrainAIUnits);
@@ -26159,7 +26184,9 @@ void CvPlayerAI::AI_updateGoldToUpgradeAllUnits()
 	/*if (m_iUpgradeUnitsCacheTurn == GC.getGame().getGameTurn() && m_iUpgradeUnitsCachedExpThreshold == iExpThreshold)
 		return m_iUpgradeUnitsCachedGold;*/
 
-	int iTotalGold = 0;
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
+	__int64 iTotalGold = 0;
+	// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 
 	// cache the value for each unit type
 	std::vector<int> aiUnitUpgradePrice(GC.getNumUnitInfos(), 0);	// initializes to zeros
@@ -26183,7 +26210,9 @@ void CvPlayerAI::AI_updateGoldToUpgradeAllUnits()
 			continue;
 		}
 
-		int iUnitGold = 0;
+		// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
+		__int64 iUnitGold = 0;
+		// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 		int iUnitUpgradePossibilities = 0;
 
 		UnitAITypes eUnitAIType = pLoopUnit->AI_getUnitAIType();
@@ -26227,11 +26256,13 @@ void CvPlayerAI::AI_updateGoldToUpgradeAllUnits()
 		// if we found any, find average and add to total
 		if (iUnitUpgradePossibilities > 0)
 		{
-			iUnitGold /= iUnitUpgradePossibilities;
+			// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
+			int const iAverageGold = static_cast<int>(iUnitGold / iUnitUpgradePossibilities);
 			// add to cache
-			aiUnitUpgradePrice[eUnitType] = iUnitGold;
+			aiUnitUpgradePrice[eUnitType] = iAverageGold;
 			// add to sum
-			iTotalGold += iUnitGold;
+			iTotalGold += iAverageGold;
+			// XANA: 12-08-2026 Keep AI upgrade savings in range (ChatGPT)
 		}
 		else
 		{
