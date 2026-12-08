@@ -67,8 +67,13 @@ def validate_plan(plan):
 
 def read_json(text):
     # Refuse duplicate evidence/plan keys rather than silently choosing one.
-    return json.loads(text, object_pairs_hook=receiver._unique_object,
-                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError("nonfinite JSON: " + value)))
+    # XANA: 2026-12-08 ObserverMCP - Report decoder nesting as invalid input (ChatGPT)
+    try:
+        return json.loads(text, object_pairs_hook=receiver._unique_object,
+                          parse_constant=lambda value: (_ for _ in ()).throw(ValueError("nonfinite JSON: " + value)))
+    except RecursionError as exc:
+        raise ValueError("JSON nesting is too deep") from exc
+    # XANA: 2026-12-08 ObserverMCP - Report decoder nesting as invalid input (ChatGPT) end
 
 
 class Capture:

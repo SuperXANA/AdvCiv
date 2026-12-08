@@ -423,6 +423,32 @@ class SmokeRunnerTests(unittest.TestCase):
                 self.assertEqual(statuses(result)["initial.action"], expected_status)
                 self.assertEqual(result["exit_code"], 1 if expected_status == "failed" else 2)
 
+    # XANA: 12-08-2026 ObserverMCP - verify recovery after recursive local evidence (ChatGPT)
+    def test_action_json_decoder_recursion_fails_checkpoint_and_continues(self):
+        decode = json.loads
+
+        def decode_evidence(text, **kwargs):
+            if text == "[]\n":
+                raise RecursionError("maximum JSON decoder depth exceeded")
+            return decode(text, **kwargs)
+
+        def hook(item, capture, checkpoint):
+            if item["name"] == "next":
+                self.producer.connect(capture)
+                self.producer.send(capture, frame(), expected_count=1)
+
+        command = [sys.executable, "-X", "faulthandler", "-B", "-c", "print('[]')"]
+        checkpoints = [stage("malformed", timeout=2, action=command), stage("next", timeout=2)]
+        with mock.patch.object(smoke_test.json, "loads", side_effect=decode_evidence):
+            result = self.run_plan(checkpoints, hook)
+
+        checks = {item["name"]: item for item in result["checks"]}
+        self.assertEqual(result["exit_code"], 1)
+        self.assertEqual(checks["malformed.action"]["status"], "failed")
+        self.assertIn("JSON nesting is too deep", checks["malformed.action"]["reason"])
+        self.assertEqual(checks["next.expected_turn"]["status"], "passed")
+    # XANA: 12-08-2026 ObserverMCP - verify recovery after recursive local evidence end
+
     def test_action_evidence_must_have_fresh_checkpoint_and_integer_reference(self):
         capture_root = self.root / "evidence"
         capture_root.mkdir()
@@ -571,6 +597,22 @@ class PlanAndOptInTests(unittest.TestCase):
         for text in ('{"stages":[],"stages":[]}', '{"value":NaN}', '{"value":Infinity}'):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 smoke_test.read_json(text)
+
+    # XANA: 12-08-2026 ObserverMCP - verify recursive plans fail before listener setup (ChatGPT)
+    def test_plan_json_decoder_recursion_reports_invalid_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory) / "plan.json"
+            plan.write_text('{"stages": []}', encoding="utf-8")
+            output = Path(directory) / "unused"
+            stderr = io.StringIO()
+            args = ["--enable-live", "--plan", str(plan), "--output-dir", str(output)]
+            with mock.patch.object(smoke_test.json, "loads", side_effect=RecursionError), \
+                 mock.patch.object(smoke_test, "run_capture") as capture, contextlib.redirect_stderr(stderr):
+                self.assertEqual(smoke_test.main(args), 2)
+            capture.assert_not_called()
+            self.assertEqual(stderr.getvalue(), "smoke-test: JSON nesting is too deep\n")
+            self.assertFalse(output.exists())
+    # XANA: 12-08-2026 ObserverMCP - verify recursive plans fail before listener setup end
 
     def test_live_opt_in_precedes_any_listener_tunnel_or_plan_read(self):
         with tempfile.TemporaryDirectory() as directory:
