@@ -244,11 +244,21 @@ struct PortalNetwork {
     void removePortal(CvPlot const&) { ++fades; }
     // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     void doArrival(Portal const& portal) {
-        assert(simulateFeatureCallbacks);
+        // <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+        if (!simulateFeatureCallbacks) {
+            arrivalPlots |= 1 << portal.iX;
+            if (portal.iX == 0)
+                GC.map.plots[1].blocked = true; // A raider lands on the next mist.
+            return;
+        }
+        // </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
         ++arrivalFeatureRemovals;
         changePlotFeature(GC.map.plots[portal.iX], NO_FEATURE);
     }
     // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    // <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+    int arrivalPlots;
+    // </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
     static int scaleProb(int n) { return n; }
     // <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     CvCity const* getActiveManagingCity(Portal const& portal, CvPlot const& plot,
@@ -329,6 +339,24 @@ void checkFeatureChanges() {
 }
 // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
 
+// <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+void checkArrivals() {
+    PortalNetwork network = PortalNetwork();
+    network.reset();
+    network.init();
+    for (int i = 0; i < 3; ++i)
+        network.addPortal(GC.map.plots[i]);
+    assert(network.countActiveLinks(THIRD) == 1);
+    assert(network.countActiveLinks(SECOND) == 2);
+    GC.world.arrivalProbability = 1000;
+    network.doTurn();
+    assert(GC.map.plots[1].blocked && !GC.map.plots[2].blocked);
+    assert(network.m_portals[1].eStatus == PORTAL_ACTIVE);
+    assert(network.arrivalPlots == ((1 << 0) | (1 << 2)));
+    assert(rngCalls == 3);
+}
+// </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     GC.requireSource = std::strcmp(argv[1], "optional") != 0;
@@ -352,6 +380,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     // </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    // <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+    if (std::strcmp(argv[1], "arrivals") == 0) {
+        checkArrivals();
+        return 0;
+    }
+    // </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
     // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     CvCity managingCity = { 0 };
     CvCity sharedCity = { 0 };
@@ -512,8 +546,10 @@ def main():
                         '-fno-sanitize-recover=all', str(cpp), '-o', str(executable)],
                        check=True)
         # <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
-        for mode in ('required', 'optional', 'features'):
+        # <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+        for mode in ('required', 'optional', 'features', 'arrivals'):
             subprocess.run([str(executable), mode], check=True)
+        # </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
         # </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
     # <XANA 12-07-2026: ChatGPT exercise scheduled Portal attitude refresh>
     # <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>

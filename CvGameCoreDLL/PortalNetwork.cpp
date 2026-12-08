@@ -170,8 +170,15 @@ void PortalNetwork::doTurn()
 		if (kPortal.eStatus != PORTAL_ACTIVE || kPortal.eWorld == NO_PORTALWORLD)
 			continue;
 		int const iProb = GC.getInfo(kPortal.eWorld).get(CvPortalWorldInfo::ArrivalProb);
+		// <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
 		if (SyncRandSuccess1000(scaleProb(iProb)))
-			doArrival(kPortal);
+		{
+			// An earlier arrival can block this mist after updateLinks ran.
+			CvPlot const& kMist = GC.getMap().getPlot(kPortal.iX, kPortal.iY);
+			if (getActiveManagingCity(kPortal, kMist, kPortal.eUser) != NULL)
+				doArrival(kPortal);
+		}
+		// </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
 	}
 	// <XANA 12-07-2026: ChatGPT refresh attitudes after Portal relinking>
 	// Source transitions already use the full cache refresh above.
