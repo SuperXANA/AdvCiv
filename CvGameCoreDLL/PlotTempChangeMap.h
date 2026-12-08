@@ -191,8 +191,10 @@ public:
 	void setTempImprovementTimer(CvPlot const& kPlot, int iNewValue);
 	void setTempRouteTimer(CvPlot const& kPlot, int iNewValue);
 	
-	void changeTempTerrainTimer(CvPlot const& kPlot, int iChange);
-	void changeTempFeatureTimer(CvPlot const& kPlot, int iChange);
+	// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
+	void changeTempTerrainTimer(CvPlot& kPlot, int iChange);
+	void changeTempFeatureTimer(CvPlot& kPlot, int iChange);
+	// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
 	void changeTempBonusTimer(CvPlot const& kPlot, int iChange);
 	void changeTempImprovementTimer(CvPlot const& kPlot, int iChange);
 	void changeTempRouteTimer(CvPlot const& kPlot, int iChange);

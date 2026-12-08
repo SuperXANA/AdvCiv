@@ -2193,19 +2193,21 @@ void CvPlot::setTempRouteType(RouteTypes eRoute, int iTimer)
 	
 }
 
-void CvPlot::changeTempTerrainTimer(int iChange, bool bIgnoreNoPlotTempChange) const
+// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
+void CvPlot::changeTempTerrainTimer(int iChange, bool bIgnoreNoPlotTempChange)
 {
 	if (bIgnoreNoPlotTempChange && GC.getMap().getPlotTempChangeMap().getTempTerrainTimer(*this) <= 0)
 		return;
 	GC.getMap().getPlotTempChangeMap().changeTempTerrainTimer(*this, iChange);
 }
 
-void CvPlot::changeTempFeatureTimer(int iChange, bool bIgnoreNoPlotTempChange) const
+void CvPlot::changeTempFeatureTimer(int iChange, bool bIgnoreNoPlotTempChange)
 {
 	if (bIgnoreNoPlotTempChange && GC.getMap().getPlotTempChangeMap().getTempFeatureTimer(*this) <= 0)
 		return;
 	GC.getMap().getPlotTempChangeMap().changeTempFeatureTimer(*this, iChange);
 }
+// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
 
 void CvPlot::changeTempBonusTimer(int iChange, bool bIgnoreNoPlotTempChange) const
 {

@@ -837,8 +837,10 @@ public:
 	void setTempImprovementType(ImprovementTypes eImprovement, int iTimer);
 	void setTempRouteType(RouteTypes eRoute, int iTimer);
 	
-	void changeTempTerrainTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;
-	void changeTempFeatureTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;
+	// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
+	void changeTempTerrainTimer(int iChange, bool bIgnoreNoPlotTempChange = true);
+	void changeTempFeatureTimer(int iChange, bool bIgnoreNoPlotTempChange = true);
+	// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
 	void changeTempBonusTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;
 	void changeTempImprovementTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;
 	void changeTempRouteTimer(int iChange, bool bIgnoreNoPlotTempChange = true) const;

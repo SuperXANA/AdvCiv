@@ -416,6 +416,50 @@ int main()
         CHECK(m.plots[0].feature == NO_FEATURE && m.plots[0].terrain == T_DESERT);
         CHECK(m.plots[1].feature == NO_FEATURE && m.plots[1].terrain == T_GRASS);
     }
+    // XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
+    {
+        resetWorld(); CvMap m; CvPlot& p = m.plots[0];
+        land(m, 0, T_GRASS, F_JUNGLE);
+        p.setTempTerrainType(T_SNOW, 3);
+        p.setTempFeatureType(F_FOREST, 1, 2);
+        p.changeTempTerrainTimer(-1);
+        CHECK(p.terrain == T_SNOW && p.getTempTerrainTimer() == 2);
+        p.changeTempTerrainTimer(-2);
+        CHECK(p.terrain == T_GRASS && !p.isTempTerrain());
+        CHECK(p.feature == F_FOREST && p.getTempFeatureTimer() == 2);
+        p.changeTempFeatureTimer(INT_MIN);
+        CHECK(p.feature == F_JUNGLE && p.variety == 2 && !p.isTempFeature());
+        p.changeTempFeatureTimer(3);
+        CHECK(!p.isTempFeature());
+    }
+    {
+        resetWorld(); CvMap m; CvPlot& p = m.plots[0];
+        land(m, 0, T_GRASS, F_JUNGLE);
+        CHECK(p.applyPlotChangeAxis(AXIS_NOON, 2, 3));
+        CHECK(p.terrain == T_DESERT && p.feature == NO_FEATURE);
+        p.changeTempFeatureTimer(-3);
+        CHECK(p.feature == F_FOREST && p.getTempFeatureTimer() == 3);
+        CHECK(p.terrain == T_DESERT && p.getTempTerrainTimer() == 3);
+        p.changeTempTerrainTimer(-100);
+        CHECK(p.terrain == T_PLAINS && p.getTempTerrainTimer() == 3);
+        CHECK(p.feature == F_FOREST && p.getTempFeatureTimer() == 3);
+        p.changeTempFeatureTimer(-3);
+        p.changeTempTerrainTimer(-3);
+        CHECK(p.terrain == T_GRASS && !p.isTempTerrain());
+        CHECK(p.feature == F_JUNGLE && p.variety == 2 && !p.isTempFeature());
+        CHECK(m.getPlotTempChangeMap().getTerrainAxis(p) == NO_PLOT_CHANGE_AXIS);
+        CHECK(m.getPlotTempChangeMap().getFeatureAxis(p) == NO_PLOT_CHANGE_AXIS);
+    }
+    {
+        resetWorld(); CvMap m; CvPlot& p = m.plots[0];
+        land(m, 0, T_GRASS, F_JUNGLE);
+        CHECK(p.applyPlotChangeAxis(AXIS_NOON, 2, 3));
+        p.bCity = true;
+        p.changeTempFeatureTimer(-3);
+        CHECK(p.feature == NO_FEATURE && !p.isTempFeature());
+        CHECK(p.terrain == T_DESERT && p.getTempTerrainTimer() == 3);
+    }
+    // XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
     CHECK(fixtureErrors() == 3); // only the three refused requests in H
     std::cout << g_iChecks << " world-fade checks passed\n";
     return 0;

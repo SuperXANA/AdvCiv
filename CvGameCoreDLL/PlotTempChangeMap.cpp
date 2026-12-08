@@ -120,18 +120,27 @@ void PlotTempChangeMap::setTempRouteTimer(CvPlot const& kPlot, int iNewValue)
 }
 
 
-void PlotTempChangeMap::changeTempTerrainTimer(CvPlot const& kPlot, int iChange)
+// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
+void PlotTempChangeMap::changeTempTerrainTimer(CvPlot& kPlot, int iChange)
 {
 	PlotNumTypes const ePlotNum = kPlot.plotNum();
-	changeTempTerrainTimer(ePlotNum, iChange);
+	int const iTurnsLeft = getTempTerrainTimer(ePlotNum);
+	// The adjustment applies to the current stage only.
+	if (iTurnsLeft > 0 && iChange <= -iTurnsLeft)
+		tickTerrain(kPlot, iTurnsLeft);
+	else changeTempTerrainTimer(ePlotNum, iChange);
 }
 
 
-void PlotTempChangeMap::changeTempFeatureTimer(CvPlot const& kPlot, int iChange)
+void PlotTempChangeMap::changeTempFeatureTimer(CvPlot& kPlot, int iChange)
 {
 	PlotNumTypes const ePlotNum = kPlot.plotNum();
-	changeTempFeatureTimer(ePlotNum, iChange);
+	int const iTurnsLeft = getTempFeatureTimer(ePlotNum);
+	if (iTurnsLeft > 0 && iChange <= -iTurnsLeft)
+		tickFeature(kPlot, iTurnsLeft);
+	else changeTempFeatureTimer(ePlotNum, iChange);
 }
+// XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
 
 
 void PlotTempChangeMap::changeTempBonusTimer(CvPlot const& kPlot, int iChange)

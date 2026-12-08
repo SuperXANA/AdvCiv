@@ -357,8 +357,10 @@ public:
     void setTempBonusType(BonusTypes, int);
     void setTempImprovementType(ImprovementTypes, int);
     void setTempRouteType(RouteTypes, int);
-    void changeTempTerrainTimer(int, bool = true) const;
-    void changeTempFeatureTimer(int, bool = true) const;
+    // XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
+    void changeTempTerrainTimer(int, bool = true);
+    void changeTempFeatureTimer(int, bool = true);
+    // XANA: 12-08-2026 Apply expiry when a World Fade timer is reduced to zero (ChatGPT)
     void changeTempBonusTimer(int, bool = true) const;
     void changeTempImprovementTimer(int, bool = true) const;
     void changeTempRouteTimer(int, bool = true) const;

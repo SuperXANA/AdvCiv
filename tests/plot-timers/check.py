@@ -13,12 +13,26 @@ kinds = ['Terrain', 'Feature', 'Bonus', 'Improvement', 'Route']
 checks = r'''
 typedef void (PlotTempChangeMap::*Setter)(CvPlot const&, int);
 typedef int (PlotTempChangeMap::*Getter)(CvPlot const&) const;
-typedef void (CvPlot::*Wrapper)(int, bool) const;
+// XANA: 12-08-2026 Exercise timer adjustments that can expire a stage (ChatGPT)
+typedef void (*Changer)(PlotTempChangeMap&, CvPlot&, int);
+typedef void (*Wrapper)(CvPlot&, int, bool);
 '''
+for kind in kinds:
+    checks += '''
+void changeMap%s(PlotTempChangeMap& map, CvPlot& plot, int delta)
+{
+    map.changeTemp%sTimer(plot, delta);
+}
+void changePlot%s(CvPlot& plot, int delta, bool ignoreInactive)
+{
+    plot.changeTemp%sTimer(delta, ignoreInactive);
+}
+''' % (kind, kind, kind, kind)
+checks += 'Changer changers[] = {' + ','.join('changeMap' + k for k in kinds) + '};\n'
+checks += 'Wrapper wrappers[] = {' + ','.join('changePlot' + k for k in kinds) + '};\n'
+checks += '// XANA: 12-08-2026 Exercise timer adjustments that can expire a stage (ChatGPT)\n'
 checks += 'Setter setters[] = {' + ','.join('&PlotTempChangeMap::setTemp' + k + 'Timer' for k in kinds) + '};\n'
-checks += 'Setter changers[] = {' + ','.join('&PlotTempChangeMap::changeTemp' + k + 'Timer' for k in kinds) + '};\n'
 checks += 'Getter getters[] = {' + ','.join('&PlotTempChangeMap::getTemp' + k + 'Timer' for k in kinds) + '};\n'
-checks += 'Wrapper wrappers[] = {' + ','.join('&CvPlot::changeTemp' + k + 'Timer' for k in kinds) + '};\n'
 checks += r'''
 int main() {
     CvMap map;
@@ -28,40 +42,49 @@ int main() {
     for (int k = 0; k < 5; ++k) {
         changes.reset();
         for (int j = 0; j < 5; ++j) (changes.*setters[j])(p, 10 + j);
-        (changes.*changers[k])(p, 3);
+        // XANA: 12-08-2026 Exercise timer adjustments that can expire a stage (ChatGPT)
+        changers[k](changes, p, 3);
         for (int j = 0; j < 5; ++j) {
             assert((changes.*getters[j])(p) == 10 + j + (j == k ? 3 : 0));
             assert((changes.*getters[j])(q) == 0);
         }
-        (p.*wrappers[k])(-2, true);
+        wrappers[k](p, -2, true);
         assert((changes.*getters[k])(p) == 11 + k);
         for (int j = 0; j < 5; ++j)
             if (j != k) assert((changes.*getters[j])(p) == 10 + j);
         // Repeated -1 must decrease, not nearly double, the timer.
-        (changes.*changers[k])(p, -1);
+        changers[k](changes, p, -1);
         assert((changes.*getters[k])(p) == 10 + k);
         (changes.*setters[k])(p, -1);
         assert((changes.*getters[k])(p) == 0);
-        (p.*wrappers[k])(9, true); // Ignore inactive countdowns by default.
+        wrappers[k](p, 9, true); // Ignore inactive countdowns by default.
         assert((changes.*getters[k])(p) == 0);
-        (p.*wrappers[k])(9, false); // Explicitly allow forwarding from zero.
+        wrappers[k](p, 9, false); // Explicitly allow forwarding from zero.
         assert((changes.*getters[k])(p) == 9);
         (changes.*setters[k])(p, INT_MAX);
         assert((changes.*getters[k])(p) == SHRT_MAX);
-        (changes.*changers[k])(p, INT_MAX);
+        changers[k](changes, p, INT_MAX);
         assert((changes.*getters[k])(p) == SHRT_MAX);
-        (changes.*changers[k])(p, INT_MIN);
+        changers[k](changes, p, INT_MIN);
         assert((changes.*getters[k])(p) == 0);
         (changes.*setters[k])(p, SHRT_MAX - 1);
-        (changes.*changers[k])(p, 1);
+        changers[k](changes, p, 1);
         assert((changes.*getters[k])(p) == SHRT_MAX);
-        (changes.*changers[k])(p, -SHRT_MAX);
+        changers[k](changes, p, -SHRT_MAX);
         assert((changes.*getters[k])(p) == 0);
         (changes.*setters[k])(p, INT_MIN);
         assert((changes.*getters[k])(p) == 0);
+        // XANA: 12-08-2026 Exercise timer adjustments that can expire a stage (ChatGPT)
     }
     // The plain expiry pass: each layer returns to its original on its own turn.
     changes.reset();
+    // XANA: 12-08-2026 Exercise timer adjustments that can expire a stage (ChatGPT)
+    // Start with the temporary state visible and count only turn-based changes.
+    p.terrain = TERRAIN_1;
+    p.feature = FEATURE_1;
+    p.variety = 2;
+    std::fill(p.changes, p.changes + 5, 0);
+    // XANA: 12-08-2026 Exercise timer adjustments that can expire a stage (ChatGPT)
     changes.setRealTerrainType(p, TERRAIN_0);
     changes.setRealFeatureType(p, FEATURE_0, 7);
     changes.setRealBonusType(p, BONUS_0);
