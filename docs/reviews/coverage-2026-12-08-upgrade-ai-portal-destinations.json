@@ -1,0 +1,336 @@
+{
+  "xana_marker_start": "XANA: 12-08-2026 Record AI upgrade estimates and Portal destination review (ChatGPT)",
+  "schema_version": 1,
+  "snapshot_date": "2026-12-08",
+  "repository": "SuperXANA/AdvCiv",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "941894764fdaddccff90746ac16affa81124f7e2",
+    "path": "docs/reviews/coverage-2026-12-08-portal-personality-hated-upgrades.json"
+  },
+  "review_plan": [
+    "Recover the project mechanics, pending research and build notes. Use independent reviewers for the current remote inventory, AI upgrade calculation and the Portal/build rotation before editing.",
+    "Trace exact old cache, save and forecast behavior before choosing the AI estimate representation. Keep each correction and its production-source regressions on the existing feature branch.",
+    "Validate clean feature commits against the complete pinned 1.14 DLL path inventory. Inspect the extracted MSBuild logs and verify the Windows build manifests and binary checksums before the two fast-forward publications and the ledger update."
+  ],
+  "inventory_count": 84,
+  "initial_ref_delta": {},
+  "user_ref_mutations": [],
+  "assistant_consolidations": [],
+  "branch_updates": {
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "reviewed_source_sha": "0d2536cc4707dd1a514dadffe5c6cec382aded22",
+      "authored_source_sha": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+      "published_head": "3899ffab423c0de495fe089dec840c32682bc6af",
+      "dll_tree": "c3d40db9e4f4330bddc7085bed365d615f1b32e8",
+      "coverage": "Unit upgrade candidate averages and repeated unit-type estimates, the army savings estimate and all live consumers, reserve and treasury arithmetic, the upgrade component of ArmamentForecast, and CvPlayerAI stream compatibility.",
+      "findings": [
+        {
+          "id": "UPGRADE-AI-WIDE-ESTIMATE",
+          "issue": "The selectable XML prices permit quotes that fit signed int individually but overflow the AI's average and army sum. The same inputs cause overflows in the war reserve, the no-science multiplier, the treasury product and conversion to the war forecast's fixed-point type.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvPlayerAI.cpp#L26220",
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvPlayerAI.cpp#L3857",
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvPlayerAI.cpp#L3905",
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvPlayerAI.cpp#L541",
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/ArmamentForecast.cpp#L648"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/3899ffab423c0de495fe089dec840c32682bc6af/CvGameCoreDLL/CvPlayerAI.cpp#L26182",
+            "https://github.com/SuperXANA/AdvCiv/blob/3899ffab423c0de495fe089dec840c32682bc6af/CvGameCoreDLL/CvPlayerAI.cpp#L3839",
+            "https://github.com/SuperXANA/AdvCiv/blob/3899ffab423c0de495fe089dec840c32682bc6af/CvGameCoreDLL/CvPlayerAI.cpp#L22994",
+            "https://github.com/SuperXANA/AdvCiv/blob/3899ffab423c0de495fe089dec840c32682bc6af/CvGameCoreDLL/ArmamentForecast.cpp#L648"
+          ],
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/3899ffab423c0de495fe089dec840c32682bc6af/tests/upgrade-typed/check_upgrade_ai_budget.py#L326",
+          "scope": "Store the complete 64-bit estimate, apply existing policy factors before the int reserve boundary, and widen the treasury product before division. Forecast conversion happens after its affordability bound. Version 23 widens the CvPlayerAI field with the existing two-word stream codec. Previous save versions retain their original stream width, with negative legacy estimates treated as zero."
+        }
+      ],
+      "focused_checks": "Five Upgrade scripts passed. The new C++03/UBSan fixture covers ordinary prices, repeated unit types, a 2.8 billion estimate and 700 million peace target, the war and science reserve limits, treasury scaling, fixed-point conversion and stream alignment for v22 and v23. The exact old production functions failed the six overflow cases.",
+      "remaining": "Game sessions and upgrade action timing were outside validation. New v23 player AI saves require a reader that knows the new layout. Gold target callers still consume bounded int reserves. The existing forecast affordability blend and inverse cost model have separate fixed-point limits for extreme treasury, income and GlobalDefines values.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release and Debug Rebuilds.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "Compared every Windows root source SHA-256 with its exact Git blob. Both configurations retained all 362 pinned baseline DLL paths and used the Windows hosts' existing project configuration.",
+        "configs": {
+          "Release": {
+            "tested_commit": "3899ffab423c0de495fe089dec840c32682bc6af",
+            "configuration": "Release",
+            "runner": "civ4-build-runner",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208030730",
+            "local_artifact_directory": "UnitCombatUpgradeXML-ChatGPT_3899ffab423c0de495fe089dec840c32682bc6af_Release_runlocal-20261208030730-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "d0792dd62d950818c19690c2bca700b968026bfdef7da910acab71e851d75469",
+            "verified_root_source_count": 349,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:08.67",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "04150ac17c55692c301b3dc770e08cf84ba2a6af4bd9b480bd9e07dfedecb72a"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6569984,
+              "sha256": "3e0528ce6b02470f12b1edbd4ea48d836350f2984f558a13929a57320205399a"
+            }
+          },
+          "Debug": {
+            "tested_commit": "3899ffab423c0de495fe089dec840c32682bc6af",
+            "configuration": "Debug",
+            "runner": "civ4-build-runner",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208031215",
+            "local_artifact_directory": "UnitCombatUpgradeXML-ChatGPT_3899ffab423c0de495fe089dec840c32682bc6af_Debug_runlocal-20261208031215-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "d0792dd62d950818c19690c2bca700b968026bfdef7da910acab71e851d75469",
+            "verified_root_source_count": 349,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:55.18",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "adc675cb797f9289257ac1b959697fa86af460ca2fee5775f74ae8beb02a0f72"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25219072,
+              "sha256": "d1a3a0e5c42f7d909ed7667457f0bffff29216370aa183fc1f56343557642380"
+            },
+            "pdb": {
+              "size_bytes": 70700032,
+              "sha256": "3f921da4fd4dd7a24b74834812feb4299a977944c7c414f5f5d9415b54e673ab"
+            }
+          }
+        }
+      }
+    },
+    "PortalMist-ChatGPT": {
+      "reviewed_source_sha": "b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5",
+      "authored_source_sha": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "published_head": "fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca",
+      "dll_tree": "fd0fb4302634bbd0471a39b289c02af6e55ef3c2",
+      "coverage": "The effective link predicate and its use by portal-required event plots, user attitudes and event frequency. Also covered immediate recalibration and resynchronization of persisted caches after load.",
+      "findings": [
+        {
+          "id": "PORTAL-LIVE-LINK-REQUIRES-DESTINATION",
+          "issue": "Recalibration can clear the destination while keeping the physical local city connection active. A removed XML world can leave the same combination after loading. The shared eligibility predicate then still counts that mist for events and diplomacy, and saved attitudes can retain its effect.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/CvGameCoreDLL/PortalNetwork.cpp#L508",
+            "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/CvGameCoreDLL/PortalNetwork.cpp#L618",
+            "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/CvGameCoreDLL/PortalNetwork.cpp#L637",
+            "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/CvGameCoreDLL/PortalNetwork.cpp#L707",
+            "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/CvGameCoreDLL/PortalNetwork.cpp#L312"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/CvGameCoreDLL/PortalNetwork.cpp#L515",
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/CvGameCoreDLL/PortalNetwork.cpp#L717",
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/CvGameCoreDLL/PortalNetwork.cpp#L304",
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/CvGameCoreDLL/PortalNetwork.cpp#L317"
+          ],
+          "regression": [
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/tests/portal/check_live_link.py#L149",
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/tests/portal/check_event_location.py#L369",
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/tests/portal/check_destination_save.py#L282",
+            "https://github.com/SuperXANA/AdvCiv/blob/fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca/tests/portal/check_source_lifecycle.py#L369"
+          ],
+          "scope": "Require a remote world for the live link. Refresh the first/last usable-link attitude transition on recalibration. Refresh trade and attitudes once at post-load sync for removed or previously blank active worlds. Keep physical mist status, recalibration return semantics and synchronized arrival chance ordering."
+        }
+      ],
+      "focused_checks": "All 12 Portal scripts passed. The prior source failed the live predicate, real event selection, removed-world load cache, earlier blank-world load and last-link recalibration controls.",
+      "remaining": "In-game and multiplayer behavior were outside validation. Custom unit-created callback identity remains in the inherited ledger.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release and Debug Rebuilds.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "Compared every Windows root source SHA-256 with its exact Git blob. Both configurations retained all 362 pinned baseline DLL paths and used the Windows hosts' existing project configuration.",
+        "configs": {
+          "Release": {
+            "tested_commit": "fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca",
+            "configuration": "Release",
+            "runner": "civ4-build-runner-2",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208030924",
+            "local_artifact_directory": "PortalMist-ChatGPT_fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca_Release_runlocal-20261208030924-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "9c44a0efe7d4b605498e8c55f56fabfc74f134c08ec2c3e35de67b7bfd046787",
+            "verified_root_source_count": 353,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:25.20",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "f013e1a4a867a5da6b5752cabe15ef0bb3dfb1da0faf73bc538d80c6d36fdb03"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6615040,
+              "sha256": "981b1cb5ddf1a87bf7670301cb9c7f1756881a2a443e36a7652920826a8ce3a0"
+            }
+          },
+          "Debug": {
+            "tested_commit": "fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca",
+            "configuration": "Debug",
+            "runner": "civ4-build-runner-2",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208031413",
+            "local_artifact_directory": "PortalMist-ChatGPT_fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca_Debug_runlocal-20261208031413-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "9c44a0efe7d4b605498e8c55f56fabfc74f134c08ec2c3e35de67b7bfd046787",
+            "verified_root_source_count": 353,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:51.07",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "116394b005010ab7dc9a1c90e7e3bc28e2423d953f29ab0225aef01fc48ad31d"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 25366528,
+              "sha256": "8fc87b7ca028b9859fd15c1d36e3c78a600c37938b7bf33ee23e99e913529c56"
+            },
+            "pdb": {
+              "size_bytes": 71003136,
+              "sha256": "fc56ef1686f12155df63e6cde15b5c95b97ca8879b314cb969c23dfc0ce7e5e4"
+            }
+          }
+        }
+      }
+    }
+  },
+  "retained_skips": {
+    "inherited": "941894764fdaddccff90746ac16affa81124f7e2:docs/reviews/coverage-2026-12-08-portal-personality-hated-upgrades.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only authored source."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "status": "Unchanged object-size hold from the CvPlot.h:988 MSVC C2027 boost::STATIC_ASSERTION_FAILURE diagnostic.",
+      "historical_failure_commit": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "historical_run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    }
+  },
+  "mapscript_scope": {
+    "equus_changes": false,
+    "mlpciv_changes": false
+  },
+  "validation_inventory": {
+    "inventory_count": 84,
+    "unchanged_failed_or_missing": "Reconciled the 84 current branches with the immediately preceding ledger. No eligible missing or failed native build emerged on unchanged heads. The recorded City Population, Equipment, Party, Race, Reputation and Summoning integration holds, historical Observer artifact reachability, and FFH Spell object-size hold remain linked from the parent record.",
+    "full_dll_attempts": 4,
+    "successful_full_rebuilds": 4,
+    "new_verified_dll_trees": 2
+  },
+  "consolidation_audit": "The Equipment Gates and Trades Save heads are already ancestors of Equipment Trade Personality. The three checkpoints preserve distinct feature scopes and have no outstanding overlapping commits to merge.",
+  "stop_gate_scope": "The pending estimate representation research and the newly confirmed destination eligibility gap were addressed on their independent branches. Historical holds are retained by exact source.",
+  "stop_gate_satisfied": true,
+  "publication_ref_delta": {
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "old": "0d2536cc4707dd1a514dadffe5c6cec382aded22",
+      "new": "3899ffab423c0de495fe089dec840c32682bc6af"
+    },
+    "PortalMist-ChatGPT": {
+      "old": "b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5",
+      "new": "fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca"
+    }
+  },
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "16a0b6a81aa9c8b073ca79e6ab9e63c42532677d",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "6ccec4603e3cf2778f277419a11edb6e2796a204",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "e2b1fa464ddd1df7c5b13375282443db6ab55dea",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "644be4122b99d70b62c936e9020d226bd8377e97",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "af4f57b9317e9bf800fbaac3a0d69e45224b5336",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "e5d854b57395112e3b69caed95349f01b42e8584",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "941894764fdaddccff90746ac16affa81124f7e2",
+    "PartnerDiplomacyBuild-ChatGPT": "691f85c515d52f5d56959a35d4b0d6ce35a98748",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "440889a1d263ab932827ef7a273cc0bb853b2aee",
+    "PortalMist-ChatGPT": "fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "d1bfbdcf192dff102dc91702643d5dd3af49e8c8",
+    "PromotionHPDraft-ChatGPT": "79315b92536f507041770198cac888b9b5da4bfd",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "e92a750af205c1fe352242e625539447ebec02c6",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "44dcf7037ef439ded643653a868b40869e0c93bd",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "3899ffab423c0de495fe089dec840c32682bc6af",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "9dd020a0a05758635c56fe3c3edadd6ea145cb97",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "xana_marker_end": "XANA: 12-08-2026 Record AI upgrade estimates and Portal destination review (ChatGPT)"
+}
