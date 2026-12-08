@@ -1,0 +1,16 @@
+<!-- XANA: 12-08-2026 Install a dedicated Gender info XDR schema (ChatGPT) -->
+<Schema xmlns="urn:schemas-microsoft-com:xml-data">
+	<ElementType name="Type" content="textOnly"/>
+	<ElementType name="Description" content="textOnly"/>
+	<ElementType name="GenderInfo" content="eltOnly">
+		<element type="Type"/>
+		<element type="Description"/>
+	</ElementType>
+	<ElementType name="GenderInfos" content="eltOnly">
+		<element type="GenderInfo" maxOccurs="*"/>
+	</ElementType>
+	<ElementType name="Civ4GenderInfos" content="eltOnly">
+		<element type="GenderInfos"/>
+	</ElementType>
+</Schema>
+<!-- XANA: 12-08-2026 Install a dedicated Gender info XDR schema (ChatGPT) -->

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +46,89 @@ def extract_reader(path):
         "}",
         method(source, "void CvLeaderHeadInfo::GetChildXmlValByName(int&"),
     ))
+
+
+# XANA: 12-08-2026 Check installed Gender loader assets (ChatGPT)
+def check_installed_assets():
+    loader = (SOURCE / "CvXMLLoadUtilitySet.cpp").read_text()
+    call = re.search(r'LoadGlobalClassInfo\(GC\.m_paGenderInfo, "([^"]+)", "([^"]+)", "([^"]+)"', loader)
+    assert call is not None
+    file_root, directory, info_path = call.groups()
+    assets = ROOT / "Assets/XML"
+    installed = assets / directory / (file_root + ".xml")
+    assert installed.is_file(), installed
+    source = ROOT / "XML" / directory / installed.name
+    root_name, *record_path = info_path.split("/")
+
+    def read_records(path):
+        root = ET.parse(path).getroot()
+        namespace, name = root.tag[1:].split("}", 1)
+        assert name == root_name and namespace.startswith("x-schema:"), path
+        return namespace[len("x-schema:"):], root.findall("/".join(record_path), {"": namespace})
+
+    schema_name, records = read_records(installed)
+    _, source_records = read_records(source)
+
+    def fields(rows):
+        return [[(element.tag.rsplit("}", 1)[-1], element.text) for element in row] for row in rows]
+
+    assert fields(records) == fields(source_records) == [
+        [("Type", "GENDER_MALE"), ("Description", "TXT_KEY_GENDER_MALE")],
+        [("Type", "GENDER_FEMALE"), ("Description", "TXT_KEY_GENDER_FEMALE")],
+    ]
+    declared = "{urn:schemas-microsoft-com:xml-data}"
+
+    def schema_types(path):
+        root = ET.parse(path).getroot()
+        assert root.tag == declared + "Schema", path
+        return {node.attrib["name"]: node for node in root.findall(declared + "ElementType")}
+
+    table_types = schema_types(installed.with_name(schema_name))
+    assert [node.attrib for node in table_types[root_name]] == [{"type": record_path[0]}]
+    assert [node.attrib for node in table_types[record_path[0]]] == [
+        {"type": record_path[1], "maxOccurs": "*"},
+    ]
+    assert [node.attrib for node in table_types[record_path[1]]] == [
+        {"type": "Type"}, {"type": "Description"},
+    ]
+    for name in ("Type", "Description"):
+        assert table_types[name].attrib["content"] == "textOnly"
+
+    expected_fields = GENDER_TAGS + NUMBER_TAGS
+    source_schema = ROOT / "XML/Civilizations/CIV4CivilizationsSchema.xml"
+    civ_schema = assets / "Civilizations" / source_schema.name
+    original_types = schema_types(source_schema)
+    civ_types = schema_types(civ_schema)
+    for name in expected_fields:
+        assert civ_types[name].attrib == original_types[name].attrib, name
+    source_fields = list(original_types["LeaderHeadInfo"])
+    installed_fields = list(civ_types["LeaderHeadInfo"])
+    for fields_in_order in (("ArtDefineTag", "Gender", "iWonderConstructRand"),
+                            ("iDifferentReligionAttitudeChangeLimit", *NUMBER_TAGS,
+                             "iBonusTradeAttitudeDivisor"),
+                            ("FavoriteReligion", "FavoriteGender", "HateGender", "Traits")):
+        for children in (source_fields, installed_fields):
+            tags = [node.attrib["type"] for node in children]
+            start = tags.index(fields_in_order[0])
+            assert tuple(tags[start:start + len(fields_in_order)]) == fields_in_order
+        for name in fields_in_order[1:-1]:
+            node, = [item for item in installed_fields if item.attrib.get("type") == name]
+            assert node.attrib.get("minOccurs") == "0", name
+    stock = civ_schema.with_name("CIV4LeaderHeadInfos.xml")
+    leader_root = ET.parse(stock).getroot()
+    assert leader_root.tag == "{x-schema:CIV4CivilizationsSchema.xml}Civ4LeaderHeadInfos"
+    leaders = leader_root.findall(".//{*}LeaderHeadInfo")
+    assert leaders and all(leader.find("{*}" + tag) is None
+                           for leader in leaders for tag in expected_fields)
+    text_xml = assets / "Text/CIV4GameText_GenderDiplomacy.xml"
+    text = {row.findtext("{*}Tag"): row for row in ET.parse(text_xml).getroot().findall("{*}TEXT")}
+    for row in records:
+        description = row.findtext("{*}Description")
+        assert all(text[description].findtext("{*}" + language) for language in (
+            "English", "French", "German", "Italian", "Spanish",
+        )), description
+    print(f"Verified installed loader path, both authored genders and {len(expected_fields)} optional leader fields")
+# XANA: 12-08-2026 Check installed Gender loader assets (ChatGPT)
 
 
 FIXTURE = r'''
@@ -270,7 +354,12 @@ int main(int argc, char** argv) {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--negative-control", type=Path)
+    # XANA: 12-08-2026 Check installed Gender loader assets (ChatGPT)
+    parser.add_argument("--verify-assets", action="store_true")
     args = parser.parse_args()
+    if args.verify_assets:
+        check_installed_assets()
+    # XANA: 12-08-2026 Check installed Gender loader assets (ChatGPT)
     xml = (SOURCE / "CvXMLLoadUtilityGet.cpp").read_text()
     primitives = "\n".join(method(xml, signature) for signature in (
         "bool SafeGetLastNodeValue(FXml* pXml, std::string&",
