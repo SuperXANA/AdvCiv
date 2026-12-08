@@ -249,7 +249,9 @@ bool CvDatabaseManager::writeSchemaToDatabase()
 	if (!szFile.empty())
 	{
 		szFile += "\\Assets\\SQL\\CvGameDatabaseSchema.sql"; // XANA (note): The full path for a correct resolution is "Mods\MLP Civilization is Magic\Assets\SQL\CvGameDatabaseSchema.sql"
-		return runSchemaScript(szFile);
+		// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
+		return runBootstrapSchema(szFile);
+		// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
 	}
 	return false;
 }
@@ -273,7 +275,9 @@ namespace
 	}
 }
 
-bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
+// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
+bool CvDatabaseManager::runBootstrapSchema(const CvString& szPath)
+// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
 {
 	if (!szPath.empty())
 	{
@@ -306,6 +310,16 @@ bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
 			if (m_sqlite == NULL || !m_sqlite->isValid() ||
 					!m_sqlite->exec("BEGIN IMMEDIATE;"))
 				return false;
+			// XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
+			// A different process may have installed the schema since init checked.
+			int iVersion = -1;
+			bool const bAlreadyInstalled = testSchemaVersion(iVersion);
+			if (iVersion != 0)
+			{
+				bool const bReleased = m_sqlite->exec("ROLLBACK;");
+				return bReleased && bAlreadyInstalled;
+			}
+			// XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
 			sqlite3* pDatabase = m_sqlite->m_database;
 			if (sqlite3_set_authorizer(pDatabase, authorizeSchemaBody, NULL) != SQLITE_OK)
 			{
@@ -320,9 +334,10 @@ bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
 				uninit();
 				return false;
 			}
-			int iVersion = -1;
+			// XANA: 12-08-2026 Reuse the schema version output for verification (ChatGPT)
 			if (bExecuted && testSchemaVersion(iVersion) && m_sqlite->exec("COMMIT;"))
 				return true;
+			// XANA: 12-08-2026 Reuse the schema version output for verification (ChatGPT)
 			m_sqlite->exec("ROLLBACK;");
 			return false;
 		}

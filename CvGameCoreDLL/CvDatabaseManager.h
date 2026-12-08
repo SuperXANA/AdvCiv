@@ -38,7 +38,9 @@ private:
 	bool testSchemaVersion(int& iVersion);
 	bool writeSchemaToDatabase();
 	bool migrateDatabaseSchema();
-	bool runSchemaScript(const CvString& szPath);
+	// XANA: 12-08-2026 Scope the version-zero schema installer to bootstrap (ChatGPT)
+	bool runBootstrapSchema(const CvString& szPath);
+	// XANA: 12-08-2026 Scope the version-zero schema installer to bootstrap (ChatGPT)
 	CvWString getLocationForFile();
 	bool init();
 	bool uninit();

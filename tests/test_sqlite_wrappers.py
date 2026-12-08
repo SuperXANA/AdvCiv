@@ -113,6 +113,37 @@ int main() {
  assert(DB.uninit());
  assert(std::remove(schemaFile)==0);testDatabasePath=":memory:";
  // XANA: END verification for NUL-containing schema files.
+ // XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
+ {
+  std::ofstream script("stale-bootstrap.sql");
+  script<<"DELETE FROM sentinel; INSERT INTO sentinel VALUES(0); PRAGMA user_version=1;";
+ }
+ for (int installedVersion=1; installedVersion<=2; ++installedVersion) {
+  const char* path = installedVersion==1 ? "ready-bootstrap.db" : "newer-bootstrap.db";
+  DB.m_sqlite=new SQLiteConnection(CvWString(path));
+  assert(DB.m_sqlite->open());
+  assert(DB.configureConnection());
+  int observedVersion=-1;
+  assert(!DB.testSchemaVersion(observedVersion) && observedVersion==0);
+
+  // Another process initializes this file after the initial version probe.
+  assert(sqlite3_open(path,&disk)==SQLITE_OK);
+  std::ostringstream schema;
+  schema<<"BEGIN IMMEDIATE; CREATE TABLE sentinel(v); INSERT INTO sentinel VALUES(73); "
+        <<"PRAGMA user_version="<<installedVersion<<"; COMMIT;";
+  assert(sqlite3_exec(disk,schema.str().c_str(),NULL,NULL,NULL)==SQLITE_OK);
+  assert(sqlite3_close(disk)==SQLITE_OK);
+
+  const bool supported=installedVersion==1;
+  assert(DB.runBootstrapSchema("stale-bootstrap.sql")==supported);
+  assert(DB.testSchemaVersion(observedVersion)==supported && observedVersion==installedVersion);
+  assert(DB.m_sqlite->prepare(saved,"SELECT v FROM sentinel"));
+  assert(sqlite3_step(saved)==SQLITE_ROW && sqlite3_column_int(saved,0)==73);
+  sqlite3_finalize(saved);
+  assert(DB.m_sqlite->exec("BEGIN IMMEDIATE; ROLLBACK;"));
+  assert(DB.uninit());
+ }
+ // XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
 #endif
  // Tests below explicitly provide a ready in-memory DB; no game schema is invented.
  DB.m_sqlite=new SQLiteConnection(CvWString(":memory:"));assert(DB.m_sqlite->open());
@@ -120,7 +151,9 @@ int main() {
  // Bootstrap runs while public gameplay access remains disabled.
  assert(!DB.isValid());
  { std::ofstream script("bad.sql");script<<"CREATE TABLE partial(v); THIS IS INVALID;"; }
- assert(!DB.runSchemaScript("bad.sql"));
+ // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
+ assert(!DB.runBootstrapSchema("bad.sql"));
+ // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
  sqlite3_stmt* probe=NULL;assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
  // Manager rollback must still work after denial, including transaction aliases
  // and savepoints, and a rejected version marker must not become visible.
@@ -130,7 +163,9 @@ int main() {
  };
  for (int i=0;i<2;i++) {
   { std::ofstream script("self_owned.sql");script<<atomicityCases[i]; }
-  assert(!DB.runSchemaScript("self_owned.sql"));
+  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
+  assert(!DB.runBootstrapSchema("self_owned.sql"));
+  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
   assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
   int untouchedVersion=-1;assert(!DB.testSchemaVersion(untouchedVersion));assert(untouchedVersion==0);
   assert(DB.m_sqlite->exec("BEGIN; ROLLBACK;"));
@@ -139,7 +174,9 @@ int main() {
  { std::ofstream script("schema.sql");script<<"CREATE TABLE fixture(v); CREATE TABLE fixture_log(v); "
   "CREATE TRIGGER fixture_copy AFTER INSERT ON fixture BEGIN INSERT INTO fixture_log VALUES(NEW.v); END; "
   "INSERT INTO fixture VALUES(73); PRAGMA user_version=1;"; }
- assert(DB.runSchemaScript("schema.sql"));int version=-1;assert(DB.testSchemaVersion(version));assert(version==1);
+ // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
+ assert(DB.runBootstrapSchema("schema.sql"));int version=-1;assert(DB.testSchemaVersion(version));assert(version==1);
+ // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
  assert(DB.m_sqlite->exec("PRAGMA user_version=2"));assert(!DB.testSchemaVersion(version));assert(version==2);
  assert(DB.m_sqlite->prepare(probe,"SELECT v FROM fixture_log"));assert(sqlite3_step(probe)==SQLITE_ROW);
  assert(sqlite3_column_int(probe,0)==73);sqlite3_finalize(probe);
@@ -244,7 +281,9 @@ int main() {
  for (int i=1;i<=2;i++) {
   DB.m_sqlite=new SQLiteConnection(CvWString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
   authorizerFault=i;
-  assert(!DB.runSchemaScript("authorizer_fault.sql"));assert(authorizerFault==0);
+  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
+  assert(!DB.runBootstrapSchema("authorizer_fault.sql"));assert(authorizerFault==0);
+  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
   assert(DB.m_sqlite==NULL);assert(!DB.isValid());
   DB.m_sqlite=new SQLiteConnection(CvWString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
   assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
