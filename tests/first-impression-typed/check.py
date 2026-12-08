@@ -60,17 +60,33 @@ if args.verify_assets:
     main = records(installed)
     assert not any(children(x, "FirstImpressionChanges") for x in main)
     # XANA: 12-07-2026 Check optional First Impression XDR child (ChatGPT)
-    schema = ET.parse(raw / "CIV4CivilizationsSchema.xml").getroot()
-    types = {item.attrib["name"]: item for item in children(schema, "ElementType")}
-    assert "minOccurs" not in types["FirstImpressionChanges"].attrib
-    group, = [item for item in children(types["LeaderHeadInfo"], "element")
-              if item.attrib["type"] == "FirstImpressionChanges"]
-    assert group.attrib.get("minOccurs", "1") == "0"
+    # XANA: 12-08-2026 Check the installed First Impression XDR declarations (ChatGPT)
+    for directory in (raw, installed):
+        leader_xml = ET.parse(directory / "CIV4LeaderHeadInfos.xml").getroot()
+        assert leader_xml.tag == "{x-schema:CIV4CivilizationsSchema.xml}Civ4LeaderHeadInfos", directory
+        schema = ET.parse(directory / "CIV4CivilizationsSchema.xml").getroot()
+        types = {item.attrib["name"]: item for item in children(schema, "ElementType")}
+        assert "FirstImpressionChanges" in types, directory
+        group_type = types["FirstImpressionChanges"]
+        assert "minOccurs" not in group_type.attrib, directory
+        row, = children(group_type, "element")
+        assert row.attrib == {"type": "FirstImpressionChange", "minOccurs": "0",
+                              "maxOccurs": "*"}, directory
+        pair = children(types["FirstImpressionChange"], "element")
+        assert [item.attrib["type"] for item in pair] == [
+            "Type", "iFirstImpressionAttitudeChange"], directory
+        value_type = types["iFirstImpressionAttitudeChange"]
+        assert value_type.attrib["{urn:schemas-microsoft-com:datatypes}type"] == "int", directory
+        leader_fields = children(types["LeaderHeadInfo"], "element")
+        group, = [item for item in leader_fields if item.attrib["type"] == "FirstImpressionChanges"]
+        assert group.attrib.get("minOccurs") == "0", directory
+        assert [item.attrib["type"] for item in leader_fields[-2:]] == [
+            "DiplomacyMusicWar", "FirstImpressionChanges"], directory
+    # XANA: 12-08-2026 Check the installed First Impression XDR declarations (ChatGPT)
     group_counts = [len(children(x, "FirstImpressionChanges")) for x in supplied]
     assert max(group_counts) == 1 and 0 in group_counts
     print("%d authored leaders omit the optional FirstImpressionChanges list" % group_counts.count(0))
     # XANA: 12-07-2026 Check optional First Impression XDR child (ChatGPT)
-    assert "FirstImpressionChanges" not in (installed / "CIV4CivilizationsSchema.xml").read_text()
     print("%d retained source leaders, %d canonical pairs, %d installed leaders without these lists"
           % (len(supplied), len(pairs), len(main)))
 
