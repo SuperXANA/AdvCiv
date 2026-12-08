@@ -4,6 +4,9 @@
 
 from contextlib import contextmanager
 import io
+# XANA: 12-08-2026 Exercise out-directory aliases of the input leader XML (ChatGPT)
+import os
+# XANA: 12-08-2026 Exercise out-directory aliases of the input leader XML (ChatGPT)
 from pathlib import Path
 import stat
 import subprocess
@@ -39,6 +42,37 @@ class MigrationOutput(unittest.TestCase):
             self.assertEqual(ET.parse(Path(directory, PERSONALITY_FILE)).findtext(".//Type"),
                              "LEADERPERSONALITY_REAL")
     # XANA: 12-08-2026 Test in-place migration with a noncanonical input name (ChatGPT)
+
+    # XANA: 12-08-2026 Exercise out-directory aliases of the input leader XML (ChatGPT)
+    def test_cli_rejects_export_paths_that_alias_the_input(self):
+        for layout in ("same directory", "directory link", "file link", "hard link"):
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
+                folder = Path(directory)
+                source = folder / LEADER_FILE
+                original = LEADERS.encode("latin-1")
+                source.write_bytes(original)
+                output = folder
+                if layout == "directory link":
+                    target = folder / "alias"
+                    target.symlink_to(folder, target_is_directory=True)
+                    output = target
+                elif layout in ("file link", "hard link"):
+                    output = folder / "export"
+                    output.mkdir()
+                    other = output / LEADER_FILE
+                    if layout == "file link":
+                        other.symlink_to(source)
+                    else:
+                        os.link(source, other)
+
+                command = [sys.executable, str(SCRIPT), str(source), "--out-dir", str(output)]
+                refused = subprocess.run(command, capture_output=True, text=True)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertIn("--out-dir would overwrite the input leader XML", refused.stderr)
+                self.assertEqual(source.read_bytes(), original)
+                self.assertTrue((output / LEADER_FILE).samefile(source))
+                self.assertFalse((output / PERSONALITY_FILE).exists())
+    # XANA: 12-08-2026 Exercise out-directory aliases of the input leader XML (ChatGPT)
 
     def test_cli_can_retry_after_obstructed_leader_output(self):
         with tempfile.TemporaryDirectory() as directory:

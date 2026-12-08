@@ -275,7 +275,9 @@ def convert(text):
 
 
 # XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
-def write_outputs(leader_path, leader_text, pers_path, pers_text):
+# XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
+def write_outputs(leader_path, leader_text, pers_path, pers_text, source_stat=None):
+# XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
     # Match the former open() behavior for a symlink to the leader XML.
     leader_path = os.path.realpath(leader_path)
     existing_personality = pers_path + " already exists; not overwriting it"
@@ -284,10 +286,16 @@ def write_outputs(leader_path, leader_text, pers_path, pers_text):
     if os.path.normcase(leader_path) == os.path.normcase(os.path.realpath(pers_path)):
         fail("leader and personality outputs resolve to the same path")
 
+    # XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
     try:
-        leader_mode = os.stat(leader_path).st_mode
+        leader_stat = os.stat(leader_path)
     except FileNotFoundError:
-        leader_mode = None
+        leader_stat = None
+    if (source_stat is not None and leader_stat is not None and
+            os.path.samestat(source_stat, leader_stat)):
+        fail("--out-dir would overwrite the input leader XML; choose a separate output")
+    leader_mode = leader_stat.st_mode if leader_stat is not None else None
+    # XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
     if leader_mode is not None and not stat.S_ISREG(leader_mode):
         fail(leader_path + " is not a regular file")
 
@@ -329,6 +337,9 @@ def main():
                     "overwriting the input")
     args = ap.parse_args()
     with io.open(args.leader_xml, "r", encoding="latin-1", newline="") as f:
+        # XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
+        source_stat = os.fstat(f.fileno()) if args.out_dir else None
+        # XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
         text = f.read()
     leader_text, pers_text, n_leaders, n_moved = convert(text)
     out_dir = args.out_dir or os.path.dirname(os.path.abspath(args.leader_xml))
@@ -339,7 +350,9 @@ def main():
     pers_path = os.path.join(out_dir, "CIV4LeaderPersonalityInfos.xml")
     # XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
     try:
-        write_outputs(leader_path, leader_text, pers_path, pers_text)
+        # XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
+        write_outputs(leader_path, leader_text, pers_path, pers_text, source_stat=source_stat)
+        # XANA: 12-08-2026 Keep exported migration from overwriting its input (ChatGPT)
     except OSError as exc:
         fail(str(exc))
     # XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
