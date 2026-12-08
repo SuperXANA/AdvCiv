@@ -931,15 +931,27 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		return false;
 
 	// XANA: 12-07-2026 Capture the colony leader default in pass one (ChatGPT)
-	// Defaults are templates and do not receive pass two. Keep the key until
-	// the leader registry is complete, including references to modular leaders.
-	if (isDefaultsType())
+	// XANA: 12-08-2026 Stage colony preferences across modular replacements (ChatGPT)
+	// Resolve references only after all files have registered their leaders.
+	CvString szDerivativeLeader;
+	pXML->GetChildXmlValByName(szDerivativeLeader, "DerivativeLeader", "");
+	if (!szDerivativeLeader.empty())
+		m_aszExtraXMLforPass3.assign(1, szDerivativeLeader);
+	else if (!isDefaultsType() && gDLL->isModularXMLLoading())
 	{
-		CvString szDefault;
-		pXML->GetChildXmlValByName(szDefault, "DerivativeLeader", "");
-		if (!szDefault.empty())
-			m_aszExtraXMLforPass3.assign(1, szDefault);
+		// The loader replaces this record after read returns. An omitted field
+		// inherits its prior setting, even if the current template has changed.
+		TCHAR const* szType = getType();
+		int const iExisting = (szType == NULL ? -1 : GC.getInfoTypeForString(szType, true));
+		if (iExisting >= 0 && iExisting < GC.getNumLeaderHeadInfos())
+		{
+			CvLeaderHeadInfo const& kExisting = GC.getInfo(static_cast<LeaderHeadTypes>(iExisting));
+			TCHAR const* szExistingType = kExisting.getType();
+			if (szExistingType != NULL && strcmp(szType, szExistingType) == 0)
+				m_aszExtraXMLforPass3 = kExisting.m_aszExtraXMLforPass3;
+		}
 	}
+	// XANA: 12-08-2026 Stage colony preferences across modular replacements (ChatGPT)
 	// XANA: 12-07-2026 Capture the colony leader default in pass one (ChatGPT)
 
 	pXML->GetChildXmlValByName(m_szArtDefineTag, "ArtDefineTag",
@@ -1103,33 +1115,30 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
 {
 	// XANA: 11-01-2026 Omission remains optional when the prior leader index is zero.
-	CvString szDerivativeLeader;
-	pXML->GetChildXmlValByName(szDerivativeLeader, "DerivativeLeader", "");
 	// XANA: 12-07-2026 Apply the inherited colony leader in pass two (ChatGPT)
-	if (!m_aszExtraXMLforPass3.empty())
-	{
-		if (szDerivativeLeader.empty())
-			szDerivativeLeader = m_aszExtraXMLforPass3.front();
-		// Later module passes retain the resolved value unless they override it.
-		m_aszExtraXMLforPass3.clear();
-	}
+	// XANA: 12-08-2026 Resolve the final colony preference once (ChatGPT)
+	// Pass two can revisit the same final object through older XML records.
+	if (m_aszExtraXMLforPass3.empty())
+		return true;
+	CvString const szDerivativeLeader = m_aszExtraXMLforPass3.front();
+	m_aszExtraXMLforPass3.clear();
+	// XANA: 12-08-2026 Resolve the final colony preference once (ChatGPT)
 	// XANA: 12-07-2026 Apply the inherited colony leader in pass two (ChatGPT)
-	if (!szDerivativeLeader.IsEmpty())
+	// XANA: 12-08-2026 Validate the staged colony leader (ChatGPT)
+	// ChatGPT: Validate the global ID against the loaded leader registry.
+	int const iLeader = pXML->FindInInfoClass(szDerivativeLeader);
+	m_iDerivativeLeader = NO_LEADER;
+	if (iLeader >= 0)
 	{
-		// ChatGPT: Validate the global ID against the loaded leader registry.
-		int const iLeader = pXML->FindInInfoClass(szDerivativeLeader);
-		m_iDerivativeLeader = NO_LEADER;
-		if (iLeader >= 0)
+		if (iLeader < GC.getNumLeaderHeadInfos())
 		{
-			if (iLeader < GC.getNumLeaderHeadInfos())
-			{
-				TCHAR const* szCanonical = GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType();
-				if (szCanonical != NULL && szDerivativeLeader.compare(szCanonical) == 0)
-					m_iDerivativeLeader = iLeader;
-			}
-			FAssertMsg(m_iDerivativeLeader != NO_LEADER, "Expected a leader type in DerivativeLeader");
+			TCHAR const* szCanonical = GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType();
+			if (szCanonical != NULL && szDerivativeLeader.compare(szCanonical) == 0)
+				m_iDerivativeLeader = iLeader;
 		}
+		FAssertMsg(m_iDerivativeLeader != NO_LEADER, "Expected a leader type in DerivativeLeader");
 	}
+	// XANA: 12-08-2026 Validate the staged colony leader (ChatGPT)
 	// XANA: 11-01-2026 Omission remains optional when the prior leader index is zero.
 	return true;
 }

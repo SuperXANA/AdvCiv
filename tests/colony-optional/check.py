@@ -1,4 +1,4 @@
-"""Compile the actual colony pass-two reader with a registry stand-in."""
+"""Compile the actual colony loaders with an XML cursor and registry stand-in."""
 
 import argparse
 from pathlib import Path
@@ -11,6 +11,10 @@ parser.add_argument('--typed-negative-control', type=Path,
 parser.add_argument('--defaults-negative-control', type=Path,
                     help='CvInfo_Civilization.cpp from before default inheritance')
 # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
+# XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+parser.add_argument('--modular-negative-control', type=Path,
+                    help='CvInfo_Civilization.cpp from before modular key staging')
+# XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
 args=parser.parse_args()
 root=Path(__file__).resolve().parents[2]
 fixed=(root/'CvGameCoreDLL/CvInfo_Civilization.cpp').read_text()
@@ -50,32 +54,63 @@ struct XMLInterface {
  bool SetToChildByTagName(FXml* x,char const* name){assert(std::string(name)=="DerivativeLeader");x->child=x->present;return x->present;}
  void SetToParent(FXml* x){assert(x->child);x->child=false;}
 } xmlInterface;
-struct DLL {XMLInterface* getXMLIFace(){return &xmlInterface;}} dll;
+// XANA: 12-08-2026 Model the leader registry during both XML passes (ChatGPT)
+struct DLL {
+ bool modular;
+ XMLInterface* getXMLIFace(){return &xmlInterface;}
+ bool isModularXMLLoading() const {return modular;}
+} dll;
 DLL* gDLL=&dll;
 void assignDefault(std::string& r,char const* s){r=s?s:"";}
 bool SafeGetLastNodeValue(FXml* x,std::string& r,char const*){assert(x->child);r=x->text;return true;}
 int lookup(std::string const& s){
  if(s=="LEADER_BARBARIAN")return LEADER_BARBARIAN;
  if(s=="LEADER_ALEXANDER" || s=="TECH_MEDITATION")return LEADER_ALEXANDER;
+ // XANA: 12-08-2026 Model a second colony defaults preference (ChatGPT)
+ if(s=="LEADER_ASOKA")return LEADER_ASOKA;
+ // XANA: 12-08-2026 Model a second colony defaults preference (ChatGPT)
  if(s=="LEADER_AUGUSTUS")return LEADER_AUGUSTUS;
  if(s=="LEADER_MODULE")return LEADER_MODULE;
  if(s=="TECH_RAILROAD")return 80;
  if(s!="NONE")++diagnostics;
  return -1;
 }
-struct Info {
+struct CvXMLLoadUtility;
+struct CvLeaderHeadInfo {
+ int m_iDerivativeLeader;
+ bool readPass2(CvXMLLoadUtility*);
+ // XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
+ bool bDefaults;
+ bool isDefaultsType() const { return bDefaults; }
+ std::vector<CvString> m_aszExtraXMLforPass3;
+ void stagePreference(CvXMLLoadUtility* pXML);
+ void copyDefault(CvLeaderHeadInfo const& kOther);
+ // XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
  char const* name;
- char const* getType()const{return name;}
+ explicit CvLeaderHeadInfo(char const* type = NULL, bool defaults = false)
+  : m_iDerivativeLeader(NO_LEADER), bDefaults(defaults), name(type) {}
+ char const* getType() const {return name;}
 };
 struct Globals {
+ CvLeaderHeadInfo const* registered[5];
  int getNumLeaderHeadInfos()const{return 5;}
- Info const& getInfo(LeaderHeadTypes leader)const{
-  static Info const leaders[]={{"LEADER_BARBARIAN"},{"LEADER_ALEXANDER"},
-                              {"LEADER_ASOKA"},{"LEADER_AUGUSTUS"},{"LEADER_MODULE"}};
+ CvLeaderHeadInfo const& getInfo(LeaderHeadTypes leader)const{
+  static CvLeaderHeadInfo const leaders[] = {
+   CvLeaderHeadInfo("LEADER_BARBARIAN"), CvLeaderHeadInfo("LEADER_ALEXANDER"),
+   CvLeaderHeadInfo("LEADER_ASOKA"), CvLeaderHeadInfo("LEADER_AUGUSTUS"),
+   CvLeaderHeadInfo("LEADER_MODULE")
+  };
   assert(leader>=0 && leader<getNumLeaderHeadInfos());
-  return leaders[leader];
+  return registered[leader] == NULL ? leaders[leader] : *registered[leader];
+ }
+ int getInfoTypeForString(char const* type, bool) const {
+  for (int i = 0; i < getNumLeaderHeadInfos(); ++i)
+   if (registered[i] != NULL && std::strcmp(registered[i]->getType(), type) == 0)
+    return i;
+  return -1;
  }
 } GC;
+// XANA: 12-08-2026 Model the leader registry during both XML passes (ChatGPT)
 struct CvXMLLoadUtility {
  struct Data {bool bAssertMandatory;} data;
  Data* m;FXml* m_pFXml;CvString szAssertMsg;
@@ -97,24 +132,24 @@ struct CvXMLLoadUtility {
   InfoIDFromChild<T>::set(*this,tResult,szName);
  }
 };
-struct CvLeaderHeadInfo {
- int m_iDerivativeLeader;
- bool readPass2(CvXMLLoadUtility*);
- // XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
- bool bDefaults;
- bool isDefaultsType() const { return bDefaults; }
- std::vector<CvString> m_aszExtraXMLforPass3;
- void readDefault(CvXMLLoadUtility* pXML);
- void copyDefault(CvLeaderHeadInfo const& kOther);
- // XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
-};
 '''
 main=r'''
-void apply(CvLeaderHeadInfo& info,char const* key,bool mandatory){
+// XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+void passTwo(CvLeaderHeadInfo& info,char const* key,bool mandatory){
  FXml xml;xml.present=key!=NULL;xml.text=key?key:"";xml.child=false;
  CvXMLLoadUtility util(xml,mandatory);
  assert(info.readPass2(&util));assert(!xml.child);
 }
+#ifdef COLONY_STAGED
+void passOne(CvLeaderHeadInfo& info, char const* key);
+#endif
+void apply(CvLeaderHeadInfo& info,char const* key,bool mandatory){
+#ifdef COLONY_STAGED
+ passOne(info, key);
+#endif
+ passTwo(info, key, mandatory);
+}
+// XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
 void applyOptional(CvLeaderHeadInfo& info,int tag,bool mandatory){
  char const* values[]={NULL,"","NONE","LEADER_BARBARIAN","LEADER_AUGUSTUS"};
  apply(info,values[tag],mandatory);
@@ -168,14 +203,14 @@ int main(){
 '''
 # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
 defaults_main = r'''
-void readDefault(CvLeaderHeadInfo& info, char const* key)
+void passOne(CvLeaderHeadInfo& info, char const* key)
 {
  FXml xml;
  xml.present = key != NULL;
  xml.text = key ? key : "";
  xml.child = false;
  CvXMLLoadUtility util(xml, true);
- info.readDefault(&util);
+ info.stagePreference(&util);
  assert(!xml.child);
 }
 
@@ -185,12 +220,12 @@ int checkDefaults()
  registryReady = false;
  CvLeaderHeadInfo defaults;
  defaults.bDefaults = true;
- readDefault(defaults, "LEADER_MODULE");
+ passOne(defaults, "LEADER_MODULE");
  CvLeaderHeadInfo inherited;
  inherited.bDefaults = false;
  inherited.m_iDerivativeLeader = NO_LEADER;
  inherited.copyDefault(defaults);
- readDefault(inherited, "LEADER_AUGUSTUS"); // An ordinary first pass reads no default.
+ passOne(inherited, NULL);
  registryReady = true;
  diagnostics = 0;
  apply(inherited, NULL, true);
@@ -220,6 +255,13 @@ int checkDefaults()
  apply(cleared, NULL, true);
  assert(cleared.m_iDerivativeLeader == NO_LEADER);
  assert(diagnostics == 0);
+ // XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+#ifdef COLONY_MODULAR
+ extern int checkReplacement();
+ if (checkReplacement() != 0)
+  return 1;
+#endif
+ // XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
  std::cout << "Colony default inheritance and module overrides passed.\n";
  return 0;
 }
@@ -234,12 +276,67 @@ def defaults_fixture(code):
     capture = marked_block(code, 'Capture the colony leader default in pass one')
     copy = marked_block(code, 'Copy the pending colony leader default')
     return (
-        'void CvLeaderHeadInfo::readDefault(CvXMLLoadUtility* pXML) { (void)pXML;'
+        'void CvLeaderHeadInfo::stagePreference(CvXMLLoadUtility* pXML) { (void)pXML;'
         + capture + '}\n'
         + 'void CvLeaderHeadInfo::copyDefault(CvLeaderHeadInfo const& kOther) { (void)kOther;'
         + copy + '}\n' + defaults_main
     )
 # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
+# XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+modular_main = r'''
+int checkReplacement()
+{
+ // Mirror SetGlobalClassInfo: first passes create/replace records; all
+ // second passes then revisit the final objects by Type in file order.
+ char const* const defaultBefore[] = {"LEADER_MODULE", NULL, "LEADER_MODULE",
+                                      "LEADER_MODULE", "LEADER_MODULE"};
+ char const* const baseKey[] = {NULL, NULL, "LEADER_AUGUSTUS", "TECH_MEDITATION", "NONE"};
+ char const* const moduleKey[] = {NULL, "", "", "LEADER_BARBARIAN", NULL};
+ int const expected[] = {LEADER_MODULE, NO_LEADER, LEADER_AUGUSTUS,
+                         LEADER_BARBARIAN, NO_LEADER};
+ dll.modular = true;
+ for (unsigned int i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i)
+ {
+  registryReady = false;
+  diagnostics = 0;
+  CvLeaderHeadInfo initialDefaults("LEADER_DEFAULTS", true);
+  passOne(initialDefaults, defaultBefore[i]);
+  CvLeaderHeadInfo base("LEADER_ALEXANDER");
+  base.copyDefault(initialDefaults);
+  passOne(base, baseKey[i]);
+  GC.registered[LEADER_ALEXANDER] = &base;
+
+  CvLeaderHeadInfo changedDefaults("LEADER_DEFAULTS", true);
+  changedDefaults.copyDefault(initialDefaults);
+  passOne(changedDefaults, "LEADER_ASOKA");
+  CvLeaderHeadInfo replacement("LEADER_ALEXANDER");
+  replacement.copyDefault(changedDefaults);
+  passOne(replacement, moduleKey[i]);
+  GC.registered[LEADER_ALEXANDER] = &replacement;
+  CvLeaderHeadInfo newLeader("LEADER_AUGUSTUS");
+  newLeader.copyDefault(changedDefaults);
+  passOne(newLeader, NULL);
+  GC.registered[LEADER_AUGUSTUS] = &newLeader;
+
+  registryReady = true;
+  passTwo(replacement, baseKey[i], true);
+  passTwo(replacement, moduleKey[i], true);
+  passTwo(newLeader, NULL, true);
+  GC.registered[LEADER_ALEXANDER] = NULL;
+  GC.registered[LEADER_AUGUSTUS] = NULL;
+  if (replacement.m_iDerivativeLeader != expected[i] || diagnostics != 0)
+  {
+   std::cerr << "Modular colony preference contaminated in case " << i << ".\n";
+   return 1;
+  }
+  assert(newLeader.m_iDerivativeLeader == LEADER_ASOKA);
+ }
+ dll.modular = false;
+ std::cout << "Five full-order modular colony cases passed.\n";
+ return 0;
+}
+'''
+# XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)
  versions=[('fixed',fixed),('optional-negative',old)]
@@ -249,12 +346,22 @@ with tempfile.TemporaryDirectory() as tmp:
  if args.defaults_negative_control:
   versions.append(('defaults-negative',args.defaults_negative_control.read_text()))
  # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
+ # XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+ if args.modular_negative_control:
+  versions.append(('modular-negative', args.modular_negative_control.read_text()))
+ # XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
  for name,code in versions:
   source=prefix+reader+'\n'+global_reader+'\n'+method(code,'bool CvLeaderHeadInfo::readPass2(')+main
   # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
-  if name in ('fixed', 'defaults-negative'):
+  if name in ('fixed', 'defaults-negative', 'modular-negative'):
    source='#define COLONY_DEFAULTS\n'+source+defaults_fixture(code)
   # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
+  # XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+  if name in ('fixed', 'modular-negative'):
+   source = '#define COLONY_MODULAR\n' + source + modular_main
+  if name == 'fixed':
+   source = '#define COLONY_STAGED\n' + source
+  # XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
   (p/'check.cpp').write_text(source)
   for sanitize in ([False,True] if name=='fixed' else [False]):
    flags=['-fsanitize=address,undefined','-g'] if sanitize else []
@@ -271,6 +378,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert r.returncode==1 and 'Omitted colony leader did not inherit the forward default.' in r.stderr,r.stderr
     print('Previous reader loses the colony preference on a default template')
    # XANA: 12-07-2026 Exercise colony leader default templates (ChatGPT)
+   # XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
+   elif name == 'modular-negative':
+    assert r.returncode == 1 and 'Modular colony preference contaminated in case 0.' in r.stderr, r.stderr
+    print('Previous reader lets a replacement template change a preserved preference')
+   # XANA: 12-08-2026 Exercise modular colony record replacement (ChatGPT)
    else:
     assert r.returncode==0,r.stderr
     print(('ASan/UBSan: ' if sanitize else 'C++03: ')+r.stdout.strip())
