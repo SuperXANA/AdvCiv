@@ -207,7 +207,9 @@ public:
 
 	int findBestFoundValue() const;																					// Exposed to Python
 
-	int upgradeAllPrice(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const; // advc: const
+	// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
+	__int64 upgradeAllPrice(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const; // advc: const
+	// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
 	// advc.080:
 	int upgradeAllXPChange(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const;
 

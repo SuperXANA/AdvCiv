@@ -2047,7 +2047,9 @@ void CvDLLWidgetData::parseActionHelp(CvWidgetDataStruct &widgetDataStruct,
 				// <advc.080>
 				int iLostXP = 0;
 				bool bSingleUnit = true; // </advc.080>
-				int iPrice = 0;
+				// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
+				__int64 iPrice = 0;
+				// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
 				if (bAlt && GC.getInfo((CommandTypes)kAction.getCommandType()).getAll())
 				{
 					CvPlayer const& kHeadOwner = GET_PLAYER(pHeadSelectedUnit->getOwner());
@@ -2080,7 +2082,10 @@ void CvDLLWidgetData::parseActionHelp(CvWidgetDataStruct &widgetDataStruct,
 						szBuffer.append(gDLL->getText("TXT_KEY_MISC_LOST_XP", iLostXP));
 					else szBuffer.append(gDLL->getText("TXT_KEY_MISC_LOST_XP_TOTAL", iLostXP));
 				} // </advc.080>
-				szTempBuffer.Format(L"%s%d %c", NEWLINE, iPrice, GC.getInfo(COMMERCE_GOLD).getChar());
+				// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
+				szTempBuffer.Format(L"%s%I64d %c", NEWLINE, iPrice,
+						GC.getInfo(COMMERCE_GOLD).getChar());
+				// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
 				szBuffer.append(szTempBuffer);
 			}
 			else if (kAction.getCommandType() == COMMAND_GIFT &&

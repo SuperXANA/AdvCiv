@@ -3351,9 +3351,10 @@ int CvPlayer::findBestFoundValue() const
 }
 
 
-int CvPlayer::upgradeAllPrice(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const
+// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
+__int64 CvPlayer::upgradeAllPrice(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const
 {
-	int iPrice = 0;
+	__int64 iPrice = 0;
 	FOR_EACH_UNIT(pLoopUnit, *this)
 	{
 		if (pLoopUnit->getUnitType() == eFromUnit)
@@ -3364,6 +3365,7 @@ int CvPlayer::upgradeAllPrice(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const
 	}
 	return iPrice;
 }
+// XANA: 12-08-2026 Keep total upgrade prices in range (ChatGPT)
 
 // advc.080: Based on upgradeAllPrice
 int CvPlayer::upgradeAllXPChange(UnitTypes eUpgradeUnit, UnitTypes eFromUnit) const
