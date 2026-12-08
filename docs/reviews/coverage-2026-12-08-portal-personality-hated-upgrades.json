@@ -1,0 +1,408 @@
+{
+  "xana_marker_start": "XANA: 12-08-2026 Record Portal arrivals, modular personalities, Hated XML and upgrade tooltips (ChatGPT)",
+  "schema_version": 1,
+  "snapshot_date": "2026-12-08",
+  "repository": "SuperXANA/AdvCiv",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "4f01e4d6cfb60a17681f9481f027883851cd79b9",
+    "path": "docs/reviews/coverage-2026-12-08-colony-module-and-expiry-help.json"
+  },
+  "review_plan": [
+    "Recover project mechanics, questions and build notes before the pass. Reconcile the full remote inventory and preceding ledger, then use independent reviewers on recently changed and older branches.",
+    "Reproduce the confirmed gaps on their exact assistant heads. Recheck live scheduled Portal links, resolve the effective modular personality list, mount the Hated profile fields and widen the upgrade totals in the two tooltip entry points.",
+    "Run exact-source regressions and Windows MSVC 7.1 Release Rebuilds for changed native sources. Reverify the matching prior Hated DLL and log. Publish the different features independently, then publish the reconciled ledger."
+  ],
+  "inventory_count": 84,
+  "initial_ref_delta": {},
+  "user_ref_mutations": [],
+  "assistant_consolidations": [],
+  "branch_updates": {
+    "PortalMist-ChatGPT": {
+      "reviewed_source_sha": "9b7a079ab01ecb3ae377bb07f52c0cfc8d2db562",
+      "authored_source_sha": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "published_head": "b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5",
+      "dll_tree": "f377fefec7b5248f29fa89fe48ddfb3616063af9",
+      "coverage": "Scheduled arrival sweep, existing live link validation and the alternate tile used by a raider when its own mist is occupied.",
+      "findings": [
+        {
+          "id": "PORTAL-LIVE-LINK-BEFORE-ARRIVAL",
+          "issue": "The turn loop uses cached PORTAL_ACTIVE status after updateLinks. A raider diverted onto an adjacent mist can block it after that snapshot, yet the blocked mist can still produce an arrival in the same turn.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/9b7a079ab01ecb3ae377bb07f52c0cfc8d2db562/CvGameCoreDLL/PortalNetwork.cpp#L169",
+            "https://github.com/SuperXANA/AdvCiv/blob/9b7a079ab01ecb3ae377bb07f52c0cfc8d2db562/CvGameCoreDLL/PortalNetwork.cpp#L1169",
+            "https://github.com/SuperXANA/AdvCiv/blob/9b7a079ab01ecb3ae377bb07f52c0cfc8d2db562/CvGameCoreDLL/PortalNetwork.cpp#L501"
+          ],
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/CvGameCoreDLL/PortalNetwork.cpp#L173",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5/tests/portal/check_source_lifecycle.py#L343",
+          "scope": "After a scheduled arrival roll succeeds, use the existing live eligibility predicate. The chance-draw order is retained. The check uses the existing city selection and no trade prerequisite."
+        }
+      ],
+      "focused_checks": "All 12 Portal scripts passed. The production-derived turn-loop regression lets the first of three mist arrivals block the second, confirms the blocked second remains cached active, and checks that the first and third arrive using three chance draws. The exact prior source ran the blocked arrival and failed.",
+      "remaining": "Live-game arrival, including visibility and adjacent placement, was outside validation. The prior custom callback participant-identity finding remains in its inherited record.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "Compared every Windows root source SHA-256 with its exact Git blob. The overlay retained all pinned baseline DLL paths. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5",
+            "configuration": "Release",
+            "runner": "civ4-build-runner",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208022909",
+            "local_artifact_directory": "PortalMist-ChatGPT_b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5_Release_runlocal-20261208022909-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "decbd2665b8e45d582d08585157362a80376920f61aa8b0ae088ab9808bcc405",
+            "verified_root_source_count": 353,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:01.93",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "77dc2cd70948f197d3bb88bc64cab89e7034e3898f6ef88b57cb76ccc16db2bc"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6615040,
+              "sha256": "39f6580ccd43e04106101f243b9fdf4aa1ea51535f9f65d077ef9b794e2cad4c"
+            }
+          }
+        }
+      }
+    },
+    "HatedDiplomacyDraft-ChatGPT": {
+      "reviewed_source_sha": "c9e4c50728310eb5f3275b8bb5247328f6257e5d",
+      "authored_source_sha": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+      "published_head": "af4f57b9317e9bf800fbaac3a0d69e45224b5336",
+      "dll_tree": "bc75fc520b0580451e406f192c9343fc0c606710",
+      "coverage": "The installed leader XML namespace and its mounted civilizations XDR schema, compared with every existing Hated Diplomacy loader field.",
+      "findings": [
+        {
+          "id": "HATED-INSTALLED-LEADER-SCHEMA",
+          "issue": "All eight Hated Diplomacy fields were absent from the installed schema even though the DLL can read them. A configured stock-format leader record using the fields could fail XML validation.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/c9e4c50728310eb5f3275b8bb5247328f6257e5d/Assets/XML/Civilizations/CIV4LeaderHeadInfos.xml#L7",
+            "https://github.com/SuperXANA/AdvCiv/blob/c9e4c50728310eb5f3275b8bb5247328f6257e5d/CvGameCoreDLL/CvInfo_Civilization.cpp#L1041",
+            "https://github.com/SuperXANA/AdvCiv/blob/c9e4c50728310eb5f3275b8bb5247328f6257e5d/CvGameCoreDLL/CvInfo_Civilization.cpp#L1058",
+            "https://github.com/SuperXANA/AdvCiv/blob/c9e4c50728310eb5f3275b8bb5247328f6257e5d/CvGameCoreDLL/CvInfo_Civilization.cpp#L1115"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/af4f57b9317e9bf800fbaac3a0d69e45224b5336/Assets/XML/Civilizations/CIV4CivilizationsSchema.xml#L59",
+            "https://github.com/SuperXANA/AdvCiv/blob/af4f57b9317e9bf800fbaac3a0d69e45224b5336/Assets/XML/Civilizations/CIV4CivilizationsSchema.xml#L267"
+          ],
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/af4f57b9317e9bf800fbaac3a0d69e45224b5336/tests/hated-defaults/check_installed_schema.py#L42",
+          "scope": "Add the six optional integer values and two optional type keys in existing religion, civic and favorites ordering. Keep all authored leader data."
+        }
+      ],
+      "focused_checks": "All nine feature fixture invocations passed. The XDR structure check covered 54 stock records and one synthetic profile using all eight fields. The same profile against the exact previous schema showed all eight declarations missing.",
+      "native": {
+        "status": "XML and fixtures only. Identical CvGameCoreDLL tree to the verified MSVC 7.1 Release Rebuild. Restored the actual MSBuild log and PE32 DLL from its Windows backup and independently matched both SHA-256 values.",
+        "local_only": true,
+        "github_actions_run": null,
+        "configs": {
+          "Release": {
+            "tested_commit": "35c2d662448050c62222955de1e0b673d114cede",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "runner": "civ4-build-runner-2",
+            "local_run": "local-20261207210756",
+            "local_artifact_directory": "HatedDiplomacyDraft-ChatGPT_35c2d662448050c62222955de1e0b673d114cede_Release_runlocal-20261207210756-1",
+            "build_log": "Build.log",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:14.49",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "d9de05ff94facefefa0dc94025d40e4e65e32c825bd780ce8c24d015b49d09f9"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6569984,
+              "sha256": "bc5ccb15d3ece9526b6c88cc62ffedafc5bd6ece275129b41ed5d31e9f8d2240"
+            }
+          }
+        }
+      },
+      "remaining": "A configured leader is still required for in-game behavior. Installed Civ IV XML loading was outside validation."
+    },
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "reviewed_source_sha": "fffdd6450924fe5226b930b4b6aa45fe61352fe0",
+      "authored_source_sha": "092fc12eae758bed5cd49c683a00080beeb74c93",
+      "published_head": "e5d854b57395112e3b69caed95349f01b42e8584",
+      "dll_tree": "885d4898110813bc9933f34ddffd5ec7a66d49a0",
+      "coverage": "Stock and modular first-pass registration and repeated second-pass dispatch of RandomPersonalityLeaders, including default unrestricted behavior.",
+      "findings": [
+        {
+          "id": "PERSONALITY-VALIDATE-WINNING-MODULAR-LEADER",
+          "issue": "The loader dispatches the final leader object through every matching XML record in pass two. A superseded record with an unknown or wrong-category key can raise an XML error even if the final record is valid.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/fffdd6450924fe5226b930b4b6aa45fe61352fe0/CvGameCoreDLL/CvInfo_Civilization.cpp#L1275",
+            "https://github.com/SuperXANA/AdvCiv/blob/fffdd6450924fe5226b930b4b6aa45fe61352fe0/CvGameCoreDLL/CvXMLLoadUtilitySet.cpp#L1259",
+            "https://github.com/SuperXANA/AdvCiv/blob/fffdd6450924fe5226b930b4b6aa45fe61352fe0/CvGameCoreDLL/CvXMLLoadUtilitySet.cpp#L1486"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/e5d854b57395112e3b69caed95349f01b42e8584/CvGameCoreDLL/CvInfo_Civilization.cpp#L1270",
+            "https://github.com/SuperXANA/AdvCiv/blob/e5d854b57395112e3b69caed95349f01b42e8584/CvGameCoreDLL/CvInfo_Civilization.cpp#L1306"
+          ],
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/e5d854b57395112e3b69caed95349f01b42e8584/tests/personality/check_xml_keys.py#L302",
+          "scope": "Stage the current record's raw keys and XML file in pass one. Resolve and clear the final object's list at its first pass-two dispatch, after all leaders are registered. Empty and omitted lists remain unrestricted, zero weights remain ignored and a valid forward reference still resolves."
+        }
+      ],
+      "focused_checks": "All six Personality suites passed. The C++03/UBSan typed-loader fixture passed 14 cases. Exact prior source produced both superseded-record diagnostics. A malformed winning key is diagnosed once with its actual XML filename while a valid forward reference is retained.",
+      "remaining": "Actual startup with modular XML and a game roll were outside validation.",
+      "native_compile_retry": {
+        "tested_commit": "739e3fcecf3145a98e98b1b41532a90e42de5430",
+        "run": "local-20261208023254",
+        "runner": "civ4-build-runner-2",
+        "local_artifact_directory": "LeaderPersonalityVariantSystem-ChatGPT_739e3fcecf3145a98e98b1b41532a90e42de5430_Release_runlocal-20261208023254-1",
+        "build_log": "Build.log",
+        "build_log_sha256": "19949e648c227545f6fa999e818777cc78631b781a49a7514907e9fd7713efc5",
+        "primary_diagnostic": "CvInfo_Civilization.cpp(1276): error C2065: 'CvDLLXMLIFaceBase' : undeclared identifier",
+        "status": "No DLL produced. Corrected the SDK class spelling to CvDLLXmlIFaceBase and updated the fixture stand-in before rebuilding."
+      },
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "Compared every Windows root source SHA-256 with its exact Git blob. The overlay retained all pinned baseline DLL paths. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "e5d854b57395112e3b69caed95349f01b42e8584",
+            "configuration": "Release",
+            "runner": "civ4-build-runner-2",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208023533",
+            "local_artifact_directory": "LeaderPersonalityVariantSystem-ChatGPT_e5d854b57395112e3b69caed95349f01b42e8584_Release_runlocal-20261208023533-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "7d1288776d88dc0e5e2be302a2322157c38995b356bb4443d0d5698664424587",
+            "verified_root_source_count": 349,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:10.56",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "db72e97addfe7abd45f91514b9636d53b10ef15b6da33aae039383c7f4b8fe4d"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6590464,
+              "sha256": "3fe03917ce8c53f23648752fed30385d9708ec059e1147626fa32a63619083f4"
+            }
+          }
+        }
+      }
+    },
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "reviewed_source_sha": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+      "authored_source_sha": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+      "published_head": "0d2536cc4707dd1a514dadffe5c6cec382aded22",
+      "dll_tree": "ad789ddac1590f93e3df41bd9d2fb995f1b25c90",
+      "coverage": "The selected-unit and Alt-upgrade price displays, including aggregate width, per-unit eligibility, XP text and legacy runtime formatting.",
+      "findings": [
+        {
+          "id": "UPGRADE-TOOLTIP-WIDE-TOTAL",
+          "issue": "Both tooltips add individually valid nonnegative quotes in signed int. With custom XML prices and a +100% combat modifier, two eligible 1.4 billion quotes overflow a signed int total.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/CvGameCoreDLL/CvUnit.cpp#L6617",
+            "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/CvGameCoreDLL/CvPlayer.cpp#L3354",
+            "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/CvGameCoreDLL/CvDLLWidgetData.cpp#L2068"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvPlayer.cpp#L3355",
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvDLLWidgetData.cpp#L2051",
+            "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/CvGameCoreDLL/CvDLLWidgetData.cpp#L2086"
+          ],
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/0d2536cc4707dd1a514dadffe5c6cec382aded22/tests/upgrade-typed/check_upgrade_tooltip.py#L120",
+          "scope": "Use an MSVC-compatible 64-bit display total and decimal format in both paths. Each unit quote, eligibility check, gold deduction and XP effect retain their existing code and representation."
+        }
+      ],
+      "focused_checks": "Exact prior selected and Alt totals both reproduced signed overflow. C++03/UBSan checks passed for ordinary totals, 2.8 billion total, ineligible units and XP. The existing typed XML, 182 quote combinations, wide totals and save codec checks passed.",
+      "remaining": "The boundary uses custom settings beyond stock values. Civ IV on-screen rendering was outside validation. AI budget arithmetic is separate from the tooltip and still uses signed int in the intermediate savings calculation.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "Compared every Windows root source SHA-256 with its exact Git blob. The overlay retained all pinned baseline DLL paths. Windows used its configured project files.",
+        "configs": {
+          "Release": {
+            "tested_commit": "0d2536cc4707dd1a514dadffe5c6cec382aded22",
+            "configuration": "Release",
+            "runner": "civ4-build-runner",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208023337",
+            "local_artifact_directory": "UnitCombatUpgradeXML-ChatGPT_0d2536cc4707dd1a514dadffe5c6cec382aded22_Release_runlocal-20261208023337-1",
+            "build_log": "Build.log",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "root_source_manifest_sha256": "05a16a3c7711b6f36138316157c092cdc09b9b85f5a2d1e4d5b10aa81439aa16",
+            "verified_root_source_count": 349,
+            "retained_baseline_dll_path_count": 362,
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:04:06.46",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "314467ad991818921d94ea16334158ffa63d1174023f1cc3b57af258e8f8a77c"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6569984,
+              "sha256": "979ea868592d2d655e9850f1df5be1810b97673c5296c7329cb11c80cdd9b3b7"
+            }
+          }
+        }
+      }
+    }
+  },
+  "additional_read_only_coverage": {
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "reviewed_source_sha": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+      "coverage": "Traced the separate AI upgrade quote sums through averaging, the serialized int estimate, AI_goldTarget and the unit-turn budgeting calculation.",
+      "source": [
+        "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/CvGameCoreDLL/CvPlayerAI.cpp#L26220",
+        "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/CvGameCoreDLL/CvPlayerAI.cpp#L3840",
+        "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/CvGameCoreDLL/CvPlayerAI.cpp#L540"
+      ],
+      "remaining": "Custom extreme quote support for AI budgets needs a separate bound across persisted and downstream values. Merely widening the display totals does not change that path."
+    }
+  },
+  "retained_skips": {
+    "inherited": "4f01e4d6cfb60a17681f9481f027883851cd79b9:docs/reviews/coverage-2026-12-08-colony-module-and-expiry-help.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only authored source."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "status": "Unchanged object-size hold from the CvPlot.h:988 MSVC C2027 boost::STATIC_ASSERTION_FAILURE diagnostic.",
+      "historical_failure_commit": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "historical_run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    }
+  },
+  "mapscript_scope": {
+    "equus_changes": false,
+    "mlpciv_changes": false
+  },
+  "validation_inventory": {
+    "inventory_count": 84,
+    "structured_prior_review_records_checked": 43,
+    "unchanged_failed_or_missing": "Cross-referenced the current native trees against the inherited review records. Unmatched exact build records fall under documented City Population, Equipment, Party, Race, Reputation and Summoning integration holds. Historical Observer artifact reachability and the FFH Spell object-size hold retain their previous dispositions.",
+    "full_dll_attempts": 4,
+    "successful_full_rebuilds": 3,
+    "non_dll_changes": 1,
+    "new_verified_dll_trees": 3
+  },
+  "stop_gate_scope": "Completed the selected rotation, native retries and pre-existing build review on the reconciled inventory. Unresolved in-game checks and authored integration prerequisites are recorded against their reviewed source.",
+  "stop_gate_satisfied": true,
+  "xana_marker_end": "XANA: 12-08-2026 Record Portal arrivals, modular personalities, Hated XML and upgrade tooltips (ChatGPT)",
+  "publication_ref_delta": {
+    "PortalMist-ChatGPT": {
+      "old": "9b7a079ab01ecb3ae377bb07f52c0cfc8d2db562",
+      "new": "b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5"
+    },
+    "HatedDiplomacyDraft-ChatGPT": {
+      "old": "c9e4c50728310eb5f3275b8bb5247328f6257e5d",
+      "new": "af4f57b9317e9bf800fbaac3a0d69e45224b5336"
+    },
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "old": "fffdd6450924fe5226b930b4b6aa45fe61352fe0",
+      "new": "e5d854b57395112e3b69caed95349f01b42e8584"
+    },
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "old": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+      "new": "0d2536cc4707dd1a514dadffe5c6cec382aded22"
+    }
+  },
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "16a0b6a81aa9c8b073ca79e6ab9e63c42532677d",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "6ccec4603e3cf2778f277419a11edb6e2796a204",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "e2b1fa464ddd1df7c5b13375282443db6ab55dea",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "644be4122b99d70b62c936e9020d226bd8377e97",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "af4f57b9317e9bf800fbaac3a0d69e45224b5336",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "e5d854b57395112e3b69caed95349f01b42e8584",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "4f01e4d6cfb60a17681f9481f027883851cd79b9",
+    "PartnerDiplomacyBuild-ChatGPT": "691f85c515d52f5d56959a35d4b0d6ce35a98748",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "440889a1d263ab932827ef7a273cc0bb853b2aee",
+    "PortalMist-ChatGPT": "b98c1cdb844dcd39e20c6bb272a4686c7f8d03b5",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "d1bfbdcf192dff102dc91702643d5dd3af49e8c8",
+    "PromotionHPDraft-ChatGPT": "79315b92536f507041770198cac888b9b5da4bfd",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "e92a750af205c1fe352242e625539447ebec02c6",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "44dcf7037ef439ded643653a868b40869e0c93bd",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "0d2536cc4707dd1a514dadffe5c6cec382aded22",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "9dd020a0a05758635c56fe3c3edadd6ea145cb97",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  }
+}
