@@ -55,6 +55,11 @@
 	<ElementType name="iDifferentReligionAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iDifferentReligionAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iDifferentReligionAttitudeChangeLimit" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-08-2026 Install Hated Diplomacy XDR declarations (ChatGPT) -->
+	<ElementType name="iHateReligionAttitudeChange" content="textOnly" dt:type="int"/>
+	<ElementType name="iHateReligionAttitudeDivisor" content="textOnly" dt:type="int"/>
+	<ElementType name="iHateReligionAttitudeChangeLimit" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-08-2026 Install Hated Diplomacy XDR declarations (ChatGPT) -->
 	<ElementType name="iBonusTradeAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iBonusTradeAttitudeChangeLimit" content="textOnly" dt:type="int"/>
 	<ElementType name="iOpenBordersAttitudeDivisor" content="textOnly" dt:type="int"/>
@@ -67,6 +72,11 @@
 	<ElementType name="iFavoriteCivicAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iFavoriteCivicAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iFavoriteCivicAttitudeChangeLimit" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-08-2026 Install Hated Diplomacy XDR declarations (ChatGPT) -->
+	<ElementType name="iHateCivicAttitudeChange" content="textOnly" dt:type="int"/>
+	<ElementType name="iHateCivicAttitudeDivisor" content="textOnly" dt:type="int"/>
+	<ElementType name="iHateCivicAttitudeChangeLimit" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-08-2026 Install Hated Diplomacy XDR declarations (ChatGPT) -->
 	<ElementType name="DemandTributeAttitudeThreshold" content="textOnly"/>
 	<ElementType name="NoGiveHelpAttitudeThreshold" content="textOnly"/>
 	<ElementType name="TechRefuseAttitudeThreshold" content="textOnly"/>
@@ -94,6 +104,10 @@
 	<ElementType name="iFreedomAppreciation" content="textOnly" dt:type="int"/>
 	<ElementType name="FavoriteCivic" content="textOnly"/>
 	<ElementType name="FavoriteReligion" content="textOnly"/>
+	<!-- XANA: 12-08-2026 Install Hated Diplomacy XDR declarations (ChatGPT) -->
+	<ElementType name="HateCivic" content="textOnly"/>
+	<ElementType name="HateReligion" content="textOnly"/>
+	<!-- XANA: 12-08-2026 Install Hated Diplomacy XDR declarations (ChatGPT) -->
 	<ElementType name="TraitType" content="textOnly"/>
 	<ElementType name="bTrait" content="textOnly" dt:type="boolean"/>
 	<ElementType name="Trait" content="eltOnly">
@@ -252,6 +266,11 @@
 		<element type="iDifferentReligionAttitudeChange" minOccurs="0"/>
 		<element type="iDifferentReligionAttitudeDivisor" minOccurs="0"/>
 		<element type="iDifferentReligionAttitudeChangeLimit" minOccurs="0"/>
+		<!-- XANA: 12-08-2026 Keep installed Hated Diplomacy fields optional (ChatGPT) -->
+		<element type="iHateReligionAttitudeChange" minOccurs="0"/>
+		<element type="iHateReligionAttitudeDivisor" minOccurs="0"/>
+		<element type="iHateReligionAttitudeChangeLimit" minOccurs="0"/>
+		<!-- XANA: 12-08-2026 Keep installed Hated Diplomacy fields optional (ChatGPT) -->
 		<element type="iBonusTradeAttitudeDivisor" minOccurs="0"/>
 		<element type="iBonusTradeAttitudeChangeLimit" minOccurs="0"/>
 		<element type="iOpenBordersAttitudeDivisor" minOccurs="0"/>
@@ -264,6 +283,11 @@
 		<element type="iFavoriteCivicAttitudeChange" minOccurs="0"/>
 		<element type="iFavoriteCivicAttitudeDivisor" minOccurs="0"/>
 		<element type="iFavoriteCivicAttitudeChangeLimit"/>
+		<!-- XANA: 12-08-2026 Keep installed Hated Diplomacy fields optional (ChatGPT) -->
+		<element type="iHateCivicAttitudeChange" minOccurs="0"/>
+		<element type="iHateCivicAttitudeDivisor" minOccurs="0"/>
+		<element type="iHateCivicAttitudeChangeLimit" minOccurs="0"/>
+		<!-- XANA: 12-08-2026 Keep installed Hated Diplomacy fields optional (ChatGPT) -->
 		<element type="DemandTributeAttitudeThreshold" minOccurs="0"/>
 		<element type="NoGiveHelpAttitudeThreshold" minOccurs="0"/>
 		<element type="TechRefuseAttitudeThreshold"/>
@@ -289,6 +313,10 @@
 		<element type="iFreedomAppreciation" minOccurs="0"/>
 		<element type="FavoriteCivic"/>
 		<element type="FavoriteReligion"/>
+		<!-- XANA: 12-08-2026 Keep installed Hated Diplomacy fields optional (ChatGPT) -->
+		<element type="HateCivic" minOccurs="0"/>
+		<element type="HateReligion" minOccurs="0"/>
+		<!-- XANA: 12-08-2026 Keep installed Hated Diplomacy fields optional (ChatGPT) -->
 		<element type="Traits"/>
 		<element type="Flavors"/>
 		<element type="ContactRands"/>
