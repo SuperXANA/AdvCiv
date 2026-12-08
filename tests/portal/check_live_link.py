@@ -24,6 +24,9 @@ using std::size_t;
 
 enum PlayerTypes { NO_PLAYER = -1, FIRST, SECOND };
 enum Status { PORTAL_ACTIVE, PORTAL_BLOCKED };
+// <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+enum PortalWorldTypes { NO_PORTALWORLD = -1, WORLD };
+// </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
 struct CvPlot {
     PlayerTypes owner;
     bool mist, enemy;
@@ -75,7 +78,9 @@ struct Global {
 int range(int i, int lo, int hi) { return std::min(hi, std::max(lo, i)); }
 
 struct PortalNetwork {
-    struct Portal { int iX, iY; Status eStatus; PlayerTypes eUser; };
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    struct Portal { int iX, iY; Status eStatus; PlayerTypes eUser; PortalWorldTypes eWorld; };
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     std::vector<Portal> m_portals;
     CvCity const* manager;
     bool m_bSourcePresent, tech;
@@ -90,7 +95,9 @@ struct PortalNetwork {
                 return &m_portals[i];
         return NULL;
     }
-    bool isTradeUnlocked(Portal const&) const { return tech; }
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    bool isTradeUnlocked(Portal const& portal) const { return tech && portal.eWorld != NO_PORTALWORLD; }
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     int getBaseTradeProfit(Portal const&) const { return 300; }
     int countActiveLinks(PlayerTypes) const;
     bool isLinked(CvPlot const&, PlayerTypes) const;
@@ -124,7 +131,9 @@ int main() {
     CvCity other = city;
     other.id = 3;
     PortalNetwork network;
-    PortalNetwork::Portal portal = { 0, 0, PORTAL_ACTIVE, FIRST };
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    PortalNetwork::Portal portal = { 0, 0, PORTAL_ACTIVE, FIRST, WORLD };
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     network.m_portals.push_back(portal);
     network.manager = &city;
     network.m_bSourcePresent = true;
@@ -136,6 +145,14 @@ int main() {
     assert(network.countActiveLinks(FIRST) == 1);
     assert(network.getTradeProfit(city) == 300);
     assert(network.getTradeProfit(other) == 150);
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    network.m_portals[0].eWorld = NO_PORTALWORLD;
+    assert(!network.isLinked(plot, FIRST));
+    assert(network.countActiveLinks(FIRST) == 0);
+    assert(network.getTradeProfit(city) == 0);
+    assert(network.m_portals[0].eStatus == PORTAL_ACTIVE);
+    network.m_portals[0].eWorld = WORLD;
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
     network.m_bSourcePresent = false;
     assert(!network.isLinked(plot, FIRST));

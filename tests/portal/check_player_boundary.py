@@ -20,6 +20,10 @@ def build_check(source):
         """
 enum FeatureTypes { NO_FEATURE = -1, PORTAL_FEATURE };
 enum { PORTAL_ACTIVE = 1 };
+// <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+#include <cstddef>
+struct CvCity;
+// </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
 struct CvPlot {
     bool portal;
     CvPlot() : portal(false) {}
@@ -50,6 +54,10 @@ struct PortalNetwork {
     bool isValidSite(CvPlot const&, bool force) { ++siteChecks; return force; }
     int findPortal(int, int) { ++searches; return 0; }
     void calibrate(Portal&, PlayerTypes player) { lastCalibrated = player; ++calibrations; }
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    CvCity const* getActiveManagingCity(Portal const&, CvPlot const&, PlayerTypes) const { return NULL; }
+    void refreshFeatureAttitude(PlayerTypes, CvPlot const*) const { assert(false); }
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     bool spawnPortal(CvPlot&, PlayerTypes, bool);
     bool recalibrate(CvPlot const&, PlayerTypes);
 };

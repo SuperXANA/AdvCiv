@@ -202,6 +202,11 @@ struct PortalNetwork {
     int findPortal(int, int) const;
     Portal const* getPortal(CvPlot const&) const;
     bool isLinked(CvPlot const&, PlayerTypes) const;
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    bool recalibrate(CvPlot const&, PlayerTypes);
+    PortalWorldTypes nextDestination;
+    void calibrate(Portal& portal, PlayerTypes) { portal.eWorld = nextDestination; }
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     void addPortal(CvPlot const& plot) {
         Portal portal = { PORTAL_DORMANT, plot.owner, true, plot.x, 0, WORLD, 0, 0 };
         updateLink(portal);
@@ -264,7 +269,10 @@ struct PortalNetwork {
     CvCity const* getActiveManagingCity(Portal const& portal, CvPlot const& plot,
             PlayerTypes owner) const {
         static CvCity city = {};
-        return portal.connected && plot.feature == MIST && !plot.blocked &&
+        // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+        return isSourcePresent() && portal.eWorld != NO_PORTALWORLD &&
+                portal.connected && plot.feature == MIST && !plot.blocked &&
+        // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
                 portal.eStatus == PORTAL_ACTIVE && portal.eUser == owner && plot.owner == owner ?
                 &city : NULL;
     }
@@ -357,6 +365,36 @@ void checkArrivals() {
 }
 // </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
 
+// <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+void checkRecalibration() {
+    PortalNetwork network = PortalNetwork();
+    network.reset();
+    network.init();
+    GC.game.finalized = true;
+    CvPlot const& first = GC.map.plots[1];
+    CvPlot const& second = GC.map.plots[2];
+    network.addPortal(first);
+    network.addPortal(second);
+    CvPlayer const& observer = players[FIRST];
+    assert(network.countActiveLinks(SECOND) == 2);
+
+    network.nextDestination = NO_PORTALWORLD;
+    assert(network.recalibrate(first, THIRD));
+    assert(network.countActiveLinks(SECOND) == 1 && observer.targetRefreshes[SECOND] == 0);
+    assert(network.recalibrate(second, THIRD));
+    assert(network.countActiveLinks(SECOND) == 0 && observer.targetRefreshes[SECOND] == 1);
+    assert(network.m_portals[0].eStatus == PORTAL_ACTIVE && network.m_portals[1].eStatus == PORTAL_ACTIVE);
+
+    network.nextDestination = WORLD;
+    assert(network.recalibrate(second, THIRD));
+    assert(network.countActiveLinks(SECOND) == 1 && observer.targetRefreshes[SECOND] == 2);
+    assert(network.recalibrate(first, THIRD));
+    assert(network.countActiveLinks(SECOND) == 2 && observer.targetRefreshes[SECOND] == 2);
+    assert(observer.targetRefreshes[THIRD] == 0 && observer.worstEnemyRefreshes == 0);
+    assert(players[SECOND].tradeRefreshes == 4 && players[THIRD].tradeRefreshes == 0);
+}
+// </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     GC.requireSource = std::strcmp(argv[1], "optional") != 0;
@@ -386,6 +424,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     // </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    if (std::strcmp(argv[1], "recalibration") == 0) {
+        checkRecalibration();
+        return 0;
+    }
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     // <XANA 12-07-2026: ChatGPT check Portal cache refresh side effects>
     CvCity managingCity = { 0 };
     CvCity sharedCity = { 0 };
@@ -534,6 +578,9 @@ def main():
     if signature in code:
         definitions.append(section(code, signature))
     # </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
+    # <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    definitions.append(section(code, 'bool PortalNetwork::recalibrate('))
+    # </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     entry = section(code, 'void PortalNetwork::unitEntered(')
     definitions.append(entry[:entry.index('\n\tint const iPortal')] +
                        '\n\t(void)kUnit; (void)kPlot; ++entries;\n}')
@@ -547,7 +594,9 @@ def main():
                        check=True)
         # <XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>
         # <XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
-        for mode in ('required', 'optional', 'features', 'arrivals'):
+        # <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+        for mode in ('required', 'optional', 'features', 'arrivals', 'recalibration'):
+        # </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
             subprocess.run([str(executable), mode], check=True)
         # </XANA 12-08-2026: ChatGPT recheck Portal links before arrivals>
         # </XANA 12-07-2026: ChatGPT exercise direct Portal feature attitude changes>

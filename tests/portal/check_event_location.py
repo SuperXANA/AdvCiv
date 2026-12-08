@@ -50,6 +50,9 @@ enum EventTriggerTypes { LETTER };
 enum EventTypes { DUMMY_EVENT };
 enum FeatureTypes { NO_FEATURE = -1, MIST, ANOTHER_MIST, FOREST };
 enum Status { PORTAL_ACTIVE, PORTAL_BLOCKED };
+// <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+enum PortalWorldTypes { NO_PORTALWORLD = -1, WORLD };
+// </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
 enum { MIN_INT = INT_MIN, NO_PLOT = -1, NO_TEAM = -1 };
 
 struct CvEventTriggerInfo {
@@ -138,7 +141,9 @@ CvPlayer players[2];
 #define FAssert(condition) assert(condition)
 
 struct PortalNetwork {
-    struct Portal { int iX, iY, iCity; Status eStatus; PlayerTypes eUser; };
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    struct Portal { int iX, iY, iCity; Status eStatus; PlayerTypes eUser; PortalWorldTypes eWorld; };
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     std::vector<Portal> m_portals;
     // <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
     bool sourceAvailable;
@@ -199,7 +204,9 @@ std::vector<PortalNetwork::Portal>& portals = GC.game.network.m_portals;
 CvPlot* targetPlot(int x) { return &GC.getMap().getPlot(x, 0); }
 
 void addPortal(int x, CvCity const& city) {
-    PortalNetwork::Portal p = { x, 0, city.getID(), PORTAL_ACTIVE, city.getOwner() };
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    PortalNetwork::Portal p = { x, 0, city.getID(), PORTAL_ACTIVE, city.getOwner(), WORLD };
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     portals.push_back(p);
 }
 
@@ -359,6 +366,15 @@ int main() {
         city = &cityB;
         assert(!choose(city, &plot, plots) && rngCalls == 0);
     }
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    setup();
+    addPortal(5, cityB);
+    portals[0].eWorld = NO_PORTALWORLD;
+    city = NULL;
+    assert(!choose(city, NULL, plots) && rngCalls == 0);
+    city = &cityB;
+    assert(!choose(city, targetPlot(5), plots) && rngCalls == 0);
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
     return 0;
 }
 '''

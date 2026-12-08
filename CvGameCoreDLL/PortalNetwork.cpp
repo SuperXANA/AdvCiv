@@ -301,6 +301,11 @@ void PortalNetwork::read(FDataStreamBase* pStream)
 		pStream->Read(&kPortal.iTurnCreated);
 		pStream->Read(&iTmp);
 		kPortal.eStatus = (PortalStatusTypes)iTmp;
+		// <XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
+		// Earlier DLLs could save an attitude bonus for a mist that already led nowhere.
+		if (kPortal.eWorld == NO_PORTALWORLD && kPortal.eStatus == PORTAL_ACTIVE)
+			m_bLostDestinationOnLoad = true;
+		// </XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
 		pStream->Read(&iTmp);
 		kPortal.eUser = (PlayerTypes)iTmp;
 		pStream->Read(&kPortal.iCity);
@@ -317,9 +322,11 @@ void PortalNetwork::onAllGameDataRead()
 		m_bLostDestinationOnLoad = false;
 		// A removed XML world can leave saved trade yields behind.
 		updateLinks(false);
+		// <XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
+		if (GC.getGame().isFinalInitialized())
+			refreshAttitudes();
+		// </XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
 	}
-	if (bSourceChanged && GC.getGame().isFinalInitialized())
-		refreshAttitudes();
 }
 // </XANA 12-07-2026: ChatGPT save Portal destinations by XML key>
 
@@ -511,6 +518,9 @@ CvCity const* PortalNetwork::getActiveManagingCity(Portal const& kPortal,
 	// <XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
 	if (!isSourcePresent() || ePlayer == NO_PLAYER || kPortal.eStatus != PORTAL_ACTIVE ||
 	// </XANA 12-07-2026: ChatGPT suspend Portal Mist when the source disappears>
+			// <XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
+			kPortal.eWorld == NO_PORTALWORLD ||
+			// </XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
 		kPortal.eUser != ePlayer || kPlot.getOwner() != ePlayer ||
 		!kPlot.isPortal() || kPlot.getPlotGroup(ePlayer) == NULL)
 	{
@@ -711,9 +721,17 @@ bool PortalNetwork::recalibrate(CvPlot const& kPlot, PlayerTypes eCalibrateFor)
 	int const iPortal = findPortal(kPlot.getX(), kPlot.getY());
 	if (iPortal < 0)
 		return false;
-	calibrate(m_portals[iPortal], eCalibrateFor);
-	if (m_portals[iPortal].eStatus == PORTAL_ACTIVE)
-		GET_PLAYER(m_portals[iPortal].eUser).updateTradeRoutes();
+	// <XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
+	Portal& kPortal = m_portals[iPortal];
+	PlayerTypes const eUser = kPortal.eUser;
+	bool const bWasLinked = (getActiveManagingCity(kPortal, kPlot, eUser) != NULL);
+	calibrate(kPortal, eCalibrateFor);
+	bool const bIsLinked = (getActiveManagingCity(kPortal, kPlot, eUser) != NULL);
+	if (kPortal.eStatus == PORTAL_ACTIVE)
+		GET_PLAYER(eUser).updateTradeRoutes();
+	if (bWasLinked != bIsLinked)
+		refreshFeatureAttitude(eUser, bIsLinked ? &kPlot : NULL);
+	// </XANA 12-08-2026: ChatGPT exclude mists without a destination from live links>
 	return true;
 }
 

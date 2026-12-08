@@ -268,13 +268,46 @@ void checkMissingKeys() {
     assert(loaded.m_bLostDestinationOnLoad);
     GC.finalInitialized = true;
     loaded.onAllGameDataRead();
-    assert(!loaded.m_bLostDestinationOnLoad && tradeRefreshes == 1 && attitudeRefreshes == 0);
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    assert(!loaded.m_bLostDestinationOnLoad && tradeRefreshes == 1 && attitudeRefreshes == 1);
     loaded.onAllGameDataRead();
-    assert(tradeRefreshes == 1 && attitudeRefreshes == 0);
+    assert(tradeRefreshes == 1 && attitudeRefreshes == 1);
     sourceAvailable = false;
     loaded.onAllGameDataRead();
-    assert(!loaded.isSourcePresent() && tradeRefreshes == 2 && attitudeRefreshes == 1);
+    assert(!loaded.isSourcePresent() && tradeRefreshes == 2 && attitudeRefreshes == 2);
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
 }
+
+// <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+void checkSavedBlankWorld() {
+    GC.finalInitialized = true;
+    sourceAvailable = true;
+    PortalNetwork::Portal const portal = makePortal(NO_PORTALWORLD, -1, 0);
+    for (uint version = 0; version <= 1; ++version) {
+        FDataStreamBase stream;
+        writeFixtureHeader(stream, version, 1);
+        stream.Write(portal.iX);
+        stream.Write(portal.iY);
+        if (version == 0) {
+            stream.Write(static_cast<int>(portal.eWorld));
+            stream.Write(portal.iRemoteCity);
+        } else {
+            stream.WriteString("");
+            stream.WriteString("");
+        }
+        writeRecordTail(stream, portal);
+        PortalNetwork loaded;
+        loadAndCheckTail(stream, loaded, 1);
+        assert(loaded.getPortalAt(0).eWorld == NO_PORTALWORLD);
+        assert(loaded.m_bLostDestinationOnLoad);
+        int const priorRefreshes = attitudeRefreshes;
+        loaded.onAllGameDataRead();
+        assert(!loaded.m_bLostDestinationOnLoad && attitudeRefreshes == priorRefreshes + 1);
+        loaded.onAllGameDataRead();
+        assert(attitudeRefreshes == priorRefreshes + 1);
+    }
+}
+// </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
 
 void checkForeignWorldKey() {
     PortalNetwork::Portal const portal = makePortal(NO_PORTALWORLD, -1, 0);
@@ -314,6 +347,9 @@ int main(int argc, char** argv) {
     checkCityKey();
     checkForeignWorldKey();
     checkMissingKeys();
+    // <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+    checkSavedBlankWorld();
+    // </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
 #endif
     return 0;
 }
@@ -376,7 +412,9 @@ def main():
         for mode in ('ordinary', 'reorder'):
             subprocess.run([str(candidate), mode], check=True)
         print('PASS: legacy, keyed, reordered, foreign and missing destinations with the following stream data intact')
-        print('PASS: a missing world refreshes cached trade on load while source changes also refresh attitudes')
+        # <XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
+        print('PASS: removed and previously blank destinations refresh cached trade and attitudes on load')
+        # </XANA 12-08-2026: ChatGPT exercise missing Portal Mist destinations>
         if args.negative_control:
             original = build_fixture(directory, args.compiler, args.negative_control)
             subprocess.run([str(original), 'ordinary'], check=True)
