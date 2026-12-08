@@ -7,6 +7,16 @@ available when generation is unavailable or still in progress. The test
 producer covers unparameterized AI greetings and a small set of generic
 follow-up lines in single-player only.
 
+The request includes the selected authored line and, when available, up to six
+localized voice examples from the mod's `CIV4DiplomacyInfos.xml` responses.
+Examples must match the AI speaker's civilization and leader, its attitude
+toward the recipient, and its relative power. A dimension with no enabled
+entries is unrestricted. Speaker-specific responses take priority over
+civilization-specific ones. Generic follow-ups can borrow a matching named
+greeting for style, but the model is asked to paraphrase only the current line.
+Empty or untranslated samples are skipped. Leaders without authored voice
+examples still use the existing paraphrase and XML fallback paths.
+
 ## Local or LAN server
 
 1. Start an OpenAI-compatible server that serves

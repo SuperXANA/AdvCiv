@@ -31,6 +31,7 @@ int main()
 	assert(written > 0 && written == static_cast<int>(strlen(body)));
 	assert(strstr(body, "\"model\":\"model/\\\"two\\\"\"") != NULL);
 	assert(strstr(body, "\"role\":\"system\"") != NULL);
+	assert(strstr(body, "Use any voice examples only for diction and tone") != NULL);
 	assert(strstr(body, "\"role\":\"user\",\"content\":\"A \\\\\\u0009\\u000d\\u000a\\u0001 \xC3\xA9\"") != NULL);
 	assert(strstr(body, "\"stream\":false,\"max_tokens\":128") != NULL);
 	assert(LlmDiploJson::buildRequest(model, prompt, body, written + 1) == written);
@@ -38,6 +39,9 @@ int main()
 	assert(LlmDiploJson::buildRequest(model, "\xED\xA0\x80", body, sizeof(body)) == 0);
 	assert(LlmDiploJson::buildRequest("", prompt, body, sizeof(body)) == 0);
 	assert(LlmDiploJson::buildRequest(model, NULL, body, sizeof(body)) == 0);
+	assert(LlmDiploJson::buildRequest(model,
+		"Authored line: Hello.\nVoice examples (style only):\n- Bonsoir, \"ma ch\xC3\xA9rie\"!", body, sizeof(body)) > 0);
+	assert(strstr(body, "Authored line: Hello.\\u000aVoice examples (style only):\\u000a- Bonsoir, \\\"ma ch\xC3\xA9rie\\\"!") != NULL);
 
 	char text[64];
 	const char* const expected = "\"Peace\" \xC3\xA0 \xE2\x82\xAC \xF0\x9F\x91\x8B!";

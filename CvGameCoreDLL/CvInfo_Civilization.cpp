@@ -1578,7 +1578,7 @@ std::string CvDiplomacyInfo::getDynamicDiplomacyTextForPlayers(int iPlayer, int 
 void CvDiplomacyInfo::queueDynamicDiplomacyText(int iPlayer, int iOtherPlayer, char const* szAuthoredKey) const
 {
 	LlmDiploProducer::queue(static_cast<PlayerTypes>(iPlayer), static_cast<PlayerTypes>(iOtherPlayer),
-		(DiploCommentTypes)GC.getInfoTypeForString(getType()), getType(), szAuthoredKey);
+		(DiploCommentTypes)GC.getInfoTypeForString(getType()), *this, szAuthoredKey);
 }
 // XANA: 05-23-2026 LLM Text Diplomacy Generation
 

@@ -20,7 +20,9 @@ bounded mailbox and request storage, duplicates, cancellation and main-thread
 imports. Python checks parse the Python 2 source using `lib2to3` and exercise its
 actual display method against API stubs. The runner also checks endpoint naming
 and private address boundaries, OpenAI request JSON encoding, and bounded
-response decoding as C++03.
+response decoding as C++03. The prompt voice fixture compiles the production
+sample builder with XML-shaped rows and a stand-in localizer, including all
+four filter dimensions, sample priority, UTF-8, and request size limits.
 
 These are standalone behavioral checks. They do not establish MSVC 7.1 ABI,
 engine allocator compatibility, in-game behavior or multiplayer lockstep. ASan

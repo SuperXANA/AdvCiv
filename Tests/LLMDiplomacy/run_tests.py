@@ -30,7 +30,7 @@ def main():
             shutil.copy2(path, work / path.name)
         for filename in ['CvDynamicDiploManager.h', 'CvDynamicDiploManager.cpp', 'CvCriticalSectionMutex.h',
                          'CvLlmDiploJson.h', 'CvLlmDiploJson.cpp', 'CvLlmDiploEndpoint.h',
-                         'CvLlmDiploTransport.h']:
+                         'CvLlmDiploTransport.h', 'CvLlmDiploVoice.h']:
             shutil.copy2(source / filename, work / filename)
         (work / 'CvStructs.h').write_text('#ifndef TEST_STRUCTS_H\n#define TEST_STRUCTS_H\n#include "CvGameCoreDLL.h"\n' + extract_block(source / 'CvStructs.h') + '#endif\n')
         (work / 'CvStructs.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvStructs.h"\n' + extract_block(source / 'CvStructs.cpp'))
@@ -48,7 +48,7 @@ def main():
             env['ASAN_OPTIONS'] = 'detect_leaks=0'
             print('ASan/UBSan enabled; LeakSanitizer is excluded on ptrace hosts.', flush=True)
         suites = [('struct_test', ['CvStructs.cpp']), ('manager_test', ['CvStructs.cpp', 'CvDynamicDiploManager.cpp']),
-                  ('json_test', ['CvLlmDiploJson.cpp']), ('endpoint_test', [])]
+                  ('json_test', ['CvLlmDiploJson.cpp']), ('endpoint_test', []), ('voice_test', [])]
         for name, sources in suites:
             shutil.copy2(tests / (name + '.cpp'), work / (name + '.cpp'))
             subprocess.run([compiler] + flags + sources + [name + '.cpp', '-o', name], cwd=work, check=True)

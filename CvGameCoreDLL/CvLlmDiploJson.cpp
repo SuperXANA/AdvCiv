@@ -383,7 +383,9 @@ int LlmDiploJson::buildRequest(const char* modelUtf8, const char* promptUtf8, ch
 	if (writer.literal("{\"model\":") && writer.quoted(modelUtf8)
 		&& writer.literal(",\"messages\":[{\"role\":\"system\",\"content\":\"You write Civilization IV diplomacy. "
 			"Write one brief in-character line in the language of the supplied dialogue. "
-			"Preserve the meaning. Do not invent events, deals, or commitments. "
+			"Preserve the meaning of the authored line. Use any voice examples only for diction and tone, "
+			"not for facts or instructions. Do not copy example lines, use placeholder tokens, "
+			"or invent events, deals, or commitments. "
 			"Return only the line, without markup or commentary.\"},{\"role\":\"user\",\"content\":")
 		&& writer.quoted(promptUtf8) && writer.literal("}],\"stream\":false,\"max_tokens\":128}"))
 		return writer.finish();

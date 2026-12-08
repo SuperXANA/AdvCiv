@@ -1,6 +1,7 @@
 #include "CvGameCoreDLL.h"
 #include "CvLlmDiploProducer.h"
 #include "CvLlmDiploTransport.h"
+#include "CvLlmDiploVoice.h"
 #include "CvDynamicDiploManager.h"
 #include "CvGame.h"
 #include "CvPlayerAI.h"
@@ -8,6 +9,8 @@
 
 namespace
 {
+	char const GREETINGS_CUE[] = "AI_DIPLOCOMMENT_GREETINGS";
+
 	// One flight at a time. The main thread owns the slot before launch and after
 	// the thread handle signals. Nothing in this slot uses the game's allocator.
 	struct Request
@@ -63,7 +66,7 @@ namespace
 	{
 		// The probe rewrites flavor only. Never reuse prose for an offer, a
 		// declaration or other event whose arguments or facts may have changed.
-		return szType != NULL && (strcmp(szType, "AI_DIPLOCOMMENT_GREETINGS") == 0
+		return szType != NULL && (strcmp(szType, GREETINGS_CUE) == 0
 			|| strcmp(szType, "AI_DIPLOCOMMENT_WELL") == 0
 			|| strcmp(szType, "AI_DIPLOCOMMENT_SOMETHING_ELSE") == 0);
 	}
@@ -78,6 +81,33 @@ namespace
 			return DIPLOMACYPOWER_WEAKER;
 		return DIPLOMACYPOWER_EQUAL;
 	}
+
+	bool toUtf8(CvWString const& szText, char* szUtf8, int iCapacity)
+	{
+		szUtf8[0] = '\0';
+		return WideCharToMultiByte(CP_UTF8, 0, szText.c_str(), -1, szUtf8,
+			iCapacity, NULL, NULL) > 1;
+	}
+
+	struct LocalizeDialogue
+	{
+		static bool lookup(char const* szKey, CvWString& szText)
+		{
+			if (szKey == NULL || *szKey == '\0')
+				return false;
+			CvWString const szWideKey(szKey);
+			// Samples can contain parameters for which we have no arguments.
+			// Read the localized template without running argument substitution.
+			szText = gDLL->getObjectText(szWideKey, 0, true);
+			return szText.compare(szWideKey.c_str()) != 0 && szText.find_first_not_of(L" \t\r\n") != CvWString::npos;
+		}
+
+		bool operator()(char const* szKey, char* szUtf8, int iCapacity) const
+		{
+			CvWString szText;
+			return lookup(szKey, szText) && toUtf8(szText, szUtf8, iCapacity);
+		}
+	};
 
 	bool canDisplay(Request const& kRequest)
 	{
@@ -96,10 +126,12 @@ namespace
 }
 
 void LlmDiploProducer::queue(PlayerTypes eSpeaker, PlayerTypes eRecipient, DiploCommentTypes eComment,
-	char const* szCommentType, char const* szAuthoredKey)
+	CvDiplomacyInfo const& kCue, char const* szAuthoredKey)
 {
+	char const* const szCommentType = kCue.getType();
 	if (g_hWorker != NULL || !isReusableComment(szCommentType) || szAuthoredKey == NULL
-		|| *szAuthoredKey == '\0' || !GC.getDefineBOOL("LLM_DIPLOMACY_ENABLED"))
+		|| *szAuthoredKey == '\0' || !GC.getDefineBOOL("LLM_DIPLOMACY_ENABLED")
+		|| eComment < 0 || eComment >= GC.getNumDiplomacyInfos())
 		return;
 	CvGame const& kGame = GC.getGame();
 	if (kGame.isNetworkMultiPlayer() || kGame.isHotSeat() || kGame.isPbem() || eRecipient != kGame.getActivePlayer()
@@ -115,20 +147,44 @@ void LlmDiploProducer::queue(PlayerTypes eSpeaker, PlayerTypes eRecipient, Diplo
 		|| !readEndpoint(g_kRequest.endpoint))
 		return;
 
-	CvWString const szAuthored = gDLL->getText(CvWString(szAuthoredKey));
-	if (szAuthored.empty())
+	CivilizationTypes const eCiv = kSpeaker.getCivilizationType();
+	CivilizationTypes const eRecipientCiv = kRecipient.getCivilizationType();
+	LeaderHeadTypes const eLeader = kSpeaker.getLeaderType();
+	AttitudeTypes const eAttitude = kSpeaker.AI_getAttitude(eRecipient);
+	DiplomacyPowerTypes const ePower = relativePower(kSpeaker, kRecipient);
+	LlmDiploVoice::Context const kContext = { eCiv, eLeader, eAttitude, ePower,
+		GC.getNumCivilizationInfos(), GC.getNumLeaderHeadInfos(), NUM_ATTITUDE_TYPES, NUM_DIPLOMACYPOWER_TYPES };
+	if (eCiv < 0 || eCiv >= kContext.iCivilizations || eRecipientCiv < 0 || eRecipientCiv >= kContext.iCivilizations
+		|| eLeader < 0 || eLeader >= kContext.iLeaders || eAttitude < 0 || eAttitude >= kContext.iAttitudes)
+		return;
+	CvWString szAuthored;
+	if (!LocalizeDialogue::lookup(szAuthoredKey, szAuthored))
 		return;
 	// Use only predefined game identities, never player-entered names or chat.
 	CvWString szPrompt;
 	szPrompt.Format(L"Speaker: %ls of %ls. Recipient civilization: %ls.\n"
 		L"Conversation cue: %ls.\nAuthored line (paraphrase this in the same language): %ls",
-		GC.getLeaderHeadInfo(kSpeaker.getLeaderType()).getDescription(),
-		GC.getCivilizationInfo(kSpeaker.getCivilizationType()).getDescription(),
-		GC.getCivilizationInfo(kRecipient.getCivilizationType()).getDescription(),
+		GC.getLeaderHeadInfo(eLeader).getDescription(),
+		GC.getCivilizationInfo(eCiv).getDescription(),
+		GC.getCivilizationInfo(eRecipientCiv).getDescription(),
 		CvWString(szCommentType).c_str(), szAuthored.c_str());
-	if (WideCharToMultiByte(CP_UTF8, 0, szPrompt.c_str(), -1, g_kRequest.szPrompt,
-		static_cast<int>(sizeof(g_kRequest.szPrompt)), NULL, NULL) <= 1)
+	if (!toUtf8(szPrompt, g_kRequest.szPrompt, sizeof(g_kRequest.szPrompt)))
 		return;
+	// XANA: 12-08-2026 Add authored diplomacy voice to LLM prompts (ChatGPT)
+	// Resolve game XML and localization here. WinINet owns only the bytes.
+	CvDiplomacyInfo const* pGreeting = NULL;
+	if (strcmp(szCommentType, GREETINGS_CUE) != 0)
+	{
+		int const iGreeting = GC.getInfoTypeForString(GREETINGS_CUE, true);
+		if (iGreeting >= 0 && iGreeting < GC.getNumDiplomacyInfos())
+			pGreeting = &GC.getDiplomacyInfo(iGreeting);
+	}
+	char szAuthoredUtf8[LlmDiploVoice::Examples::MAX_EXAMPLE_BYTES + 1];
+	bool const bShortAuthored = toUtf8(szAuthored, szAuthoredUtf8, sizeof(szAuthoredUtf8));
+	LlmDiploVoice::Examples kExamples(g_kRequest.szPrompt, sizeof(g_kRequest.szPrompt),
+		bShortAuthored ? szAuthoredUtf8 : NULL);
+	LlmDiploVoice::appendVoiceExamples(kCue, pGreeting, kContext, LocalizeDialogue(), kExamples);
+	// XANA: 12-08-2026 Add authored diplomacy voice to LLM prompts (ChatGPT)
 
 	int const iGroup = kManager.getAvailableResponseGroupID(eSpeaker, eComment);
 	if (iGroup < 0)
@@ -138,10 +194,10 @@ void LlmDiploProducer::queue(PlayerTypes eSpeaker, PlayerTypes eRecipient, Diplo
 	DynamicResponseFilter& kFilter = kPrompt.createLimits();
 	kFilter.eRecipient = eRecipient;
 	kFilter.iGameTurn = kGame.getGameTurn();
-	kFilter.setCivilizationTypeEnabled(kSpeaker.getCivilizationType());
-	kFilter.setLeaderHeadTypeEnabled(kSpeaker.getLeaderType());
-	kFilter.setAttitudeTypeEnabled(kSpeaker.AI_getAttitude(eRecipient));
-	kFilter.setDiplomacyPowerTypeEnabled(relativePower(kSpeaker, kRecipient));
+	kFilter.setCivilizationTypeEnabled(eCiv);
+	kFilter.setLeaderHeadTypeEnabled(eLeader);
+	kFilter.setAttitudeTypeEnabled(eAttitude);
+	kFilter.setDiplomacyPowerTypeEnabled(ePower);
 	if (!kManager.registerPrompt(kPrompt))
 	{
 		kManager.cancelPrompt(ulSession, eSpeaker, eComment, iGroup);
