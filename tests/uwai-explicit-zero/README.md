@@ -4,6 +4,10 @@ This patch targets `UWAIWeightsDraft-ChatGPT` at `5fb0da33c9fb3a9fa51c39aea7042f
 
 ## XML contract
 
+<!-- XANA: 12-08-2026 Keep the installed UWAI leader roster compatible with AdvCiv -->
+The installed leader registry uses AdvCiv 1.14's stock roster. The staged MLPCiv roster and schema go with MLPCiv's matching civilization and trait data. [Staged leader roster](../../XML/Civilizations/CIV4LeaderHeadInfos.xml) · [Staged XDR schema](../../XML/Civilizations/CIV4CivilizationsSchema.xml)
+<!-- XANA: 12-08-2026 Keep the installed UWAI leader roster compatible with AdvCiv -->
+
 Use the new optional `WarAspectWeightOverrides` container for an exact weight. It uses the same `WarAspectWeightModifier` rows as the legacy container. In a real `LeaderHeadInfo`, place it after `WarAspectWeightModifiers` if present and before `DiplomacyIntroMusicPeace`.
 
 ```xml

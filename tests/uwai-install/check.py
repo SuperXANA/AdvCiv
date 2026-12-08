@@ -9,10 +9,17 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[2]
 loader = (root / 'CvGameCoreDLL/CvXMLLoadUtilitySet.cpp').read_text()
-pattern = r'LoadGlobalClassInfo\(GC\.m_paWarUtilityAspectAIInfo,\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"'
-calls = list(re.finditer(pattern, loader))
-assert len(calls) == 1
-call = calls[0]
+
+# XANA: 12-08-2026 Check the installed UWAI leader roster
+def load_call(info):
+    pattern = rf'LoadGlobalClassInfo\(GC\.{info},\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"'
+    calls = list(re.finditer(pattern, loader))
+    assert len(calls) == 1, info
+    return calls[0]
+
+
+call = load_call('m_paWarUtilityAspectAIInfo')
+# XANA: 12-08-2026 Check the installed UWAI leader roster
 file_root, directory, xpath = call.groups()
 leader = loader.index('LoadGlobalClassInfo(GC.m_paLeaderHeadInfo,')
 assert call.start() < leader, 'Aspect type IDs/count must exist before leader XML/cache reads'
@@ -44,3 +51,28 @@ keys = re.findall(r'getInfoTypeForString\("(WARUTILITYASPECTAI_[^"]+)"\)', aspec
 assert len(keys) == 29 and set(keys) == set(types)
 assert not (root / 'Assets/XML/GameInfos/CIV4WarUtilityAspectAIInfos.xml').exists()
 print('PASS: actual loader path/order, colocated XDR schema and all 29 aspect keys/defaults')
+
+# XANA: 12-08-2026 Check the installed UWAI leader roster
+leader_root, leader_dir, leader_xpath = load_call('m_paLeaderHeadInfo').groups()
+civ_root, civ_dir, civ_xpath = load_call('m_paCivilizationInfo').groups()
+leader_path = root / 'Assets/XML' / leader_dir / (leader_root + '.xml')
+civ_path = root / 'Assets/XML' / civ_dir / (civ_root + '.xml')
+
+leader_doc = ET.parse(leader_path).getroot()
+leader_records = './/' + '/'.join('{*}' + tag for tag in leader_xpath.split('/')[1:])
+leader_types = [row.findtext('{*}Type') for row in leader_doc.findall(leader_records)]
+assert leader_types and None not in leader_types
+assert len(leader_types) == len(set(leader_types))
+
+civ_doc = ET.parse(civ_path).getroot()
+civ_records = './/' + '/'.join('{*}' + tag for tag in civ_xpath.split('/')[1:])
+referenced_types = {
+    row.findtext('{*}LeaderName')
+    for civ in civ_doc.findall(civ_records)
+    for row in civ.findall('{*}Leaders/{*}Leader')
+}
+assert referenced_types and None not in referenced_types
+missing = referenced_types.difference(leader_types)
+assert not missing, f'{len(missing)} missing installed leaders: {", ".join(sorted(missing))}'
+print(f'PASS: {len(leader_types)} installed leaders resolve all {len(referenced_types)} civilization references')
+# XANA: 12-08-2026 Check the installed UWAI leader roster
