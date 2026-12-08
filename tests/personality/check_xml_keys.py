@@ -9,6 +9,9 @@ import tempfile
 
 STUBS = r'''
 #include <cassert>
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+#include <cstdarg>
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,6 +33,18 @@ struct CvString : std::string
 	CvString(char const* text = "") : std::string(text) {}
 	CvString& operator=(char const* text) { assign(text); return *this; }
 	char const* GetCString() const { return c_str(); }
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	operator char const*() const { return c_str(); }
+	static CvString format(char const* pattern, ...)
+	{
+		char text[1024];
+		va_list args;
+		va_start(args, pattern);
+		std::vsnprintf(text, sizeof(text), pattern, args);
+		va_end(args);
+		return CvString(text);
+	}
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 };
 
 struct Node
@@ -81,6 +96,9 @@ struct XmlInterface
 	int GetNumChildren(FXml* xml) { return static_cast<int>(xml->current->children.size()); }
 	bool IsLastLocatedNodeCommentNode(FXml* xml) { return xml->current->name == "#comment"; }
 };
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+typedef XmlInterface CvDLLXmlIFaceBase;
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 struct Dll
 {
 	XmlInterface iface;
@@ -128,7 +146,10 @@ struct Globals
 			if (leaders[i].type && std::strcmp(type, leaders[i].type) == 0) return i;
 		return -1;
 	}
-	CvString getCurrentXMLFile() const { return CvString("CIV4LeaderHeadInfos.xml"); }
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	CvString currentFile;
+	CvString getCurrentXMLFile() const { return currentFile; }
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 } GC;
 
 struct CvXMLLoadUtility
@@ -139,8 +160,15 @@ struct CvXMLLoadUtility
 	bool SkipToNextVal();
 	static int getGlobalEnumFromString(TCHAR const* szType);
 	static int errors;
-	static void handleUnknownTypeString(TCHAR const*) { ++errors; }
-	static void reportError(char const*) { ++errors; }
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	static void handleUnknownTypeString(TCHAR const* type)
+	{
+		if (*type != '\0' && std::strcmp(type, "NONE") != 0)
+			++errors;
+	}
+	static std::string lastError;
+	static void reportError(char const* message) { ++errors; lastError = message; }
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 	bool GetChildXmlVal(char* value)
 	{
 		if (!dll.iface.SetToChild(m_pFXml)) return false;
@@ -155,7 +183,30 @@ struct CvXMLLoadUtility
 		return true;
 	}
 	bool GetNextXmlVal(char*) { return false; }
-	void GetChildXmlValByName(CvString&, char const*, char const*) { assert(m_pFXml->parents.empty()); }
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	bool GetChildXmlValByName(CvString& value, char const* name, char const* fallback)
+	{
+		if (!dll.iface.SetToChildByTagName(m_pFXml, name))
+		{
+			value = fallback == NULL ? "" : fallback;
+			return false;
+		}
+		value = m_pFXml->current->value.c_str();
+		dll.iface.SetToParent(m_pFXml);
+		return true;
+	}
+	bool GetChildXmlValByName(int* value, char const* name, int fallback)
+	{
+		if (!dll.iface.SetToChildByTagName(m_pFXml, name))
+		{
+			*value = fallback;
+			return false;
+		}
+		*value = std::atoi(m_pFXml->current->value.c_str());
+		dll.iface.SetToParent(m_pFXml);
+		return true;
+	}
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 	void SetInfoIDFromChildXmlVal(int&, char const*) { assert(m_pFXml->parents.empty()); }
 	void SetVariableListTagPair(bool**, char const*, int) { assert(m_pFXml->parents.empty()); }
 	void SetVariableListTagPairForAudioScripts(int**, char const*, int = 0) { assert(m_pFXml->parents.empty()); }
@@ -167,6 +218,9 @@ struct CvXMLLoadUtility
 // XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 };
 int CvXMLLoadUtility::errors = 0;
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+std::string CvXMLLoadUtility::lastError;
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 // The Win32 build does not need separate storage for this constant, but GCC's pair does.
 int const CvXMLLoadUtility::XMLTagPairIteratorBase::iNO_KEY;
 
@@ -185,6 +239,10 @@ struct CvLeaderHeadInfo : Base
 	int *m_piDiploWarIntroMusicScriptIds, *m_piDiploWarMusicScriptIds;
 	std::vector<std::pair<LeaderPersonalityTypes,int> > m_aeiPersonalities;
 	std::vector<std::pair<LeaderHeadTypes,int> > m_aeiRandomPersonalityLeaders;
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	std::vector<std::pair<CvString,int> > m_asziRandomPersonalityLeaders;
+	CvString m_szRandomPersonalityLeadersFile;
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 	bool isDefaultsType() const { return m_szType == "LEADER_DEFAULTS"; }
 	bool read(CvXMLLoadUtility* pXML);
 	bool readPass2(CvXMLLoadUtility* pXML);
@@ -196,7 +254,10 @@ CASES = r'''
 void add(Node& list, char const* tag, char const* key, char const* weight)
 {
 	Node entry(tag);
-	entry.children.push_back(Node("key", key));
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	char const* keyTag = std::strcmp(tag, "RandomPersonalityLeader") == 0 ? "LeaderType" : "key";
+	entry.children.push_back(Node(keyTag, key));
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 	entry.children.push_back(Node("iWeight", weight));
 	list.children.push_back(entry);
 }
@@ -237,6 +298,68 @@ int checkContactArrays(std::string const& scenario)
 }
 // XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+int checkModularLeaders(std::string const& scenario)
+{
+	Node original("LeaderHeadInfo"), replacement("LeaderHeadInfo"), personalities("Personalities");
+	add(personalities, "Personality", "LEADERPERSONALITY_ALEXANDER", "1");
+	original.children.push_back(personalities);
+	replacement.children.push_back(personalities);
+
+	Node oldLeaders("RandomPersonalityLeaders"), newLeaders("RandomPersonalityLeaders");
+	char const* szOldLeader = "LEADER_ALEXANDER";
+	if (scenario == "module-wrong")
+		szOldLeader = "TRAIT_AGGRESSIVE";
+	else if (scenario == "module-unknown")
+		szOldLeader = "LEADER_REMOVED";
+	add(oldLeaders, "RandomPersonalityLeader", szOldLeader, "8");
+	original.children.push_back(oldLeaders);
+
+	bool const bUnrestricted = scenario == "module-omitted" || scenario == "module-empty";
+	if (!bUnrestricted)
+	{
+		newLeaders.children.push_back(Node("#comment"));
+		if (scenario == "module-final-invalid")
+			add(newLeaders, "RandomPersonalityLeader", "TRAIT_AGGRESSIVE", "8");
+		add(newLeaders, "RandomPersonalityLeader", "NONE", "1");
+		add(newLeaders, "RandomPersonalityLeader", "LEADER_ALEXANDER", "0");
+		add(newLeaders, "RandomPersonalityLeader", "LEADER_PERICLES", "3");
+	}
+	if (scenario != "module-omitted")
+		replacement.children.push_back(newLeaders);
+
+	FXml originalXml(original), replacementXml(replacement);
+	CvXMLLoadUtility originalReader(&originalXml), replacementReader(&replacementXml);
+	CvLeaderHeadInfo originalInfo, finalInfo;
+	// Register the original and its replacement before Pericles becomes known.
+	GC.leaders[PERICLES].type = NULL;
+	GC.currentFile = "CIV4LeaderHeadInfos.xml";
+	assert(originalInfo.read(&originalReader));
+	GC.currentFile = "Newest_CIV4LeaderHeadInfos.xml";
+	assert(finalInfo.read(&replacementReader));
+	assert(CvXMLLoadUtility::errors == 0);
+
+	// Pass two dispatches both records to the final object by their shared Type.
+	GC.leaders[PERICLES].type = "LEADER_PERICLES";
+	GC.currentFile = "CIV4LeaderHeadInfos.xml";
+	assert(finalInfo.readPass2(&originalReader));
+	GC.currentFile = "Newest_CIV4LeaderHeadInfos.xml";
+	assert(finalInfo.readPass2(&replacementReader));
+	assert(originalXml.current == &original && originalXml.parents.empty());
+	assert(replacementXml.current == &replacement && replacementXml.parents.empty());
+
+	int const iErrors = scenario == "module-final-invalid" ? 1 : 0;
+	assert(CvXMLLoadUtility::errors == iErrors);
+	if (iErrors > 0)
+		assert(CvXMLLoadUtility::lastError.find("Newest_CIV4LeaderHeadInfos.xml") != std::string::npos);
+	assert(finalInfo.m_aeiRandomPersonalityLeaders.size() == (bUnrestricted ? 0 : 1));
+	if (!bUnrestricted)
+		assert(finalInfo.m_aeiRandomPersonalityLeaders.front() == std::make_pair(PERICLES, 3));
+	std::cout << "Personality XML module case passed: " << scenario << std::endl;
+	return 0;
+}
+// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+
 int main(int argc, char** argv)
 {
 	std::string scenario = argc > 1 ? argv[1] : "valid";
@@ -244,6 +367,10 @@ int main(int argc, char** argv)
 	if (scenario.compare(0, 8, "contact-") == 0)
 		return checkContactArrays(scenario);
 	// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+	if (scenario.compare(0, 7, "module-") == 0)
+		return checkModularLeaders(scenario);
+	// XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 	bool const bWrongOnly = scenario == "fallback" || scenario == "recovery";
 	Node root("LeaderHeadInfo"), p("Personalities"), l("RandomPersonalityLeaders");
 	if (scenario != "valid" && scenario != "empty")
@@ -308,6 +435,10 @@ def main():
     cases = ("valid", "trait", "global", "fallback", "recovery", "empty",
              "contact-empty", "contact-delay", "contact-both")
     # XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
+    # XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+    cases += ("module-wrong", "module-unknown", "module-omitted", "module-empty",
+              "module-final-invalid")
+    # XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, default=Path(__file__).resolve().parents[2] / "CvGameCoreDLL")
     parser.add_argument("--case", choices=("all",) + cases, default="all")

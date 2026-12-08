@@ -1267,42 +1267,72 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarIntroMusicScriptIds, "DiplomacyIntroMusicWar", GC.getNumEraInfos());
 	pXML->SetVariableListTagPairForAudioScripts(&m_piDiploWarMusicScriptIds, "DiplomacyMusicWar", GC.getNumEraInfos());
 
+	// XANA: 12-08-2026 Stage the winning random personality leader list (ChatGPT)
+	// Keep this record's raw keys until forward references can be resolved.
+	// An omitted or empty list leaves Random Personalities unrestricted.
+	m_aeiRandomPersonalityLeaders.clear();
+	m_asziRandomPersonalityLeaders.clear();
+	FXml* pNode = pXML->GetXML();
+	CvDLLXmlIFaceBase& kXML = *gDLL->getXMLIFace();
+	if (kXML.SetToChildByTagName(pNode, "RandomPersonalityLeaders"))
+	{
+		if (kXML.SetToChild(pNode))
+		{
+			while (pXML->SkipToNextVal())
+			{
+				CvString szLeader;
+				int iWeight = 0;
+				if (pXML->GetChildXmlValByName(szLeader, "LeaderType", "") &&
+					pXML->GetChildXmlValByName(&iWeight, "iWeight", 0))
+				{
+					m_asziRandomPersonalityLeaders.push_back(std::make_pair(szLeader, iWeight));
+				}
+				if (!kXML.NextSibling(pNode))
+					break;
+			}
+			kXML.SetToParent(pNode);
+		}
+		kXML.SetToParent(pNode);
+	}
+	if (!m_asziRandomPersonalityLeaders.empty())
+		m_szRandomPersonalityLeadersFile = GC.getCurrentXMLFile();
+	// XANA: 12-08-2026 Stage the winning random personality leader list (ChatGPT)
 	return true;
 }
 
 /*	mlp.personality: The leaders listed here can be defined further down in
 	the XML file, so this can't happen in the first pass. */
-bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility* pXML)
+// XANA: 12-08-2026 Resolve random personality leaders once after registration (ChatGPT)
+bool CvLeaderHeadInfo::readPass2(CvXMLLoadUtility*)
 {
-	std::vector<std::pair<LeaderHeadTypes,int> > aeiLeaders;
+	// The loader can revisit this final object through multiple XML records.
+	// Resolve its staged list on the first visit only.
+	for (size_t i = 0; i < m_asziRandomPersonalityLeaders.size(); i++)
 	{
-		CvXMLLoadUtility::XMLTagPairIterator<int> it(*pXML, "RandomPersonalityLeaders");
-		CvString szKey;
-		for (std::pair<int,int> iiPair = it.next(&szKey); iiPair.first != -1;
-			iiPair = it.next(&szKey))
+		CvString const& szKey = m_asziRandomPersonalityLeaders[i].first;
+		if (szKey.empty() || szKey == "NONE")
+			continue;
+		int const iLeader = GC.getInfoTypeForString(szKey, true);
+		int const iWeight = m_asziRandomPersonalityLeaders[i].second;
+		TCHAR const* szType = (iLeader >= 0 && iLeader < GC.getNumLeaderHeadInfos()) ?
+				GC.getInfo(static_cast<LeaderHeadTypes>(iLeader)).getType() : NULL;
+		if (szType == NULL || szKey.compare(szType) != 0 || iWeight < 0)
 		{
-			TCHAR const* szType = (iiPair.first >= 0 &&
-					iiPair.first < GC.getNumLeaderHeadInfos()) ?
-					GC.getInfo(static_cast<LeaderHeadTypes>(iiPair.first)).getType() : NULL;
-			if (szType == NULL || szKey.compare(szType) != 0 || iiPair.second < 0)
-			{
-				char szMessage[1024];
-				sprintf(szMessage, "%s: RandomPersonalityLeaders need to be "
-						"LEADER types with a non-negative iWeight.\n"
-						"Current XML file is: %s", m_szType.c_str(),
-						GC.getCurrentXMLFile().GetCString());
-				CvXMLLoadUtility::reportError(szMessage);
-				continue;
-			}
-			if (iiPair.second == 0) // Allow 0 for readability; same as omitting.
-				continue;
-			aeiLeaders.push_back(std::make_pair(
-					static_cast<LeaderHeadTypes>(iiPair.first), iiPair.second));
+			CvString const szMessage = CvString::format("%s: RandomPersonalityLeaders entry %s "
+					"needs a LEADER type with a non-negative iWeight.\nCurrent XML file is: %s",
+					m_szType.c_str(), szKey.c_str(), m_szRandomPersonalityLeadersFile.c_str());
+			CvXMLLoadUtility::reportError(szMessage.c_str());
+			continue;
 		}
+		if (iWeight > 0)
+			m_aeiRandomPersonalityLeaders.push_back(std::make_pair(
+					static_cast<LeaderHeadTypes>(iLeader), iWeight));
 	}
-	m_aeiRandomPersonalityLeaders.swap(aeiLeaders);
+	m_asziRandomPersonalityLeaders.clear();
+	m_szRandomPersonalityLeadersFile.clear();
 	return true;
 }
+// XANA: 12-08-2026 Resolve random personality leaders once after registration (ChatGPT)
 
 CvTraitInfo::CvTraitInfo() :
 m_iHealth(0),

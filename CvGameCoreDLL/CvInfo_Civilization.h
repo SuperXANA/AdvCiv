@@ -423,6 +423,10 @@ protected:
 	std::vector<std::pair<LeaderPersonalityTypes,int> > m_aeiPersonalities;
 	std::vector<std::pair<LeaderHeadTypes,int> > m_aeiRandomPersonalityLeaders;
 	// </mlp.personality>
+	// XANA: 12-08-2026 Stage the winning random personality leader list (ChatGPT)
+	std::vector<std::pair<CvString,int> > m_asziRandomPersonalityLeaders;
+	CvString m_szRandomPersonalityLeadersFile;
+	// XANA: 12-08-2026 Stage the winning random personality leader list (ChatGPT)
 };
 
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
