@@ -401,6 +401,13 @@ bool CvCivilizationInfo::readPass2(CvXMLLoadUtility* pXML)
 
 CvLeaderHeadInfo::CvLeaderHeadInfo() :
 m_iWonderConstructRand(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iWonderConstructNewbornEmpireRand(0),
+m_iWonderConstructAnicentEmpireRand(0),
+m_iWonderConstructAreaCompetitivenessRand(0),
+m_iWonderResearchRand(0),
+m_iWonderProductionCovetValue(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iBaseAttitude(0),
 m_iBasePeaceWeight(0),
 m_iPeaceWeightRand(0),
@@ -918,6 +925,13 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		calls through CvLeaderHeadInfo::GetChildXmlValByName. */
 	m_pXML = pXML;
 	GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	GetChildXmlValByName(m_iWonderConstructNewbornEmpireRand, "iWonderConstructNewbornEmpireRand");
+	GetChildXmlValByName(m_iWonderConstructAnicentEmpireRand, "iWonderConstructAnicentEmpireRand");
+	GetChildXmlValByName(m_iWonderConstructAreaCompetitivenessRand, "iWonderConstructAreaCompetitivenessRand");
+	GetChildXmlValByName(m_iWonderResearchRand, "iWonderResearchRand");
+	GetChildXmlValByName(m_iWonderProductionCovetValue, "iWonderProductionCovetValue");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	GetChildXmlValByName(m_iBaseAttitude, "iBaseAttitude");
 	GetChildXmlValByName(m_iBasePeaceWeight, "iBasePeaceWeight");
 	GetChildXmlValByName(m_iPeaceWeightRand, "iPeaceWeightRand");

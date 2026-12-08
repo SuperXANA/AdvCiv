@@ -1444,8 +1444,10 @@ void CvCityAI::AI_chooseProduction()
 		// K-Mod. Don't do this if there is any war at all.
 		if (kArea.getAreaAIType(getTeam()) == AREAAI_NEUTRAL)
 		{
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			int iWonderTime = SyncRandNum(GC.getInfo(getPersonalityType()).
-					getWonderConstructRand());
+					getWonderConstructNewbornEmpireRand());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			iWonderTime /= 5;
 			iWonderTime += 7;
 			if (AI_chooseBuilding(BUILDINGFOCUS_WORLDWONDER, iWonderTime))
@@ -1794,8 +1796,10 @@ void CvCityAI::AI_chooseProduction()
 		// For civ at war, don't build wonders if losing
 		if (!bTotalWar && (!bLandWar || iWarSuccessRating > 0)) // was -30
 		{
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			int iWonderTime = SyncRandNum(GC.getInfo(getPersonalityType()).
-					getWonderConstructRand());
+					getWonderConstructAncientEmpireRand());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			iWonderTime /= 5;
 			iWonderTime += 8;
 			/*if (AI_chooseBuilding(BUILDINGFOCUS_WORLDWONDER, iWonderTime)) {
@@ -2560,8 +2564,10 @@ void CvCityAI::AI_chooseProduction()
 	// Ideally we'd look at relative production, not just rank.
 	if (iProductionRank <= kPlayer.getNumCities() / 9 + 2 && getPopulation() > 3)
 	{
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		int iWonderRand = 8 + SyncRandNum(GC.getInfo(getPersonalityType()).
-				getWonderConstructRand());
+				getWonderConstructAreaCompetitivenessRand());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 		// increase chance of going for an early wonder
 		if (kGame.getElapsedGameTurns() * 100 <

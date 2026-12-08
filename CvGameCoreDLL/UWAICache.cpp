@@ -610,7 +610,9 @@ scaled UWAICache::goldPerProdBuildings()
 				not adding a bAgeOfWonders flag to CvEraInfo via advc.erai.) */
 			(std::min(5, iOwnerEra) + (iOwnerEra > 0 ? 1 : 0))) *
 			// WCR=30 is typical
-			scaled(kOwnerPersonality.getWonderConstructRand() + 20, 50);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+			scaled(kOwnerPersonality.getWonderProductionCovetValue() + 20, 50);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	// Assume 6 desirable buildings (incl. wonders) made available per era
 	int const iMaxDesiredBuildings = (iOwnerEra + 1) * 6;
 	scaled r = rMedianDesiredBuildings / iMaxDesiredBuildings;

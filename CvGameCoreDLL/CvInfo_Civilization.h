@@ -117,6 +117,13 @@ public: // advc: All the const functions are exposed to Python except those adde
 	~CvLeaderHeadInfo();
 
 	int getWonderConstructRand() const { return m_iWonderConstructRand; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getWonderConstructNewbornEmpireRand() const { return m_iWonderConstructNewbornEmpireRand; }
+	int getWonderConstructAncientEmpireRand() const { return m_iWonderConstructAnicentEmpireRand; }
+	int getWonderConstructAreaCompetitivenessRand() const { return m_iWonderConstructAreaCompetitivenessRand; }
+	int getWonderResearchRand() const { return m_iWonderResearchRand; }
+	int getWonderProductionCovetValue() const { return m_iWonderProductionCovetValue; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getBaseAttitude() const { return m_iBaseAttitude; }
 	int getBasePeaceWeight() const { return m_iBasePeaceWeight; }
 	int getPeaceWeightRand() const { return m_iPeaceWeightRand; }
@@ -237,6 +244,13 @@ protected:
 	/*	Also note: Data members added here should also be added to the list
 		in UWAI::applyPersonalityWeight */
 	int m_iWonderConstructRand;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iWonderConstructNewbornEmpireRand;
+	int m_iWonderConstructAnicentEmpireRand;
+	int m_iWonderConstructAreaCompetitivenessRand;
+	int m_iWonderResearchRand;
+	int m_iWonderProductionCovetValue;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iBaseAttitude;
 	int m_iBasePeaceWeight;
 	int m_iPeaceWeightRand;
