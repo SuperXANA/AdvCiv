@@ -582,6 +582,23 @@ class SmokeRunnerTests(unittest.TestCase):
 
 
 class PlanAndOptInTests(unittest.TestCase):
+    # XANA: 2026-12-08 ObserverMCP - Exercise out-of-range integer timeouts (ChatGPT)
+    def test_plan_rejects_integer_timeouts_beyond_float_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory) / "plan.json"
+            output = Path(directory) / "unused"
+            args = ["--enable-live", "--plan", str(plan), "--output-dir", str(output)]
+            for timeout in (10 ** 400, -(10 ** 400)):
+                with self.subTest(negative=timeout < 0):
+                    plan.write_text(json.dumps({"stages": [stage(timeout=timeout)]}), encoding="utf-8")
+                    stderr = io.StringIO()
+                    with mock.patch.object(smoke_test, "run_capture") as capture, contextlib.redirect_stderr(stderr):
+                        self.assertEqual(smoke_test.main(args), 2)
+                    capture.assert_not_called()
+                    self.assertEqual(stderr.getvalue(), "smoke-test: stage timeout must be 0.1-3600 seconds\n")
+                    self.assertFalse(output.exists())
+    # XANA: 2026-12-08 ObserverMCP - Exercise out-of-range integer timeouts (ChatGPT) end
+
     def test_invalid_plans(self):
         bad = [{}, {"stages": []}, {"stages": [stage()], "unknown": True},
                {"stages": [stage(), stage()]}, {"stages": [stage(kind="unknown")]},

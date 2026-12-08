@@ -48,8 +48,10 @@ def validate_plan(plan):
         if stage.get("kind") not in KINDS:
             raise ValueError("unsupported stage kind")
         timeout = stage.get("timeout", 60)
-        if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0.1 <= timeout <= 3600:
+        # XANA: 2026-12-08 ObserverMCP - Check timeout bounds without float conversion (ChatGPT)
+        if type(timeout) not in (int, float) or not 0.1 <= timeout <= 3600:
             raise ValueError("stage timeout must be 0.1-3600 seconds")
+        # XANA: 2026-12-08 ObserverMCP - Check timeout bounds without float conversion (ChatGPT) end
         count = stage.get("min_snapshots", 1)
         if type(count) is not int or not 1 <= count <= 512:
             raise ValueError("min_snapshots must be an integer from 1 to 512")
