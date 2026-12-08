@@ -1,0 +1,337 @@
+{
+  "xana_marker_start": "XANA: 12-08-2026 Record export, installed roster and Promotion HP review (ChatGPT)",
+  "schema_version": 1,
+  "snapshot_date": "2026-12-08",
+  "repository": "SuperXANA/AdvCiv",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "extends": {
+    "commit": "293e69d7951d7461db96e4f57c00298114f0d9b0",
+    "path": "docs/reviews/coverage-2026-12-08-installed-assets-and-lifecycle.json"
+  },
+  "review_plan": [
+    "Read dated OpenWebUI build, feature and lore context. Reconcile the 84 live refs to the inherited ledger and plan parallel installed XML and native display review.",
+    "Reproduce the personality export alias, UWAI installed roster mismatch and Promotion HP display failures on the exact assistant tips. Refresh dated feature memory before editing. Keep each change on its existing isolated assistant branch.",
+    "Verify focused regressions on the old and corrected sources. Rebuild each new DLL tree locally, verify the exact source and binary hashes, then publish with both CI skip markers and update coverage and durable memory."
+  ],
+  "inventory_count": 84,
+  "inherited_ledger_count": 37,
+  "initial_ref_delta": {
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "old": "2893e771288fefcffa9bde8ecb9c70cda7170bda",
+      "new": "293e69d7951d7461db96e4f57c00298114f0d9b0",
+      "scope": "Preceding ledger publication only."
+    }
+  },
+  "user_ref_mutations": [],
+  "assistant_consolidations": [],
+  "retained_skips": {
+    "inherited": "293e69d7951d7461db96e4f57c00298114f0d9b0:docs/reviews/coverage-2026-12-08-installed-assets-and-lifecycle.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "Authored source is still README-only."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "status": "Existing MSVC C2027 in the CvPlot.h:988 size assertion, involving boost::STATIC_ASSERTION_FAILURE.",
+      "run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    },
+    "CityPopulationTrait": {
+      "source": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+      "status": "Pending authored population metadata."
+    },
+    "FFHRaceTypes": {
+      "source": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+      "status": "Pending authored leader race metadata and integration."
+    },
+    "LeaderCivilizationSummoningRandomEvents": {
+      "source": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+      "status": "Authored CvUnit::isHero and canFoundCity contracts unavailable."
+    }
+  },
+  "branch_updates": {
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "authored_source_sha": "092fc12eae758bed5cd49c683a00080beeb74c93",
+      "reviewed_source_sha": "0e3c8e0e205387fd332cd97239f7d64597d37209",
+      "published_head": "b8eb231ce261d0deba97eb6f1f9b4c4d941fb239",
+      "coverage": "Export path identity, ordinary separate-directory export, and intentionally selected in-place migration.",
+      "findings": [
+        {
+          "id": "PERSONALITY-MIGRATOR-EXPORT-ALIASES-INPUT",
+          "issue": "With --out-dir the staged leader replaces the resolved canonical output. When that output is the input path or a symlink to it, export overwrites the input.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/0e3c8e0e205387fd332cd97239f7d64597d37209/Tools/SplitLeaderPersonalities.py#L278",
+            "https://github.com/SuperXANA/AdvCiv/blob/0e3c8e0e205387fd332cd97239f7d64597d37209/Tools/SplitLeaderPersonalities.py#L312",
+            "https://github.com/SuperXANA/AdvCiv/blob/0e3c8e0e205387fd332cd97239f7d64597d37209/Tools/SplitLeaderPersonalities.py#L325"
+          ],
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/b8eb231ce261d0deba97eb6f1f9b4c4d941fb239/Tools/SplitLeaderPersonalities.py#L294",
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/b8eb231ce261d0deba97eb6f1f9b4c4d941fb239/tests/personality/check_migration_output.py#L47",
+          "scope": "Use the file identity of the open input to reject output aliases, including hard links, before staging either output."
+        }
+      ],
+      "focused_checks": "Four old-tip alias cases accepted export. Same directory, directory symlink and file symlink changed the source; a hard-link destination was replaced. All four are rejected before either output is written. All six personality suites passed. Separate exports of pinned AdvCiv and MLPCiv each produced two parseable, byte-identical outputs versus the old tool, with 54 and 146 records respectively and unchanged original input bytes.",
+      "native": {
+        "status": "Python and tests only. Exact DLL tree is identical to the prior verified MSVC 7.1 Debug Rebuild.",
+        "identical_dll_tree": "323d12c23c91d32b62ad1070eaf3c51f186a0163",
+        "historical_tested_commit": "72c860215602167f93993e29d921b985f53d4594",
+        "historical_local_run": "local-20261207140728",
+        "historical_evidence": "https://github.com/SuperXANA/AdvCiv/blob/ba059c2e37643aa4a3b6333fbd8ce5aa671cc0cd/docs/reviews/coverage-2026-12-07-decision-owners-and-leader-xml.json"
+      },
+      "remaining": "No installed-game XML migration or loading was exercised. MLPCiv XML was used only from an exact Git blob copied into a disposable directory."
+    },
+    "UWAIWeightsDraft-ChatGPT": {
+      "authored_source_sha": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+      "reviewed_source_sha": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+      "published_head": "1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1",
+      "coverage": "Installed leader and civilization registry dependencies and preservation of the staged authored roster and schema.",
+      "findings": [
+        {
+          "id": "UWAI-INSTALLED-LEADER-REGISTRY",
+          "issue": "The installed 149-leader MLP roster replaces stock AdvCiv leaders without their matching civilization and trait data. 52 of 53 civilization leader references and five referenced trait types cannot resolve.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/a111b24af959c36b9146e8e0e3844a41d96099c7/CvGameCoreDLL/CvXMLLoadUtilitySet.cpp#L695",
+            "https://github.com/SuperXANA/AdvCiv/blob/a111b24af959c36b9146e8e0e3844a41d96099c7/CvGameCoreDLL/CvInfo_Civilization.cpp#L390",
+            "https://github.com/SuperXANA/AdvCiv/blob/a111b24af959c36b9146e8e0e3844a41d96099c7/Assets/XML/Civilizations/CIV4CivilizationInfos.xml#L1590"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1/Assets/XML/Civilizations/CIV4LeaderHeadInfos.xml#L7",
+            "https://github.com/SuperXANA/AdvCiv/blob/1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1/XML/Civilizations/CIV4LeaderHeadInfos.xml#L114",
+            "https://github.com/SuperXANA/AdvCiv/blob/1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1/XML/Civilizations/CIV4CivilizationsSchema.xml#L2"
+          ],
+          "regression": "https://github.com/SuperXANA/AdvCiv/blob/1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1/tests/uwai-install/check.py#L55",
+          "scope": "Install the exact 1.14 stock roster. Preserve the authored roster and its sibling XDR byte-for-byte under XML/Civilizations, including the two authored empty WarAspectWeightModifiers elements and their markers. The installed schema continues to accept both optional weight lists."
+        }
+      ],
+      "focused_checks": "Original install check reproduced 52 unresolved leader keys. Corrected install has 54 installed records and all 53 distinct civilization references resolve. All 29 registered aspect names and defaults, 101 border cases and 1,160 explicit-zero cases passed. Normal and ASan/UBSan explicit-zero runs and three negative controls passed. The staged roster and schema and installed stock roster match their pinned Git blobs.",
+      "native": {
+        "status": "XML, tests and test documentation only. Exact DLL tree is identical to the prior verified MSVC 7.1 Release Rebuild.",
+        "identical_dll_tree": "846baf7c6b8ace31b7011d512eaefd5d1a47cd89",
+        "historical_tested_commit": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+        "historical_local_run": "local-20261207131723",
+        "historical_evidence": "https://github.com/SuperXANA/AdvCiv/blob/c144a0ead357ef921359a8c04b582dfe226ee5ed/docs/reviews/coverage-2026-12-07-portal-and-dll-reconciliation.json"
+      },
+      "remaining": "Live Firaxis XDR loading and UWAI behavior were not tested. Byte-exact XML preserves four inherited trailing-whitespace lines."
+    },
+    "PromotionHPDraft-ChatGPT": {
+      "authored_source_sha": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+      "reviewed_source_sha": "da584edf8cc548ac3f054b0c88b44c8c91c37ae9",
+      "published_head": "867cad03c7af35ea182bba04b2751966efd2ea60",
+      "coverage": "Individual wounded land and air displays, debug group health, and owner-grouped and ordinary plot-list average strength.",
+      "findings": [
+        {
+          "id": "PROMOTION-HP-STRENGTH-DISPLAY-SCALE",
+          "issue": "The tooltip compares current strength in hundredths against base strength multiplied by the unit's maximum HP. A base-10 unit at 26 of 50 HP displays 9.9/10 instead of 5.2/10. A nearly full 250-HP unit can round up to full strength.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/da584edf8cc548ac3f054b0c88b44c8c91c37ae9/CvGameCoreDLL/CvGameTextMgr.cpp#L1336",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/CvGameCoreDLL/CvGameTextMgr.cpp#L1348"
+        },
+        {
+          "id": "PROMOTION-HP-DEBUG-GROUP-DAMAGE-SCALE",
+          "issue": "Average damage uses damage times maximum HP divided by 100. Two units at 100 damage out of 150 HP each display -50% remaining using that formula, instead of 34% under the existing integer rounding convention.",
+          "source": "https://github.com/SuperXANA/AdvCiv/blob/da584edf8cc548ac3f054b0c88b44c8c91c37ae9/CvGameCoreDLL/CvGameTextMgr.cpp#L2170",
+          "correction": "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/CvGameCoreDLL/CvGameTextMgr.cpp#L2198"
+        },
+        {
+          "id": "PROMOTION-HP-STACK-STRENGTH-OVERFLOW",
+          "issue": "Both stack paths form the fixed-point numerator in 32 bits before division. With a strength-2 unit at 11 million maximum HP, multiplication can overflow even though the final value is small. Both paths now share widened arithmetic, and wide totals are reduced to bounded averages before formatting.",
+          "source": [
+            "https://github.com/SuperXANA/AdvCiv/blob/da584edf8cc548ac3f054b0c88b44c8c91c37ae9/CvGameCoreDLL/CvGameTextMgr.cpp#L1537",
+            "https://github.com/SuperXANA/AdvCiv/blob/da584edf8cc548ac3f054b0c88b44c8c91c37ae9/CvGameCoreDLL/CvGameTextMgr.cpp#L2029"
+          ],
+          "correction": [
+            "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/CvGameCoreDLL/CvGameTextMgr.cpp#L1325",
+            "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/CvGameCoreDLL/CvGameTextMgr.cpp#L1555",
+            "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/CvGameCoreDLL/CvGameTextMgr.cpp#L1590",
+            "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/CvGameCoreDLL/CvGameTextMgr.cpp#L2055"
+          ]
+        }
+      ],
+      "regression": "https://github.com/SuperXANA/AdvCiv/blob/867cad03c7af35ea182bba04b2751966efd2ea60/tests/promotion-hp/check_hp_display.py#L137",
+      "focused_checks": "The old tip reproduced five incorrect displays and independent UBSan signed overflows in each stack tooltip. The fixed commit passed 23 C++03/UBSan display checks and all eight Promotion HP suite invocations, including 18,600 combat cases, 13,536 unit conversions and 6,341 qualifying rescues, 10 AI selector cases, 8 surrender and 12 animation checks, both XML loader modes, 160 reloads and 300 signed modifier round trips.",
+      "remaining": "Live Civ IV rendering, save behavior and multiplayer were not exercised. This patch changes display arithmetic without changing combat calculations or XML data.",
+      "native": {
+        "status": "Verified full local MSVC 7.1 Release Rebuild.",
+        "local_only": true,
+        "github_actions_run": null,
+        "source_scope": "All 349 Windows root C/C++/header/inline files match the tested Git blobs. All 362 pinned baseline DLL paths are retained. Windows used its configured build project.",
+        "configs": {
+          "Release": {
+            "tested_commit": "867cad03c7af35ea182bba04b2751966efd2ea60",
+            "configuration": "Release",
+            "compiler": "_MSC_VER_1310",
+            "local_run": "local-20261208011010",
+            "runner": "civ4-build-runner",
+            "local_artifact_directory": "PromotionHPDraft-ChatGPT_867cad03c7af35ea182bba04b2751966efd2ea60_Release_runlocal-20261208011010-1",
+            "script_sha256": "79ebc6e02fdf9a8edfb505185c450825f1d365234a18386f4771c3994938072d",
+            "verified_root_source_count": 349,
+            "retained_baseline_dll_path_count": 362,
+            "root_source_manifest_sha256": "932b1f7697f98819ebc42a10bbbf9894ef6f527df0a1228c2b4e3c7c5d976efd",
+            "msbuild": {
+              "target": "Rebuild",
+              "elapsed": "00:03:54.76",
+              "warnings": 0,
+              "errors": 0,
+              "build_log_sha256": "e58e6eaf8dbea86f3a5330f774bde40e08adf025958066cdbd6f9e90ecd715a3"
+            },
+            "dll": {
+              "format": "PE32 x86 DLL",
+              "size_bytes": 6574080,
+              "sha256": "9b2fc22e213272145bf5fc8a9a534af63bd0bf9f1223b82086ba7037ac1c5d06"
+            }
+          }
+        }
+      }
+    }
+  },
+  "mapscript_scope": {
+    "equus_changes": false,
+    "mlpciv_read_only": [
+      {
+        "ref": "master",
+        "commit": "88b5f5873016bded54011abb09ee8744b043d99e",
+        "scope": "Read the exact leader XML Git blob for a disposable two-output migrator check."
+      }
+    ]
+  },
+  "additional_read_only_coverage": {
+    "CityBonusDiplomacyBuild-ChatGPT": {
+      "reviewed_source_sha": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+      "coverage": "Installed Civilization XDR already declares optional BonusAttitudeChanges. The stock roster omits it.",
+      "source": "https://github.com/SuperXANA/AdvCiv/blob/0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b/Assets/XML/Civilizations/CIV4CivilizationsSchema.xml#L321"
+    },
+    "LeaderTeamSizeBuild-ChatGPT": {
+      "reviewed_source_sha": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+      "coverage": "Installed Civilization XDR already declares optional iTeamSizeAttitudeChange. The stock roster omits it.",
+      "source": "https://github.com/SuperXANA/AdvCiv/blob/d2b69fe5bb6fa8411a18038fefe4f58d82f1e566/Assets/XML/Civilizations/CIV4CivilizationsSchema.xml#L270"
+    },
+    "UnitCombatUpgradeXML-ChatGPT": {
+      "reviewed_source_sha": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+      "coverage": "Installed Civilization XDR contains the optional upgrade-cost list and the installed trait data retains the authored UNITCOMBAT_GUN modifier. The already tracked live-mod PROMOTION_DESTINY integration hold remains at the exact same tip.",
+      "source": "https://github.com/SuperXANA/AdvCiv/blob/fdbaef985a180e95d2fc501eed8a230860e8a38c/Assets/XML/Civilizations/CIV4TraitInfos.xml#L74"
+    },
+    "ObserverMCP-ParallelValidation-ChatGPT": {
+      "reviewed_source_sha": "293e69d7951d7461db96e4f57c00298114f0d9b0",
+      "coverage": "The only remote change since the preceding inventory was the ledger-only commit. Compared its source tree to the previously recorded Observer tip and confirmed the exact DLL tree is unchanged. Prior run evidence and access status remain inherited."
+    },
+    "dll-build": {
+      "reviewed_source_sha": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+      "coverage": "The exact non-suffixed Claude-attributed build-workflow snapshot is present in the inherited inventory."
+    },
+    "alert-autofix-1": {
+      "reviewed_source_sha": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+      "coverage": "The exact non-suffixed Copilot-attributed snapshot is present in the inherited inventory."
+    },
+    "EquipmentTradesSave-ChatGPT": {
+      "reviewed_source_sha": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+      "related_source_sha": "0a8d556cefe9622160bf75b70a92e53105722c13",
+      "coverage": "The save foundation is the direct parent of the personality experiment. No outstanding common work requires a merge. The separate acquisition gate work remains independent."
+    }
+  },
+  "validation_inventory": {
+    "selected_new_full_dll_trees": 1,
+    "selected_new_full_dll_builds": 1,
+    "selected_non_dll_changes_with_identical_prior_trees": 2,
+    "remaining": "The 84 live refs and 37 inherited snapshots yield no additional eligible failed or missing historical full builds after the current validation. Previously documented authored data and object-size holds remain."
+  },
+  "publication_ref_delta": {
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "old": "0e3c8e0e205387fd332cd97239f7d64597d37209",
+      "new": "b8eb231ce261d0deba97eb6f1f9b4c4d941fb239"
+    },
+    "PromotionHPDraft-ChatGPT": {
+      "old": "da584edf8cc548ac3f054b0c88b44c8c91c37ae9",
+      "new": "867cad03c7af35ea182bba04b2751966efd2ea60"
+    },
+    "UWAIWeightsDraft-ChatGPT": {
+      "old": "a111b24af959c36b9146e8e0e3844a41d96099c7",
+      "new": "1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1"
+    }
+  },
+  "publication_note": "GitHub rejected the initial atomic request with GH013 because it included three refs. The same three fast-forward updates succeeded in batches of two and one. Each new commit contains both skip markers.",
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "16a0b6a81aa9c8b073ca79e6ab9e63c42532677d",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "edeb72c0544118a60fe9e4e0b2629982330d122a",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "e2b1fa464ddd1df7c5b13375282443db6ab55dea",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "644be4122b99d70b62c936e9020d226bd8377e97",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "c9e4c50728310eb5f3275b8bb5247328f6257e5d",
+    "LLMDiplomacyTextBuild-ChatGPT": "434207d1fa7f1c16335a20e98bd1a97f8479c905",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "b8eb231ce261d0deba97eb6f1f9b4c4d941fb239",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "293e69d7951d7461db96e4f57c00298114f0d9b0",
+    "PartnerDiplomacyBuild-ChatGPT": "691f85c515d52f5d56959a35d4b0d6ce35a98748",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "440889a1d263ab932827ef7a273cc0bb853b2aee",
+    "PortalMist-ChatGPT": "9b7a079ab01ecb3ae377bb07f52c0cfc8d2db562",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "c0422a3c97f8bee497d0d721e581273672f1230a",
+    "PromotionHPDraft-ChatGPT": "867cad03c7af35ea182bba04b2751966efd2ea60",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "e92a750af205c1fe352242e625539447ebec02c6",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "44dcf7037ef439ded643653a868b40869e0c93bd",
+    "SummonCatchupDraft-ChatGPT": "9408469df1c280bc24db9aee750ac972bb77028b",
+    "UWAIWeightsDraft-ChatGPT": "1ff6d3eb5f4cea7614875eb77abbf5b39f6188b1",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "fdbaef985a180e95d2fc501eed8a230860e8a38c",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "9dd020a0a05758635c56fe3c3edadd6ea145cb97",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "xana_marker_end": "XANA: 12-08-2026 Record export, installed roster and Promotion HP review (ChatGPT)"
+}
