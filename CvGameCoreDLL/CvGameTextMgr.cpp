@@ -1319,6 +1319,18 @@ void CvGameTextMgr::setUnitHelp(CvWStringBuffer &szString, const CvUnit* pUnit,
 	}
 }
 
+// XANA: 12-08-2026 Normalize displayed strength for variable maximum HP (ChatGPT)
+namespace
+{
+	__int64 strengthInHundredths(int iBaseStrength, int iHP, int iMaxHP)
+	{
+		__int64 const iNumerator = static_cast<__int64>(iBaseStrength) * iHP;
+		// Scale the quotient and remainder separately to keep large products in range.
+		return (iNumerator / iMaxHP) * 100 + (iNumerator % iMaxHP) * 100 / iMaxHP;
+	}
+}
+// XANA: 12-08-2026 Normalize displayed strength for variable maximum HP (ChatGPT)
+
 /*	advc.004: Based on code cut from setUnitHelp.
 	Avoids showing units that are very slightly damaged at full strength
 	or units that are barely alive at 0 strength. */
@@ -1329,12 +1341,15 @@ void CvGameTextMgr::setHurtUnitStrength(CvWString& szBuffer, CvUnit const& kUnit
 		iHP = kUnit.currHitPoints(); // </advc.048c>
 	int const iBaseStr = (kUnit.getDomainType() == DOMAIN_AIR ?
 			kUnit.airBaseCombatStr() : kUnit.baseCombatStr());
-	// as in BtS:
-	float fCurrStrength = iBaseStr * iHP / (float)kUnit.maxHitPoints();
-	int iCurrStrengthTimes100 = (100 * iBaseStr * iHP) / kUnit.maxHitPoints();
+	// XANA: 12-08-2026 Normalize displayed strength for variable maximum HP (ChatGPT)
+	int const iMaxHP = kUnit.maxHitPoints();
+	__int64 const iStrengthNumerator = static_cast<__int64>(iBaseStr) * iHP;
+	float fCurrStrength = static_cast<float>(iStrengthNumerator) / static_cast<float>(iMaxHP);
+	__int64 const iCurrStrengthTimes100 = strengthInHundredths(iBaseStr, iHP, iMaxHP);
 	// %.1f would round up to e.g. 2.0/2 for a Warrior here
-	if (iBaseStr * kUnit.maxHitPoints() - iCurrStrengthTimes100 <= 5)
+	if (static_cast<__int64>(iBaseStr) * 100 - iCurrStrengthTimes100 <= 5)
 		fCurrStrength = iBaseStr - 0.1f;
+	// XANA: 12-08-2026 Normalize displayed strength for variable maximum HP (ChatGPT)
 	if (iCurrStrengthTimes100 < 5) // %.1f would show 0.0 here
 		fCurrStrength = 0.1f;
 	// as in BtS:
@@ -1499,8 +1514,10 @@ void CvGameTextMgr::appendUnitTypeAggregated(CvWStringBuffer& szString,
 	CvUnit* pCenterUnit = kPlot.getCenterUnit();
 	int iCount = 0;
 	// These sums are computed as in BtS
-	int iSumStrengthTimes100 = 0;
-	int iSumMaxStrengthTimes100 = 0;
+	// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
+	__int64 iSumStrengthTimes100 = 0;
+	__int64 iSumMaxStrengthTimes100 = 0;
+	// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 	std::vector<CvUnit const*> warlords;
 	int const iPromotions = GC.getNumPromotionInfos();
 	std::vector<int> promotionCounts(iPromotions, 0);
@@ -1534,9 +1551,11 @@ void CvGameTextMgr::appendUnitTypeAggregated(CvWStringBuffer& szString,
 				pUnit->airBaseCombatStr() : pUnit->baseCombatStr());
 		if(iBase > 0)
 		{
-			iSumStrengthTimes100 += (100 * iBase * pUnit->currHitPoints()) /
-					pUnit->maxHitPoints();
-			iSumMaxStrengthTimes100 += 100 * iBase;
+			// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
+			iSumStrengthTimes100 += strengthInHundredths(iBase, pUnit->currHitPoints(),
+					pUnit->maxHitPoints());
+			iSumMaxStrengthTimes100 += static_cast<__int64>(iBase) * 100;
+			// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 		}
 	}
 	if(iCount > 0)
@@ -1567,16 +1586,19 @@ void CvGameTextMgr::appendUnitTypeAggregated(CvWStringBuffer& szString,
 }
 
 // Cut and pasted (and refactored) from setPlotListHelp
+// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 void CvGameTextMgr::appendAverageStrength(CvWStringBuffer& szString,
-	int iSumMaxStrengthTimes100, int iSumStrengthTimes100, int iUnits)
+	__int64 iSumMaxStrengthTimes100, __int64 iSumStrengthTimes100, int iUnits)
 {
 	if(iUnits > 1) // advc: This condition is new
 		szString.append(CvWString::format(L" (%d)", iUnits));
 	if(iSumMaxStrengthTimes100 <= 0)
 		return;
-	int iBase = (iSumMaxStrengthTimes100 / iUnits) / 100;
-	int iCurrent = (iSumStrengthTimes100 / iUnits) / 100;
-	int iCurrentRemainder = (iSumStrengthTimes100 / iUnits) % 100;
+	// The average whole-strength values fit the same int range as each unit's base strength.
+	int iBase = static_cast<int>((iSumMaxStrengthTimes100 / iUnits) / 100);
+	__int64 const iCurrentTimes100 = iSumStrengthTimes100 / iUnits;
+	int iCurrent = static_cast<int>(iCurrentTimes100 / 100);
+	int iCurrentRemainder = static_cast<int>(iCurrentTimes100 % 100);
 	if(iCurrentRemainder <= 0)
 	{
 		if(iBase == iCurrent)
@@ -1590,6 +1612,7 @@ void CvGameTextMgr::appendAverageStrength(CvWStringBuffer& szString,
 	}
 	szString.append(CvWString::format(L"%c", gDLL->getSymbolID(STRENGTH_CHAR)));
 }
+// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 
 
 void CvGameTextMgr::setPlotListHelpPerOwner(CvWStringBuffer& szString,
@@ -1962,8 +1985,10 @@ void CvGameTextMgr::setPlotListHelp(CvWStringBuffer &szString, CvPlot const& kPl
 	static const uint iMaxNumUnits = 12;
 	static std::vector<CvUnit*> apUnits;
 	static std::vector<int> aiUnitNumbers;
-	static std::vector<int> aiUnitStrength;
-	static std::vector<int> aiUnitMaxStrength;
+	// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
+	static std::vector<__int64> aiUnitStrength;
+	static std::vector<__int64> aiUnitMaxStrength;
+	// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 	static std::vector<CvUnit*> plotUnits;
 
 	GC.getGame().getPlotUnits(&kPlot, plotUnits);
@@ -2025,9 +2050,11 @@ void CvGameTextMgr::setPlotListHelp(CvWStringBuffer &szString, CvPlot const& kPl
 				pLoopUnit->airBaseCombatStr() : pLoopUnit->baseCombatStr());
 		if (iBase > 0 && pLoopUnit->maxHitPoints() > 0)
 		{
-			aiUnitMaxStrength[iIndex] += 100 * iBase;
-			aiUnitStrength[iIndex] += (100 * iBase * pLoopUnit->currHitPoints()) /
-					pLoopUnit->maxHitPoints();
+			// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
+			aiUnitMaxStrength[iIndex] += static_cast<__int64>(iBase) * 100;
+			aiUnitStrength[iIndex] += strengthInHundredths(iBase, pLoopUnit->currHitPoints(),
+					pLoopUnit->maxHitPoints());
+			// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 		}
 		for (int j = 0; j < iPromotionInfos; j++)
 		{
@@ -2167,7 +2194,10 @@ void CvGameTextMgr::setPlotListHelpDebug(CvWStringBuffer& szString, CvPlot const
 			// advc.001: ^Looks like an error. We don't want to disrupt the outer loop.
 			FOR_EACH_UNIT_IN(pLoopUnit, *pHeadGroup)
 			{
-				iAverageDamage += (pLoopUnit->getDamage() * pLoopUnit->maxHitPoints()) / 100;
+			// XANA: 12-08-2026 Normalize displayed group damage for variable maximum HP (ChatGPT)
+			iAverageDamage += static_cast<int>(static_cast<__int64>(pLoopUnit->getDamage()) *
+					100 / pLoopUnit->maxHitPoints());
+			// XANA: 12-08-2026 Normalize displayed group damage for variable maximum HP (ChatGPT)
 			}
 			iAverageDamage /= pHeadGroup->getNumUnits();
 			if (iAverageDamage > 0)

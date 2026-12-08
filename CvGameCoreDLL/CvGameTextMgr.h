@@ -408,8 +408,10 @@ private:
 	void appendUnitTypeAggregated(CvWStringBuffer& szString,
 			std::vector<CvUnit const*> const& ownerUnits,
 			UnitTypes eUnit, CvPlot const& kPlot, bool bIndicator);
-	void appendAverageStrength(CvWStringBuffer& szString, int iSumMaxStrengthTimes100,
-			int iSumStrengthTimes100, int iUnits);
+	// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
+	void appendAverageStrength(CvWStringBuffer& szString, __int64 iSumMaxStrengthTimes100,
+			__int64 iSumStrengthTimes100, int iUnits);
+	// XANA: 12-08-2026 Keep aggregated strength sums in range (ChatGPT)
 	// For std::sort
 	  static CvPlot const* m_pHelpPlot;
 	  static bool listFirstUnitBeforeSecond(CvUnit const* pFirst, CvUnit const* pSecond);
