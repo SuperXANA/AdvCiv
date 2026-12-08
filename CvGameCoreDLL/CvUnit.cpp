@@ -7161,8 +7161,11 @@ int CvUnit::garrisonStrength() const
 	int iModifier = (combatLimit() >= 100 ? 100 : 50);
 	iModifier += cityDefenseModifier() + getExtraCombatPercent();
 	// <advc.023>
-	iModifier *= currHitPoints();
-	iModifier /= 100; // </advc.023>
+	// XANA: 12-08-2026 Scale culture garrison strength by the unit's health fraction (ChatGPT)
+	iModifier = static_cast<int>(static_cast<__int64>(iModifier) *
+			currHitPoints() / maxHitPoints());
+	// XANA: 12-08-2026 Scale culture garrison strength by the unit's health fraction (ChatGPT)
+	// </advc.023>
 	return r * iModifier;
 }
 
