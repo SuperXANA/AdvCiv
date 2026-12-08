@@ -23,6 +23,23 @@ PERSONALITY_FILE = "CIV4LeaderPersonalityInfos.xml"
 
 
 class MigrationOutput(unittest.TestCase):
+    # XANA: 12-08-2026 Test in-place migration with a noncanonical input name (ChatGPT)
+    def test_cli_migrates_selected_input_and_preserves_canonical_sibling(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory, "leaders-backup.xml")
+            sibling = Path(directory, LEADER_FILE)
+            source.write_text(LEADERS, encoding="latin-1")
+            sibling.write_bytes(b"unrelated leader file")
+
+            converted = subprocess.run([sys.executable, str(SCRIPT), source.name],
+                                       cwd=directory, capture_output=True, text=True)
+            self.assertEqual(converted.returncode, 0, converted.stderr)
+            self.assertEqual(sibling.read_bytes(), b"unrelated leader file")
+            self.assertEqual(ET.parse(source).findtext(".//PersonalityType"), "LEADERPERSONALITY_REAL")
+            self.assertEqual(ET.parse(Path(directory, PERSONALITY_FILE)).findtext(".//Type"),
+                             "LEADERPERSONALITY_REAL")
+    # XANA: 12-08-2026 Test in-place migration with a noncanonical input name (ChatGPT)
+
     def test_cli_can_retry_after_obstructed_leader_output(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory, "source.xml")

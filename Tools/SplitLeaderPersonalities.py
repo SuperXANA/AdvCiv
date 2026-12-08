@@ -332,7 +332,10 @@ def main():
         text = f.read()
     leader_text, pers_text, n_leaders, n_moved = convert(text)
     out_dir = args.out_dir or os.path.dirname(os.path.abspath(args.leader_xml))
-    leader_path = os.path.join(out_dir, "CIV4LeaderHeadInfos.xml")
+    # XANA: 12-08-2026 Migrate the selected leader file in place (ChatGPT)
+    leader_path = (os.path.join(out_dir, "CIV4LeaderHeadInfos.xml")
+                   if args.out_dir else args.leader_xml)
+    # XANA: 12-08-2026 Migrate the selected leader file in place (ChatGPT)
     pers_path = os.path.join(out_dir, "CIV4LeaderPersonalityInfos.xml")
     # XANA: 12-07-2026 Stage migration outputs and preserve retry (ChatGPT)
     try:
