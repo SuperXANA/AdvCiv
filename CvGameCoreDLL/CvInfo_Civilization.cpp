@@ -480,6 +480,9 @@ m_iOpenBordersRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iDefensivePactRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iPermanentAllianceRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iPiracyRaidTargetAttitudeThreshold(NO_ATTITUDE),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
 m_iLoveOfPeace(0),
@@ -490,6 +493,7 @@ m_iWonderHighProductiveCityAttemptRand(0),
 m_iWonderUnlockTechBonusWeight(0),
 m_iUWAIWonderOpportunityCostWeight(0),
 m_iUWAIMilitaryOpportunityCostWeight(0),
+m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -998,6 +1002,7 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iWonderUnlockTechBonusWeight, "iWonderUnlockTechBonusWeight");
 	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIWonderOpportunityCostWeight");
 	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIMilitaryOpportunityCostWeight");
+	GetChildXmlValByName(m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb, "iOurWordsAreBackedWithNuclearWeaponsStrategyProb");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
@@ -1043,6 +1048,10 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 			"PermanentAllianceRefuseAttitudeThreshold");
 	pXML->SetInfoIDFromChildXmlVal(m_iVassalRefuseAttitudeThreshold,
 			"VassalRefuseAttitudeThreshold");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	pXML->SetInfoIDFromChildXmlVal(m_iPiracyRaidTargetAttitudeThreshold,
+			"PiracyRaidTargetAttitudeThreshold");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteReligion,

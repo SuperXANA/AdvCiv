@@ -25401,12 +25401,14 @@ void CvPlayerAI::AI_updateStrategyHash()
 	}
 	if (iNukeCount > 0)
 	{
-		if ((GC.getInfo(getPersonalityType()).getBuildUnitProb() +
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		if ((GC.getInfo(getPersonalityType()).getOurWordsAreBackedWithNuclearWeaponsStrategyProb() +
 			AI_getStrategyRand(7) % 15) >=
 			(kGame.isOption(GAMEOPTION_AGGRESSIVE_AI) ? 37 : 43))
 		{
 			m_eStrategyHash |= AI_STRATEGY_OWABWNW;
 		}
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	}
 	if (bHasBomber)
 	{
@@ -29347,8 +29349,10 @@ bool CvPlayerAI::AI_isPiracyTarget(PlayerTypes eTarget) const
 	{
 		return false;
 	}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	return (AI_getAttitude(eTarget) <= GC.getInfo(getPersonalityType()).
-			getDeclareWarThemRefuseAttitudeThreshold());
+			getPiracyRaidTargetAttitudeThreshold());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 
 // advc.124:

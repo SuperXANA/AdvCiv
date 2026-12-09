@@ -196,6 +196,9 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getDefensivePactRefuseAttitudeThreshold() const { return m_iDefensivePactRefuseAttitudeThreshold; }
 	int getPermanentAllianceRefuseAttitudeThreshold() const { return m_iPermanentAllianceRefuseAttitudeThreshold; }
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getPiracyRaidTargetAttitudeThreshold() const { return m_iPiracyRaidTargetAttitudeThreshold; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
 	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
 	ReligionTypes getFavoriteReligion() const { return m_eFavoriteReligion; }
@@ -208,6 +211,7 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getWonderUnlockTechBonusWeight() const { return m_iWonderUnlockTechBonusWeight; }
 	int getUWAIWonderOpportunityCostWeight() const { return m_iUWAIWonderOpportunityCostWeight; }
 	int getUWAIMilitaryOpportunityCostWeight() const { return m_iUWAIMilitaryOpportunityCostWeight; }
+	int getOurWordsAreBackedWithNuclearWeaponsStrategyProb() const { return m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -323,6 +327,9 @@ protected:
 	int m_iDefensivePactRefuseAttitudeThreshold;
 	int m_iPermanentAllianceRefuseAttitudeThreshold;
 	int m_iVassalRefuseAttitudeThreshold;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iPiracyRaidTargetAttitudeThreshold;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
 	int m_iLoveOfPeace; // advc.104
@@ -333,6 +340,7 @@ protected:
 	int m_iWonderUnlockTechBonusWeight;
 	int m_iUWAIWonderOpportunityCostWeight;
 	int m_iUWAIMilitaryOpportunityCostWeight;
+	int m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
