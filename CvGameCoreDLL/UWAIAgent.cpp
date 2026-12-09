@@ -2876,9 +2876,11 @@ scaled UWAI::Player::warConfidencePersonal(bool bNaval, bool bTotal,
 	}
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
-	int const iMaxWarNearbyPR = kPersonality.getMaxWarNearbyPowerRatio();
-	int const iMaxWarDistPR = kPersonality.getMaxWarDistantPowerRatio();
-	int const iLimWarPR = kPersonality.getLimitedWarPowerRatio();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int const iMaxWarNearbyPR = kPersonality.getUWAITotalWarClosebyPersonalConfidence();
+	int const iMaxWarDistPR = kPersonality.getUWAITotalWarDistantPersonalConfidence();
+	int const iLimWarPR = kPersonality.getUWAILimitedWarPersonalConfidence();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	scaled r = // Montezuma: 1.3; Elizabeth: 0.85
 			//scaled(iMaxWarNearbyPR + iLimWarPR, 200);
 		/*	Limited and total mostly affect the military build-up, not how the war

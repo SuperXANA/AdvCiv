@@ -504,6 +504,11 @@ m_iNuclearDeterrenceStrategyWeight(0),
 m_iNonEmergencyDraftBaseProb(0),
 m_iTechTradingPartnerSearchWeight(0),
 m_iAcceptPleaRequestProb(0),
+m_iNuclearProductionTacticalWeight(0),
+m_iUWAITotalWarClosebyPersonalConfidence(0),
+m_iUWAITotalWarDistantPersonalConfidence(0),
+m_iUWAILimitedWarPersonalConfidence(0),
+m_iAreaWanderingDefenderPowerRatio(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -1022,6 +1027,11 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iNonEmergencyDraftBaseProb, "iNonEmergencyDraftBaseProb");
 	GetChildXmlValByName(m_iTechTradingPartnerSearchWeight, "iTechTradingPartnerSearchWeight");
 	GetChildXmlValByName(m_iAcceptPleaRequestProb, "iAcceptPleaRequestProb");
+	GetChildXmlValByName(m_iNuclearProductionTacticalWeight, "iNuclearProductionTacticalWeight");
+	GetChildXmlValByName(m_iUWAITotalWarPersonalConfidence, "iUWAITotalWarPersonalConfidence");
+	GetChildXmlValByName(m_iUWAILimitedWarPersonalConfidence, "iUWAILimitedWarPersonalConfidence");
+	GetChildXmlValByName(m_iUWAINavalWarPersonalConfidence, "iUWAINavalWarPersonalConfidence");
+	GetChildXmlValByName(m_iAreaWanderingDefenderPowerRatio, "iAreaWanderingDefenderPowerRatio");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds

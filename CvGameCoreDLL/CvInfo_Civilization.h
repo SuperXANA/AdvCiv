@@ -222,6 +222,11 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getNonEmergencyDraftBaseProb() const { return m_iNonEmergencyDraftBaseProb; }
 	int getTechTradingPartnerSearchWeight() const { return m_iTechTradingPartnerSearchWeight; }
 	int getAcceptPleaRequestProb() const { return m_iAcceptPleaRequestProb; }
+	int getNuclearProductionTacticalWeight() const { return m_iNuclearProductionTacticalWeight; }
+	int getUWAITotalWarClosebyPersonalConfidence() const { return m_iUWAITotalWarClosebyPersonalConfidence; }
+	int getUWAITotalWarDistantPersonalConfidence() const { return m_iUWAITotalWarDistantPersonalConfidence; }
+	int getUWAILimitedWarPersonalConfidence() const { return m_iUWAILimitedWarPersonalConfidence; }
+	int getAreaWanderingDefenderPowerRatio() const { return m_iAreaWanderingDefenderPowerRatio; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -361,6 +366,11 @@ protected:
 	int m_iNonEmergencyDraftBaseProb;
 	int m_iTechTradingPartnerSearchWeight;
 	int m_iAcceptPleaRequestProb;
+	int m_iNuclearProductionTacticalWeight;
+	int m_iUWAITotalWarClosebyPersonalConfidence;
+	int m_iUWAITotalWarDistantPersonalConfidence;
+	int m_iUWAILimitedWarPersonalConfidence;
+	int m_iAreaWanderingDefenderPowerRatio;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;

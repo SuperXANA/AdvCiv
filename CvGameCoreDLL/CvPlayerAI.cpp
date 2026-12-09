@@ -15143,7 +15143,9 @@ int CvPlayerAI::AI_nukeWeight() const
 	iHistory = std::min(iHistory, 300);
 	if (iHistory > 0)
 	{	// advc (note): Just for flavor; don't check whether conquest is possible.
-		iHistory *= 90 + kPersonality.getConquestVictoryWeight();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		iHistory *= 90 + kPersonality.getNuclearProductionTacticalWeight();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		iHistory /= 100;
 	}
 	iNukeWeight += iHistory;
@@ -26915,11 +26917,13 @@ int CvPlayerAI::AI_getTotalFloatingDefendersNeeded(CvArea const& kArea, // advc:
 			rDefenders *= fixp(2/3.);
 		else if (eAreaAI == AREAAI_MASSING)
 		{
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			if (GET_TEAM(getTeam()).AI_getEnemyPowerPercent(true) < // bbai
-				10 + GC.getInfo(getPersonalityType()).getMaxWarNearbyPowerRatio())
+				10 + GC.getInfo(getPersonalityType()).getAreaWanderingDefenderPowerRatio())
 			{
 				rDefenders *= fixp(2/3.);
 			}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		}
 	}
 
