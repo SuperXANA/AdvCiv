@@ -10089,7 +10089,13 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 
 scaled CvPlayerAI::AI_prDenyHelp() const
 {
-	scaled r = GC.getInfo(getPersonalityType()).getContactRand(CONTACT_GIVE_HELP);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	scaled r = GC.getInfo(getPersonalityType()).getAcceptPleaRequestProb();
+	/* XANA (note):
+	Lower values mean more willing to accept giving help to another
+	Higher values mean harder to have help requests be accepted
+	*/
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	if (r <= 0)
 		return 1;
 	r.exponentiate(fixp(0.5));
@@ -12399,6 +12405,14 @@ DenialTypes CvPlayerAI::AI_bonusTrade(BonusTypes eBonus, PlayerTypes eToPlayer,
 				return DENIAL_ATTITUDE;
 			}
 		}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		if (!bStrategic && kBonus.getHealth() <= 0 && kBonus.getHappiness() <= 0)
+		{
+			// XANA (note): Threshold for other, non-strategic, bonuses without a good health or happiness component/value (I don't believe there are any yet...).
+			if (eAttitude <= GC.getInfo(getPersonalityType()).getNonStrategicBonusRefuseAttitudeThreshold())
+				return DENIAL_ATTITUDE;
+		}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	}
 	// <advc.036>
 	if (kBonus.getPlacementOrder() > 3) // Only true strategic resources can be crucial

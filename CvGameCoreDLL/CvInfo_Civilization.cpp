@@ -488,6 +488,7 @@ m_iPermanentAllianceRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iPiracyRaidThemAttitudeThreshold(NO_ATTITUDE),
+m_iNonStrategicBonusRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
@@ -502,6 +503,7 @@ m_iUWAIMilitaryLossProductionPercent(0),
 m_iNuclearDeterrenceStrategyWeight(0),
 m_iNonEmergencyDraftBaseProb(0),
 m_iTechTradingPartnerSearchWeight(0),
+m_iAcceptPleaRequestProb(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -1017,8 +1019,9 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIWonderOpportunityCostWeight");
 	GetChildXmlValByName(m_iUWAIMilitaryLossProductionPercent, "iUWAIMilitaryLossProductionPercent");
 	GetChildXmlValByName(m_iNuclearDeterrenceStrategyWeight, "iNuclearDeterrenceStrategyWeight");
-	GetChildXmlValByName(m_iDraftUnitProb, "iDraftUnitProb");
+	GetChildXmlValByName(m_iNonEmergencyDraftBaseProb, "iNonEmergencyDraftBaseProb");
 	GetChildXmlValByName(m_iTechTradingPartnerSearchWeight, "iTechTradingPartnerSearchWeight");
+	GetChildXmlValByName(m_iAcceptPleaRequestProb, "iAcceptPleaRequestProb");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
@@ -1067,6 +1070,8 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_iPiracyRaidThemAttitudeThreshold,
 			"PiracyRaidThemAttitudeThreshold");
+	pXML->SetInfoIDFromChildXmlVal(m_iNonStrategicBonusRefuseAttitudeThreshold,
+			"NonStrategicBonusRefuseAttitudeThreshold");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");

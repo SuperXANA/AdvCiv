@@ -204,6 +204,7 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getPiracyRaidThemAttitudeThreshold() const { return m_iPiracyRaidThemAttitudeThreshold; }
+	int getNonStrategicBonusRefuseAttitudeThreshold() const { return m_iNonStrategicBonusRefuseAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
 	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
@@ -220,6 +221,7 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getNuclearDeterrenceStrategyWeight() const { return m_iNuclearDeterrenceStrategyWeight; }
 	int getNonEmergencyDraftBaseProb() const { return m_iNonEmergencyDraftBaseProb; }
 	int getTechTradingPartnerSearchWeight() const { return m_iTechTradingPartnerSearchWeight; }
+	int getAcceptPleaRequestProb() const { return m_iAcceptPleaRequestProb; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -343,6 +345,7 @@ protected:
 	int m_iVassalRefuseAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iPiracyRaidThemAttitudeThreshold;
+	int m_iNonStrategicBonusRefuseAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
@@ -357,6 +360,7 @@ protected:
 	int m_iNuclearDeterrenceStrategyWeight;
 	int m_iNonEmergencyDraftBaseProb;
 	int m_iTechTradingPartnerSearchWeight;
+	int m_iAcceptPleaRequestProb;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
