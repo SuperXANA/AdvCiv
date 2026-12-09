@@ -61,6 +61,12 @@
 	<ElementType name="iTechGroundbreakerCheckModulus" content="textOnly" dt:type="int"/>
 	<ElementType name="iTechTradePossibilityMod" content="textOnly" dt:type="int"/>
 	<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
+	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
+	<ElementType name="iUWAIMilitaryLossProductionPercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIMilitaryOpportunityCostWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="iNuclearDeterrenceStrategyWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="iOurWordsAreBackedWithNuclearWeaponsStrategyProb" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 	<ElementType name="iBaseAttackOddsChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iAttackOddsChangeRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWorseRankDifferenceAttitudeChange" content="textOnly" dt:type="int"/>
@@ -104,6 +110,10 @@
 	<ElementType name="MapRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="DeclareWarRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="DeclareWarThemRefuseAttitudeThreshold" content="textOnly"/>
+	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
+	<ElementType name="PiracyRaidMaxTargetAttitude" content="textOnly"/>
+	<ElementType name="PiracyRaidTargetAttitudeThreshold" content="textOnly"/>
+	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 	<ElementType name="StopTradingRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="StopTradingThemRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="AdoptCivicRefuseAttitudeThreshold" content="textOnly"/>
@@ -278,6 +288,12 @@
 		<element type="iTechGroundbreakerCheckModulus" minOccurs="0"/>
 		<element type="iTechTradePossibilityMod" minOccurs="0"/>
 		<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
+		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
+		<element type="iUWAIMilitaryLossProductionPercent" minOccurs="0"/>
+		<element type="iUWAIMilitaryOpportunityCostWeight" minOccurs="0"/>
+		<element type="iNuclearDeterrenceStrategyWeight" minOccurs="0"/>
+		<element type="iOurWordsAreBackedWithNuclearWeaponsStrategyProb" minOccurs="0"/>
+		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 		<element type="iBaseAttackOddsChange"/>
 		<element type="iAttackOddsChangeRand" minOccurs="0"/>
 		<element type="iWorseRankDifferenceAttitudeChange"/>
@@ -319,6 +335,10 @@
 		<element type="MapRefuseAttitudeThreshold"/>
 		<element type="DeclareWarRefuseAttitudeThreshold"/>
 		<element type="DeclareWarThemRefuseAttitudeThreshold"/>
+		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
+		<element type="PiracyRaidMaxTargetAttitude" minOccurs="0"/>
+		<element type="PiracyRaidTargetAttitudeThreshold" minOccurs="0"/>
+		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 		<element type="StopTradingRefuseAttitudeThreshold"/>
 		<element type="StopTradingThemRefuseAttitudeThreshold"/>
 		<element type="AdoptCivicRefuseAttitudeThreshold"/>

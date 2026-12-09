@@ -2823,7 +2823,14 @@ int Effort::preEvaluate()
 				scaled(kOurPersonality.getBuildUnitProb(), 500));
 	}
 	scaled const rInvested = militAnalyst().militaryProduction(eWe);
-	scaled const rOurLostProduction = rOurLostProductionInUnits * rFutureUse +
+	// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
+	int const iLossPercent = (kWe.isHuman() ? 100 :
+			kOurPersonality.getUWAIMilitaryLossProductionPercent());
+	scaled rCasualtyProduction = rOurLostProductionInUnits * rFutureUse;
+	// Above 100, charge the excess separately below to stay within scaled's range.
+	if (iLossPercent < 100)
+		rCasualtyProduction.mulDiv(iLossPercent, 100);
+	scaled const rOurLostProduction = rCasualtyProduction +
 			rInvested *
 			/*	Total vs. limited war is already reflected by ArmamentForecast,
 				but a strong focus on military build-up is extra harmful b/c
@@ -2832,10 +2839,11 @@ int Effort::preEvaluate()
 			// Future use of transports is a long shot
 			(m_kParams.isNaval() ? fixp(1.2) : 1);
 	log("Production value of lost units: %d, invested production: %d,"
-			" multiplier for future use of trained units: %d percent, "
-			"adjusted production value of build-up and losses: %d",
+			" multiplier for future use of trained units: %d percent, casualty production weight: %d percent, "
+			"production cost before any extra casualty charge: %d",
 			rOurLostProductionInUnits.uround(), rInvested.uround(),
-			rFutureUse.getPercent(), rOurLostProduction.uround());
+			rFutureUse.getPercent(), iLossPercent, rOurLostProduction.uround());
+	// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
 	scaled rSupplyCost; // Assume none if we're losing (i.e. on the defensive)
 	if (militAnalyst().lostCities(eWe).empty() && rOurLostUnits > 0)
 	{
@@ -2870,9 +2878,32 @@ int Effort::preEvaluate()
 		log("Gold per production adjusted to %.2f based on war duration (%d turns)",
 				rGoldPerProduction.getFloat(), iDuration);
 	}
+	// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
+	// Computing this rate samples historical commerce and production. Reuse it
+	// for the cap and both conversions within this evaluation.
+	scaled const rUtilityPerTradeVal = kWeAI.tradeValUtilityConversionRate();
 	scaled rTradeVal = rSupplyCost + rGoldPerProduction * rOurLostProduction;
+	if (iLossPercent > 100 && rCasualtyProduction > 0)
+	{
+		// At most another 100% of the same casualties. Trade value worth
+		// 200 utility already exhausts Effort's cap. Limit the extra charge
+		// before multiplying so even a very large forecast cannot wrap.
+		scaled const rTradeValCap = scaled(200) / rUtilityPerTradeVal;
+		if (rTradeVal < rTradeValCap)
+		{
+			rCasualtyProduction.mulDiv(iLossPercent - 100, 100);
+			scaled rExtraTradeVal = rTradeValCap - rTradeVal;
+			if (rGoldPerProduction <= 1 ||
+				rCasualtyProduction < scaled(scaled::MAX) / rGoldPerProduction)
+			{
+				rExtraTradeVal.decreaseTo(rCasualtyProduction * rGoldPerProduction);
+			}
+			rTradeVal += rExtraTradeVal;
+		}
+	}
 	log("Trade value of build-up and war effort: %d", rTradeVal.uround());
-	rUtility += kWeAI.tradeValToUtility(rTradeVal);
+	rUtility += rTradeVal * rUtilityPerTradeVal;
+	// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
 	/*	Nukes are included in army, and therefore already covered by the costs above.
 		But these don't take into account that nukes are always lost when used.
 		Therefore add some extra cost. */
@@ -2885,7 +2916,9 @@ int Effort::preEvaluate()
 			Reduce the lost production to about a third for that reason,
 			and b/c already partially covered by army losses. */
 		scaled rNukeProduction = fixp(0.3) * rFired * kNukeBranch.getTypicalCost();
-		scaled rNukeCost = kWeAI.tradeValToUtility(rGoldPerProduction * rNukeProduction);
+		// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
+		scaled rNukeCost = (rGoldPerProduction * rNukeProduction) * rUtilityPerTradeVal;
+		// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
 		log("Extra cost for fired nukes: %d; lost prod: %d",
 				rNukeCost.uround(), rNukeProduction.uround());
 		rUtility += rNukeCost;

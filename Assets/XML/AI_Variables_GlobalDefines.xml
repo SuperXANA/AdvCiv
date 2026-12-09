@@ -226,22 +226,29 @@
 	</Define>
 
 	<Define>
+		<!-- XANA: 12-09-2026 Optional leader decision settings (ChatGPT) -->
 		<!-- Recommended: 100 (BtS behavior)
-			 If this percentage is less than 100, all AI personality values
-			 from Civ4LeaderHeadInfos.xml are moved toward their median. Formula:
+			 If this percentage is less than 100, the blended personality values
+			 from Civ4LeaderHeadInfos.xml move toward their median. Formula:
 			 ((UWAI_PERSONALITY_PERCENT * x +
 			 (100 - UWAI_PERSONALITY_PERCENT) * m) / 100
 			 where x is a personality value of a given leader and m the median
 			 over all leader personalities defined in XML (except the Barbarian
 			 leader). E.g. UWAI_PERSONALITY_PERCENT=50 moves the values halfway
 			 to the  median, making the AI personalities half as pronounced.
-			 0 eliminates the personalities (apart from traits). Favorite civic
+			 0 gives each blended value its column median. Favorite civic
 			 and religion are normally unaffected, but, in the special case of
 			 UWAI_PERSONALITY_PERCENT=0, all leaders are set to having no
 			 favorites. (They'll still "care for their brothers and sisters of
 			 the faith" though.) UWAI_PERSONALITY_PERCENT>100 makes the
 			 personalities more pronounced (not tested). Negative values invert
 			 the personalities (not tested and not recommended). -->
+		<!-- Explicit or inherited settings for drafting, tradable research,
+		     military losses, piracy and nuclear deterrence keep their XML values.
+		     Where a setting falls back to an older personality value, the AI
+		     uses that value after blending. The five Wonder settings blend
+		     independently when their column has an override. -->
+		<!-- XANA: 12-09-2026 Optional leader decision settings (ChatGPT) -->
 		<DefineName>UWAI_PERSONALITY_PERCENT</DefineName>
 		<iDefineIntVal>100</iDefineIntVal>
 	</Define>

@@ -15,7 +15,9 @@ The optional elements occur immediately after `iWonderConstructRand` in table or
 
 At `UWAI_PERSONALITY_PERCENT=100` each leader keeps its own settings. At other percentages, a column with an override blends each non-barbarian leader’s effective value against that column’s median. The blend fills omissions using the original legacy values before computing the median. A column with no overrides follows the original legacy blend.
 
-The port keeps the existing Wonder RNG calls and their order, the wider research-factor multiplication, and the fixed-point guard in UWAI’s building calculation. The latter uses the authored Wonder and military opportunity cost settings separately. The military XML reader now writes to its own member. The pinned baseline sets `ENABLE_XML_FILE_CACHE` to zero in `CvInfo_Base.h`. The checks cover the active XML read path.
+The port keeps the existing Wonder RNG calls and their order, the wider research-factor multiplication, and the fixed-point guard in UWAI’s building calculation. Available wonders use the authored Wonder weight. The mix of units and peaceful buildings uses the leader’s effective `iBuildUnitProb`. The separate military loss percentage applies in Effort when valuing projected casualties. [Military losses, covert raids and nuclear deterrence](military-raid-deterrence-personality.md)
+
+The pinned baseline sets `ENABLE_XML_FILE_CACHE` to zero in `CvInfo_Base.h`. The checks cover the active XML read path.
 
 For checks that read the actual schema and source without invoking a compiler, run the following commands from the repository root.
 

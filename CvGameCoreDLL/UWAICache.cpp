@@ -624,7 +624,9 @@ scaled UWAICache::goldPerProdBuildings()
 	scaled r = rMedianDesiredBuildings / iMaxDesiredBuildings;
 	// The more units, the fewer buildings. (BUP=25 is typical.)
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	r *= scaled(100 - kOwnerPersonality.getUWAIMilitaryOpportunityCostWeight(), 75);
+	// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
+	r *= scaled(100 - kOwnerPersonality.getBuildUnitProb(), 75);
+	// XANA: 12-09-2026 Separate UWAI casualty cost from peaceful construction (ChatGPT)
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	r.decreaseTo(1);
 	r *= rGoldPerProductionCap;

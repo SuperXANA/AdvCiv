@@ -481,7 +481,7 @@ m_iDefensivePactRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iPermanentAllianceRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-m_iPiracyRaidTargetAttitudeThreshold(NO_ATTITUDE),
+m_iPiracyRaidMaxTargetAttitude(NO_PIRACY_OVERRIDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
@@ -492,8 +492,8 @@ m_iWonderPeacefulBuildTurnLimitRand(-1),
 m_iWonderHighProductiveCityAttemptRand(-1),
 m_iWonderUnlockTechBonusWeight(-1),
 m_iUWAIWonderOpportunityCostWeight(-1),
-m_iUWAIMilitaryOpportunityCostWeight(0),
-m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb(0),
+m_iUWAIMilitaryLossProductionPercent(100),
+m_iNuclearDeterrenceStrategyWeight(-1),
 m_iDraftUnitProb(-1),
 m_iTechTradePossibilityMod(-1),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
@@ -1009,8 +1009,16 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		readPersonalityValue(*pXML, m_iWonderUnlockTechBonusWeight, "iWonderResearchRand");
 	if (!readPersonalityValue(*pXML, m_iUWAIWonderOpportunityCostWeight, "iUWAIWonderOpportunityCostWeight"))
 		readPersonalityValue(*pXML, m_iUWAIWonderOpportunityCostWeight, "iWonderProductionCovetValue");
-	GetChildXmlValByName(m_iUWAIMilitaryOpportunityCostWeight, "iUWAIMilitaryOpportunityCostWeight", 0);
-	GetChildXmlValByName(m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb, "iOurWordsAreBackedWithNuclearWeaponsStrategyProb", 0);
+	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
+	if (!readPersonalityValue(*pXML, m_iUWAIMilitaryLossProductionPercent, "iUWAIMilitaryLossProductionPercent", 200))
+		readPersonalityValue(*pXML, m_iUWAIMilitaryLossProductionPercent, "iUWAIMilitaryOpportunityCostWeight", 200);
+	if (!readPersonalityValue(*pXML, m_iNuclearDeterrenceStrategyWeight, "iNuclearDeterrenceStrategyWeight", 43) &&
+		readPersonalityValue(*pXML, m_iNuclearDeterrenceStrategyWeight, "iOurWordsAreBackedWithNuclearWeaponsStrategyProb", 100))
+	{
+		// The earlier spelling used the recruitment scale. All weights >= 43 pass.
+		m_iNuclearDeterrenceStrategyWeight = std::min(m_iNuclearDeterrenceStrategyWeight, 43);
+	}
+	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
 	if (!readPersonalityValue(*pXML, m_iDraftUnitProb, "iNonEmergencyDraftBaseProb", 100))
 		readPersonalityValue(*pXML, m_iDraftUnitProb, "iDraftUnitProb", 100);
@@ -1067,8 +1075,8 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_iVassalRefuseAttitudeThreshold,
 			"VassalRefuseAttitudeThreshold");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	pXML->SetInfoIDFromChildXmlVal(m_iPiracyRaidTargetAttitudeThreshold,
-			"PiracyRaidTargetAttitudeThreshold");
+	if (!readPiracyRaidAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidMaxTargetAttitude"))
+		readPiracyRaidAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidTargetAttitudeThreshold");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
@@ -1112,6 +1120,32 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 }
 // <advc.xmldefault>
 CvXMLLoadUtility* CvLeaderHeadInfo::m_pXML = NULL;
+
+// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
+bool CvLeaderHeadInfo::readPiracyRaidAttitude(CvXMLLoadUtility& kXML, int& iOverride,
+		TCHAR const* szTag)
+{
+	CvString szValue;
+	if (!kXML.GetChildXmlValByName(szValue, szTag, ""))
+		return false;
+	if (szValue == "NONE")
+	{
+		iOverride = NO_ATTITUDE;
+		return true;
+	}
+	// Global XML type IDs overlap. Only names from the attitude table qualify.
+	FOR_EACH_ENUM(Attitude)
+	{
+		if (szValue == GC.getInfo(eLoopAttitude).getType())
+		{
+			iOverride = eLoopAttitude;
+			return true;
+		}
+	}
+	FErrorMsg(CvString::format("Invalid attitude %s for %s", szValue.c_str(), szTag).c_str());
+	return false;
+}
+// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 
 // XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
 bool CvLeaderHeadInfo::readPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride,

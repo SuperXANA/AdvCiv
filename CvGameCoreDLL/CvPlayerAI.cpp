@@ -25426,9 +25426,10 @@ void CvPlayerAI::AI_updateStrategyHash()
 	if (iNukeCount > 0)
 	{
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-		if ((GC.getInfo(getPersonalityType()).getOurWordsAreBackedWithNuclearWeaponsStrategyProb() +
-			AI_getStrategyRand(7) % 15) >=
-			(kGame.isOption(GAMEOPTION_AGGRESSIVE_AI) ? 37 : 43))
+		int const iThreshold = (kGame.isOption(GAMEOPTION_AGGRESSIVE_AI) ? 37 : 43);
+		int const iStrategyRoll = AI_getStrategyRand(7) % 15;
+		if (GC.getInfo(getPersonalityType()).getNuclearDeterrenceStrategyWeight() >=
+			iThreshold - iStrategyRoll)
 		{
 			m_eStrategyHash |= AI_STRATEGY_OWABWNW;
 		}
@@ -29375,7 +29376,7 @@ bool CvPlayerAI::AI_isPiracyTarget(PlayerTypes eTarget) const
 	}
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	return (AI_getAttitude(eTarget) <= GC.getInfo(getPersonalityType()).
-			getPiracyRaidTargetAttitudeThreshold());
+			getPiracyRaidMaxTargetAttitude());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 

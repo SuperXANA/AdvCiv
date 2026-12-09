@@ -197,7 +197,11 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getPermanentAllianceRefuseAttitudeThreshold() const { return m_iPermanentAllianceRefuseAttitudeThreshold; }
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int getPiracyRaidTargetAttitudeThreshold() const { return m_iPiracyRaidTargetAttitudeThreshold; }
+	int getPiracyRaidMaxTargetAttitude() const
+	{
+		return m_iPiracyRaidMaxTargetAttitude == NO_PIRACY_OVERRIDE ?
+				getDeclareWarThemRefuseAttitudeThreshold() : m_iPiracyRaidMaxTargetAttitude;
+	}
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
 	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
@@ -210,8 +214,15 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getWonderHighProductiveCityAttemptRand() const { return getWonderPersonalityValue(m_iWonderHighProductiveCityAttemptRand); }
 	int getWonderUnlockTechBonusWeight() const { return getWonderPersonalityValue(m_iWonderUnlockTechBonusWeight); }
 	int getUWAIWonderOpportunityCostWeight() const { return getWonderPersonalityValue(m_iUWAIWonderOpportunityCostWeight); }
-	int getUWAIMilitaryOpportunityCostWeight() const { return m_iUWAIMilitaryOpportunityCostWeight; }
-	int getOurWordsAreBackedWithNuclearWeaponsStrategyProb() const { return m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb; }
+	int getUWAIMilitaryLossProductionPercent() const
+	{
+		return m_iUWAIMilitaryLossProductionPercent;
+	}
+	int getNuclearDeterrenceStrategyWeight() const
+	{
+		return m_iNuclearDeterrenceStrategyWeight < 0 ?
+				getBuildUnitProb() : m_iNuclearDeterrenceStrategyWeight;
+	}
 	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
 	bool isNonEmergencyDraftDisabled() const { return m_iDraftUnitProb == 0; }
 	bool hasTechGroundbreakerCheckOneIn() const { return m_iTechTradePossibilityMod >= 0; }
@@ -341,7 +352,12 @@ protected:
 	int m_iPermanentAllianceRefuseAttitudeThreshold;
 	int m_iVassalRefuseAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int m_iPiracyRaidTargetAttitudeThreshold;
+	/* Explicit raid, deterrence and casualty overrides stay literal under
+		UWAI::applyPersonalityWeight. The raid and deterrence getters resolve
+		missing overrides against the legacy fields after they are blended. */
+	// NO_ATTITUDE is the explicit NONE ceiling, below ATTITUDE_FURIOUS.
+	enum { NO_PIRACY_OVERRIDE = NO_ATTITUDE - 1 };
+	int m_iPiracyRaidMaxTargetAttitude;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
@@ -352,8 +368,8 @@ protected:
 	int m_iWonderHighProductiveCityAttemptRand;
 	int m_iWonderUnlockTechBonusWeight;
 	int m_iUWAIWonderOpportunityCostWeight;
-	int m_iUWAIMilitaryOpportunityCostWeight;
-	int m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb;
+	int m_iUWAIMilitaryLossProductionPercent;
+	int m_iNuclearDeterrenceStrategyWeight;
 	int m_iDraftUnitProb;
 	int m_iTechTradePossibilityMod;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
@@ -387,6 +403,10 @@ protected:
 	static bool readPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride,
 			TCHAR const* szTag, int iMax = MAX_UNSIGNED_SHORT);
 	// XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
+	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
+	static bool readPiracyRaidAttitude(CvXMLLoadUtility& kXML, int& iOverride,
+			TCHAR const* szTag);
+	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 	static CvXMLLoadUtility* m_pXML;
 	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);
 	// </advc.xmldefault>

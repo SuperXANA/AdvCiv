@@ -1,0 +1,307 @@
+// Host-only fixture. check.py inserts the checkout's C++ in the marked slots.
+#include <algorithm>
+#include <cassert>
+#include <climits>
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+typedef char TCHAR;
+typedef std::string CvString;
+enum AttitudeTypes { NO_ATTITUDE = -1, FURIOUS, ANNOYED, CAUTIOUS, PLEASED, FRIENDLY };
+#define FOR_EACH_ENUM(t) for (AttitudeTypes eLoop##t = FURIOUS; eLoop##t <= FRIENDLY; \
+    eLoop##t = static_cast<AttitudeTypes>(eLoop##t + 1))
+#define FAssert(x) ((void)0)
+#define FAssertMsg(x, m) ((void)0)
+#define FErrorMsg(m) ((void)0)
+
+struct CvXMLLoadUtility {
+    std::map<std::string, int> numbers;
+    std::map<std::string, std::string> names;
+    bool GetChildXmlValByName(int* out, const char* key, int fallback) {
+        *out = numbers.count(key) ? numbers[key] : fallback;
+        return numbers.count(key) != 0;
+    }
+    bool GetChildXmlValByName(std::string& out, const char* key, const char* fallback) {
+        out = names.count(key) ? names[key] : fallback;
+        return names.count(key) != 0;
+    }
+};
+
+struct CvInfoBase { int base; };
+struct CvLeaderHeadInfo : CvInfoBase {
+    int m_iWonderConstructRand;
+    @PIRACY_SENTINEL@
+    @FIELDS@
+    int m_iBuildUnitProb, m_iDeclareWarThemRefuseAttitudeThreshold;
+    CvLeaderHeadInfo() : m_iWonderConstructRand(0), @CONSTRUCTOR@,
+        m_iBuildUnitProb(30), m_iDeclareWarThemRefuseAttitudeThreshold(PLEASED) {}
+    CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther) { @COPY_SCALARS@ }
+    @GETTERS@
+    static bool readPersonalityValue(CvXMLLoadUtility&, int&, const char*, int);
+    static bool readPiracyRaidAttitude(CvXMLLoadUtility&, int&, const char*);
+    void read(CvXMLLoadUtility* pXML) { @READ@ }
+};
+struct AttitudeInfo { const char* type; const char* getType() const { return type; } };
+AttitudeInfo const attitudes[] = { @ATTITUDES@ };
+struct Registry {
+    CvLeaderHeadInfo personality;
+    const CvLeaderHeadInfo& getInfo(int) const { return personality; }
+    const AttitudeInfo& getInfo(AttitudeTypes e) const { return attitudes[e]; }
+} GC;
+@INTEGER_READER@
+@ATTITUDE_READER@
+
+typedef int PlayerTypes;
+enum { NO_PLAYER = -1, BARBARIAN_PLAYER = 2, AI_STRATEGY_OWABWNW = 4, GAMEOPTION_AGGRESSIVE_AI = 1 };
+struct Team {
+    bool war, vassal;
+    bool isAtWar(int) const { return war; }
+    bool isVassal(int) const { return vassal; }
+} teams[3];
+#define TEAMID(p) (p)
+#define GET_TEAM(p) teams[p]
+struct Game {
+    bool aggressive;
+    bool isOption(int option) const { assert(option == GAMEOPTION_AGGRESSIVE_AI); return aggressive; }
+} kGame;
+struct CvPlayerAI {
+    int me, attitude, roll;
+    int getID() const { return me; }
+    int getTeam() const { return me; }
+    int getPersonalityType() const { return 0; }
+    int AI_getAttitude(int) const { return attitude; }
+    int AI_getStrategyRand(int key) const { assert(key == 7); return roll; }
+    bool AI_isPiracyTarget(PlayerTypes) const;
+    bool strategy(int iNukeCount) const {
+        int m_eStrategyHash = 0;
+        @STRATEGY_DECISION@
+        return (m_eStrategyHash & AI_STRATEGY_OWABWNW) != 0;
+    }
+};
+@PIRACY_DECISION@
+
+void check(const CvLeaderHeadInfo& leader, int losses, int nukes, int raids) {
+    assert(leader.getUWAIMilitaryLossProductionPercent() == losses);
+    assert(leader.getNuclearDeterrenceStrategyWeight() == nukes);
+    assert(leader.getPiracyRaidMaxTargetAttitude() == raids);
+}
+
+void testLoader() {
+    const char* loss[] = {"iUWAIMilitaryLossProductionPercent", "iUWAIMilitaryOpportunityCostWeight"};
+    const char* nukes[] = {"iNuclearDeterrenceStrategyWeight", "iOurWordsAreBackedWithNuclearWeaponsStrategyProb"};
+    const char* raid[] = {"PiracyRaidMaxTargetAttitude", "PiracyRaidTargetAttitudeThreshold"};
+    const int records[][2] = { @ROSTER@ };
+    CvXMLLoadUtility empty;
+    for (unsigned i = 0; i < sizeof(records) / sizeof(records[0]); ++i) {
+        CvLeaderHeadInfo leader;
+        leader.m_iBuildUnitProb = records[i][0];
+        leader.m_iDeclareWarThemRefuseAttitudeThreshold = records[i][1];
+        leader.read(&empty);
+        check(leader, 100, records[i][0], records[i][1]);
+    }
+    for (int spelling = 0; spelling < 2; ++spelling) {
+        CvXMLLoadUtility xml;
+        xml.numbers[loss[spelling]] = 0;
+        xml.numbers[nukes[spelling]] = 0;
+        xml.names[raid[spelling]] = "ATTITUDE_FURIOUS";
+        CvLeaderHeadInfo defaults;
+        defaults.read(&xml);
+        CvLeaderHeadInfo child(defaults);
+        child.read(&empty);
+        check(child, 0, 0, FURIOUS);
+
+        const int bad[] = {INT_MIN, -1, INT_MAX, 2000000};
+        for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+            xml.numbers[loss[spelling]] = xml.numbers[nukes[spelling]] = bad[i];
+            xml.names[raid[spelling]] = (i % 2 ? "UNIT_SETTLER" : "0");
+            child.read(&xml);
+            check(child, 0, 0, FURIOUS);
+        }
+        xml.numbers[loss[spelling]] = 200;
+        xml.numbers[nukes[spelling]] = (spelling ? 100 : 43);
+        xml.names[raid[spelling]] = "NONE";
+        child.read(&xml);
+        check(child, 200, 43, NO_ATTITUDE);
+        child.read(&empty);
+        check(child, 200, 43, NO_ATTITUDE);
+        xml.numbers[loss[spelling]] = 201;
+        xml.numbers[nukes[spelling]] = (spelling ? 101 : 44);
+        xml.names[raid[spelling]] = "";
+        CvLeaderHeadInfo absent;
+        absent.read(&xml);
+        check(absent, 100, 30, PLEASED);
+    }
+    CvXMLLoadUtility both;
+    both.numbers[loss[0]] = 0; both.numbers[loss[1]] = 200;
+    both.numbers[nukes[0]] = 0; both.numbers[nukes[1]] = 42;
+    both.names[raid[0]] = "NONE"; both.names[raid[1]] = "ATTITUDE_FRIENDLY";
+    CvLeaderHeadInfo mixed;
+    mixed.read(&both);
+    check(mixed, 0, 0, NO_ATTITUDE);
+    both.numbers[loss[0]] = 201; both.numbers[nukes[0]] = 44; both.names[raid[0]] = "ERA_ANCIENT";
+    mixed.read(&both);
+    check(mixed, 200, 42, FRIENDLY);
+
+}
+
+void testPiracy() {
+    CvPlayerAI player = {0, 0, 0};
+    for (int ceiling = -1; ceiling <= FRIENDLY; ++ceiling) {
+        CvXMLLoadUtility xml;
+        xml.names["PiracyRaidMaxTargetAttitude"] = (ceiling == -1 ? "NONE" : attitudes[ceiling].type);
+        GC.personality.read(&xml);
+        assert(GC.personality.getPiracyRaidMaxTargetAttitude() == ceiling);
+        for (int attitude = FURIOUS; attitude <= FRIENDLY; ++attitude) {
+            player.attitude = attitude;
+            for (int flags = 0; flags < 8; ++flags) {
+                teams[0].vassal = (flags & 1) != 0;
+                teams[1].vassal = (flags & 2) != 0;
+                teams[1].war = (flags & 4) != 0;
+                bool const expected = teams[1].war ||
+                    (!teams[0].vassal && !teams[1].vassal && attitude <= ceiling);
+                assert(player.AI_isPiracyTarget(1) == expected);
+                assert(!player.AI_isPiracyTarget(NO_PLAYER));
+                assert(!player.AI_isPiracyTarget(0));
+                assert(player.AI_isPiracyTarget(BARBARIAN_PLAYER));
+                player.me = BARBARIAN_PLAYER;
+                assert(player.AI_isPiracyTarget(1));
+                assert(!player.AI_isPiracyTarget(BARBARIAN_PLAYER));
+                player.me = 0;
+            }
+        }
+    }
+}
+
+void testStrategy() {
+    CvPlayerAI player = {0, 0, 0};
+    for (int aggressive = 0; aggressive <= 1; ++aggressive) {
+        kGame.aggressive = aggressive != 0;
+        for (int points = 0; points <= 43; ++points) {
+            CvXMLLoadUtility xml;
+            xml.numbers["iNuclearDeterrenceStrategyWeight"] = points;
+            GC.personality.read(&xml);
+            int count = 0;
+            for (int r = 0; r < 15; ++r) {
+                player.roll = r + 15 * 73;
+                assert(!player.strategy(0));
+                bool pass = player.strategy(1);
+                assert(pass == (points + r >= (aggressive ? 37 : 43)));
+                count += pass;
+            }
+            if (points == 30) assert(count == (aggressive ? 8 : 2));
+            if (points == 0 || points == 43) assert(count == (points ? 15 : 0));
+        }
+        // Start a fresh legacy fallback without the preceding explicit override.
+        GC.personality.m_iNuclearDeterrenceStrategyWeight = -1;
+        GC.personality.m_iBuildUnitProb = INT_MAX;
+        assert(player.strategy(1));
+        GC.personality.m_iBuildUnitProb = INT_MIN;
+        assert(!player.strategy(1));
+    }
+}
+
+// Checked stand-in for the engine's signed fixed-point type. Values are
+// quantized after every operation and fail the fixture if the raw int would wrap.
+struct scaled {
+    enum { MAX = INT_MAX / 2048 };
+    double value;
+    scaled(double x = 0) {
+        double raw = std::floor(x * 2048 + 0.5);
+        assert(raw >= INT_MIN && raw <= INT_MAX);
+        value = raw / 2048;
+    }
+    int round() const { return static_cast<int>(std::floor(value + 0.5)); }
+    void mulDiv(int n, int d) { *this = value * n / d; }
+    void decreaseTo(scaled limit) { value = std::min(value, limit.value); }
+    void operator+=(scaled add) { *this = value + add.value; }
+};
+scaled operator+(scaled a, scaled b) { return a.value + b.value; }
+scaled operator-(scaled a, scaled b) { return a.value - b.value; }
+scaled operator*(scaled a, scaled b) { return a.value * b.value; }
+scaled operator/(scaled a, scaled b) { assert(b.value != 0); return a.value / b.value; }
+bool operator<(scaled a, scaled b) { return a.value < b.value; }
+bool operator>(scaled a, scaled b) { return a.value > b.value; }
+bool operator<=(scaled a, scaled b) { return a.value <= b.value; }
+#define fixp(x) (x)
+namespace stats { @MEDIAN@ }
+
+void testBlend() {
+    for (int iWeight = 0; iWeight <= 100; iWeight += 50) {
+        // Three leaders with effective legacy medians of 30 and CAUTIOUS.
+        // Blend the two actual fallback columns with UWAI's own matrix loop.
+        CvLeaderHeadInfo leaders[3];
+        CvXMLLoadUtility overrides;
+        overrides.numbers["iUWAIMilitaryLossProductionPercent"] = 0;
+        overrides.numbers["iNuclearDeterrenceStrategyWeight"] = 41;
+        overrides.names["PiracyRaidMaxTargetAttitude"] = "NONE";
+        leaders[2].read(&overrides);
+        const int iMembers = 2;
+        std::vector<std::vector<int*>*> personalityMatrix;
+        std::vector<int*> rows[3];
+        for (int i = 0; i < 3; ++i) {
+            leaders[i].m_iBuildUnitProb = 10 + 20 * i;
+            leaders[i].m_iDeclareWarThemRefuseAttitudeThreshold = 2 * i;
+            rows[i].push_back(&leaders[i].m_iBuildUnitProb);
+            rows[i].push_back(&leaders[i].m_iDeclareWarThemRefuseAttitudeThreshold);
+            personalityMatrix.push_back(&rows[i]);
+        }
+        @BLEND_LOOP@
+        check(leaders[0], 100, 30 - 20*iWeight/100, 2 - 2*iWeight/100);
+        check(leaders[1], 100, 30, CAUTIOUS);
+        check(leaders[2], 0, 41, NO_ATTITUDE);
+    }
+}
+
+struct Scenario {
+    bool human;
+    int invested;
+    scaled rate;
+    bool isHuman() const { return human; }
+    bool isTotal() const { return false; }
+    bool isNaval() const { return false; }
+    scaled militaryProduction(int) const { return invested; }
+    scaled tradeValUtilityConversionRate() const { return rate; }
+} scenario;
+const Scenario& militAnalyst() { return scenario; }
+
+scaled tradeValue(int weight, bool human, int losses, int investment, scaled rFutureUse,
+        scaled rGoldPerProduction, scaled rSupplyCost) {
+    GC.personality.m_iUWAIMilitaryLossProductionPercent = weight;
+    scenario.human = human;
+    scenario.invested = investment;
+    const CvLeaderHeadInfo& kOurPersonality = GC.personality;
+    const Scenario& kWe = scenario;
+    const Scenario& kWeAI = scenario;
+    const Scenario& m_kParams = scenario;
+    const int eWe = 0;
+    const scaled rOurLostProductionInUnits = losses;
+    @EFFORT_DECISION@
+    @EFFORT_TRADE@
+    return rTradeVal;
+}
+void testEffort() {
+    scenario.rate = 1.0 / 2048;
+    for (int weight = 0; weight <= 200; ++weight) {
+        // 200 casualty hammers at 50% future usefulness; 40 invested at 50%.
+        assert(tradeValue(weight, false, 200, 40, 0.5, 2, 7).value == 47 + 2 * weight);
+        assert(tradeValue(weight, true, 200, 40, 0.5, 2, 7).value == 247);
+        assert(tradeValue(weight, false, 0, 40, 0.5, 2, 7).value == 47);
+    }
+    // Extreme forecasts exercise both sides of the utility cap: 200/epsilon.
+    assert(tradeValue(200, false, 250000, 0, 1, 1, 0).value == 409600);
+    assert(tradeValue(200, false, 700000, 0, 1, 1, 0).value == 700000);
+}
+
+int main() {
+    testLoader();
+    testPiracy();
+    testStrategy();
+    testBlend();
+    testEffort();
+    std::cout << "PASS: production C++03 reader/getters, inheritance, bounds, target exceptions, "
+              << "15 strategy residues, UWAI personality blend and casualty cost isolation\n";
+}
