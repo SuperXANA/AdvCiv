@@ -5500,7 +5500,7 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 				iBaseRand / 2; // advc
 		// note: highest value of iWonderConstructRand 50 in the default xml.
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-		int iFactor = 10 + GC.getInfo(getPersonalityType()).getWonderResearchRand();
+		int iFactor = 10 + GC.getInfo(getPersonalityType()).getWonderUnlockTechBonusWeight();
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		iFactor += AI_atVictoryStage(AI_VICTORY_CULTURE1) ? 15 : 0;
 		iFactor += AI_atVictoryStage(AI_VICTORY_CULTURE2) ? 10 : 0;

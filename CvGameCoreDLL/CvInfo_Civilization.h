@@ -117,13 +117,6 @@ public: // advc: All the const functions are exposed to Python except those adde
 	~CvLeaderHeadInfo();
 
 	int getWonderConstructRand() const { return m_iWonderConstructRand; }
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int getWonderConstructNewbornEmpireRand() const { return m_iWonderConstructNewbornEmpireRand; }
-	int getWonderConstructAncientEmpireRand() const { return m_iWonderConstructAnicentEmpireRand; }
-	int getWonderConstructAreaCompetitivenessRand() const { return m_iWonderConstructAreaCompetitivenessRand; }
-	int getWonderResearchRand() const { return m_iWonderResearchRand; }
-	int getWonderProductionCovetValue() const { return m_iWonderProductionCovetValue; }
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getBaseAttitude() const { return m_iBaseAttitude; }
 	int getBasePeaceWeight() const { return m_iBasePeaceWeight; }
 	int getPeaceWeightRand() const { return m_iPeaceWeightRand; }
@@ -208,6 +201,14 @@ public: // advc: All the const functions are exposed to Python except those adde
 	ReligionTypes getFavoriteReligion() const { return m_eFavoriteReligion; }
 	int getFreedomAppreciation() const { return m_iFreedomAppreciation; }
 	int getLoveOfPeace() const { return m_iLoveOfPeace; } // advc.104
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getWonderSmallEmpireBuildTurnLimitRand() const { return m_iWonderSmallEmpireBuildTurnLimitRand; }
+	int getWonderPeacefulBuildTurnLimitRand() const { return m_iWonderPeacefulBuildTurnLimitRand; }
+	int getWonderHighProductiveCityAttemptRand() const { return m_iWonderHighProductiveCityAttemptRand; }
+	int getWonderUnlockTechBonusWeight() const { return m_iWonderUnlockTechBonusWeight; }
+	int getUWAIWonderOpportunityCostWeight() const { return m_iUWAIWonderOpportunityCostWeight; }
+	int getUWAIMilitaryOpportunityCostWeight() const { return m_iUWAIMilitaryOpportunityCostWeight; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
 
@@ -244,13 +245,6 @@ protected:
 	/*	Also note: Data members added here should also be added to the list
 		in UWAI::applyPersonalityWeight */
 	int m_iWonderConstructRand;
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int m_iWonderConstructNewbornEmpireRand;
-	int m_iWonderConstructAnicentEmpireRand;
-	int m_iWonderConstructAreaCompetitivenessRand;
-	int m_iWonderResearchRand;
-	int m_iWonderProductionCovetValue;
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iBaseAttitude;
 	int m_iBasePeaceWeight;
 	int m_iPeaceWeightRand;
@@ -332,6 +326,14 @@ protected:
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
 	int m_iLoveOfPeace; // advc.104
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iWonderSmallEmpireBuildTurnLimitRand;
+	int m_iWonderPeacefulBuildTurnLimitRand;
+	int m_iWonderHighProductiveCityAttemptRand;
+	int m_iWonderUnlockTechBonusWeight;
+	int m_iUWAIWonderOpportunityCostWeight;
+	int m_iUWAIMilitaryOpportunityCostWeight;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
 

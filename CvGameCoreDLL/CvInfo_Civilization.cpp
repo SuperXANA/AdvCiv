@@ -401,13 +401,6 @@ bool CvCivilizationInfo::readPass2(CvXMLLoadUtility* pXML)
 
 CvLeaderHeadInfo::CvLeaderHeadInfo() :
 m_iWonderConstructRand(0),
-// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-m_iWonderConstructNewbornEmpireRand(0),
-m_iWonderConstructAnicentEmpireRand(0),
-m_iWonderConstructAreaCompetitivenessRand(0),
-m_iWonderResearchRand(0),
-m_iWonderProductionCovetValue(0),
-// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iBaseAttitude(0),
 m_iBasePeaceWeight(0),
 m_iPeaceWeightRand(0),
@@ -490,6 +483,14 @@ m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
 m_iLoveOfPeace(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iWonderSmallEmpireBuildTurnLimitRand(0),
+m_iWonderPeacefulBuildTurnLimitRand(0),
+m_iWonderHighProductiveCityAttemptRand(0),
+m_iWonderUnlockTechBonusWeight(0),
+m_iUWAIWonderOpportunityCostWeight(0),
+m_iUWAIMilitaryOpportunityCostWeight(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
 m_pbTraits(NULL),
@@ -925,13 +926,6 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		calls through CvLeaderHeadInfo::GetChildXmlValByName. */
 	m_pXML = pXML;
 	GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	GetChildXmlValByName(m_iWonderConstructNewbornEmpireRand, "iWonderConstructNewbornEmpireRand");
-	GetChildXmlValByName(m_iWonderConstructAnicentEmpireRand, "iWonderConstructAnicentEmpireRand");
-	GetChildXmlValByName(m_iWonderConstructAreaCompetitivenessRand, "iWonderConstructAreaCompetitivenessRand");
-	GetChildXmlValByName(m_iWonderResearchRand, "iWonderResearchRand");
-	GetChildXmlValByName(m_iWonderProductionCovetValue, "iWonderProductionCovetValue");
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	GetChildXmlValByName(m_iBaseAttitude, "iBaseAttitude");
 	GetChildXmlValByName(m_iBasePeaceWeight, "iBasePeaceWeight");
 	GetChildXmlValByName(m_iPeaceWeightRand, "iPeaceWeightRand");
@@ -997,6 +991,14 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iFreedomAppreciation, "iFreedomAppreciation");
 	GetChildXmlValByName(m_iLoveOfPeace, "iLoveOfPeace", 0); // advc.104
 	FAssertMsg(m_iLoveOfPeace >= 0, "Should use WarUtilityAspect::Bellicosity instead"); // advc.104
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	GetChildXmlValByName(m_iWonderSmallEmpireBuildTurnLimitRand, "iWonderSmallEmpireBuildTurnLimitRand");
+	GetChildXmlValByName(m_iWonderPeacefulBuildTurnLimitRand, "iWonderPeacefulBuildTurnLimitRand");
+	GetChildXmlValByName(m_iWonderHighProductiveCityAttemptRand, "iWonderHighProductiveCityAttemptRand");
+	GetChildXmlValByName(m_iWonderUnlockTechBonusWeight, "iWonderUnlockTechBonusWeight");
+	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIWonderOpportunityCostWeight");
+	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIMilitaryOpportunityCostWeight");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
 		so that missing elements are tolerated if the attitude threshold

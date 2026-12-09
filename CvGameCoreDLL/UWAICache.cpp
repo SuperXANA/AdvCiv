@@ -611,13 +611,15 @@ scaled UWAICache::goldPerProdBuildings()
 			(std::min(5, iOwnerEra) + (iOwnerEra > 0 ? 1 : 0))) *
 			// WCR=30 is typical
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-			scaled(kOwnerPersonality.getWonderProductionCovetValue() + 20, 50);
+			scaled(kOwnerPersonality.getUWAIWonderOpportunityCostWeight() + 20, 50);
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	// Assume 6 desirable buildings (incl. wonders) made available per era
 	int const iMaxDesiredBuildings = (iOwnerEra + 1) * 6;
 	scaled r = rMedianDesiredBuildings / iMaxDesiredBuildings;
 	// The more units, the fewer buildings. (BUP=25 is typical.)
-	r *= scaled(100 - kOwnerPersonality.getBuildUnitProb(), 75);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	r *= scaled(100 - kOwnerPersonality.getUWAIMilitaryOpportunityCostWeight(), 75);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	r.decreaseTo(1);
 	r *= rGoldPerProductionCap;
 	return r;
