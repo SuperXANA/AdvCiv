@@ -612,7 +612,7 @@ scaled UWAICache::goldPerProdBuildings()
 			// WCR=30 is typical
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
-	scaled const rCovetWeight(kOwnerPersonality.getWonderProductionCovetValue() + 20, 50);
+	scaled const rCovetWeight(kOwnerPersonality.getUWAIWonderOpportunityCostWeight() + 20, 50);
 	// Check before the fixed-point multiply, not after the final utility cap.
 	scaled const rAvailable = scaled(scaled::MAX) - rNonWonders;
 	scaled const rMedianDesiredBuildings = rCovetWeight > 1 && rWonders > rAvailable / rCovetWeight ?
@@ -623,7 +623,9 @@ scaled UWAICache::goldPerProdBuildings()
 	int const iMaxDesiredBuildings = (iOwnerEra + 1) * 6;
 	scaled r = rMedianDesiredBuildings / iMaxDesiredBuildings;
 	// The more units, the fewer buildings. (BUP=25 is typical.)
-	r *= scaled(100 - kOwnerPersonality.getBuildUnitProb(), 75);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	r *= scaled(100 - kOwnerPersonality.getUWAIMilitaryOpportunityCostWeight(), 75);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	r.decreaseTo(1);
 	r *= rGoldPerProductionCap;
 	return r;

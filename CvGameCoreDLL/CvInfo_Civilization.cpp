@@ -401,15 +401,6 @@ bool CvCivilizationInfo::readPass2(CvXMLLoadUtility* pXML)
 
 CvLeaderHeadInfo::CvLeaderHeadInfo() :
 m_iWonderConstructRand(0),
-// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
-m_iWonderConstructNewbornEmpireRand(-1),
-m_iWonderConstructAnicentEmpireRand(-1),
-m_iWonderConstructAreaCompetitivenessRand(-1),
-m_iWonderResearchRand(-1),
-m_iWonderProductionCovetValue(-1),
-// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
-// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iBaseAttitude(0),
 m_iBasePeaceWeight(0),
 m_iPeaceWeightRand(0),
@@ -489,9 +480,23 @@ m_iOpenBordersRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iDefensivePactRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iPermanentAllianceRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iPiracyRaidTargetAttitudeThreshold(NO_ATTITUDE),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
 m_iLoveOfPeace(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iWonderSmallEmpireBuildTurnLimitRand(-1),
+m_iWonderPeacefulBuildTurnLimitRand(-1),
+m_iWonderHighProductiveCityAttemptRand(-1),
+m_iWonderUnlockTechBonusWeight(-1),
+m_iUWAIWonderOpportunityCostWeight(-1),
+m_iUWAIMilitaryOpportunityCostWeight(0),
+m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb(0),
+m_iDraftUnitProb(-1),
+m_iTechTradePossibilityMod(-1),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
 m_pbTraits(NULL),
@@ -927,16 +932,6 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		calls through CvLeaderHeadInfo::GetChildXmlValByName. */
 	m_pXML = pXML;
 	GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
-	readWonderPersonalityValue(*pXML, m_iWonderConstructNewbornEmpireRand, "iWonderConstructNewbornEmpireRand");
-	if (!readWonderPersonalityValue(*pXML, m_iWonderConstructAnicentEmpireRand, "iWonderConstructAncientEmpireRand"))
-		readWonderPersonalityValue(*pXML, m_iWonderConstructAnicentEmpireRand, "iWonderConstructAnicentEmpireRand");
-	readWonderPersonalityValue(*pXML, m_iWonderConstructAreaCompetitivenessRand, "iWonderConstructAreaCompetitivenessRand");
-	readWonderPersonalityValue(*pXML, m_iWonderResearchRand, "iWonderResearchRand");
-	readWonderPersonalityValue(*pXML, m_iWonderProductionCovetValue, "iWonderProductionCovetValue");
-	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	GetChildXmlValByName(m_iBaseAttitude, "iBaseAttitude");
 	GetChildXmlValByName(m_iBasePeaceWeight, "iBasePeaceWeight");
 	GetChildXmlValByName(m_iPeaceWeightRand, "iPeaceWeightRand");
@@ -1002,6 +997,31 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iFreedomAppreciation, "iFreedomAppreciation");
 	GetChildXmlValByName(m_iLoveOfPeace, "iLoveOfPeace", 0); // advc.104
 	FAssertMsg(m_iLoveOfPeace >= 0, "Should use WarUtilityAspect::Bellicosity instead"); // advc.104
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	if (!readPersonalityValue(*pXML, m_iWonderSmallEmpireBuildTurnLimitRand, "iWonderSmallEmpireBuildTurnLimitRand"))
+		readPersonalityValue(*pXML, m_iWonderSmallEmpireBuildTurnLimitRand, "iWonderConstructNewbornEmpireRand");
+	if (!readPersonalityValue(*pXML, m_iWonderPeacefulBuildTurnLimitRand, "iWonderPeacefulBuildTurnLimitRand"))
+		if (!readPersonalityValue(*pXML, m_iWonderPeacefulBuildTurnLimitRand, "iWonderConstructAncientEmpireRand"))
+			readPersonalityValue(*pXML, m_iWonderPeacefulBuildTurnLimitRand, "iWonderConstructAnicentEmpireRand");
+	if (!readPersonalityValue(*pXML, m_iWonderHighProductiveCityAttemptRand, "iWonderHighProductiveCityAttemptRand"))
+		readPersonalityValue(*pXML, m_iWonderHighProductiveCityAttemptRand, "iWonderConstructAreaCompetitivenessRand");
+	if (!readPersonalityValue(*pXML, m_iWonderUnlockTechBonusWeight, "iWonderUnlockTechBonusWeight"))
+		readPersonalityValue(*pXML, m_iWonderUnlockTechBonusWeight, "iWonderResearchRand");
+	if (!readPersonalityValue(*pXML, m_iUWAIWonderOpportunityCostWeight, "iUWAIWonderOpportunityCostWeight"))
+		readPersonalityValue(*pXML, m_iUWAIWonderOpportunityCostWeight, "iWonderProductionCovetValue");
+	GetChildXmlValByName(m_iUWAIMilitaryOpportunityCostWeight, "iUWAIMilitaryOpportunityCostWeight", 0);
+	GetChildXmlValByName(m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb, "iOurWordsAreBackedWithNuclearWeaponsStrategyProb", 0);
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	if (!readPersonalityValue(*pXML, m_iDraftUnitProb, "iNonEmergencyDraftBaseProb", 100))
+		readPersonalityValue(*pXML, m_iDraftUnitProb, "iDraftUnitProb", 100);
+	int const iMaxGroundbreakerOneIn = 1000;
+	if (!readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechGroundbreakerCheckOneIn", iMaxGroundbreakerOneIn) &&
+		!readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechGroundbreakerCheckModulus", iMaxGroundbreakerOneIn))
+	{
+		readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechTradePossibilityMod", iMaxGroundbreakerOneIn);
+	}
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
 		so that missing elements are tolerated if the attitude threshold
@@ -1046,6 +1066,10 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 			"PermanentAllianceRefuseAttitudeThreshold");
 	pXML->SetInfoIDFromChildXmlVal(m_iVassalRefuseAttitudeThreshold,
 			"VassalRefuseAttitudeThreshold");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	pXML->SetInfoIDFromChildXmlVal(m_iPiracyRaidTargetAttitudeThreshold,
+			"PiracyRaidTargetAttitudeThreshold");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteReligion,
@@ -1089,20 +1113,21 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 // <advc.xmldefault>
 CvXMLLoadUtility* CvLeaderHeadInfo::m_pXML = NULL;
 
-// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
-bool CvLeaderHeadInfo::readWonderPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride, TCHAR const* szTag)
+// XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
+bool CvLeaderHeadInfo::readPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride,
+		TCHAR const* szTag, int iMax)
 {
 	int iValue;
 	// Keep a value copied from LEADER_DEFAULTS (including zero) on a miss.
 	if (!kXML.GetChildXmlValByName(&iValue, szTag, -1))
 		return false;
-	FAssertMsg(iValue >= 0 && iValue <= MAX_UNSIGNED_SHORT, "Invalid wonder personality value");
-	if (iValue < 0 || iValue > MAX_UNSIGNED_SHORT)
+	FAssertMsg(iValue >= 0 && iValue <= iMax, "Personality value out of range");
+	if (iValue < 0 || iValue > iMax)
 		return false;
 	iOverride = iValue;
 	return true;
 }
-// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+// XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
 
 void CvLeaderHeadInfo::GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault)
 {

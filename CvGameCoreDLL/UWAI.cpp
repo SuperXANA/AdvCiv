@@ -116,11 +116,11 @@ void UWAI::doXML()
 void UWAI::applyWonderPersonalityWeight(int iWeight)
 {
 	int CvLeaderHeadInfo::* const apValues[] = {
-		&CvLeaderHeadInfo::m_iWonderConstructNewbornEmpireRand,
-		&CvLeaderHeadInfo::m_iWonderConstructAnicentEmpireRand,
-		&CvLeaderHeadInfo::m_iWonderConstructAreaCompetitivenessRand,
-		&CvLeaderHeadInfo::m_iWonderResearchRand,
-		&CvLeaderHeadInfo::m_iWonderProductionCovetValue,
+		&CvLeaderHeadInfo::m_iWonderSmallEmpireBuildTurnLimitRand,
+		&CvLeaderHeadInfo::m_iWonderPeacefulBuildTurnLimitRand,
+		&CvLeaderHeadInfo::m_iWonderHighProductiveCityAttemptRand,
+		&CvLeaderHeadInfo::m_iWonderUnlockTechBonusWeight,
+		&CvLeaderHeadInfo::m_iUWAIWonderOpportunityCostWeight,
 	};
 	for (int i = 0; i < ARRAYSIZE(apValues); i++)
 	{

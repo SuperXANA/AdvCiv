@@ -5500,7 +5500,7 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 				iBaseRand / 2; // advc
 		// note: highest value of iWonderConstructRand 50 in the default xml.
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-		int iFactor = 10 + GC.getInfo(getPersonalityType()).getWonderResearchRand();
+		int iFactor = 10 + GC.getInfo(getPersonalityType()).getWonderUnlockTechBonusWeight();
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		iFactor += AI_atVictoryStage(AI_VICTORY_CULTURE1) ? 15 : 0;
 		iFactor += AI_atVictoryStage(AI_VICTORY_CULTURE2) ? 10 : 0;
@@ -5958,18 +5958,9 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 				otherwise it will just mess things up.
 				Also, if the value adjustment isn't too big, it should be
 				ok to do this most of the time. */
-			int iModulus = GC.getInfo(getPersonalityType()).
-					getContactRand(CONTACT_TRADE_TECH);
-			/*	<advc.550h> Apply groundbreaking modifier more often -
-				except for Alphabet. Don't want that tech prioritized too much. */
-			if (kTeam.isTechTrading() && iModulus > 1)
-			{
-				iModulus *= 3;
-				iModulus /= 5;
-			} // </advc.550h>
-			//iModulus = std::max(1, iModulus);
-			if (iModulus > 0 && // advc.130r: 0 ContactRand means infinity now
-				AI_getStrategyRand(GC.getGame().getGameTurn()) % iModulus == 0)
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+			if (AI_checkTechGroundbreaker())
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			{
 				int iAlreadyKnown = 0;
 				scaled rPotentialTrade;
@@ -6054,6 +6045,36 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 	// K-Mod end
 	return iValue;
 }
+
+// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+bool CvPlayerAI::AI_checkTechGroundbreaker() const
+{
+	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	int iModulus = kPersonality.getTechTradePossibilityMod();
+	if (iModulus <= 0)
+		return false;
+	if (GET_TEAM(getTeam()).isTechTrading() && iModulus > 1)
+	{
+		// floor(3 * modulus / 5), safe even for an unbounded legacy ContactRand.
+		iModulus = (iModulus / 5) * 3 + ((iModulus % 5) * 3) / 5;
+	}
+	if (iModulus == 1)
+		return true;
+	int const iTurn = GC.getGame().getGameTurn();
+	if (!kPersonality.hasTechGroundbreakerCheckOneIn())
+		return AI_getStrategyRand(iTurn) % iModulus == 0;
+
+	// Use the entire turn for opt-in leaders. The legacy strategy roll cycles
+	// through 24 shifts. A rare divisor can miss every one of those shifts.
+	// Mix the turn bits with the saved per-player seed and slot.
+	unsigned int uiTurn = static_cast<unsigned int>(iTurn) * 2654435761u;
+	uiTurn ^= uiTurn >> 16;
+	unsigned int const uiPlayerKey = m_iStrategyRand * MAX_PLAYERS + getID();
+	CvRandom kTurnRand;
+	kTurnRand.init(uiTurn ^ uiPlayerKey);
+	return kTurnRand.get(iModulus) == 0;
+}
+// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
 
 /*	K-Mod. This function returns the (positive) value of
 	the buildings we will lose by researching eTech.
@@ -25404,12 +25425,14 @@ void CvPlayerAI::AI_updateStrategyHash()
 	}
 	if (iNukeCount > 0)
 	{
-		if ((GC.getInfo(getPersonalityType()).getBuildUnitProb() +
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		if ((GC.getInfo(getPersonalityType()).getOurWordsAreBackedWithNuclearWeaponsStrategyProb() +
 			AI_getStrategyRand(7) % 15) >=
 			(kGame.isOption(GAMEOPTION_AGGRESSIVE_AI) ? 37 : 43))
 		{
 			m_eStrategyHash |= AI_STRATEGY_OWABWNW;
 		}
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	}
 	if (bHasBomber)
 	{
@@ -29350,8 +29373,10 @@ bool CvPlayerAI::AI_isPiracyTarget(PlayerTypes eTarget) const
 	{
 		return false;
 	}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	return (AI_getAttitude(eTarget) <= GC.getInfo(getPersonalityType()).
-			getDeclareWarThemRefuseAttitudeThreshold());
+			getPiracyRaidTargetAttitudeThreshold());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 
 // advc.124:

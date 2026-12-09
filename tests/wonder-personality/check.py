@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -14,14 +15,21 @@ ROOT = Path(__file__).resolve().parents[2]
 DLL = ROOT / "CvGameCoreDLL"
 XML = ROOT / "Assets" / "XML" / "Civilizations"
 LEGACY = "iWonderConstructRand"
-NEWBORN = "iWonderConstructNewbornEmpireRand"
-ANCIENT = "iWonderConstructAncientEmpireRand"
-ANICENT = "iWonderConstructAnicentEmpireRand"
-AREA = "iWonderConstructAreaCompetitivenessRand"
-RESEARCH = "iWonderResearchRand"
-COVET = "iWonderProductionCovetValue"
-TAGS = (NEWBORN, ANCIENT, ANICENT, AREA, RESEARCH, COVET)
-FIELDS = tuple("m_" + tag for tag in (LEGACY, NEWBORN, ANICENT, AREA, RESEARCH, COVET))
+SMALL = "iWonderSmallEmpireBuildTurnLimitRand"
+PEACE = "iWonderPeacefulBuildTurnLimitRand"
+PRODUCTIVE = "iWonderHighProductiveCityAttemptRand"
+UNLOCK = "iWonderUnlockTechBonusWeight"
+OPPORTUNITY = "iUWAIWonderOpportunityCostWeight"
+CANONICAL = (SMALL, PEACE, PRODUCTIVE, UNLOCK, OPPORTUNITY)
+SPELLINGS = (
+    (SMALL, "iWonderConstructNewbornEmpireRand"),
+    (PEACE, "iWonderConstructAncientEmpireRand", "iWonderConstructAnicentEmpireRand"),
+    (PRODUCTIVE, "iWonderConstructAreaCompetitivenessRand"),
+    (UNLOCK, "iWonderResearchRand"),
+    (OPPORTUNITY, "iWonderProductionCovetValue"),
+)
+TAGS = tuple(tag for group in SPELLINGS for tag in group)
+FIELDS = tuple("m_" + tag for tag in (LEGACY,) + CANONICAL)
 
 
 def local_name(tag):
@@ -76,10 +84,10 @@ def read_stock_and_schema():
     for present in itertools.product((False, True), repeat=len(TAGS)):
         enabled_tags = [tag for tag, enabled in zip(TAGS, present) if enabled]
         assert accepts_region([LEGACY] + enabled_tags + ["iBaseAttitude"])
-    assert not accepts_region([LEGACY, ANCIENT, ANCIENT, "iBaseAttitude"])
-    assert not accepts_region([LEGACY, AREA, ANCIENT, "iBaseAttitude"])
-    assert not accepts_region([NEWBORN, "iBaseAttitude"])
-    print("PASS: installed XML/XDR structure, 54 stock leaders and all 64 optional tag combinations")
+    assert not accepts_region([LEGACY, PEACE, PEACE, "iBaseAttitude"])
+    assert not accepts_region([LEGACY, PRODUCTIVE, PEACE, "iBaseAttitude"])
+    assert not accepts_region([SMALL, "iBaseAttitude"])
+    print("PASS: installed XML/XDR structure, 54 stock leaders and all %d optional tag combinations" % (2 ** len(TAGS)))
     return records
 
 
@@ -101,21 +109,33 @@ def production_fixture(records):
     implementation = (DLL / "CvInfo_Civilization.cpp").read_text(encoding="latin1")
     header = (DLL / "CvInfo_Civilization.h").read_text(encoding="latin1")
     start = implementation.index("CvLeaderHeadInfo::CvLeaderHeadInfo()")
-    end = implementation.index("m_iBaseAttitude(", start)
+    end = implementation.index("m_eFavoriteCivic(", start)
     initializers = implementation[start:end]
     initializers = [
         re.search(re.escape(field) + r"\([^\n]+?\)", initializers).group()
         for field in FIELDS
     ]
-    # Use the original stock key plus the entire production optional read block.
-    start = implementation.index('GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");')
-    end = implementation.index("GetChildXmlValByName(m_iBaseAttitude,", start)
-    read_xml = implementation[start:end]
-    helper = body_at(implementation, "bool CvLeaderHeadInfo::readWonderPersonalityValue(")
+    # The authored constructor and read order place newer controls near the end.
+    legacy_line = 'GetChildXmlValByName(m_iWonderConstructRand, "iWonderConstructRand");'
+    assert legacy_line in implementation
+    start = implementation.index("if (!readPersonalityValue(*pXML, m_" + SMALL + ",")
+    last = 'readPersonalityValue(*pXML, m_' + OPPORTUNITY + ', "iWonderProductionCovetValue");'
+    end = implementation.index(last, start) + len(last)
+    read_xml = legacy_line + "\n" + implementation[start:end]
+    helper = body_at(implementation, "bool CvLeaderHeadInfo::readPersonalityValue(")
+    for spellings in SPELLINGS:
+        field = "m_" + spellings[0]
+        assert field + "(-1)" in initializers
+        assert ("getWonderPersonalityValue(" + field + ")") in body_at(header, "int get" + spellings[0][1:] + "(")
+        calls = ['readPersonalityValue(*pXML, ' + field + ', "' + tag + '")' for tag in spellings]
+        chain = " ".join(["if (!" + call + ")" for call in calls[:-1]] + [calls[-1] + ";"])
+        assert chain in " ".join(read_xml.split()), spellings
+    assert "if (!kXML.GetChildXmlValByName(&iValue, szTag, -1))" in helper
+    assert "if (iValue < 0 || iValue > iMax)" in helper
     normal_reader = body_at(implementation, "void CvLeaderHeadInfo::GetChildXmlValByName(")
     methods = [
         body_at(header, "int get" + tag[1:] + "(")
-        for tag in (LEGACY, NEWBORN, ANCIENT, AREA, RESEARCH, COVET)
+        for tag in (LEGACY,) + CANONICAL
     ] + [body_at(header, "int getWonderPersonalityValue(")]
     stock_values = ",\n".join('    { "%s", %d }' % (key, value) for key, value in records)
     return r'''
@@ -159,7 +179,7 @@ public:
         return true;
     }
 ''' + "\n".join(methods) + r'''
-    static bool readWonderPersonalityValue(CvXMLLoadUtility&, int&, TCHAR const*);
+    static bool readPersonalityValue(CvXMLLoadUtility&, int&, TCHAR const*, int iMax = MAX_UNSIGNED_SHORT);
     static void GetChildXmlValByName(int&, TCHAR const*, int iDefault = MIN_INT);
     static CvXMLLoadUtility* m_pXML;
 ''' + "\n".join("    int " + field + ";" for field in FIELDS) + r'''
@@ -174,11 +194,11 @@ const struct StockLeader { const char* name; int legacy; } stock[] = {
 void check(CvLeaderHeadInfo const& leader, int newborn, int ancient, int area,
         int research, int covet)
 {
-    assert(leader.getWonderConstructNewbornEmpireRand() == newborn);
-    assert(leader.getWonderConstructAncientEmpireRand() == ancient);
-    assert(leader.getWonderConstructAreaCompetitivenessRand() == area);
-    assert(leader.getWonderResearchRand() == research);
-    assert(leader.getWonderProductionCovetValue() == covet);
+    assert(leader.getWonderSmallEmpireBuildTurnLimitRand() == newborn);
+    assert(leader.getWonderPeacefulBuildTurnLimitRand() == ancient);
+    assert(leader.getWonderHighProductiveCityAttemptRand() == area);
+    assert(leader.getWonderUnlockTechBonusWeight() == research);
+    assert(leader.getUWAIWonderOpportunityCostWeight() == covet);
 }
 
 int main()
@@ -225,6 +245,16 @@ int main()
     assert(explicitLeader.read(&explicitXml));
     check(explicitLeader, 11, 0, 44, 23, 56);
 
+    // New authored spellings win over every older spelling in the same entry.
+    explicitXml.put("iWonderSmallEmpireBuildTurnLimitRand", 42);
+    explicitXml.put("iWonderPeacefulBuildTurnLimitRand", 51);
+    explicitXml.put("iWonderHighProductiveCityAttemptRand", 0);
+    explicitXml.put("iWonderUnlockTechBonusWeight", 32);
+    explicitXml.put("iUWAIWonderOpportunityCostWeight", 34);
+    CvLeaderHeadInfo renamed;
+    assert(renamed.read(&explicitXml));
+    check(renamed, 42, 51, 0, 32, 34);
+
     // Invalid authored values must not wrap the 16-bit RNG range or erase defaults.
     CvXMLLoadUtility invalidXml;
     invalidXml.put("iWonderConstructRand", 35);
@@ -249,13 +279,18 @@ int main()
     assert(maximumLeader.read(&maximum));
     check(maximumLeader, 65535, 65535, 65535, 0, 0);
     std::cout << "PASS: production wonder loader and getters preserve stock and inherited values, "
-              << "distinguish explicit zero, support both spellings, and reject invalid ranges\n";
+              << "distinguish explicit zero, support current and historical spellings, and reject invalid ranges\n";
 }
 '''
 
 
 def main():
     fixture = production_fixture(read_stock_and_schema())
+    if sys.argv[1:] in ([], ["--source-only"]):
+        print("PASS: extracted current C++ reader, initializers and five getters")
+        return
+    if sys.argv[1:] != ["--compile-fixture"]:
+        raise SystemExit("Use --source-only or --compile-fixture")
     with tempfile.TemporaryDirectory(prefix="adv-civ-wonder-") as temp:
         source = Path(temp) / "wonder-check.cpp"
         executable = Path(temp) / "wonder-check"

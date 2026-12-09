@@ -759,6 +759,9 @@ public:
 	void write(FDataStreamBase* pStream);
 
 protected:
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	bool AI_checkTechGroundbreaker() const;
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
 	int m_iPeaceWeight;
 	int m_iEspionageWeight;
 	int m_iAttackOddsChange;

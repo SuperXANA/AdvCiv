@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from check import DLL, FIELDS, body_at
@@ -14,6 +15,8 @@ def fixture():
     leader = (DLL / "CvInfo_Civilization.h").read_text(encoding="latin1")
     util = (DLL / "ArithmeticUtils.h").read_text(encoding="latin1")
     blend = body_at(source, "void UWAI::applyWonderPersonalityWeight(")
+    for field in FIELDS[1:]:
+        assert blend.count("&CvLeaderHeadInfo::" + field + ",") == 1
     main_blend = body_at(source, "void UWAI::applyPersonalityWeight()")
     assert main_blend.index("if (iWeight == 100)") < main_blend.index("applyWonderPersonalityWeight(iWeight);")
     median = body_at(util, "template<typename T>\n\tT median(")
@@ -141,10 +144,16 @@ int main()
 
 
 def main():
+    code = fixture()
+    if sys.argv[1:] in ([], ["--source-only"]):
+        print("PASS: extracted UWAI blend for five current fields before the legacy blend")
+        return
+    if sys.argv[1:] != ["--compile-fixture"]:
+        raise SystemExit("Use --source-only or --compile-fixture")
     with tempfile.TemporaryDirectory(prefix="adv-civ-wonder-blend-") as temp:
         source = Path(temp) / "wonder-blend.cpp"
         executable = Path(temp) / "wonder-blend"
-        source.write_text(fixture())
+        source.write_text(code)
         subprocess.run([
             os.environ.get("CXX", "g++"), "-std=c++03", "-pedantic-errors",
             "-fno-exceptions", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",

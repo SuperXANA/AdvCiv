@@ -1446,7 +1446,7 @@ void CvCityAI::AI_chooseProduction()
 		{
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			int iWonderTime = SyncRandNum(GC.getInfo(getPersonalityType()).
-					getWonderConstructNewbornEmpireRand());
+					getWonderSmallEmpireBuildTurnLimitRand());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			iWonderTime /= 5;
 			iWonderTime += 7;
@@ -1798,7 +1798,7 @@ void CvCityAI::AI_chooseProduction()
 		{
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			int iWonderTime = SyncRandNum(GC.getInfo(getPersonalityType()).
-					getWonderConstructAncientEmpireRand());
+					getWonderPeacefulBuildTurnLimitRand());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			iWonderTime /= 5;
 			iWonderTime += 8;
@@ -2566,7 +2566,7 @@ void CvCityAI::AI_chooseProduction()
 	{
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		int iWonderRand = 8 + SyncRandNum(GC.getInfo(getPersonalityType()).
-				getWonderConstructAreaCompetitivenessRand());
+				getWonderHighProductiveCityAttemptRand());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 		// increase chance of going for an early wonder
@@ -11375,7 +11375,16 @@ int CvCityAI::AI_experienceWeight()
 // BBAI / K-Mod // <advc.017> Draft param added; count XP weight only half then.
 int CvCityAI::AI_buildUnitProb(bool bDraft)
 {
-	scaled r = per100(GC.getInfo(getPersonalityType()).getBuildUnitProb());
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	// An explicit zero vetoes the non-critical roll before city modifiers.
+	// A legacy build probability of zero still receives its usual adjustments.
+	if (bDraft && kPersonality.isNonEmergencyDraftDisabled())
+		return 0;
+	scaled r = per100(bDraft ? kPersonality.getDraftUnitProb() : kPersonality.getBuildUnitProb());
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iXPWeight = AI_experienceWeight();
 	if (bDraft)
 		iXPWeight /= 2;

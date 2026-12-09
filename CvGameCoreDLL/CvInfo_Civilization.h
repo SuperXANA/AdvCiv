@@ -117,13 +117,6 @@ public: // advc: All the const functions are exposed to Python except those adde
 	~CvLeaderHeadInfo();
 
 	int getWonderConstructRand() const { return m_iWonderConstructRand; }
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int getWonderConstructNewbornEmpireRand() const { return getWonderPersonalityValue(m_iWonderConstructNewbornEmpireRand); }
-	int getWonderConstructAncientEmpireRand() const { return getWonderPersonalityValue(m_iWonderConstructAnicentEmpireRand); }
-	int getWonderConstructAreaCompetitivenessRand() const { return getWonderPersonalityValue(m_iWonderConstructAreaCompetitivenessRand); }
-	int getWonderResearchRand() const { return getWonderPersonalityValue(m_iWonderResearchRand); }
-	int getWonderProductionCovetValue() const { return getWonderPersonalityValue(m_iWonderProductionCovetValue); }
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getBaseAttitude() const { return m_iBaseAttitude; }
 	int getBasePeaceWeight() const { return m_iBasePeaceWeight; }
 	int getPeaceWeightRand() const { return m_iPeaceWeightRand; }
@@ -203,11 +196,36 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getDefensivePactRefuseAttitudeThreshold() const { return m_iDefensivePactRefuseAttitudeThreshold; }
 	int getPermanentAllianceRefuseAttitudeThreshold() const { return m_iPermanentAllianceRefuseAttitudeThreshold; }
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getPiracyRaidTargetAttitudeThreshold() const { return m_iPiracyRaidTargetAttitudeThreshold; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
 	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
 	ReligionTypes getFavoriteReligion() const { return m_eFavoriteReligion; }
 	int getFreedomAppreciation() const { return m_iFreedomAppreciation; }
 	int getLoveOfPeace() const { return m_iLoveOfPeace; } // advc.104
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getWonderSmallEmpireBuildTurnLimitRand() const { return getWonderPersonalityValue(m_iWonderSmallEmpireBuildTurnLimitRand); }
+	int getWonderPeacefulBuildTurnLimitRand() const { return getWonderPersonalityValue(m_iWonderPeacefulBuildTurnLimitRand); }
+	int getWonderHighProductiveCityAttemptRand() const { return getWonderPersonalityValue(m_iWonderHighProductiveCityAttemptRand); }
+	int getWonderUnlockTechBonusWeight() const { return getWonderPersonalityValue(m_iWonderUnlockTechBonusWeight); }
+	int getUWAIWonderOpportunityCostWeight() const { return getWonderPersonalityValue(m_iUWAIWonderOpportunityCostWeight); }
+	int getUWAIMilitaryOpportunityCostWeight() const { return m_iUWAIMilitaryOpportunityCostWeight; }
+	int getOurWordsAreBackedWithNuclearWeaponsStrategyProb() const { return m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb; }
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	bool isNonEmergencyDraftDisabled() const { return m_iDraftUnitProb == 0; }
+	bool hasTechGroundbreakerCheckOneIn() const { return m_iTechTradePossibilityMod >= 0; }
+	int getDraftUnitProb() const
+	{
+		return m_iDraftUnitProb < 0 ? getBuildUnitProb() : m_iDraftUnitProb;
+	}
+	int getTechTradePossibilityMod() const
+	{
+		return m_iTechTradePossibilityMod < 0 ?
+				getContactRand(CONTACT_TRADE_TECH) : m_iTechTradePossibilityMod;
+	}
+	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
 
@@ -244,13 +262,6 @@ protected:
 	/*	Also note: Data members added here should also be added to the list
 		in UWAI::applyPersonalityWeight */
 	int m_iWonderConstructRand;
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int m_iWonderConstructNewbornEmpireRand;
-	int m_iWonderConstructAnicentEmpireRand;
-	int m_iWonderConstructAreaCompetitivenessRand;
-	int m_iWonderResearchRand;
-	int m_iWonderProductionCovetValue;
-	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iBaseAttitude;
 	int m_iBasePeaceWeight;
 	int m_iPeaceWeightRand;
@@ -329,9 +340,23 @@ protected:
 	int m_iDefensivePactRefuseAttitudeThreshold;
 	int m_iPermanentAllianceRefuseAttitudeThreshold;
 	int m_iVassalRefuseAttitudeThreshold;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iPiracyRaidTargetAttitudeThreshold;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
 	int m_iLoveOfPeace; // advc.104
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iWonderSmallEmpireBuildTurnLimitRand;
+	int m_iWonderPeacefulBuildTurnLimitRand;
+	int m_iWonderHighProductiveCityAttemptRand;
+	int m_iWonderUnlockTechBonusWeight;
+	int m_iUWAIWonderOpportunityCostWeight;
+	int m_iUWAIMilitaryOpportunityCostWeight;
+	int m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb;
+	int m_iDraftUnitProb;
+	int m_iTechTradePossibilityMod;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
 
@@ -354,13 +379,14 @@ protected:
 	int* m_piDiploWarIntroMusicScriptIds;
 	int* m_piDiploWarMusicScriptIds;
 	// <advc.xmldefault>
-	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	// XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
 	int getWonderPersonalityValue(int iOverride) const
 	{
 		return iOverride < 0 ? getWonderConstructRand() : iOverride;
 	}
-	static bool readWonderPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride, TCHAR const* szTag);
-	// XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT)
+	static bool readPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride,
+			TCHAR const* szTag, int iMax = MAX_UNSIGNED_SHORT);
+	// XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
 	static CvXMLLoadUtility* m_pXML;
 	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);
 	// </advc.xmldefault>

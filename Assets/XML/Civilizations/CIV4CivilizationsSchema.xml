@@ -9,14 +9,19 @@
 	<ElementType name="Strategy" content="textOnly"/>
 	<ElementType name="ArtDefineTag" content="textOnly"/>
 	<ElementType name="iWonderConstructRand" content="textOnly" dt:type="int"/>
-	<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
+	<!-- XANA: 12-09-2026 Preserve optional personality controls (ChatGPT) -->
+	<ElementType name="iWonderSmallEmpireBuildTurnLimitRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWonderConstructNewbornEmpireRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderPeacefulBuildTurnLimitRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWonderConstructAncientEmpireRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWonderConstructAnicentEmpireRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderHighProductiveCityAttemptRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWonderConstructAreaCompetitivenessRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iWonderUnlockTechBonusWeight" content="textOnly" dt:type="int"/>
 	<ElementType name="iWonderResearchRand" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIWonderOpportunityCostWeight" content="textOnly" dt:type="int"/>
 	<ElementType name="iWonderProductionCovetValue" content="textOnly" dt:type="int"/>
-	<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
+	<!-- XANA: 12-09-2026 Preserve optional personality controls (ChatGPT) -->
 	<ElementType name="iBaseAttitude" content="textOnly" dt:type="int"/>
 	<ElementType name="iBasePeaceWeight" content="textOnly" dt:type="int"/>
 	<ElementType name="iPeaceWeightRand" content="textOnly" dt:type="int"/>
@@ -47,6 +52,15 @@
 	<ElementType name="iDemandRebukedWarProb" content="textOnly" dt:type="int"/>
 	<ElementType name="iRazeCityProb" content="textOnly" dt:type="int"/>
 	<ElementType name="iBuildUnitProb" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
+	<ElementType name="iNonEmergencyDraftBaseProb" content="textOnly" dt:type="int"/>
+	<ElementType name="iDraftUnitProb" content="textOnly" dt:type="int"/>
+	<!-- 0 disables the research check. 1 through 1000 mean a nominal 1-in-N
+	     check before the team unlocks trading. The two older spellings follow. -->
+	<ElementType name="iTechGroundbreakerCheckOneIn" content="textOnly" dt:type="int"/>
+	<ElementType name="iTechGroundbreakerCheckModulus" content="textOnly" dt:type="int"/>
+	<ElementType name="iTechTradePossibilityMod" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
 	<ElementType name="iBaseAttackOddsChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iAttackOddsChangeRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWorseRankDifferenceAttitudeChange" content="textOnly" dt:type="int"/>
@@ -213,14 +227,19 @@
 		<element type="Civilopedia"/>
 		<element type="ArtDefineTag"/>
 		<element type="iWonderConstructRand"/>
-		<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
+		<!-- XANA: 12-09-2026 Preserve optional personality controls (ChatGPT) -->
+		<element type="iWonderSmallEmpireBuildTurnLimitRand" minOccurs="0"/>
 		<element type="iWonderConstructNewbornEmpireRand" minOccurs="0"/>
+		<element type="iWonderPeacefulBuildTurnLimitRand" minOccurs="0"/>
 		<element type="iWonderConstructAncientEmpireRand" minOccurs="0"/>
 		<element type="iWonderConstructAnicentEmpireRand" minOccurs="0"/>
+		<element type="iWonderHighProductiveCityAttemptRand" minOccurs="0"/>
 		<element type="iWonderConstructAreaCompetitivenessRand" minOccurs="0"/>
+		<element type="iWonderUnlockTechBonusWeight" minOccurs="0"/>
 		<element type="iWonderResearchRand" minOccurs="0"/>
+		<element type="iUWAIWonderOpportunityCostWeight" minOccurs="0"/>
 		<element type="iWonderProductionCovetValue" minOccurs="0"/>
-		<!-- XANA: 12-08-2026 Preserve optional wonder personality controls (ChatGPT) -->
+		<!-- XANA: 12-09-2026 Preserve optional personality controls (ChatGPT) -->
 		<element type="iBaseAttitude"/>
 		<element type="iBasePeaceWeight"/>
 		<element type="iPeaceWeightRand" minOccurs="0"/>
@@ -252,6 +271,13 @@
 		<element type="iDemandRebukedWarProb"/>
 		<element type="iRazeCityProb"/>
 		<element type="iBuildUnitProb"/>
+		<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
+		<element type="iNonEmergencyDraftBaseProb" minOccurs="0"/>
+		<element type="iDraftUnitProb" minOccurs="0"/>
+		<element type="iTechGroundbreakerCheckOneIn" minOccurs="0"/>
+		<element type="iTechGroundbreakerCheckModulus" minOccurs="0"/>
+		<element type="iTechTradePossibilityMod" minOccurs="0"/>
+		<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
 		<element type="iBaseAttackOddsChange"/>
 		<element type="iAttackOddsChangeRand" minOccurs="0"/>
 		<element type="iWorseRankDifferenceAttitudeChange"/>
