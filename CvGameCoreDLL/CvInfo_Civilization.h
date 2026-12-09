@@ -153,8 +153,14 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getBetterRankDifferenceAttitudeChange() const { return m_iBetterRankDifferenceAttitudeChange; }
 	int getCloseBordersAttitudeChange() const { return m_iCloseBordersAttitudeChange; }
 	int getLostWarAttitudeChange() const { return m_iLostWarAttitudeChange; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getAtWarAttitudeChange() const { return m_iAtWarAttitudeChange; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getAtWarAttitudeDivisor() const { return m_iAtWarAttitudeDivisor; }
 	int getAtWarAttitudeChangeLimit() const { return m_iAtWarAttitudeChangeLimit; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getAtPeaceAttitudeChange() const { return m_iAtPeaceAttitudeChange; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getAtPeaceAttitudeDivisor() const { return m_iAtPeaceAttitudeDivisor; }
 	int getAtPeaceAttitudeChangeLimit() const { return m_iAtPeaceAttitudeChangeLimit; }
 	int getSameReligionAttitudeChange() const { return m_iSameReligionAttitudeChange; }
@@ -197,7 +203,7 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getPermanentAllianceRefuseAttitudeThreshold() const { return m_iPermanentAllianceRefuseAttitudeThreshold; }
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int getPiracyRaidTargetAttitudeThreshold() const { return m_iPiracyRaidTargetAttitudeThreshold; }
+	int getPiracyRaidThemAttitudeThreshold() const { return m_iPiracyRaidThemAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
 	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
@@ -210,10 +216,10 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getWonderHighProductiveCityAttemptRand() const { return m_iWonderHighProductiveCityAttemptRand; }
 	int getWonderUnlockTechBonusWeight() const { return m_iWonderUnlockTechBonusWeight; }
 	int getUWAIWonderOpportunityCostWeight() const { return m_iUWAIWonderOpportunityCostWeight; }
-	int getUWAIMilitaryOpportunityCostWeight() const { return m_iUWAIMilitaryOpportunityCostWeight; }
-	int getOurWordsAreBackedWithNuclearWeaponsStrategyProb() const { return m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb; }
-	int getDraftUnitProb() const { return m_iDraftUnitProb; }
-	int getTechTradePossibilityMod() const { return m_iTechTradePossibilityMod; }
+	int getUWAIMilitaryLossProductionPercent() const { return m_iUWAIMilitaryLossProductionPercent; }
+	int getNuclearDeterrenceStrategyWeight() const { return m_iNuclearDeterrenceStrategyWeight; }
+	int getNonEmergencyDraftBaseProb() const { return m_iNonEmergencyDraftBaseProb; }
+	int getTechTradingPartnerSearchWeight() const { return m_iTechTradingPartnerSearchWeight; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -287,8 +293,14 @@ protected:
 	int m_iBetterRankDifferenceAttitudeChange;
 	int m_iCloseBordersAttitudeChange;
 	int m_iLostWarAttitudeChange;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iAtWarAttitudeChange;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iAtWarAttitudeDivisor;
 	int m_iAtWarAttitudeChangeLimit;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iAtPeaceAttitudeChange;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iAtPeaceAttitudeDivisor;
 	int m_iAtPeaceAttitudeChangeLimit;
 	int m_iSameReligionAttitudeChange;
@@ -330,7 +342,7 @@ protected:
 	int m_iPermanentAllianceRefuseAttitudeThreshold;
 	int m_iVassalRefuseAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int m_iPiracyRaidTargetAttitudeThreshold;
+	int m_iPiracyRaidThemAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
@@ -341,10 +353,10 @@ protected:
 	int m_iWonderHighProductiveCityAttemptRand;
 	int m_iWonderUnlockTechBonusWeight;
 	int m_iUWAIWonderOpportunityCostWeight;
-	int m_iUWAIMilitaryOpportunityCostWeight;
-	int m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb;
-	int m_iDraftUnitProb;
-	int m_iTechTradePossibilityMod;
+	int m_iUWAIMilitaryLossProductionPercent;
+	int m_iNuclearDeterrenceStrategyWeight;
+	int m_iNonEmergencyDraftBaseProb;
+	int m_iTechTradingPartnerSearchWeight;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;

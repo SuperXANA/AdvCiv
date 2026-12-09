@@ -5956,15 +5956,8 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 				Also, if the value adjustment isn't too big, it should be
 				ok to do this most of the time. */
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-			/*
-			XANA (note): -TODO-
-			It would be safer testing lesser of ContactRand(CONTACT_TRADE_TECH)
-			and TechTradePossibilityMod here.
-			It would ensure that knowledge-loving leaders like Chromia or Twilight Sparkle
-			do not get too intense with their tech trading valuation.
-			*/
 			int iModulus = GC.getInfo(getPersonalityType()).
-					getTechTradePossibilityMod();
+					getTechTradingPartnerSearchWeight();
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			/*	<advc.550h> Apply groundbreaking modifier more often -
 				except for Alphabet. Don't want that tech prioritized too much. */
@@ -7990,7 +7983,9 @@ int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPart
 	if (!GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
 		return 0;
 	// advc.130g: Was hardcoded as iAttitude-=3; no functional change.
-	iAttitude += GC.getDefineINT(CvGlobals::AT_WAR_ATTITUDE_CHANGE);
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	iAttitude += GC.getInfo(getPersonalityType()).getAtWarAttitudeChange(); // XANA (note): Most AI should use this value at -3, for compatibility/functional reasons, as a default value.
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	if (GC.getInfo(getPersonalityType()).getAtWarAttitudeDivisor() != 0)
 	{
@@ -8031,7 +8026,9 @@ int CvPlayerAI::AI_getPeaceAttitude(PlayerTypes ePlayer) const
 			1 - GC.getGame().gameTurnProgress())).uround();
 	/*  Rounded down as in BtS; at least iDivisor turns need to pass before
 		diplo improves. */
-	int iAttitudeChange = iMetAndAtPeace / iDivisor;
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int iAttitudeChange = GC.getInfo(getPersonalityType()).getAtPeaceAttitudeChange() + iMetAndAtPeace / iDivisor;
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iLimit = abs(GC.getInfo(getPersonalityType()).getAtPeaceAttitudeChangeLimit()); // as in BtS
 	// </advc.130a>
 	return range(iAttitudeChange, -iLimit, iLimit);
@@ -25411,7 +25408,7 @@ void CvPlayerAI::AI_updateStrategyHash()
 	if (iNukeCount > 0)
 	{
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-		if ((GC.getInfo(getPersonalityType()).getOurWordsAreBackedWithNuclearWeaponsStrategyProb() +
+		if ((GC.getInfo(getPersonalityType()).getNuclearDeterrenceStrategyWeight() +
 			AI_getStrategyRand(7) % 15) >=
 			(kGame.isOption(GAMEOPTION_AGGRESSIVE_AI) ? 37 : 43))
 		{
@@ -29360,7 +29357,7 @@ bool CvPlayerAI::AI_isPiracyTarget(PlayerTypes eTarget) const
 	}
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	return (AI_getAttitude(eTarget) <= GC.getInfo(getPersonalityType()).
-			getPiracyRaidTargetAttitudeThreshold());
+			getPiracyRaidThemAttitudeThreshold());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 

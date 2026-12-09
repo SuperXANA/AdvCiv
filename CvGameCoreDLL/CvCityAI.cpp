@@ -11376,13 +11376,7 @@ int CvCityAI::AI_experienceWeight()
 int CvCityAI::AI_buildUnitProb(bool bDraft)
 {
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-/* XANA (note): -TODO-
-	It would be more effective testing greater of Build/Draft Prob here,
-	as it would also allow for a future preference to determine if the AI favors
-	more drafting vs more training, instead of exclusively getting a single value,
-	when the [bDraft = True] condition is met.
-*/
-	scaled r = per100(bDraft ? GC.getInfo(getPersonalityType()).getDraftUnitProb() : GC.getInfo(getPersonalityType()).getBuildUnitProb());
+	scaled r = per100(bDraft ? GC.getInfo(getPersonalityType()).getNonEmergencyDraftBaseProb() : GC.getInfo(getPersonalityType()).getBuildUnitProb());
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iXPWeight = AI_experienceWeight();
 	if (bDraft)
