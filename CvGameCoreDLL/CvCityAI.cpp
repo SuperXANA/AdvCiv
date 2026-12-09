@@ -11375,7 +11375,15 @@ int CvCityAI::AI_experienceWeight()
 // BBAI / K-Mod // <advc.017> Draft param added; count XP weight only half then.
 int CvCityAI::AI_buildUnitProb(bool bDraft)
 {
-	scaled r = per100(GC.getInfo(getPersonalityType()).getBuildUnitProb());
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+/* XANA (note): -TODO-
+	It would be more effective testing greater of Build/Draft Prob here,
+	as it would also allow for a future preference to determine if the AI favors
+	more drafting vs more training, instead of exclusively getting a single value,
+	when the [bDraft = True] condition is met.
+*/
+	scaled r = per100(bDraft ? GC.getInfo(getPersonalityType()).getDraftUnitProb() : GC.getInfo(getPersonalityType()).getBuildUnitProb());
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iXPWeight = AI_experienceWeight();
 	if (bDraft)
 		iXPWeight /= 2;

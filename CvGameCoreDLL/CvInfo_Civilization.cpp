@@ -494,6 +494,8 @@ m_iWonderUnlockTechBonusWeight(0),
 m_iUWAIWonderOpportunityCostWeight(0),
 m_iUWAIMilitaryOpportunityCostWeight(0),
 m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb(0),
+m_iDraftUnitProb(0),
+m_iTechTradePossibilityMod(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -1003,6 +1005,8 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIWonderOpportunityCostWeight");
 	GetChildXmlValByName(m_iUWAIWonderOpportunityCostWeight, "iUWAIMilitaryOpportunityCostWeight");
 	GetChildXmlValByName(m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb, "iOurWordsAreBackedWithNuclearWeaponsStrategyProb");
+	GetChildXmlValByName(m_iDraftUnitProb, "iDraftUnitProb");
+	GetChildXmlValByName(m_iTechTradePossibilityMod, "iTechTradePossibilityMod");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds

@@ -212,6 +212,8 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getUWAIWonderOpportunityCostWeight() const { return m_iUWAIWonderOpportunityCostWeight; }
 	int getUWAIMilitaryOpportunityCostWeight() const { return m_iUWAIMilitaryOpportunityCostWeight; }
 	int getOurWordsAreBackedWithNuclearWeaponsStrategyProb() const { return m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb; }
+	int getDraftUnitProb() const { return m_iDraftUnitProb; }
+	int getTechTradePossibilityMod() const { return m_iTechTradePossibilityMod; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -341,6 +343,8 @@ protected:
 	int m_iUWAIWonderOpportunityCostWeight;
 	int m_iUWAIMilitaryOpportunityCostWeight;
 	int m_iOurWordsAreBackedWithNuclearWeaponsStrategyProb;
+	int m_iDraftUnitProb;
+	int m_iTechTradePossibilityMod;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;

@@ -5955,8 +5955,17 @@ int CvPlayerAI::AI_techValue(TechTypes eTech, int iPathLength, bool bFreeTech,
 				otherwise it will just mess things up.
 				Also, if the value adjustment isn't too big, it should be
 				ok to do this most of the time. */
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+			/*
+			XANA (note): -TODO-
+			It would be safer testing lesser of ContactRand(CONTACT_TRADE_TECH)
+			and TechTradePossibilityMod here.
+			It would ensure that knowledge-loving leaders like Chromia or Twilight Sparkle
+			do not get too intense with their tech trading valuation.
+			*/
 			int iModulus = GC.getInfo(getPersonalityType()).
-					getContactRand(CONTACT_TRADE_TECH);
+					getTechTradePossibilityMod();
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			/*	<advc.550h> Apply groundbreaking modifier more often -
 				except for Alphabet. Don't want that tech prioritized too much. */
 			if (kTeam.isTechTrading() && iModulus > 1)
