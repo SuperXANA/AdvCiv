@@ -204,6 +204,33 @@ void testRelatedControls() {
     }
 }
 
+void testConfidenceAliases() {
+    struct Field {
+        const char* current;
+        const char* old;
+        int (CvLeaderHeadInfo::*value)() const;
+    };
+    const Field fields[] = { @CONFIDENCE_CASES@ };
+    for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
+        const Field& f = fields[i];
+        CvLeaderHeadInfo defaults;
+        CvXMLLoadUtility parent, local;
+        parent.numbers[f.current] = 45;
+        defaults.read(&parent);
+        CvLeaderHeadInfo child(defaults);
+        local.numbers[f.old] = 0;
+        child.read(&local);
+        assert((child.*f.value)() == 0);
+        local.numbers[f.current] = 1000;
+        child.read(&local);
+        assert((child.*f.value)() == 1000);
+        local.numbers[f.current] = 1001;
+        local.numbers[f.old] = 16;
+        child.read(&local);
+        assert((child.*f.value)() == 16);
+    }
+}
+
 void testPiracy() {
     CvPlayerAI player = {0, 0, 0};
     for (int ceiling = -1; ceiling <= FRIENDLY; ++ceiling) {
@@ -270,6 +297,7 @@ struct scaled {
         assert(raw >= INT_MIN && raw <= INT_MAX);
         value = raw / 2048;
     }
+    static scaled min(scaled a, scaled b) { return a.value < b.value ? a : b; }
     int round() const { return static_cast<int>(std::floor(value + 0.5)); }
     void mulDiv(int n, int d) { *this = value * n / d; }
     void decreaseTo(scaled limit) { value = std::min(value, limit.value); }
@@ -284,6 +312,23 @@ bool operator>(scaled a, scaled b) { return a.value > b.value; }
 bool operator<=(scaled a, scaled b) { return a.value <= b.value; }
 #define fixp(x) (x)
 namespace stats { @MEDIAN@ }
+
+scaled confidence(const CvLeaderHeadInfo& kPersonality, bool bNaval, bool bTotal) {
+    @WAR_CONFIDENCE@
+}
+
+void testWarConfidence() {
+    CvLeaderHeadInfo leader;
+    CvXMLLoadUtility xml;
+    xml.numbers["iUWAITotalWarBaseConfidencePercent"] = 120;
+    xml.numbers["iUWAILimitedWarBaseConfidencePercent"] = 80;
+    xml.numbers["iUWAINavalAttackConfidenceCapBasePercent"] = 50;
+    leader.read(&xml);
+    assert(confidence(leader, false, true).value == scaled(1.20).value);
+    assert(confidence(leader, false, false).value == scaled(0.80).value);
+    assert(confidence(leader, true, true).value == scaled(0.85).value);
+    assert(confidence(leader, true, false).value == scaled(0.83).value);
+}
 
 void testBlend() {
     for (int iWeight = 0; iWeight <= 100; iWeight += 50) {
@@ -355,6 +400,8 @@ void testEffort() {
 int main() {
     testLoader();
     testRelatedControls();
+    testConfidenceAliases();
+    testWarConfidence();
     testPiracy();
     testStrategy();
     testBlend();

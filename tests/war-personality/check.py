@@ -16,11 +16,14 @@ XML = ROOT / "Assets/XML/Civilizations"
 LOSS = ("iUWAIMilitaryLossProductionPercent", "iUWAIMilitaryOpportunityCostWeight")
 NUKES = ("iNuclearDeterrenceStrategyWeight", "iOurWordsAreBackedWithNuclearWeaponsStrategyProb")
 RAID = ("PiracyRaidMaxTargetAttitude", "PiracyRaidThemAttitudeThreshold", "PiracyRaidTargetAttitudeThreshold")
+CONFIDENCE = (
+    ("iUWAITotalWarBaseConfidencePercent", "iUWAITotalWarClosebyPersonalConfidence"),
+    ("iUWAINavalAttackConfidenceCapBasePercent", "iUWAITotalWarDistantPersonalConfidence"),
+    ("iUWAILimitedWarBaseConfidencePercent", "iUWAILimitedWarPersonalConfidence"),
+)
 RELATED = ("iAtWarAttitudeChange", "iAtPeaceAttitudeChange",
-           "iNuclearProductionTacticalWeight", "iAreaWanderingDefenderPowerRatio",
-           "iUWAITotalWarClosebyPersonalConfidence", "iUWAITotalWarDistantPersonalConfidence",
-           "iUWAILimitedWarPersonalConfidence")
-TAGS = LOSS + NUKES + RAID + RELATED
+           "iNuclearProductionTacticalWeight", "iAreaWanderingDefenderPowerRatio")
+TAGS = LOSS + NUKES + RAID + RELATED + tuple(t for pair in CONFIDENCE for t in pair)
 ATTITUDES = ("ATTITUDE_FURIOUS", "ATTITUDE_ANNOYED", "ATTITUDE_CAUTIOUS",
              "ATTITUDE_PLEASED", "ATTITUDE_FRIENDLY")
 
@@ -58,7 +61,7 @@ def check_schema(rosters):
         rule = rules[order.index(tag)]
         assert (rule.get("minOccurs"), rule.get("maxOccurs", "1")) == ("0", "1"), tag
     for group in (("iTechTradePossibilityMod",) + LOSS + NUKES + ("iBaseAttackOddsChange",),
-                  ("DeclareWarThemRefuseAttitudeThreshold",) + RAID + ("StopTradingRefuseAttitudeThreshold",)):
+                  ("DeclareWarThemRefuseAttitudeThreshold",) + RAID + ("StopTradingRefuseAttitudeThreshold",)) + CONFIDENCE:
         indices = [order.index(tag) for tag in group]
         assert indices == sorted(indices), group
 
@@ -94,7 +97,8 @@ def fixture(rows):
     loader = uncomment(source("CvXMLLoadUtilitySet.cpp"))
     assert loader.index("new T(*pDefaultClassInfo)") < loader.index("pClassInfo->read(this)")
     fields = ["m_" + LOSS[0], "m_" + NUKES[0], "m_i" + RAID[0]]
-    fields.extend("m_" + tag for tag in RELATED)
+    tested_fields = RELATED + tuple(pair[0] for pair in CONFIDENCE)
+    fields.extend("m_" + tag for tag in tested_fields)
     record = body(header, "class CvLeaderHeadInfo : public CvInfoBase")
     first_field = record.index("int m_iWonderConstructRand;")
     assert all(record.index("int " + field + ";") > first_field for field in fields)
@@ -114,7 +118,7 @@ def fixture(rows):
 
     reader = body(cpp, "bool CvLeaderHeadInfo::read(CvXMLLoadUtility")
     blocks = []
-    for group in (LOSS, NUKES, RAID):
+    for group in (LOSS, NUKES, RAID) + CONFIDENCE:
         canonical, alias = group[0], group[-1]
         start = reader.rindex("if (", 0, reader.index('"' + canonical + '"'))
         tail = reader.index('"' + alias + '"', start)
@@ -131,7 +135,7 @@ def fixture(rows):
     getters = ["get" + LOSS[0][1:], "get" + NUKES[0][1:], "get" + RAID[0],
                "getBuildUnitProb", "getDeclareWarThemRefuseAttitudeThreshold"]
 
-    getters.extend("get" + tag[1:] for tag in RELATED[1:])
+    getters.extend("get" + tag[1:] for tag in tested_fields[1:])
     strategy = body(player, "void CvPlayerAI::AI_updateStrategyHash()")
     eligibility = ["if (getCapital() == NULL)", "if (!getCapital()->canTrain(eLoopUnit))",
                    "if (kLoopUnit.isNuke())", "iNukeCount++;", "if (iNukeCount > 0)"]
@@ -152,7 +156,9 @@ def fixture(rows):
         "READ": "\n".join(blocks),
         "GETTERS": "\n".join(body(header, "int " + name + "(") for name in getters),
         "WAR_BASE": body(cpp, "int CvLeaderHeadInfo::getAtWarAttitudeChange("),
-        "RELATED_CASES": ",\n".join('{"%s", &CvLeaderHeadInfo::get%s}' % (tag, tag[1:]) for tag in RELATED),
+        "RELATED_CASES": ",\n".join('{"%s", &CvLeaderHeadInfo::get%s}' % (tag, tag[1:]) for tag in tested_fields),
+        "CONFIDENCE_CASES": ",\n".join('{"%s", "%s", &CvLeaderHeadInfo::get%s}' % (tag, alias, tag[1:])
+                                      for tag, alias in CONFIDENCE),
         "INTEGER_READER": body(cpp, "bool CvLeaderHeadInfo::readPersonalityValue("),
         "ATTITUDE_READER": body(cpp, "bool CvLeaderHeadInfo::readPersonalityAttitude("),
         "PIRACY_DECISION": body(player, "bool CvPlayerAI::AI_isPiracyTarget("),
@@ -160,6 +166,9 @@ def fixture(rows):
         "ROSTER": ",\n".join("{%d, %d}" % row for row in rows),
         "ATTITUDES": ", ".join('{"%s"}' % t for t in ATTITUDES),
     }
+    confidence = body(uncomment(source("UWAIAgent.cpp")), "scaled UWAI::Player::warConfidencePersonal(")
+    start = confidence.index("int const ", confidence.index("CvLeaderHeadInfo const& kPersonality"))
+    substitutions["WAR_CONFIDENCE"] = confidence[start:confidence.rindex("}")]
     check_effort(substitutions)
     template = (HERE / "decisions.cpp.in").read_text()
     return re.sub(r"@([A-Z_]+)@", lambda m: substitutions[m[1]], template)

@@ -73,10 +73,23 @@
 	<ElementType name="iAcceptPleaRequestProb" content="textOnly" dt:type="int"/>
 	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 	<ElementType name="iNuclearProductionTacticalWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAITotalWarBaseConfidencePercent" content="textOnly" dt:type="int"/>
 	<ElementType name="iUWAITotalWarClosebyPersonalConfidence" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAINavalAttackConfidenceCapBasePercent" content="textOnly" dt:type="int"/>
 	<ElementType name="iUWAITotalWarDistantPersonalConfidence" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAILimitedWarBaseConfidencePercent" content="textOnly" dt:type="int"/>
 	<ElementType name="iUWAILimitedWarPersonalConfidence" content="textOnly" dt:type="int"/>
 	<ElementType name="iAreaWanderingDefenderPowerRatio" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+	<ElementType name="iUWAINemesisVengefulness" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIAllyLossConcernPercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIAngeredPartnerCostPercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIWarPridePercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIBaseVengefulNemesisWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIPeaceDefenderRespect" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIDiplomacyTradeValuedPartnerWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAIWarPrideWeight" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 	<ElementType name="iBaseAttackOddsChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iAttackOddsChangeRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWorseRankDifferenceAttitudeChange" content="textOnly" dt:type="int"/>
@@ -108,6 +121,12 @@
 	<ElementType name="iFavoriteCivicAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iFavoriteCivicAttitudeChangeLimit" content="textOnly" dt:type="int"/>
 	<ElementType name="DemandTributeAttitudeThreshold" content="textOnly"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+	<ElementType name="UWAIPreWarTributeMaxAttitude" content="textOnly"/>
+	<ElementType name="UWAIDemandWarReparationsAttitudeThreshold" content="textOnly"/>
+	<ElementType name="UWAIVengefulNemesisAttitudeThreshold" content="textOnly"/>
+	<ElementType name="UWAIProtectiveAllyAttitudeThreshold" content="textOnly"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 	<ElementType name="NoGiveHelpAttitudeThreshold" content="textOnly"/>
 	<ElementType name="TechRefuseAttitudeThreshold" content="textOnly"/>
 	<!-- advc.ctr (start): As usual the attitude level needs to be one better
@@ -316,10 +335,23 @@
 		<element type="iAcceptPleaRequestProb" minOccurs="0"/>
 		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 		<element type="iNuclearProductionTacticalWeight" minOccurs="0"/>
+		<element type="iUWAITotalWarBaseConfidencePercent" minOccurs="0"/>
 		<element type="iUWAITotalWarClosebyPersonalConfidence" minOccurs="0"/>
+		<element type="iUWAINavalAttackConfidenceCapBasePercent" minOccurs="0"/>
 		<element type="iUWAITotalWarDistantPersonalConfidence" minOccurs="0"/>
+		<element type="iUWAILimitedWarBaseConfidencePercent" minOccurs="0"/>
 		<element type="iUWAILimitedWarPersonalConfidence" minOccurs="0"/>
 		<element type="iAreaWanderingDefenderPowerRatio" minOccurs="0"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+		<element type="iUWAINemesisVengefulness" minOccurs="0"/>
+		<element type="iUWAIAllyLossConcernPercent" minOccurs="0"/>
+		<element type="iUWAIAngeredPartnerCostPercent" minOccurs="0"/>
+		<element type="iUWAIWarPridePercent" minOccurs="0"/>
+		<element type="iUWAIBaseVengefulNemesisWeight" minOccurs="0"/>
+		<element type="iUWAIPeaceDefenderRespect" minOccurs="0"/>
+		<element type="iUWAIDiplomacyTradeValuedPartnerWeight" minOccurs="0"/>
+		<element type="iUWAIWarPrideWeight" minOccurs="0"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 		<element type="iBaseAttackOddsChange"/>
 		<element type="iAttackOddsChangeRand" minOccurs="0"/>
 		<element type="iWorseRankDifferenceAttitudeChange"/>
@@ -351,6 +383,12 @@
 		<element type="iFavoriteCivicAttitudeDivisor" minOccurs="0"/>
 		<element type="iFavoriteCivicAttitudeChangeLimit"/>
 		<element type="DemandTributeAttitudeThreshold" minOccurs="0"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+		<element type="UWAIPreWarTributeMaxAttitude" minOccurs="0"/>
+		<element type="UWAIDemandWarReparationsAttitudeThreshold" minOccurs="0"/>
+		<element type="UWAIVengefulNemesisAttitudeThreshold" minOccurs="0"/>
+		<element type="UWAIProtectiveAllyAttitudeThreshold" minOccurs="0"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 		<element type="NoGiveHelpAttitudeThreshold" minOccurs="0"/>
 		<element type="TechRefuseAttitudeThreshold"/>
 		<!-- advc.ctr: start -->

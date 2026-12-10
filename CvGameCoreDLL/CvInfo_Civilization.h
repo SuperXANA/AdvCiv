@@ -260,25 +260,66 @@ public: // advc: All the const functions are exposed to Python except those adde
 		return m_iNuclearProductionTacticalWeight < 0 ?
 				getConquestVictoryWeight() : m_iNuclearProductionTacticalWeight;
 	}
-	int getUWAITotalWarClosebyPersonalConfidence() const
+	int getUWAITotalWarBaseConfidencePercent() const
 	{
-		return m_iUWAITotalWarClosebyPersonalConfidence < 0 ?
-				getMaxWarNearbyPowerRatio() : m_iUWAITotalWarClosebyPersonalConfidence;
+		return m_iUWAITotalWarBaseConfidencePercent < 0 ?
+				getMaxWarNearbyPowerRatio() : m_iUWAITotalWarBaseConfidencePercent;
 	}
-	int getUWAITotalWarDistantPersonalConfidence() const
+	int getUWAINavalAttackConfidenceCapBasePercent() const
 	{
-		return m_iUWAITotalWarDistantPersonalConfidence < 0 ?
-				getMaxWarDistantPowerRatio() : m_iUWAITotalWarDistantPersonalConfidence;
+		return m_iUWAINavalAttackConfidenceCapBasePercent < 0 ?
+				getMaxWarDistantPowerRatio() : m_iUWAINavalAttackConfidenceCapBasePercent;
 	}
-	int getUWAILimitedWarPersonalConfidence() const
+	int getUWAILimitedWarBaseConfidencePercent() const
 	{
-		return m_iUWAILimitedWarPersonalConfidence < 0 ?
-				getLimitedWarPowerRatio() : m_iUWAILimitedWarPersonalConfidence;
+		return m_iUWAILimitedWarBaseConfidencePercent < 0 ?
+				getLimitedWarPowerRatio() : m_iUWAILimitedWarBaseConfidencePercent;
 	}
 	int getAreaWanderingDefenderPowerRatio() const
 	{
 		return m_iAreaWanderingDefenderPowerRatio < 0 ?
 				getMaxWarNearbyPowerRatio() : m_iAreaWanderingDefenderPowerRatio;
+	}
+	int getUWAIPreWarTributeMaxAttitude() const
+	{
+		return m_iUWAIDemandWarReparationsAttitudeThreshold == NO_UWAI_ATTITUDE_OVERRIDE ?
+				getDemandTributeAttitudeThreshold() : m_iUWAIDemandWarReparationsAttitudeThreshold;
+	}
+	int getUWAINemesisVengefulness() const
+	{
+		if (m_iUWAINemesisVengefulness >= 0)
+			return m_iUWAINemesisVengefulness;
+		int const iGrudge = (m_iUWAIVengefulNemesisAttitudeThreshold == NO_UWAI_ATTITUDE_OVERRIDE ?
+				getRefuseToTalkWarThreshold() : m_iUWAIVengefulNemesisAttitudeThreshold);
+		int const iRestraint = (m_iUWAIBaseVengefulNemesisWeight == MIN_INT ?
+				getBasePeaceWeight() : m_iUWAIBaseVengefulNemesisWeight);
+		return std::max(0, iGrudge - iRestraint);
+	}
+	int getUWAIAllyLossConcernPercent() const { return m_iUWAIAllyLossConcernPercent; }
+	bool hasUWAIProtectiveDraft() const
+	{
+		return m_iUWAIProtectiveAllyAttitudeThreshold != NO_UWAI_ATTITUDE_OVERRIDE ||
+				m_iUWAIPeaceDefenderRespect != MIN_INT;
+	}
+	int getUWAIProtectiveAllyAttitudeThreshold() const
+	{
+		return m_iUWAIProtectiveAllyAttitudeThreshold == NO_UWAI_ATTITUDE_OVERRIDE ?
+				getDefensivePactRefuseAttitudeThreshold() : m_iUWAIProtectiveAllyAttitudeThreshold;
+	}
+	int getUWAIPeaceDefenderRespect() const
+	{
+		return m_iUWAIPeaceDefenderRespect == MIN_INT ? getWarmongerRespect() : m_iUWAIPeaceDefenderRespect;
+	}
+	int getUWAIAngeredPartnerCostPercent() const { return m_iUWAIAngeredPartnerCostPercent; }
+	int getUWAIDiplomacyTradeValuedPartnerWeight() const
+	{
+		return m_iUWAIDiplomacyTradeValuedPartnerWeight < 0 ?
+				getContactRand(CONTACT_TRADE_TECH) : m_iUWAIDiplomacyTradeValuedPartnerWeight;
+	}
+	int getUWAIWarPridePercent() const { return m_iUWAIWarPridePercent; }
+	int getUWAIWarPrideWeight() const
+	{
+		return m_iUWAIWarPrideWeight < 0 ? getMakePeaceRand() : m_iUWAIWarPrideWeight;
 	}
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
@@ -409,6 +450,10 @@ protected:
 	enum { NO_PIRACY_OVERRIDE = NO_ATTITUDE - 1 };
 	int m_iPiracyRaidMaxTargetAttitude;
 	int m_iNonStrategicBonusRefuseAttitudeThreshold;
+	enum { NO_UWAI_ATTITUDE_OVERRIDE = NO_ATTITUDE - 1 };
+	int m_iUWAIDemandWarReparationsAttitudeThreshold;
+	int m_iUWAIVengefulNemesisAttitudeThreshold;
+	int m_iUWAIProtectiveAllyAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
@@ -426,10 +471,19 @@ protected:
 	int m_iPleaGrantChancePercent;
 	int m_iAcceptPleaRequestProb;
 	int m_iNuclearProductionTacticalWeight;
-	int m_iUWAITotalWarClosebyPersonalConfidence;
-	int m_iUWAITotalWarDistantPersonalConfidence;
-	int m_iUWAILimitedWarPersonalConfidence;
+	int m_iUWAITotalWarBaseConfidencePercent;
+	int m_iUWAINavalAttackConfidenceCapBasePercent;
+	int m_iUWAILimitedWarBaseConfidencePercent;
 	int m_iAreaWanderingDefenderPowerRatio;
+	// Literal settings. Missing components use the effective, blended stock values.
+	int m_iUWAINemesisVengefulness;
+	int m_iUWAIAllyLossConcernPercent;
+	int m_iUWAIAngeredPartnerCostPercent;
+	int m_iUWAIWarPridePercent;
+	int m_iUWAIBaseVengefulNemesisWeight;
+	int m_iUWAIPeaceDefenderRespect;
+	int m_iUWAIDiplomacyTradeValuedPartnerWeight;
+	int m_iUWAIWarPrideWeight;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
@@ -464,6 +518,7 @@ protected:
 	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 	static bool readPersonalityAttitude(CvXMLLoadUtility& kXML, int& iOverride,
 			TCHAR const* szTag);
+	void readUWAIPersonality(CvXMLLoadUtility& kXML);
 	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 	static CvXMLLoadUtility* m_pXML;
 	static void GetChildXmlValByName(int& r, TCHAR const* szName, int iDefault = MIN_INT);

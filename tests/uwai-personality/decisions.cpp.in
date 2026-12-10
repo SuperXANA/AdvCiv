@@ -1,0 +1,423 @@
+// check.py inserts the actual XML reads and UWAI methods from this checkout.
+#include <algorithm>
+#include <cassert>
+#include <climits>
+#include <cmath>
+#include <iostream>
+#include <map>
+#include <string>
+#include <stdint.h>
+
+
+typedef char TCHAR;
+typedef std::string CvString;
+typedef int64_t __int64;
+int range(int v, int low, int high) { return std::max(low, std::min(high, v)); }
+typedef int AIDemandTypes;
+typedef int PlayerTypes;
+typedef int TeamTypes;
+enum AttitudeTypes { NO_ATTITUDE = -1, ATTITUDE_FURIOUS, ATTITUDE_ANNOYED,
+    ATTITUDE_CAUTIOUS, ATTITUDE_PLEASED, ATTITUDE_FRIENDLY };
+#define FOR_Attitude for (AttitudeTypes eLoopAttitude = ATTITUDE_FURIOUS; \
+    eLoopAttitude <= ATTITUDE_FRIENDLY; eLoopAttitude = AttitudeTypes(eLoopAttitude + 1))
+#define FOR_AIDemand for (int eLoopAIDemand = 0; eLoopAIDemand < 2; ++eLoopAIDemand)
+#define FOR_EACH_ENUM(t) FOR_##t
+#define FAssert(x) ((void)0)
+#define FAssertMsg(x, m) ((void)0)
+#define FErrorMsg(m) ((void)0)
+#define SQR(x) ((x) * (x))
+#define MAX_UNSIGNED_SHORT USHRT_MAX
+#define MAX_INT INT_MAX
+#define MIN_INT INT_MIN
+
+// Only the arithmetic used here. Comparisons with hand-calculated decimal
+// examples allow for Civ4's 1/2048 fixed-point resolution.
+struct scaled {
+    double n;
+    scaled(double x = 0) : n(x) {}
+    scaled(int a, int b) : n(double(a) / b) {}
+    operator double() const { return n; }
+    void clamp(double a, double b) { n = std::max(a, std::min(b, n)); }
+    void operator+=(scaled rhs) { n += rhs.n; }
+    void operator-=(scaled rhs) { n -= rhs.n; }
+    void operator/=(int rhs) { n /= rhs; }
+    void operator*=(int rhs) { n *= rhs; }
+    scaled abs() const { return std::fabs(n); }
+    scaled sqrt() const { return std::sqrt(n); }
+    bool isNegative() const { return n < 0; }
+    void flipSign() { n = -n; }
+    int round() const { return int(std::floor(n + 0.5)); }
+};
+#define fixp(x) scaled(x)
+scaled per100(int a) { return scaled(a, 100); }
+void near(double a, double b) { assert(std::fabs(a - b) < 0.001); }
+
+struct CvXMLLoadUtility {
+    std::map<std::string, int> ints;
+    std::map<std::string, std::string> names;
+    bool GetChildXmlValByName(int* out, const char* tag, int fallback) {
+        *out = ints.count(tag) ? ints[tag] : fallback;
+        return ints.count(tag) != 0;
+    }
+    bool GetChildXmlValByName(std::string& out, const char* tag, const char* fallback) {
+        out = names.count(tag) ? names[tag] : fallback;
+        return names.count(tag) != 0;
+    }
+};
+enum { CONTACT_TRADE_TECH, CONTACT_DEMAND_TRIBUTE, CONTACT_ASK_FOR_HELP,
+    CONTACT_RELIGION_PRESSURE, CONTACT_CIVIC_PRESSURE, GAMEOPTION_RISE_FALL };
+struct CvLeaderHeadInfo {
+    int tribute, talk, peaceWeight, pact, respect, contact, peaceRand;
+    @SENTINELS@
+    @FIELDS@
+    CvLeaderHeadInfo() : tribute(ATTITUDE_ANNOYED), talk(10), peaceWeight(4),
+        pact(ATTITUDE_CAUTIOUS), respect(1), contact(3), peaceRand(65), @INITIALIZERS@ {}
+    int getRefuseToTalkWarThreshold() const { return talk; }
+    int getBasePeaceWeight() const { return peaceWeight; }
+    int getDefensivePactRefuseAttitudeThreshold() const { return pact; }
+    int getWarmongerRespect() const { return respect; }
+    int getDemandTributeAttitudeThreshold() const { return tribute; }
+    int getContactRand(int t) const { return t == CONTACT_TRADE_TECH ? contact : 1; }
+    int getMakePeaceRand() const { return peaceRand; }
+    @GETTERS@
+    @READ_DECL@
+    void readUWAIPersonality(CvXMLLoadUtility&);
+};
+struct Attitude { const char* name; const char* getType() const { return name; } };
+const Attitude attitudes[] = { {"ATTITUDE_FURIOUS"}, {"ATTITUDE_ANNOYED"},
+    {"ATTITUDE_CAUTIOUS"}, {"ATTITUDE_PLEASED"}, {"ATTITUDE_FRIENDLY"} };
+enum HandicapTypes { HANDICAP };
+struct Registry {
+    bool rf;
+    int difficulty;
+    CvLeaderHeadInfo leaders[3];
+    Registry const& getGame() const { return *this; }
+    bool isOption(int t) const { assert(t == GAMEOPTION_RISE_FALL); return rf; }
+    int getDifficulty() const { return difficulty; }
+    Registry const& getInfo(HandicapTypes) const { return *this; }
+    CvLeaderHeadInfo const& getInfo(int i) const { return leaders[i]; }
+    Attitude const& getInfo(AttitudeTypes t) const { return attitudes[t]; }
+} GC;
+@READ_VALUE@
+@READ_ATTITUDE@
+@READ@
+
+struct CvPlayerAI {
+    int id, attitude;
+    bool human;
+    mutable int lastContact;
+    bool isHuman() const { return human; }
+    int getPersonalityType() const { return id; }
+    HandicapTypes getHandicapType() const { return HANDICAP; }
+    scaled AI_getCurrEraFactor() const { return 1; }
+    AttitudeTypes AI_getAttitude(int) const { return AttitudeTypes(attitude); }
+    bool AI_contactRoll(int, scaled) const { return true; }
+    bool AI_askHelp(int) const { lastContact = CONTACT_ASK_FOR_HELP; return true; }
+    bool AI_contactReligion(int) const { lastContact = CONTACT_RELIGION_PRESSURE; return true; }
+    bool AI_contactCivics(int) const { lastContact = CONTACT_CIVIC_PRESSURE; return true; }
+    int AI_getContactTimer(int, int) const { return 0; }
+    bool AI_demandTribute(PlayerTypes, AIDemandTypes);
+    bool AI_demandTribute(PlayerTypes eHuman, AIDemandTypes, int iMaxAttitude) {
+        @DEMAND_GATE@
+        lastContact = CONTACT_DEMAND_TRIBUTE;
+        return true;
+    }
+} players[3];
+CvPlayerAI& GET_PLAYER(int id) { return players[id]; }
+namespace UWAI {
+struct Player {
+    int m_eAgent;
+    bool amendTensions(PlayerTypes);
+    int vengefulness() const;
+    scaled protectiveInstinct() const;
+    scaled diploWeight() const;
+    scaled prideRating() const;
+};
+struct Team {
+    int m_eAgent;
+    Player leaderUWAI() const { Player p = {0}; return p; }
+    scaled prideRating() const;
+};
+}
+int memberCount = 1;
+struct MemberIter {
+    int i;
+    explicit MemberIter(int) : i(0) {}
+    bool hasNext() const { return i < memberCount; }
+    int nextIndex() const { return i; }
+    void operator++() { ++i; }
+    CvPlayerAI const* operator->() const { return &players[i]; }
+};
+@DECISIONS@
+
+const char* tribute = "UWAIPreWarTributeMaxAttitude";
+const char* vengeance = "iUWAINemesisVengefulness";
+const char* concern = "iUWAIAllyLossConcernPercent";
+const char* anger = "iUWAIAngeredPartnerCostPercent";
+const char* pride = "iUWAIWarPridePercent";
+const char* draftTribute = "UWAIDemandWarReparationsAttitudeThreshold";
+const char* draftNemesis = "UWAIVengefulNemesisAttitudeThreshold";
+const char* draftDefender = "UWAIProtectiveAllyAttitudeThreshold";
+const char* draftWeight = "iUWAIBaseVengefulNemesisWeight";
+const char* draftRespect = "iUWAIPeaceDefenderRespect";
+const char* draftPartner = "iUWAIDiplomacyTradeValuedPartnerWeight";
+const char* draftPride = "iUWAIWarPrideWeight";
+UWAI::Player agent = {0};
+UWAI::Team team = {0};
+CvLeaderHeadInfo& leader = GC.leaders[0];
+
+void clean() {
+    for (int i = 0; i < 3; ++i) {
+        GC.leaders[i] = CvLeaderHeadInfo();
+        players[i].id = i;
+        players[i].attitude = ATTITUDE_ANNOYED;
+        players[i].human = false;
+    }
+    memberCount = 1;
+    GC.rf = false;
+}
+void check(double v, double c, double a, double p) {
+    assert(agent.vengefulness() == v);
+    near(agent.protectiveInstinct(), c);
+    near(agent.diploWeight(), a);
+    near(agent.prideRating(), p);
+}
+
+void testInheritance() {
+    clean();
+    CvXMLLoadUtility empty, row;
+    leader.readUWAIPersonality(empty);
+    assert(leader.getUWAIPreWarTributeMaxAttitude() == ATTITUDE_ANNOYED);
+    check(6, 1.2, 1.5, 65.0/110 - 0.09);
+    const int contacts[] = {0, 1, 2, 3, 4, 7, 8, 15, 16};
+    const double weights[] = {0.25, 1.75, 1.5, 1.5, 1, 1, 0.5, 0.5, 0.25};
+    for (int i = 0; i < 9; ++i) {
+        leader.contact = contacts[i];
+        near(agent.diploWeight(), weights[i]);
+    }
+    row.ints[vengeance] = row.ints[concern] = row.ints[anger] = row.ints[pride] = 0;
+    row.names[tribute] = "NONE";
+    CvLeaderHeadInfo defaults;
+    defaults.readUWAIPersonality(row);
+    leader = defaults;
+    leader.readUWAIPersonality(empty);
+    assert(leader.getUWAIPreWarTributeMaxAttitude() == NO_ATTITUDE);
+    check(0, 0, 0, 0);
+    row.names[tribute] = "UNIT_SETTLER";
+    row.ints[vengeance] = 13;
+    row.ints[concern] = 201;
+    row.ints[anger] = -1;
+    row.ints[pride] = 101;
+    leader.readUWAIPersonality(row);
+    assert(leader.getUWAIPreWarTributeMaxAttitude() == NO_ATTITUDE);
+    check(0, 0, 0, 0);
+
+    row.names[tribute] = "ATTITUDE_FURIOUS";
+    row.ints[vengeance] = 12;
+    row.ints[concern] = row.ints[anger] = 200;
+    row.ints[pride] = 100;
+    leader.readUWAIPersonality(row);
+    assert(leader.getUWAIPreWarTributeMaxAttitude() == ATTITUDE_FURIOUS);
+    check(12, 2, 2, 1);
+    players[0].human = true;
+    GC.difficulty = 20;
+    check(3, 1, 0, 0);
+    GC.difficulty = 21;
+    check(2, 1, 0, 0);
+    GC.difficulty = 50;
+    check(1, 1, 0, 0);
+    GC.difficulty = 0;
+    GC.rf = true;
+    check(1, 1, 0, 0);
+}
+
+void testDraft() {
+    clean();
+    CvXMLLoadUtility row;
+    row.names[draftTribute] = "ATTITUDE_PLEASED";
+    row.names[draftNemesis] = "ATTITUDE_FRIENDLY";
+    row.names[draftDefender] = "ATTITUDE_ANNOYED";
+    row.ints[draftWeight] = 1;
+    row.ints[draftRespect] = 2;
+    row.ints[draftPartner] = 1;
+    row.ints[draftPride] = 110;
+    leader.readUWAIPersonality(row);
+    assert(leader.getUWAIPreWarTributeMaxAttitude() == ATTITUDE_PLEASED);
+    check(3, 1.1, 1.75, 0.91);
+    // On the same row each canonical group outranks its draft inputs.
+    row.names[tribute] = "ATTITUDE_CAUTIOUS";
+    row.ints[vengeance] = 10;
+    row.ints[concern] = 30;
+    row.ints[anger] = 140;
+    row.ints[pride] = 60;
+    leader.readUWAIPersonality(row);
+    assert(leader.getUWAIPreWarTributeMaxAttitude() == ATTITUDE_CAUTIOUS);
+    check(10, 0.3, 1.4, 0.6);
+    CvXMLLoadUtility childRespect;
+    childRespect.ints[draftRespect] = -1;
+    leader.readUWAIPersonality(childRespect);
+    // Inherited draft pact is Annoyed; the signed respect operand is squared.
+    check(10, 1.4, 1.4, 0.6);
+
+    clean();
+    CvXMLLoadUtility base, child;
+    base.ints[vengeance] = base.ints[concern] = base.ints[anger] = base.ints[pride] = 0;
+    CvLeaderHeadInfo defaults;
+    defaults.readUWAIPersonality(base);
+    leader = defaults;
+    // A child with only one side of a draft pair gets the other stock input.
+    child.ints[draftWeight] = 2;
+    child.ints[draftRespect] = 2;
+    child.ints[draftPartner] = 7;
+    child.ints[draftPride] = 55;
+    leader.readUWAIPersonality(child);
+    check(8, 0.9, 1, 0.41);
+    child.ints[draftWeight] = -1;
+    child.ints[draftRespect] = 4;
+    child.names[draftDefender] = "ATTITUDE_FRIENDLY";
+    leader.readUWAIPersonality(child);
+    check(11, 0, 1, 0.41);
+    clean();
+    leader.pact = ATTITUDE_FRIENDLY;
+    leader.respect = 4;
+    near(agent.protectiveInstinct(), -0.7); // Omitted custom legacy input is unchanged.
+    leader.respect = INT_MAX;
+    CvXMLLoadUtility partial;
+    partial.names[draftDefender] = "ATTITUDE_CAUTIOUS";
+    leader.readUWAIPersonality(partial);
+    near(agent.protectiveInstinct(), 0); // A draft with extreme inherited respect is bounded.
+}
+
+void testContacts() {
+    clean();
+    CvXMLLoadUtility row;
+    row.names[tribute] = "ATTITUDE_PLEASED";
+    leader.readUWAIPersonality(row);
+    // The ordinary ceiling is Annoyed. Pre-war tribute really succeeds at
+    // Pleased; the ordinary request still fails for the same speaker.
+    players[0].attitude = ATTITUDE_PLEASED;
+    assert(agent.amendTensions(1));
+    assert(players[0].lastContact == CONTACT_DEMAND_TRIBUTE);
+    assert(!players[0].AI_demandTribute(1, 0));
+    players[0].attitude = ATTITUDE_FRIENDLY;
+    assert(agent.amendTensions(1));
+    assert(players[0].lastContact == CONTACT_ASK_FOR_HELP);
+    row.names[tribute] = "NONE";
+    leader.readUWAIPersonality(row);
+    players[0].attitude = ATTITUDE_FURIOUS;
+    assert(agent.amendTensions(1));
+    assert(players[0].lastContact == CONTACT_ASK_FOR_HELP);
+}
+
+double angeredPartnerMultiplier(double weight, double amortization, bool furious) {
+    struct Partner {
+        double w, a;
+        bool isHuman() const { return false; }
+        scaled diploWeight() const { return w; }
+        scaled amortizationMultiplier() const { return a; }
+    } kWeAI = { weight, amortization };
+    const Partner& kWe = kWeAI;
+    #define towardThem() (furious ? ATTITUDE_FURIOUS : ATTITUDE_ANNOYED)
+    @ILL_WILL@
+    #undef towardThem
+    return rDiploWeight;
+}
+
+namespace aspect_test {
+scaled operator*(scaled a, scaled b) { return a.n * b.n; }
+scaled operator*(int a, scaled b) { return a * b.n; }
+scaled operator*(scaled a, int b) { return a.n * b; }
+scaled operator+(scaled a, scaled b) { return a.n + b.n; }
+scaled operator/(scaled a, int b) { return a.n / b; }
+
+struct Scenario {
+    const UWAI::Player& kWeAI;
+    int m_iU;
+    scaled projectedLoss;
+    struct TeamSize { int getNumMembers() const { return 2; } } kOurTeam;
+    scaled lossRating() const { return projectedLoss; }
+    void loathing(int iJointDoW, int iFreeCivDivisor) {
+        @LOATHING@
+    }
+    void assistance(scaled rUtility) {
+        @ASSISTANCE@
+    }
+};
+
+void testUtilities() {
+    clean();
+    CvXMLLoadUtility row;
+    row.ints[vengeance] = 9;
+    row.ints[concern] = 150;
+    leader.readUWAIPersonality(row);
+    Scenario sim = {agent, 0, 0.25, {}};
+    // At +/-25%, loss term is +/-50. One joint declaration is +30.
+    // Divide by two free-civ units and two team members.
+    sim.loathing(1, 2);
+    assert(sim.m_iU == 20);
+    sim.m_iU = 0;
+    sim.projectedLoss = -0.25;
+    sim.loathing(1, 2);
+    assert(sim.m_iU == -5);
+    sim.m_iU = 0;
+    sim.projectedLoss = 0;
+    sim.loathing(3, 2);
+    assert(sim.m_iU == 0);
+    row.ints[vengeance] = 0;
+    leader.readUWAIPersonality(row);
+    sim.projectedLoss = 0.75;
+    sim.loathing(3, 2);
+    assert(sim.m_iU == 0);
+
+    // Compare war vs. peace at the aspect boundary: increasing the partner's
+    // expected loss from 8 to 20 costs 18; sparing those assets gains 18.
+    Scenario peace = {agent, 0, 0, {}}, war = {agent, 0, 0, {}};
+    peace.assistance(8);
+    war.assistance(20);
+    assert(war.m_iU == -30 && peace.m_iU == -12 && war.m_iU - peace.m_iU == -18);
+    peace.m_iU = war.m_iU = 0;
+    peace.assistance(20);
+    war.assistance(8);
+    assert(war.m_iU - peace.m_iU == 18);
+    row.ints[concern] = 0;
+    leader.readUWAIPersonality(row);
+    war.m_iU = 0;
+    war.assistance(20);
+    assert(war.m_iU == 0);
+}
+}
+
+void testTeamPride() {
+    clean();
+    CvXMLLoadUtility row;
+    memberCount = 2;
+    leader.peaceRand = 100;
+    GC.leaders[1].peaceRand = -200;
+    near(team.prideRating(), 100.0/110 - 0.09); // Negative mean uses the leader, as in 1.14.
+    leader.peaceRand = 0;
+    GC.leaders[1].peaceRand = 221;
+    // Truncate the raw mean to 110 before applying offset and clamp.
+    near(team.prideRating(), 0.91);
+    memberCount = 3;
+    row.ints[pride] = 0;
+    GC.leaders[2].readUWAIPersonality(row);
+    near(team.prideRating(), 0.91 * 2 / 3);
+    std::swap(GC.leaders[2], GC.leaders[0]);
+    near(team.prideRating(), 0.91 * 2 / 3);
+    row.ints[pride] = 100;
+    GC.leaders[1].readUWAIPersonality(row);
+    GC.leaders[2].readUWAIPersonality(row);
+    near(team.prideRating(), 2.0 / 3);
+    memberCount = 1;
+    near(team.prideRating(), agent.prideRating());
+}
+int main() {
+    testInheritance();
+    testDraft();
+    testContacts();
+    testTeamPride();
+    aspect_test::testUtilities();
+    near(angeredPartnerMultiplier(0, 0.4, false), 0.6);
+    near(angeredPartnerMultiplier(2, 0.4, true), 0.7);
+    std::cout << "PASS: UWAI inherited, explicit, draft, human, prewar and team decisions\n";
+}

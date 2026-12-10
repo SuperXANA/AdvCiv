@@ -489,6 +489,9 @@ m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iPiracyRaidMaxTargetAttitude(NO_PIRACY_OVERRIDE),
 m_iNonStrategicBonusRefuseAttitudeThreshold(NO_ATTITUDE),
+m_iUWAIDemandWarReparationsAttitudeThreshold(NO_UWAI_ATTITUDE_OVERRIDE),
+m_iUWAIVengefulNemesisAttitudeThreshold(NO_UWAI_ATTITUDE_OVERRIDE),
+m_iUWAIProtectiveAllyAttitudeThreshold(NO_UWAI_ATTITUDE_OVERRIDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
@@ -506,10 +509,18 @@ m_iTechTradePossibilityMod(-1),
 m_iPleaGrantChancePercent(-1),
 m_iAcceptPleaRequestProb(-1),
 m_iNuclearProductionTacticalWeight(-1),
-m_iUWAITotalWarClosebyPersonalConfidence(-1),
-m_iUWAITotalWarDistantPersonalConfidence(-1),
-m_iUWAILimitedWarPersonalConfidence(-1),
+m_iUWAITotalWarBaseConfidencePercent(-1),
+m_iUWAINavalAttackConfidenceCapBasePercent(-1),
+m_iUWAILimitedWarBaseConfidencePercent(-1),
 m_iAreaWanderingDefenderPowerRatio(-1),
+m_iUWAINemesisVengefulness(-1),
+m_iUWAIAllyLossConcernPercent(-1),
+m_iUWAIAngeredPartnerCostPercent(-1),
+m_iUWAIWarPridePercent(-1),
+m_iUWAIBaseVengefulNemesisWeight(MIN_INT),
+m_iUWAIPeaceDefenderRespect(MIN_INT),
+m_iUWAIDiplomacyTradeValuedPartnerWeight(-1),
+m_iUWAIWarPrideWeight(-1),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -1065,10 +1076,14 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		m_iPleaGrantChancePercent = -1;
 	}
 	readPersonalityValue(*pXML, m_iNuclearProductionTacticalWeight, "iNuclearProductionTacticalWeight", 1000);
-	readPersonalityValue(*pXML, m_iUWAITotalWarClosebyPersonalConfidence, "iUWAITotalWarClosebyPersonalConfidence", 1000);
-	readPersonalityValue(*pXML, m_iUWAITotalWarDistantPersonalConfidence, "iUWAITotalWarDistantPersonalConfidence", 1000);
-	readPersonalityValue(*pXML, m_iUWAILimitedWarPersonalConfidence, "iUWAILimitedWarPersonalConfidence", 1000);
+	if (!readPersonalityValue(*pXML, m_iUWAITotalWarBaseConfidencePercent, "iUWAITotalWarBaseConfidencePercent", 1000))
+		readPersonalityValue(*pXML, m_iUWAITotalWarBaseConfidencePercent, "iUWAITotalWarClosebyPersonalConfidence", 1000);
+	if (!readPersonalityValue(*pXML, m_iUWAINavalAttackConfidenceCapBasePercent, "iUWAINavalAttackConfidenceCapBasePercent", 1000))
+		readPersonalityValue(*pXML, m_iUWAINavalAttackConfidenceCapBasePercent, "iUWAITotalWarDistantPersonalConfidence", 1000);
+	if (!readPersonalityValue(*pXML, m_iUWAILimitedWarBaseConfidencePercent, "iUWAILimitedWarBaseConfidencePercent", 1000))
+		readPersonalityValue(*pXML, m_iUWAILimitedWarBaseConfidencePercent, "iUWAILimitedWarPersonalConfidence", 1000);
 	readPersonalityValue(*pXML, m_iAreaWanderingDefenderPowerRatio, "iAreaWanderingDefenderPowerRatio", 1000);
+	readUWAIPersonality(*pXML);
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
@@ -1165,6 +1180,52 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 }
 // <advc.xmldefault>
 CvXMLLoadUtility* CvLeaderHeadInfo::m_pXML = NULL;
+
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+void CvLeaderHeadInfo::readUWAIPersonality(CvXMLLoadUtility& kXML)
+{
+	if (!readPersonalityAttitude(kXML, m_iUWAIDemandWarReparationsAttitudeThreshold,
+			"UWAIPreWarTributeMaxAttitude"))
+	{
+		readPersonalityAttitude(kXML, m_iUWAIDemandWarReparationsAttitudeThreshold,
+				"UWAIDemandWarReparationsAttitudeThreshold");
+	}
+
+	/* Each pair used to produce a single utility weight. Preserve both operands
+	   for inherited draft profiles. A local draft can replace a value copied
+	   from LEADER_DEFAULTS; a local direct setting takes priority over both. */
+	bool const bGrudge = readPersonalityAttitude(kXML, m_iUWAIVengefulNemesisAttitudeThreshold,
+			"UWAIVengefulNemesisAttitudeThreshold");
+	bool const bRestraint = readPersonalityValue(kXML, m_iUWAIBaseVengefulNemesisWeight,
+			"iUWAIBaseVengefulNemesisWeight", 100, -100);
+	if (!readPersonalityValue(kXML, m_iUWAINemesisVengefulness, "iUWAINemesisVengefulness", 12) &&
+			(bGrudge || bRestraint))
+	{
+		m_iUWAINemesisVengefulness = -1;
+	}
+	bool const bAlly = readPersonalityAttitude(kXML, m_iUWAIProtectiveAllyAttitudeThreshold,
+			"UWAIProtectiveAllyAttitudeThreshold");
+	bool const bRespect = readPersonalityValue(kXML, m_iUWAIPeaceDefenderRespect,
+			"iUWAIPeaceDefenderRespect", 100, -100);
+	if (!readPersonalityValue(kXML, m_iUWAIAllyLossConcernPercent, "iUWAIAllyLossConcernPercent", 200) &&
+			(bAlly || bRespect))
+	{
+		m_iUWAIAllyLossConcernPercent = -1;
+	}
+
+	if (!readPersonalityValue(kXML, m_iUWAIAngeredPartnerCostPercent, "iUWAIAngeredPartnerCostPercent", 200) &&
+		readPersonalityValue(kXML, m_iUWAIDiplomacyTradeValuedPartnerWeight,
+				"iUWAIDiplomacyTradeValuedPartnerWeight", MAX_INT))
+	{
+		m_iUWAIAngeredPartnerCostPercent = -1;
+	}
+	if (!readPersonalityValue(kXML, m_iUWAIWarPridePercent, "iUWAIWarPridePercent", 100) &&
+		readPersonalityValue(kXML, m_iUWAIWarPrideWeight, "iUWAIWarPrideWeight", 1000))
+	{
+		m_iUWAIWarPridePercent = -1;
+	}
+}
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 // XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 bool CvLeaderHeadInfo::readPersonalityAttitude(CvXMLLoadUtility& kXML, int& iOverride,

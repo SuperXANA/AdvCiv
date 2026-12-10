@@ -25,6 +25,17 @@ namespace
 	/*  Modifier for human payments for peace, i.e what the AI asks a human to pay
 		(no modifier for brokering, i.e. 100%). */
 	scaled const rReparationsModifierHuman = fixp(0.75);
+
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	scaled legacyPrideRating(int iMakePeaceRand)
+	{
+		// At 120 the rating already reaches 1. Bound large XML integers before scaling.
+		scaled r(range(iMakePeaceRand, 0, 120), 110);
+		r -= fixp(0.09);
+		r.clamp(0, 1);
+		return r;
+	}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 
 
@@ -1205,6 +1216,43 @@ bool UWAI::Team::considerConcludePreparations(TeamTypes eTarget, int iU,
 }
 
 
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+scaled UWAI::Team::prideRating() const
+{
+	int iDirectPercentSum = 0;
+	int iInheritedCount = 0;
+	__int64 iInheritedSum = 0;
+	MemberIter it(m_eAgent);
+	for (; it.hasNext(); ++it)
+	{
+		CvLeaderHeadInfo const& kPersonality = GC.getInfo(it->getPersonalityType());
+		int const iPercent = kPersonality.getUWAIWarPridePercent();
+		if (iPercent >= 0)
+			iDirectPercentSum += iPercent;
+		else
+		{
+			iInheritedSum += kPersonality.getUWAIWarPrideWeight();
+			iInheritedCount++;
+		}
+	}
+	scaled rSum = per100(iDirectPercentSum);
+	if (iInheritedCount > 0)
+	{
+		// AI_makePeaceRand divides the raw sum before converting it to a rating.
+		int const iMean = static_cast<int>(iInheritedSum / iInheritedCount);
+		scaled const rInherited = legacyPrideRating(iMean);
+		if (iInheritedCount == it.nextIndex())
+		{
+			// The old player API interpreted a negative team mean as "use the leader".
+			return (iMean < 0 ? leaderUWAI().prideRating() : rInherited);
+		}
+		rSum += rInherited * iInheritedCount;
+	}
+	return rSum / std::max(1, it.nextIndex());
+}
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+
+
 int UWAI::Team::peaceThreshold(TeamTypes eTarget) const
 {
 	// Computation is similar to BtS CvPlayerAI::AI_isWillingToTalk
@@ -1219,13 +1267,9 @@ int UWAI::Team::peaceThreshold(TeamTypes eTarget) const
 	// If they're attacked or att. recent (they could switch to total war eventually)
 	if (!kTarget.AI_isChosenWar(kAgent.getID()))
 		r -= 5;
-	{
-		/*	Personality is handled at the player level, but all members
-			need to count here. Therefore pass the team's MakePeaceRand. */
-		scaled rPrideRating = leaderUWAI().prideRating(kAgent.AI_makePeaceRand());
-		// (This puts the addend between -30 and 10)
-		r += (1 - rPrideRating) * 40 - 30;
-	}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	r += (1 - prideRating()) * 40 - 30; // From +10 to -30
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	r += scaled::min(15, kAgent.AI_getAtWarCounter(eTarget) +
 				(2 * kAgent.AI_getWarSuccess(eTarget) +
 				4 * kTarget.AI_getWarSuccess(eTarget)) /
@@ -2532,25 +2576,27 @@ bool UWAI::Player::considerPlea(PlayerTypes ePleaPlayer, int iTradeVal) const
 
 bool UWAI::Player::amendTensions(PlayerTypes eHuman)
 {
+	// XANA: 12-10-2026 UWAI prewar tribute routing (ChatGPT)
 	FAssert(GET_PLAYER(eHuman).isHuman());
-	FAssert(GET_TEAM(m_eAgent).getLeaderID() == m_eAgent);
+	FAssert(!GET_PLAYER(m_eAgent).isHuman()); // scheme selects a living AI team member.
 	// Lower contact probabilities in later eras
 	scaled const rEra = GET_PLAYER(m_eAgent).AI_getCurrEraFactor();
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
-	if (GET_PLAYER(m_eAgent).AI_getAttitude(eHuman) <=
-		kPersonality.getDemandTributeAttitudeThreshold())
+	int const iMaxAttitude = kPersonality.getUWAIPreWarTributeMaxAttitude();
+	if (GET_PLAYER(m_eAgent).AI_getAttitude(eHuman) <= iMaxAttitude)
 	{
 		FOR_EACH_ENUM(AIDemand)
 		{
 			if (GET_PLAYER(m_eAgent).AI_contactRoll(CONTACT_DEMAND_TRIBUTE,
 				(fixp(8.5) - rEra) / 2) &&
-				GET_PLAYER(m_eAgent).AI_demandTribute(eHuman, eLoopAIDemand))
+				GET_PLAYER(m_eAgent).AI_demandTribute(eHuman, eLoopAIDemand, iMaxAttitude))
 			{
 				return true;
 			}
 		}
 	}
+	// XANA: 12-10-2026 UWAI prewar tribute routing (ChatGPT)
 	else
 	{
 		if (GET_PLAYER(m_eAgent).AI_contactRoll(CONTACT_ASK_FOR_HELP,
@@ -2878,9 +2924,9 @@ scaled UWAI::Player::warConfidencePersonal(bool bNaval, bool bTotal,
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int const iMaxWarNearbyPR = kPersonality.getUWAITotalWarClosebyPersonalConfidence();
-	int const iMaxWarDistPR = kPersonality.getUWAITotalWarDistantPersonalConfidence();
-	int const iLimWarPR = kPersonality.getUWAILimitedWarPersonalConfidence();
+	int const iMaxWarNearbyPR = kPersonality.getUWAITotalWarBaseConfidencePercent();
+	int const iMaxWarDistPR = kPersonality.getUWAINavalAttackConfidenceCapBasePercent();
+	int const iLimWarPR = kPersonality.getUWAILimitedWarBaseConfidencePercent();
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	scaled r = // Montezuma: 1.3; Elizabeth: 0.85
 			//scaled(iMaxWarNearbyPR + iLimWarPR, 200);
@@ -2976,11 +3022,7 @@ scaled UWAI::Player::warConfidenceAllies() const
 int UWAI::Player::vengefulness() const
 {
 	CvPlayerAI const& kAgent = GET_PLAYER(m_eAgent);
-	/*	AI assumes that humans are mostly calculating.
-		But player feedback has shown that most humans are at least
-		a little bit vengeful, casual players a bit more so.
-		On the bottom line, this is relevant mainly for the reparations
-		that the AI is willing to pay. */
+	// Loathing currently skips human agents. Keep their original personality model.
 	if (kAgent.isHuman())
 	{
 		if (GC.getGame().isOption(GAMEOPTION_RISE_FALL))
@@ -2992,14 +3034,9 @@ int UWAI::Player::vengefulness() const
 			return 2;
 		return 3;
 	}
-	/*  RefuseToTalkWarThreshold loses its original meaning because UWAI
-		doesn't sulk. It fits pretty well for carrying a grudge. Sitting Bull
-		has the highest value (12) and De Gaulle the lowest (5).
-		BasePeaceWeight (between 0 and 10) now has a dual use; continues to be
-		used for inter-AI diplo modifiers. */
-	CvLeaderHeadInfo const& kPersonality = GC.getInfo(kAgent.getPersonalityType());
-	return std::max(0, kPersonality.getRefuseToTalkWarThreshold()
-			- kPersonality.getBasePeaceWeight());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	return GC.getInfo(kAgent.getPersonalityType()).getUWAINemesisVengefulness();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 
 
@@ -3007,17 +3044,25 @@ scaled UWAI::Player::protectiveInstinct() const
 {
 	if (GET_PLAYER(m_eAgent).isHuman())
 		return 1;
-	/*  DogPileWarRand is not a good indicator; that's more about backstabbing.
-		Willingness to sign DP makes some sense. E.g. Roosevelt and the
-		Persian leaders do that at Cautious, while Pleased is generally more common.
-		Subtract WarMongerRespect to sort out the ones that just like DP
-		because they're fearful, e.g. Boudica or de Gaulle. */
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
-	int iDPVal = 2 * (ATTITUDE_FRIENDLY - kPersonality.
-			getDefensivePactRefuseAttitudeThreshold());
-	int iWarmongerRespect = kPersonality.getWarmongerRespect();
-	return fixp(0.9) + scaled(iDPVal - SQR(iWarmongerRespect), 10);
+	int const iPercent = kPersonality.getUWAIAllyLossConcernPercent();
+	if (iPercent >= 0)
+		return per100(iPercent);
+	// Without a direct setting, inherit the original defensive-pact/respect formula.
+	int const iDPVal = 2 * (ATTITUDE_FRIENDLY -
+			kPersonality.getUWAIProtectiveAllyAttitudeThreshold());
+	int const iRespect = kPersonality.getUWAIPeaceDefenderRespect();
+	bool const bDraft = kPersonality.hasUWAIProtectiveDraft();
+	// Even NONE gives iDPVal of only 10. Avoid squaring a large draft input.
+	if (bDraft && (iRespect < -4 || iRespect > 4))
+		return 0;
+	scaled const rWeight = fixp(0.9) + scaled(iDPVal - SQR(iRespect), 10);
+	if (bDraft && rWeight < 0)
+		return 0;
+	return rWeight;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 
 
@@ -3027,7 +3072,12 @@ scaled UWAI::Player::diploWeight() const
 		return 0;
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
-	int const iCR = kPersonality.getContactRand(CONTACT_TRADE_TECH);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int const iPercent = kPersonality.getUWAIAngeredPartnerCostPercent();
+	if (iPercent >= 0)
+		return per100(iPercent);
+	int const iCR = kPersonality.getUWAIDiplomacyTradeValuedPartnerWeight();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	if (iCR <= 0 || iCR > 15)
 		return fixp(0.25);
 	if (iCR <= 1)
@@ -3040,17 +3090,16 @@ scaled UWAI::Player::diploWeight() const
 }
 
 
-scaled UWAI::Player::prideRating(int iMakePeaceRand) const
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+scaled UWAI::Player::prideRating() const
 {
 	if (GET_PLAYER(m_eAgent).isHuman())
 		return 0;
-	if (iMakePeaceRand < 0)
-	{
-		iMakePeaceRand = GC.getInfo(GET_PLAYER(m_eAgent).getPersonalityType()).
-				getMakePeaceRand();
-	}
-	scaled r(iMakePeaceRand, 110);
-	r -= fixp(0.09);
-	r.clamp(0, 1);
-	return r;
+	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
+			getPersonalityType());
+	int const iPercent = kPersonality.getUWAIWarPridePercent();
+	if (iPercent >= 0)
+		return per100(iPercent);
+	return legacyPrideRating(kPersonality.getUWAIWarPrideWeight());
 }
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ

@@ -66,11 +66,13 @@ The following optional integers carry forward the later author branch. Existing 
 | `iAtPeaceAttitudeChange` | 0 | Signed offset to the time-at-peace component. A zero peace divisor still disables that component. The leader’s existing peace change limit caps the combined amount. |
 | `iNuclearProductionTacticalWeight` | Effective `iConquestVictoryWeight` | Scales the **positive history term** in `AI_nukeWeight` by `(90 + value) / 100`. With 100 history points and an explicit 0, 10 or 60, the term contributes 90, 100 or 150 points respectively. Before there is positive history, this setting has no effect. |
 | `iAreaWanderingDefenderPowerRatio` | Effective `iMaxWarNearbyPowerRatio` | In a massing area, the estimated floating-defender need is multiplied by two thirds when enemy power percent is **strictly below** `10 + value`. At 90, enemy power of 99 qualifies and 100 misses. |
-| `iUWAITotalWarClosebyPersonalConfidence` | Effective `iMaxWarNearbyPowerRatio` | Supplies the total-war base in UWAI's personal confidence estimate. |
-| `iUWAILimitedWarPersonalConfidence` | Effective `iLimitedWarPowerRatio` | Supplies the limited-war base in the same estimate. |
-| `iUWAITotalWarDistantPersonalConfidence` | Effective `iMaxWarDistantPowerRatio` | On a naval plan, caps personal confidence at `(value + 35) / 100` for **either** war type. |
+| `iUWAITotalWarBaseConfidencePercent` | Effective `iMaxWarNearbyPowerRatio` | Supplies the total-war base in UWAI's personal confidence estimate. |
+| `iUWAILimitedWarBaseConfidencePercent` | Effective `iLimitedWarPowerRatio` | Supplies the limited-war base in the same estimate. |
+| `iUWAINavalAttackConfidenceCapBasePercent` | Effective `iMaxWarDistantPowerRatio` | On a naval plan, caps personal confidence at `(value + 35) / 100` for **either** war type. |
 
-The signed attitude offsets accept −100 through 100. The five production and power inputs accept 0 through 1,000. The UWAI land result is the selected total or limited base divided by 100. The naval result is the smaller of `base + 3` and `distant + 35`, divided by 100. For example, closeby 120, limited 80 and distant 50 yield land estimates of 1.20 and 0.80, and naval estimates of 0.85 and 0.83. For human players UWAI estimates confidence from difficulty instead. These preferences tune AI estimates once a candidate war is under evaluation. The original war-plan probability controls keep their own roles.
+The earlier XML spellings `iUWAITotalWarClosebyPersonalConfidence`, `iUWAILimitedWarPersonalConfidence` and `iUWAITotalWarDistantPersonalConfidence` remain aliases for the total base, limited base and naval cap base, respectively. A valid local authored name wins over its alias. Either local spelling overrides a value inherited from `LEADER_DEFAULTS`, including an explicit zero.
+
+The signed attitude offsets accept −100 through 100. The five production and power inputs accept 0 through 1,000. The UWAI land result is the selected total or limited base divided by 100. The naval result is the smaller of `base + 3` and `naval cap base + 35`, divided by 100. For example, a total base of 120, limited base of 80 and naval cap base of 50 yield land estimates of 1.20 and 0.80, and naval estimates of 0.85 and 0.83. For human players UWAI estimates confidence from difficulty instead. These preferences tune AI estimates once a candidate war is under evaluation. The original war-plan probability controls keep their own roles.
 
 ## XML placement, aliases and inheritance
 

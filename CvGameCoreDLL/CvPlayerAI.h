@@ -742,6 +742,9 @@ public:
 	bool AI_contactCivics(PlayerTypes eHuman);
 	bool AI_askHelp(PlayerTypes eHuman);
 	bool AI_demandTribute(PlayerTypes eHuman, AIDemandTypes eDemand);
+	// XANA: 12-10-2026 UWAI prewar tribute routing (ChatGPT)
+	bool AI_demandTribute(PlayerTypes eHuman, AIDemandTypes eDemand, int iMaxAttitude);
+	// XANA: 12-10-2026 UWAI prewar tribute routing (ChatGPT)
 	// </advc.104m>  <advc.ctr>
 	CvCityAI const* AI_bestRequestCity(PlayerTypes eOwner, scaled rMinVal = 1,
 			scaled rMinRatio = -1) const;

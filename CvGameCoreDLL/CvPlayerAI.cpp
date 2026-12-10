@@ -22315,18 +22315,25 @@ bool CvPlayerAI::AI_askHelp(PlayerTypes eHuman)
 
 /*	Same conditions ensured by the caller as for the functions above.
 	And this player's team doesn't have an imminent war plan. */
+// XANA: 12-10-2026 UWAI prewar tribute routing (ChatGPT)
 bool CvPlayerAI::AI_demandTribute(PlayerTypes eHuman, AIDemandTypes eDemand)
+{
+	return AI_demandTribute(eHuman, eDemand, GC.getInfo(getPersonalityType()).
+			getDemandTributeAttitudeThreshold());
+}
+
+bool CvPlayerAI::AI_demandTribute(PlayerTypes eHuman, AIDemandTypes eDemand, int iMaxAttitude)
 {
 	FAssert(!GET_TEAM(getTeam()).AI_isSneakAttackReady(TEAMID(eHuman))); // advc.104m
 	// <advc.144> Not during a peace treaty
 	if(GET_TEAM(getTeam()).turnsOfForcedPeaceRemaining(TEAMID(eHuman)) > 1)
 		return false; // </advc.144>
 	if(AI_getContactTimer(eHuman, CONTACT_DEMAND_TRIBUTE) > 0 ||
-		AI_getAttitude(eHuman) > GC.getInfo(getPersonalityType()).
-		getDemandTributeAttitudeThreshold())
+		AI_getAttitude(eHuman) > iMaxAttitude)
 	{
 		return false;
 	}
+	// XANA: 12-10-2026 UWAI prewar tribute routing (ChatGPT)
 	CvPlayerAI& kHuman = GET_PLAYER(eHuman);
 	// <advc.104m> Don't ask for too little (unless difficulty is low)
 	scaled rMinVal = 1;

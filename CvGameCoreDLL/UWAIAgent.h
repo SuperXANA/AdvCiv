@@ -114,6 +114,9 @@ private:
 	void scheme(); // Consider new war plans
 	void alignAreaAI(bool bNaval);
 	int peaceThreshold(TeamTypes eTarget) const;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	scaled prideRating() const;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	scaled limitedWarWeight() const;
 	
 	scaled utilityToTradeVal(scaled rUtility) const;
@@ -214,19 +217,16 @@ public:
 			(I've left an older implementation commented out in the .cpp file.) */
 		return 1;
 	}
-	/*	How willing our leader is to go after players that he or she really dislikes.
-		Between 0 (Gandhi) and 10 (Montezuma). */
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	// Loathing weights projected nemesis losses and joint declarations by the square root.
 	int vengefulness() const;
-	/*	Willingness to come to the aid of partners. "Interventionism" might
-		also fit. Between 1.3 (Roosevelt) and 0.7 (Qin). */
+	// Assistance multiplies an eligible partner's projected loss cost by this value.
 	scaled protectiveInstinct() const;
-	/*	Between 0.25 (Tokugawa) and 1.75 (Mansa Musa, Zara Yaqob). A measure
-		of how much a leader cares about being generally liked in the world. */
+	// Base weight on the cost of angering third parties who disapprove of our declarations.
 	scaled diploWeight() const;
-	/*	Between 0 (Pacal and several others) and 1 (Sitting Bull). How much a
-		leader insists on reparations to end a war. Based on MakePeaceRand
-		(from our leader's personality unless another value is given by the caller). */
-	scaled prideRating(int iMakePeaceRand = -1) const;
+	// Self-assertion in response to demands and in a hopeless stalemate, from 0 to 1.
+	scaled prideRating() const;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 private:
 	// Probability assumed by the AI if this player is human
