@@ -33,6 +33,7 @@ enum AttitudeTypes { NO_ATTITUDE = -1, ATTITUDE_FURIOUS, ATTITUDE_ANNOYED,
 // Only the arithmetic used here. Comparisons with hand-calculated decimal
 // examples allow for Civ4's 1/2048 fixed-point resolution.
 struct scaled {
+    enum { MAX = INT_MAX / 2048 };
     double n;
     scaled(double x = 0) : n(x) {}
     scaled(int a, int b) : n(double(a) / b) {}
@@ -286,6 +287,23 @@ void testDraft() {
     partial.names[draftDefender] = "ATTITUDE_CAUTIOUS";
     leader.readUWAIPersonality(partial);
     near(agent.protectiveInstinct(), 0); // A draft with extreme inherited respect is bounded.
+
+    clean();
+    leader.talk = INT_MAX;
+    leader.peaceWeight = 0;
+    assert(agent.vengefulness() == INT_MAX); // Omitted, representable stock subtraction.
+    CvXMLLoadUtility restraint;
+    restraint.ints[draftWeight] = -1;
+    leader.readUWAIPersonality(restraint);
+    assert(agent.vengefulness() == scaled::MAX / 100);
+    clean();
+    leader.peaceWeight = INT_MIN;
+    CvXMLLoadUtility grudge;
+    grudge.names[draftNemesis] = "ATTITUDE_FRIENDLY";
+    leader.readUWAIPersonality(grudge);
+    assert(agent.vengefulness() == scaled::MAX / 100);
+    leader.peaceWeight = INT_MAX;
+    assert(agent.vengefulness() == 0);
 }
 
 void testContacts() {

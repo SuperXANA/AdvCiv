@@ -289,11 +289,20 @@ public: // advc: All the const functions are exposed to Python except those adde
 	{
 		if (m_iUWAINemesisVengefulness >= 0)
 			return m_iUWAINemesisVengefulness;
-		int const iGrudge = (m_iUWAIVengefulNemesisAttitudeThreshold == NO_UWAI_ATTITUDE_OVERRIDE ?
-				getRefuseToTalkWarThreshold() : m_iUWAIVengefulNemesisAttitudeThreshold);
-		int const iRestraint = (m_iUWAIBaseVengefulNemesisWeight == MIN_INT ?
-				getBasePeaceWeight() : m_iUWAIBaseVengefulNemesisWeight);
-		return std::max(0, iGrudge - iRestraint);
+		bool const bStockGrudge =
+				(m_iUWAIVengefulNemesisAttitudeThreshold == NO_UWAI_ATTITUDE_OVERRIDE);
+		bool const bStockRestraint = (m_iUWAIBaseVengefulNemesisWeight == MIN_INT);
+		int const iGrudge = (bStockGrudge ? getRefuseToTalkWarThreshold() :
+				m_iUWAIVengefulNemesisAttitudeThreshold);
+		int const iRestraint = (bStockRestraint ? getBasePeaceWeight() :
+				m_iUWAIBaseVengefulNemesisWeight);
+		__int64 const iDifference = static_cast<__int64>(iGrudge) - iRestraint;
+		if (iDifference <= 0)
+			return 0;
+		// A partial draft may inherit any signed XML int. Loathing multiplies
+		// the rating by up to 100 before taking its fixed-point square root.
+		int const iMax = (bStockGrudge && bStockRestraint ? MAX_INT : scaled::MAX / 100);
+		return (iDifference < iMax ? static_cast<int>(iDifference) : iMax);
 	}
 	int getUWAIAllyLossConcernPercent() const { return m_iUWAIAllyLossConcernPercent; }
 	bool hasUWAIProtectiveDraft() const
