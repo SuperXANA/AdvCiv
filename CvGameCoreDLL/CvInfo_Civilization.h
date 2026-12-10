@@ -153,8 +153,14 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getBetterRankDifferenceAttitudeChange() const { return m_iBetterRankDifferenceAttitudeChange; }
 	int getCloseBordersAttitudeChange() const { return m_iCloseBordersAttitudeChange; }
 	int getLostWarAttitudeChange() const { return m_iLostWarAttitudeChange; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getAtWarAttitudeChange() const;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getAtWarAttitudeDivisor() const { return m_iAtWarAttitudeDivisor; }
 	int getAtWarAttitudeChangeLimit() const { return m_iAtWarAttitudeChangeLimit; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getAtPeaceAttitudeChange() const { return m_iAtPeaceAttitudeChange; }
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getAtPeaceAttitudeDivisor() const { return m_iAtPeaceAttitudeDivisor; }
 	int getAtPeaceAttitudeChangeLimit() const { return m_iAtPeaceAttitudeChangeLimit; }
 	int getSameReligionAttitudeChange() const { return m_iSameReligionAttitudeChange; }
@@ -197,6 +203,7 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getPermanentAllianceRefuseAttitudeThreshold() const { return m_iPermanentAllianceRefuseAttitudeThreshold; }
 	int getVassalRefuseAttitudeThreshold() const { return m_iVassalRefuseAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getNonStrategicBonusRefuseAttitudeThreshold() const { return m_iNonStrategicBonusRefuseAttitudeThreshold; }
 	int getPiracyRaidMaxTargetAttitude() const
 	{
 		return m_iPiracyRaidMaxTargetAttitude == NO_PIRACY_OVERRIDE ?
@@ -235,7 +242,44 @@ public: // advc: All the const functions are exposed to Python except those adde
 		return m_iTechTradePossibilityMod < 0 ?
 				getContactRand(CONTACT_TRADE_TECH) : m_iTechTradePossibilityMod;
 	}
+	int getNonEmergencyDraftBaseProb() const { return getDraftUnitProb(); }
+	int getTechTradingPartnerSearchWeight() const { return getTechTradePossibilityMod(); }
 	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int getPiracyRaidThemAttitudeThreshold() const { return getPiracyRaidMaxTargetAttitude(); }
+	int getPleaGrantChancePercent() const { return m_iPleaGrantChancePercent; }
+	// Input to the legacy denial curve, used only without a percentage override.
+	int getAcceptPleaRequestProb() const
+	{
+		return m_iAcceptPleaRequestProb < 0 ? getContactRand(CONTACT_GIVE_HELP) : m_iAcceptPleaRequestProb;
+	}
+	int getNuclearProductionTacticalWeight() const
+	{
+		return m_iNuclearProductionTacticalWeight < 0 ?
+				getConquestVictoryWeight() : m_iNuclearProductionTacticalWeight;
+	}
+	int getUWAITotalWarClosebyPersonalConfidence() const
+	{
+		return m_iUWAITotalWarClosebyPersonalConfidence < 0 ?
+				getMaxWarNearbyPowerRatio() : m_iUWAITotalWarClosebyPersonalConfidence;
+	}
+	int getUWAITotalWarDistantPersonalConfidence() const
+	{
+		return m_iUWAITotalWarDistantPersonalConfidence < 0 ?
+				getMaxWarDistantPowerRatio() : m_iUWAITotalWarDistantPersonalConfidence;
+	}
+	int getUWAILimitedWarPersonalConfidence() const
+	{
+		return m_iUWAILimitedWarPersonalConfidence < 0 ?
+				getLimitedWarPowerRatio() : m_iUWAILimitedWarPersonalConfidence;
+	}
+	int getAreaWanderingDefenderPowerRatio() const
+	{
+		return m_iAreaWanderingDefenderPowerRatio < 0 ?
+				getMaxWarNearbyPowerRatio() : m_iAreaWanderingDefenderPowerRatio;
+	}
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -309,8 +353,14 @@ protected:
 	int m_iBetterRankDifferenceAttitudeChange;
 	int m_iCloseBordersAttitudeChange;
 	int m_iLostWarAttitudeChange;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iAtWarAttitudeChange;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iAtWarAttitudeDivisor;
 	int m_iAtWarAttitudeChangeLimit;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int m_iAtPeaceAttitudeChange;
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iAtPeaceAttitudeDivisor;
 	int m_iAtPeaceAttitudeChangeLimit;
 	int m_iSameReligionAttitudeChange;
@@ -358,6 +408,7 @@ protected:
 	// NO_ATTITUDE is the explicit NONE ceiling, below ATTITUDE_FURIOUS.
 	enum { NO_PIRACY_OVERRIDE = NO_ATTITUDE - 1 };
 	int m_iPiracyRaidMaxTargetAttitude;
+	int m_iNonStrategicBonusRefuseAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
@@ -372,6 +423,13 @@ protected:
 	int m_iNuclearDeterrenceStrategyWeight;
 	int m_iDraftUnitProb;
 	int m_iTechTradePossibilityMod;
+	int m_iPleaGrantChancePercent;
+	int m_iAcceptPleaRequestProb;
+	int m_iNuclearProductionTacticalWeight;
+	int m_iUWAITotalWarClosebyPersonalConfidence;
+	int m_iUWAITotalWarDistantPersonalConfidence;
+	int m_iUWAILimitedWarPersonalConfidence;
+	int m_iAreaWanderingDefenderPowerRatio;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
@@ -401,10 +459,10 @@ protected:
 		return iOverride < 0 ? getWonderConstructRand() : iOverride;
 	}
 	static bool readPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride,
-			TCHAR const* szTag, int iMax = MAX_UNSIGNED_SHORT);
+			TCHAR const* szTag, int iMax = MAX_UNSIGNED_SHORT, int iMin = 0);
 	// XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
 	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
-	static bool readPiracyRaidAttitude(CvXMLLoadUtility& kXML, int& iOverride,
+	static bool readPersonalityAttitude(CvXMLLoadUtility& kXML, int& iOverride,
 			TCHAR const* szTag);
 	// XANA: 12-09-2026 Independent military personality controls (ChatGPT)
 	static CvXMLLoadUtility* m_pXML;

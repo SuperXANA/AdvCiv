@@ -21,7 +21,7 @@ To disable only the Groundbreaker calculation and retain the leader's inherited 
 | Control | Valid XML integers | Earlier spellings in priority order | Fallback with no explicit value anywhere |
 |---|---:|---|---|
 | `iNonEmergencyDraftBaseProb` | 0–100 | `iDraftUnitProb` | Current `iBuildUnitProb`, including city adjustments to a legacy zero |
-| `iTechGroundbreakerCheckOneIn` | 0–1,000 | `iTechGroundbreakerCheckModulus`, `iTechTradePossibilityMod` | Current `CONTACT_TRADE_TECH` contact divisor and the legacy strategy-random check |
+| `iTechGroundbreakerCheckOneIn` | 0–1,000 | `iTechTradingPartnerSearchWeight`, `iTechGroundbreakerCheckModulus`, `iTechTradePossibilityMod` | Current `CONTACT_TRADE_TECH` contact divisor and the legacy strategy-random check |
 
 The schema orders the draft group before the research group. Within each group, place the current name first, then any older spellings in the order shown. The loader takes the first valid local value. Debug builds assert on an out-of-range entry. It skips out-of-range entries, including on aliases. If all local entries are missing or invalid, it keeps a value copied from `LEADER_DEFAULTS`, including zero. Only a leader with no explicit or inherited override uses the live legacy value. The 1,000 limit applies to the XML research override and its aliases. A legacy contact divisor above 1,000 keeps its original meaning. Explicit overrides stay literal when UWAI adjusts legacy personality values.
 

@@ -1,0 +1,167 @@
+// Host-only fixture. check_aid.py inserts the production code in the marked slots.
+#include <algorithm>
+#include <cassert>
+#include <climits>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+#include "FixedPointPowTables.h"
+
+using std::vector;
+typedef char TCHAR;
+#define FAssertMsg(test, message) ((void)0)
+const int MAX_INT = INT_MAX, MAX_UNSIGNED_SHORT = USHRT_MAX, CONTACT_GIVE_HELP = 3;
+const char* percentTag = "iPleaGrantChancePercent";
+const char* rawTag = "iAcceptPleaRequestProb";
+
+struct CvXMLLoadUtility {
+    std::map<std::string, int> tags;
+    bool GetChildXmlValByName(int* out, const char* name, int fallback) {
+        *out = tags.count(name) ? tags[name] : fallback;
+        return tags.count(name) != 0;
+    }
+};
+struct CvLeaderHeadInfo {
+    int m_iPleaGrantChancePercent, m_iAcceptPleaRequestProb;
+    int contact;
+    CvLeaderHeadInfo() : @INITIALIZERS@, contact(100) {}
+    int getContactRand(int which) const { assert(which == CONTACT_GIVE_HELP); return contact; }
+    @GETTERS@
+    @READ_DECL@
+    void read(CvXMLLoadUtility* pXML) { @READ@ }
+};
+@READ_VALUE@
+
+// Inject known hash bins to exercise strict boundary comparisons, without
+// replacing either caller's production hash arguments or gate calculation.
+const int bins = 2048, donor = 2, turn = 80, tradeValue = 150;
+int firstBin, uwaiBin;
+struct scaled {
+    double value;
+    scaled(double x = 0) : value(std::floor(x * bins + 0.5) / bins) {
+        assert(std::fabs(value) <= INT_MAX / bins);
+    }
+    scaled(int n, int d) : value(std::floor(double(n) * bins / d + 0.5) / bins) {}
+    // The positive integer, half-exponent subset of ScaledNum::powNonNegative.
+    // Real DLL tables and intermediate rounding matter at the 2500 boundary.
+    void exponentiate(scaled r) {
+        assert(r.value == 0.5 && value >= 1);
+        scaled factor(1);
+        int divisor = 1;
+        double const rootOfTwo = 1.0 + FixedPointPowTables::powersOfTwoNormalized_256[64] / 256.0;
+        while (divisor < value) {
+            divisor *= 2;
+            factor = factor.value * rootOfTwo;
+        }
+        int const row = int(std::floor(scaled(value / divisor).value * 64 + 0.5));
+        int const mantissa = (row == 64 ? 256 :
+                FixedPointPowTables::powersUnitInterval_256[row - 1][63] + 1);
+        *this = factor.value * mantissa / 256;
+    }
+    void decreaseTo(scaled r) { if (r.value < value) value = r.value; }
+    void operator/=(int n) { *this = value / n; }
+    static scaled hash(int t, int player) {
+        assert(t == turn && player == donor);
+        return scaled(firstBin, bins);
+    }
+    static scaled hash(const vector<int>& inputs, int player) {
+        assert(inputs.size() == 2 && inputs[0] == turn && inputs[1] == tradeValue && player == donor);
+        return scaled(uwaiBin, bins);
+    }
+};
+#define fixp(x) scaled(x)
+scaled per100(int n) { return scaled(n, 100); }
+bool operator<=(scaled a, scaled b) { return a.value <= b.value; }
+bool operator<(scaled a, scaled b) { return a.value < b.value; }
+scaled operator-(scaled a, scaled b) { return a.value - b.value; }
+
+struct Game { int getGameTurn() const { return turn; } };
+struct Registry {
+    Game game;
+    CvLeaderHeadInfo leader;
+    Game const& getGame() const { return game; }
+    CvLeaderHeadInfo const& getInfo(int) const { return leader; }
+} GC;
+struct CvPlayerAI {
+    int getID() const { return donor; }
+    int getPersonalityType() const { return 0; }
+    scaled AI_prDenyHelp() const;
+    bool passesGate(bool bSameTeam = false, bool bVassal = false) const {
+        @FIRST_GATE@
+        return true;
+    }
+} player;
+@DENIAL@
+CvPlayerAI const& GET_PLAYER(int id) { assert(id == donor); return player; }
+bool acceptsBeforeWarEvaluation(int iTradeVal) {
+    const int m_eAgent = donor;
+    @UWAI_GATE@
+    return false;
+}
+
+void checkDenial(double expected) {
+    assert(std::fabs(player.AI_prDenyHelp().value - expected) <= 1.0 / bins);
+}
+
+void testLoading() {
+    CvXMLLoadUtility empty, raw, percent;
+    const int legacy[] = { 0, 1, 100, 1000, 2500, 2540, 10000, INT_MAX };
+    const int deniedBins[] = { 2048, 20, 204, 650, 1023, 1024, 1024, 1024 };
+    for (unsigned i = 0; i < sizeof(legacy) / sizeof(legacy[0]); ++i) {
+        GC.leader = CvLeaderHeadInfo();
+        GC.leader.read(&empty);
+        GC.leader.contact = legacy[i];
+        assert(player.AI_prDenyHelp().value * bins == deniedBins[i]);
+        GC.leader.contact = 17;
+        raw.tags[rawTag] = legacy[i];
+        GC.leader.read(&raw);
+        assert(player.AI_prDenyHelp().value * bins == deniedBins[i]);
+    }
+    percent.tags[percentTag] = 0;
+    CvLeaderHeadInfo defaults;
+    defaults.read(&percent);
+    GC.leader = defaults;
+    GC.leader.read(&empty);
+    checkDenial(1);
+    percent.tags[percentTag] = 100;
+    raw.tags[rawTag] = 1;
+    GC.leader.read(&raw); // Explicit raw setting supersedes an inherited percent.
+    checkDenial(0.01);
+    percent.tags[rawTag] = 2500;
+    GC.leader.read(&percent); // Both on this row: canonical wins.
+    checkDenial(0);
+    const int invalid[] = { -1, 101, INT_MIN, INT_MAX };
+    for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        percent.tags[percentTag] = invalid[i];
+        percent.tags[rawTag] = -5;
+        GC.leader.read(&percent);
+        checkDenial(0);
+    }
+    percent.tags[rawTag] = 100;
+    GC.leader.read(&percent); // Invalid canonical with valid compatibility spelling.
+    checkDenial(0.10);
+}
+
+void testDecisions() {
+    CvXMLLoadUtility xml;
+    for (int grant = 0; grant <= 100; ++grant) {
+        xml.tags[percentTag] = grant;
+        GC.leader.read(&xml);
+        int const deniedBins = ((100 - grant) * bins + 50) / 100;
+        for (firstBin = 0; firstBin < bins; ++firstBin) {
+            uwaiBin = firstBin;
+            bool const passes = firstBin >= deniedBins;
+            assert(player.passesGate() == passes);
+            assert(player.passesGate() == passes); // Repeated offer with the same inputs.
+            assert(player.passesGate(true, false));
+            assert(player.passesGate(false, true));
+            assert(acceptsBeforeWarEvaluation(tradeValue) == (uwaiBin < bins / 2 - deniedBins));
+        }
+    }
+}
+
+int main() {
+    testLoading();
+    testDecisions();
+}

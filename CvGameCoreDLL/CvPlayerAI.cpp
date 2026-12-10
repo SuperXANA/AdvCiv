@@ -8004,8 +8004,9 @@ int CvPlayerAI::AI_getWarAttitude(PlayerTypes ePlayer, /* advc.sha: */ int iPart
 
 	if (!GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
 		return 0;
-	// advc.130g: Was hardcoded as iAttitude-=3; no functional change.
-	iAttitude += GC.getDefineINT(CvGlobals::AT_WAR_ATTITUDE_CHANGE);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	iAttitude += GC.getInfo(getPersonalityType()).getAtWarAttitudeChange();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	if (GC.getInfo(getPersonalityType()).getAtWarAttitudeDivisor() != 0)
 	{
@@ -8046,7 +8047,11 @@ int CvPlayerAI::AI_getPeaceAttitude(PlayerTypes ePlayer) const
 			1 - GC.getGame().gameTurnProgress())).uround();
 	/*  Rounded down as in BtS; at least iDivisor turns need to pass before
 		diplo improves. */
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iAttitudeChange = iMetAndAtPeace / iDivisor;
+	if (!GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
+		iAttitudeChange += GC.getInfo(getPersonalityType()).getAtPeaceAttitudeChange();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iLimit = abs(GC.getInfo(getPersonalityType()).getAtPeaceAttitudeChangeLimit()); // as in BtS
 	// </advc.130a>
 	return range(iAttitudeChange, -iLimit, iLimit);
@@ -10107,9 +10112,19 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 
 scaled CvPlayerAI::AI_prDenyHelp() const
 {
-	scaled r = GC.getInfo(getPersonalityType()).getContactRand(CONTACT_GIVE_HELP);
-	if (r <= 0)
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	int const iGrantPercent = kPersonality.getPleaGrantChancePercent();
+	if (iGrantPercent >= 0)
+		return per100(100 - iGrantPercent);
+	// Both the original contact fallback and the draft XML use this curve.
+	int const iLegacy = kPersonality.getAcceptPleaRequestProb();
+	if (iLegacy <= 0)
 		return 1;
+	// Above 10,000 the original fixed-point curve is well past the 50% cap.
+	// Bound the input before conversion to avoid overflow on large XML integers.
+	scaled r = std::min(10000, iLegacy);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	r.exponentiate(fixp(0.5));
 	r /= 100;
 	r.decreaseTo(fixp(0.5));
@@ -12389,7 +12404,7 @@ DenialTypes CvPlayerAI::AI_bonusTrade(BonusTypes eBonus, PlayerTypes eToPlayer,
 				} // <advc.opt>
 				if(bStrategic)
 					break; // </advc.opt>
-			} // XXX marble and stone???
+			}
 		}
 		AttitudeTypes eAttitude = AI_getAttitude(eToPlayer);
 		if (bStrategic)
@@ -12417,6 +12432,14 @@ DenialTypes CvPlayerAI::AI_bonusTrade(BonusTypes eBonus, PlayerTypes eToPlayer,
 				return DENIAL_ATTITUDE;
 			}
 		}
+		// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		// Stone and Marble qualify. Building production modifiers do not set bStrategic.
+		if (!bStrategic && kBonus.getHealth() <= 0 && kBonus.getHappiness() <= 0 &&
+			eAttitude <= GC.getInfo(getPersonalityType()).getNonStrategicBonusRefuseAttitudeThreshold())
+		{
+			return DENIAL_ATTITUDE;
+		}
+		// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	}
 	// <advc.036>
 	if (kBonus.getPlacementOrder() > 3) // Only true strategic resources can be crucial
@@ -15147,7 +15170,9 @@ int CvPlayerAI::AI_nukeWeight() const
 	iHistory = std::min(iHistory, 300);
 	if (iHistory > 0)
 	{	// advc (note): Just for flavor; don't check whether conquest is possible.
-		iHistory *= 90 + kPersonality.getConquestVictoryWeight();
+		// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		iHistory *= 90 + kPersonality.getNuclearProductionTacticalWeight();
+		// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		iHistory /= 100;
 	}
 	iNukeWeight += iHistory;
@@ -19496,7 +19521,9 @@ void CvPlayerAI::AI_doCounter()
 		}
 	}
 
-	int const iBaseWarAttitude = GC.getDefineINT(CvGlobals::AT_WAR_ATTITUDE_CHANGE); // advc.130g
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int const iBaseWarAttitude = kPersonality.getAtWarAttitudeChange();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	for (PlayerIter<MAJOR_CIV,KNOWN_TO> it(getTeam()); it.hasNext(); ++it) // advc.003n
 	{
 		CvPlayer const& kPlayer = *it;
@@ -19583,8 +19610,11 @@ void CvPlayerAI::AI_doCounter()
 		}
 		// <advc.130g>
 		int iRebuke = AI_getMemoryCount(ePlayer, MEMORY_REJECTED_DEMAND);
-		if ((iRebuke > 0  && AI_getWarAttitude(ePlayer) < iBaseWarAttitude - 1 &&
-			GET_TEAM(getTeam()).AI_isChosenWar(kPlayer.getTeam())) || isAVassal())
+		// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+		if ((iRebuke > 0 && kOurTeam.isAtWar(kPlayer.getTeam()) &&
+			AI_getWarAttitude(ePlayer) < iBaseWarAttitude - 1 &&
+			kOurTeam.AI_isChosenWar(kPlayer.getTeam())) || isAVassal())
+		// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		{
 			AI_changeMemoryCount(ePlayer, MEMORY_REJECTED_DEMAND, -iRebuke);
 		} // </advc.130g>
@@ -26920,11 +26950,13 @@ int CvPlayerAI::AI_getTotalFloatingDefendersNeeded(CvArea const& kArea, // advc:
 			rDefenders *= fixp(2/3.);
 		else if (eAreaAI == AREAAI_MASSING)
 		{
+			// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 			if (GET_TEAM(getTeam()).AI_getEnemyPowerPercent(true) < // bbai
-				10 + GC.getInfo(getPersonalityType()).getMaxWarNearbyPowerRatio())
+				10 + GC.getInfo(getPersonalityType()).getAreaWanderingDefenderPowerRatio())
 			{
 				rDefenders *= fixp(2/3.);
 			}
+			// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		}
 	}
 

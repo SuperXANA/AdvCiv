@@ -15,8 +15,12 @@ DLL = ROOT / "CvGameCoreDLL"
 XML = ROOT / "Assets/XML/Civilizations"
 LOSS = ("iUWAIMilitaryLossProductionPercent", "iUWAIMilitaryOpportunityCostWeight")
 NUKES = ("iNuclearDeterrenceStrategyWeight", "iOurWordsAreBackedWithNuclearWeaponsStrategyProb")
-RAID = ("PiracyRaidMaxTargetAttitude", "PiracyRaidTargetAttitudeThreshold")
-TAGS = LOSS + NUKES + RAID
+RAID = ("PiracyRaidMaxTargetAttitude", "PiracyRaidThemAttitudeThreshold", "PiracyRaidTargetAttitudeThreshold")
+RELATED = ("iAtWarAttitudeChange", "iAtPeaceAttitudeChange",
+           "iNuclearProductionTacticalWeight", "iAreaWanderingDefenderPowerRatio",
+           "iUWAITotalWarClosebyPersonalConfidence", "iUWAITotalWarDistantPersonalConfidence",
+           "iUWAILimitedWarPersonalConfidence")
+TAGS = LOSS + NUKES + RAID + RELATED
 ATTITUDES = ("ATTITUDE_FURIOUS", "ATTITUDE_ANNOYED", "ATTITUDE_CAUTIOUS",
              "ATTITUDE_PLEASED", "ATTITUDE_FRIENDLY")
 
@@ -90,6 +94,7 @@ def fixture(rows):
     loader = uncomment(source("CvXMLLoadUtilitySet.cpp"))
     assert loader.index("new T(*pDefaultClassInfo)") < loader.index("pClassInfo->read(this)")
     fields = ["m_" + LOSS[0], "m_" + NUKES[0], "m_i" + RAID[0]]
+    fields.extend("m_" + tag for tag in RELATED)
     record = body(header, "class CvLeaderHeadInfo : public CvInfoBase")
     first_field = record.index("int m_iWonderConstructRand;")
     assert all(record.index("int " + field + ";") > first_field for field in fields)
@@ -103,24 +108,30 @@ def fixture(rows):
     matrix = blend.split("int* aiPrimitiveMembers[]", 1)[1].split("};", 1)[0]
     assert "&kLeader.m_iBuildUnitProb" in matrix and "&kLeader.m_iDeclareWarThemRefuseAttitudeThreshold" in matrix
     assert 'std::strcmp(kLeader.getType(), "LEADER_BARBARIAN") == 0' in blend
-    assert all(field not in uwai for field in fields)
+    assert all(not re.search(r"\b" + field + r"\b", uwai) for field in fields)
     enums = source("CvEnums.h").split("ENUM_START(Attitude, ATTITUDE)")[1].split("ENUM_END")[0]
     assert re.findall(r"ATTITUDE_\w+", enums) == list(ATTITUDES)
 
     reader = body(cpp, "bool CvLeaderHeadInfo::read(CvXMLLoadUtility")
     blocks = []
-    for canonical, alias in (LOSS, NUKES, RAID):
+    for group in (LOSS, NUKES, RAID):
+        canonical, alias = group[0], group[-1]
         start = reader.rindex("if (", 0, reader.index('"' + canonical + '"'))
         tail = reader.index('"' + alias + '"', start)
         end = reader.index(";", tail) + 1
         if "{" in reader[start:end]:
             end = reader.index("}", end) + 1
         blocks.append(reader[start:end])
+    for tag in RELATED:
+        read = re.search(r'readPersonalityValue\(\*pXML, m_' + tag + r', "' + tag + r'", [^;]+;', reader)
+        assert read, tag
+        blocks.append(read.group())
     constructor = cpp.split("CvLeaderHeadInfo::CvLeaderHeadInfo()", 1)[1].split("{", 1)[0]
     init = [re.search(r"\b" + field + r"\([^()]*\)", constructor).group() for field in fields]
     getters = ["get" + LOSS[0][1:], "get" + NUKES[0][1:], "get" + RAID[0],
                "getBuildUnitProb", "getDeclareWarThemRefuseAttitudeThreshold"]
 
+    getters.extend("get" + tag[1:] for tag in RELATED[1:])
     strategy = body(player, "void CvPlayerAI::AI_updateStrategyHash()")
     eligibility = ["if (getCapital() == NULL)", "if (!getCapital()->canTrain(eLoopUnit))",
                    "if (kLoopUnit.isNuke())", "iNukeCount++;", "if (iNukeCount > 0)"]
@@ -140,8 +151,10 @@ def fixture(rows):
         "FIELDS": "\n".join("int " + field + ";" for field in fields),
         "READ": "\n".join(blocks),
         "GETTERS": "\n".join(body(header, "int " + name + "(") for name in getters),
+        "WAR_BASE": body(cpp, "int CvLeaderHeadInfo::getAtWarAttitudeChange("),
+        "RELATED_CASES": ",\n".join('{"%s", &CvLeaderHeadInfo::get%s}' % (tag, tag[1:]) for tag in RELATED),
         "INTEGER_READER": body(cpp, "bool CvLeaderHeadInfo::readPersonalityValue("),
-        "ATTITUDE_READER": body(cpp, "bool CvLeaderHeadInfo::readPiracyRaidAttitude("),
+        "ATTITUDE_READER": body(cpp, "bool CvLeaderHeadInfo::readPersonalityAttitude("),
         "PIRACY_DECISION": body(player, "bool CvPlayerAI::AI_isPiracyTarget("),
         "STRATEGY_DECISION": selection,
         "ROSTER": ",\n".join("{%d, %d}" % row for row in rows),

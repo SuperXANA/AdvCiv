@@ -131,7 +131,7 @@ def production_fixture(records):
         chain = " ".join(["if (!" + call + ")" for call in calls[:-1]] + [calls[-1] + ";"])
         assert chain in " ".join(read_xml.split()), spellings
     assert "if (!kXML.GetChildXmlValByName(&iValue, szTag, -1))" in helper
-    assert "if (iValue < 0 || iValue > iMax)" in helper
+    assert "if (iValue < iMin || iValue > iMax)" in helper
     normal_reader = body_at(implementation, "void CvLeaderHeadInfo::GetChildXmlValByName(")
     methods = [
         body_at(header, "int get" + tag[1:] + "(")
@@ -179,7 +179,7 @@ public:
         return true;
     }
 ''' + "\n".join(methods) + r'''
-    static bool readPersonalityValue(CvXMLLoadUtility&, int&, TCHAR const*, int iMax = MAX_UNSIGNED_SHORT);
+    static bool readPersonalityValue(CvXMLLoadUtility&, int&, TCHAR const*, int iMax = MAX_UNSIGNED_SHORT, int iMin = 0);
     static void GetChildXmlValByName(int&, TCHAR const*, int iDefault = MIN_INT);
     static CvXMLLoadUtility* m_pXML;
 ''' + "\n".join("    int " + field + ";" for field in FIELDS) + r'''

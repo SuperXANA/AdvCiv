@@ -437,8 +437,14 @@ m_iWorseRankDifferenceAttitudeChange(0),
 m_iBetterRankDifferenceAttitudeChange(0),
 m_iCloseBordersAttitudeChange(0),
 m_iLostWarAttitudeChange(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iAtWarAttitudeChange(MIN_INT),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iAtWarAttitudeDivisor(0),
 m_iAtWarAttitudeChangeLimit(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+m_iAtPeaceAttitudeChange(0),
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iAtPeaceAttitudeDivisor(0),
 m_iAtPeaceAttitudeChangeLimit(0),
 m_iSameReligionAttitudeChange(0),
@@ -482,6 +488,7 @@ m_iPermanentAllianceRefuseAttitudeThreshold(NO_ATTITUDE),
 m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iPiracyRaidMaxTargetAttitude(NO_PIRACY_OVERRIDE),
+m_iNonStrategicBonusRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
@@ -496,6 +503,13 @@ m_iUWAIMilitaryLossProductionPercent(100),
 m_iNuclearDeterrenceStrategyWeight(-1),
 m_iDraftUnitProb(-1),
 m_iTechTradePossibilityMod(-1),
+m_iPleaGrantChancePercent(-1),
+m_iAcceptPleaRequestProb(-1),
+m_iNuclearProductionTacticalWeight(-1),
+m_iUWAITotalWarClosebyPersonalConfidence(-1),
+m_iUWAITotalWarDistantPersonalConfidence(-1),
+m_iUWAILimitedWarPersonalConfidence(-1),
+m_iAreaWanderingDefenderPowerRatio(-1),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -648,6 +662,14 @@ int CvLeaderHeadInfo::getDiploPeaceMusicScriptIds(int i) const
 	FAssertBounds(0, GC.getNumEraInfos(), i);
 	return m_piDiploPeaceMusicScriptIds ? m_piDiploPeaceMusicScriptIds[i] : 0; // advc.003t
 }
+
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+int CvLeaderHeadInfo::getAtWarAttitudeChange() const
+{
+	return m_iAtWarAttitudeChange == MIN_INT ?
+			GC.getDefineINT(CvGlobals::AT_WAR_ATTITUDE_CHANGE) : m_iAtWarAttitudeChange;
+}
+// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 int CvLeaderHeadInfo::getDiploWarIntroMusicScriptIds(int i) const
 {
@@ -971,8 +993,14 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iBetterRankDifferenceAttitudeChange, "iBetterRankDifferenceAttitudeChange");
 	GetChildXmlValByName(m_iCloseBordersAttitudeChange, "iCloseBordersAttitudeChange");
 	GetChildXmlValByName(m_iLostWarAttitudeChange, "iLostWarAttitudeChange");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	readPersonalityValue(*pXML, m_iAtWarAttitudeChange, "iAtWarAttitudeChange", 100, -100);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	GetChildXmlValByName(m_iAtWarAttitudeDivisor, "iAtWarAttitudeDivisor");
 	GetChildXmlValByName(m_iAtWarAttitudeChangeLimit, "iAtWarAttitudeChangeLimit");
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	readPersonalityValue(*pXML, m_iAtPeaceAttitudeChange, "iAtPeaceAttitudeChange", 100, -100);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	GetChildXmlValByName(m_iAtPeaceAttitudeDivisor, "iAtPeaceAttitudeDivisor");
 	GetChildXmlValByName(m_iAtPeaceAttitudeChangeLimit, "iAtPeaceAttitudeChangeLimit");
 	GetChildXmlValByName(m_iSameReligionAttitudeChange, "iSameReligionAttitudeChange");
@@ -1024,11 +1052,23 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 		readPersonalityValue(*pXML, m_iDraftUnitProb, "iDraftUnitProb", 100);
 	int const iMaxGroundbreakerOneIn = 1000;
 	if (!readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechGroundbreakerCheckOneIn", iMaxGroundbreakerOneIn) &&
+		!readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechTradingPartnerSearchWeight", iMaxGroundbreakerOneIn) &&
 		!readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechGroundbreakerCheckModulus", iMaxGroundbreakerOneIn))
 	{
 		readPersonalityValue(*pXML, m_iTechTradePossibilityMod, "iTechTradePossibilityMod", iMaxGroundbreakerOneIn);
 	}
 	// XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT)
+	if (!readPersonalityValue(*pXML, m_iPleaGrantChancePercent, "iPleaGrantChancePercent", 100) &&
+		readPersonalityValue(*pXML, m_iAcceptPleaRequestProb, "iAcceptPleaRequestProb", MAX_INT))
+	{
+		// A locally authored draft-scale value overrides an inherited percentage.
+		m_iPleaGrantChancePercent = -1;
+	}
+	readPersonalityValue(*pXML, m_iNuclearProductionTacticalWeight, "iNuclearProductionTacticalWeight", 1000);
+	readPersonalityValue(*pXML, m_iUWAITotalWarClosebyPersonalConfidence, "iUWAITotalWarClosebyPersonalConfidence", 1000);
+	readPersonalityValue(*pXML, m_iUWAITotalWarDistantPersonalConfidence, "iUWAITotalWarDistantPersonalConfidence", 1000);
+	readPersonalityValue(*pXML, m_iUWAILimitedWarPersonalConfidence, "iUWAILimitedWarPersonalConfidence", 1000);
+	readPersonalityValue(*pXML, m_iAreaWanderingDefenderPowerRatio, "iAreaWanderingDefenderPowerRatio", 1000);
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
@@ -1075,8 +1115,13 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_iVassalRefuseAttitudeThreshold,
 			"VassalRefuseAttitudeThreshold");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	if (!readPiracyRaidAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidMaxTargetAttitude"))
-		readPiracyRaidAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidTargetAttitudeThreshold");
+	readPersonalityAttitude(*pXML, m_iNonStrategicBonusRefuseAttitudeThreshold,
+			"NonStrategicBonusRefuseAttitudeThreshold");
+	if (!readPersonalityAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidMaxTargetAttitude") &&
+		!readPersonalityAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidThemAttitudeThreshold"))
+	{
+		readPersonalityAttitude(*pXML, m_iPiracyRaidMaxTargetAttitude, "PiracyRaidTargetAttitudeThreshold");
+	}
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
@@ -1122,7 +1167,7 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 CvXMLLoadUtility* CvLeaderHeadInfo::m_pXML = NULL;
 
 // XANA: 12-09-2026 Independent military personality controls (ChatGPT)
-bool CvLeaderHeadInfo::readPiracyRaidAttitude(CvXMLLoadUtility& kXML, int& iOverride,
+bool CvLeaderHeadInfo::readPersonalityAttitude(CvXMLLoadUtility& kXML, int& iOverride,
 		TCHAR const* szTag)
 {
 	CvString szValue;
@@ -1149,14 +1194,14 @@ bool CvLeaderHeadInfo::readPiracyRaidAttitude(CvXMLLoadUtility& kXML, int& iOver
 
 // XANA: 12-09-2026 Preserve optional personality controls (ChatGPT)
 bool CvLeaderHeadInfo::readPersonalityValue(CvXMLLoadUtility& kXML, int& iOverride,
-		TCHAR const* szTag, int iMax)
+		TCHAR const* szTag, int iMax, int iMin)
 {
 	int iValue;
 	// Keep a value copied from LEADER_DEFAULTS (including zero) on a miss.
 	if (!kXML.GetChildXmlValByName(&iValue, szTag, -1))
 		return false;
-	FAssertMsg(iValue >= 0 && iValue <= iMax, "Personality value out of range");
-	if (iValue < 0 || iValue > iMax)
+	FAssertMsg(iValue >= iMin && iValue <= iMax, "Personality value out of range");
+	if (iValue < iMin || iValue > iMax)
 		return false;
 	iOverride = iValue;
 	return true;

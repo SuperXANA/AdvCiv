@@ -56,6 +56,22 @@ At weight 30 the ordinary check admits residues 13–14 and Aggressive AI admits
 
 An active posture passes one gate in the city AI’s stockpile decision. City finances, the current arsenal, production eligibility and other conditions still govern the order. The posture also counts against a nuclear-ban resolution and increases UWAI’s estimate of the leader’s own weapons fired in a simulated war. Zero prevents adopting this posture while leaving ordinary nuclear production and combat decisions available.
 
+## Related war, peace and production preferences
+
+The following optional integers carry forward the later author branch. Existing records inherit from `LEADER_DEFAULTS` where it supplies a value. The fallback column applies when the setting is absent throughout that chain. A local zero overrides an inherited value.
+
+| XML element | Fallback | Effect of an explicit setting |
+| --- | --- | --- |
+| `iAtWarAttitudeChange` | Global `AT_WAR_ATTITUDE_CHANGE` (stock −3) | Signed starting attitude while at war. The existing duration, war-success and partial-attitude adjustments still apply. |
+| `iAtPeaceAttitudeChange` | 0 | Signed offset to the time-at-peace component. A zero peace divisor still disables that component. The leader’s existing peace change limit caps the combined amount. |
+| `iNuclearProductionTacticalWeight` | Effective `iConquestVictoryWeight` | Scales the **positive history term** in `AI_nukeWeight` by `(90 + value) / 100`. With 100 history points and an explicit 0, 10 or 60, the term contributes 90, 100 or 150 points respectively. Before there is positive history, this setting has no effect. |
+| `iAreaWanderingDefenderPowerRatio` | Effective `iMaxWarNearbyPowerRatio` | In a massing area, the estimated floating-defender need is multiplied by two thirds when enemy power percent is **strictly below** `10 + value`. At 90, enemy power of 99 qualifies and 100 misses. |
+| `iUWAITotalWarClosebyPersonalConfidence` | Effective `iMaxWarNearbyPowerRatio` | Supplies the total-war base in UWAI's personal confidence estimate. |
+| `iUWAILimitedWarPersonalConfidence` | Effective `iLimitedWarPowerRatio` | Supplies the limited-war base in the same estimate. |
+| `iUWAITotalWarDistantPersonalConfidence` | Effective `iMaxWarDistantPowerRatio` | On a naval plan, caps personal confidence at `(value + 35) / 100` for **either** war type. |
+
+The signed attitude offsets accept −100 through 100. The five production and power inputs accept 0 through 1,000. The UWAI land result is the selected total or limited base divided by 100. The naval result is the smaller of `base + 3` and `distant + 35`, divided by 100. For example, closeby 120, limited 80 and distant 50 yield land estimates of 1.20 and 0.80, and naval estimates of 0.85 and 0.83. For human players UWAI estimates confidence from difficulty instead. These preferences tune AI estimates once a candidate war is under evaluation. The original war-plan probability controls keep their own roles.
+
 ## XML placement, aliases and inheritance
 
 Insert the two integers after the draft and Groundbreaker fields and before `iBaseAttackOddsChange`. Put the raid ceiling after `DeclareWarThemRefuseAttitudeThreshold` and before `StopTradingRefuseAttitudeThreshold`. These fragments express above-baseline loss sensitivity, a deterrence score of 30 and the Sirens’ raid policy at the two respective positions.
@@ -72,10 +88,10 @@ Insert the two integers after the draft and Groundbreaker fields and before `iBa
 | Earlier DLL spelling | How to migrate authored values |
 | --- | --- |
 | `iUWAIMilitaryOpportunityCostWeight` | The alias accepts 0–200 in **casualty-production percent**. Review old numbers by intent. The earlier building formula had a neutral factor at 25. Use 100 for ordinary casualty valuation, 25 for one quarter, or omit for the legacy valuation if defaults leave it unset. |
-| `PiracyRaidTargetAttitudeThreshold` | Accepts the same named attitudes and `NONE` as the current spelling. An absent value now follows the target-side war threshold. |
+| `PiracyRaidThemAttitudeThreshold`, then `PiracyRaidTargetAttitudeThreshold` | Accepts the same named attitudes and `NONE` as the current spelling. An absent value now follows the target-side war threshold. |
 | `iOurWordsAreBackedWithNuclearWeaponsStrategyProb` | Accepts 0–100 for compatibility. Values 44–100 map to 43, since 43 already passes both thresholds for every residue. Use 0–43 for the current spelling. |
 
-Each preferred spelling precedes its alias in the schema. The first valid local spelling wins. An out-of-range integer or unrecognized raid token produces a diagnostic in an assertion-enabled build. If neither local spelling supplies a valid value, the leader keeps any override copied from `LEADER_DEFAULTS`, including zero or `NONE`. For example, if defaults specify a deterrence weight of 30, a leader omitting it inherits 30 and a leader with an explicit zero disables the posture. With no valid value in the defaults chain the fallback in the first table applies.
+Each preferred spelling precedes its aliases in the schema. The first valid local spelling wins. An out-of-range integer or unrecognized raid token produces a diagnostic in an assertion-enabled build. If no local spelling supplies a valid value, the leader keeps any override copied from `LEADER_DEFAULTS`, including zero or `NONE`. For example, if defaults specify a deterrence weight of 30, a leader omitting it inherits 30 and a leader with an explicit zero disables the posture. With no valid value in the defaults chain the fallback in the first table applies.
 
 The three explicit or inherited overrides stay literal when `UWAI_PERSONALITY_PERCENT` blends the existing personality fields, even at 0. Omitted raid and deterrence settings continue to follow their effective, blended legacy values. The neutral military multiplier combines with the original blended inputs to Effort and to peaceful production. Existing records that omit the settings throughout the defaults chain therefore retain their previous AdvCiv behavior for these decisions, including at nondefault blend percentages.
 

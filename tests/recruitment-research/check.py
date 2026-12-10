@@ -19,7 +19,7 @@ XML = ROOT / "Assets" / "XML" / "Civilizations"
 MAX_INT = 2**31 - 1
 MIN_INT = -2**31
 DRAFT = (("iNonEmergencyDraftBaseProb", "iDraftUnitProb"), 100)
-TECH = (("iTechGroundbreakerCheckOneIn", "iTechGroundbreakerCheckModulus",
+TECH = (("iTechGroundbreakerCheckOneIn", "iTechTradingPartnerSearchWeight", "iTechGroundbreakerCheckModulus",
          "iTechTradePossibilityMod"), 1000)
 
 
@@ -181,7 +181,7 @@ class OptionalXml(unittest.TestCase):
         helper = tokens(function(cpp, "CvLeaderHeadInfo::readPersonalityValue"))
         for fragment in (
             "if (!kXML.GetChildXmlValByName(&iValue, szTag, -1)) return false;",
-            "if (iValue < 0 || iValue > iMax) return false;",
+            "if (iValue < iMin || iValue > iMax) return false;",
             "iOverride = iValue; return true;",
         ):
             self.assertIn(tokens(fragment), helper)
@@ -195,7 +195,7 @@ class OptionalXml(unittest.TestCase):
                 fragment = "if (!%s) %s;" % tuple(calls)
             else:
                 self.assertIn(tokens("int const iMaxGroundbreakerOneIn = 1000;"), reader)
-                fragment = "if (!%s && !%s) { %s; }" % tuple(calls)
+                fragment = "if (%s) { %s; }" % (" && ".join("!" + call for call in calls[:-1]), calls[-1])
             self.assertIn(tokens(fragment), reader)
 
     def test_optional_schema_and_stock_fallback(self):

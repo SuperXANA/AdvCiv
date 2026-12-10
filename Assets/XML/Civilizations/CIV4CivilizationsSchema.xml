@@ -56,8 +56,9 @@
 	<ElementType name="iNonEmergencyDraftBaseProb" content="textOnly" dt:type="int"/>
 	<ElementType name="iDraftUnitProb" content="textOnly" dt:type="int"/>
 	<!-- 0 disables the research check. 1 through 1000 mean a nominal 1-in-N
-	     check before the team unlocks trading. The two older spellings follow. -->
+	     check before the team unlocks trading. Alternative spellings follow. -->
 	<ElementType name="iTechGroundbreakerCheckOneIn" content="textOnly" dt:type="int"/>
+	<ElementType name="iTechTradingPartnerSearchWeight" content="textOnly" dt:type="int"/>
 	<ElementType name="iTechGroundbreakerCheckModulus" content="textOnly" dt:type="int"/>
 	<ElementType name="iTechTradePossibilityMod" content="textOnly" dt:type="int"/>
 	<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
@@ -67,14 +68,25 @@
 	<ElementType name="iNuclearDeterrenceStrategyWeight" content="textOnly" dt:type="int"/>
 	<ElementType name="iOurWordsAreBackedWithNuclearWeaponsStrategyProb" content="textOnly" dt:type="int"/>
 	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+	<ElementType name="iPleaGrantChancePercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iAcceptPleaRequestProb" content="textOnly" dt:type="int"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+	<ElementType name="iNuclearProductionTacticalWeight" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAITotalWarClosebyPersonalConfidence" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAITotalWarDistantPersonalConfidence" content="textOnly" dt:type="int"/>
+	<ElementType name="iUWAILimitedWarPersonalConfidence" content="textOnly" dt:type="int"/>
+	<ElementType name="iAreaWanderingDefenderPowerRatio" content="textOnly" dt:type="int"/>
 	<ElementType name="iBaseAttackOddsChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iAttackOddsChangeRand" content="textOnly" dt:type="int"/>
 	<ElementType name="iWorseRankDifferenceAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iBetterRankDifferenceAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iCloseBordersAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iLostWarAttitudeChange" content="textOnly" dt:type="int"/>
+	<ElementType name="iAtWarAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtWarAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtWarAttitudeChangeLimit" content="textOnly" dt:type="int"/>
+	<ElementType name="iAtPeaceAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtPeaceAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtPeaceAttitudeChangeLimit" content="textOnly" dt:type="int"/>
 	<ElementType name="iSameReligionAttitudeChange" content="textOnly" dt:type="int"/>
@@ -107,11 +119,15 @@
 	<ElementType name="StrategicBonusRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="HappinessBonusRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="HealthBonusRefuseAttitudeThreshold" content="textOnly"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+	<ElementType name="NonStrategicBonusRefuseAttitudeThreshold" content="textOnly"/>
+	<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 	<ElementType name="MapRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="DeclareWarRefuseAttitudeThreshold" content="textOnly"/>
 	<ElementType name="DeclareWarThemRefuseAttitudeThreshold" content="textOnly"/>
 	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 	<ElementType name="PiracyRaidMaxTargetAttitude" content="textOnly"/>
+	<ElementType name="PiracyRaidThemAttitudeThreshold" content="textOnly"/>
 	<ElementType name="PiracyRaidTargetAttitudeThreshold" content="textOnly"/>
 	<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 	<ElementType name="StopTradingRefuseAttitudeThreshold" content="textOnly"/>
@@ -285,6 +301,7 @@
 		<element type="iNonEmergencyDraftBaseProb" minOccurs="0"/>
 		<element type="iDraftUnitProb" minOccurs="0"/>
 		<element type="iTechGroundbreakerCheckOneIn" minOccurs="0"/>
+		<element type="iTechTradingPartnerSearchWeight" minOccurs="0"/>
 		<element type="iTechGroundbreakerCheckModulus" minOccurs="0"/>
 		<element type="iTechTradePossibilityMod" minOccurs="0"/>
 		<!-- XANA: 12-09-2026 Optional drafting and research preferences (ChatGPT) -->
@@ -294,14 +311,25 @@
 		<element type="iNuclearDeterrenceStrategyWeight" minOccurs="0"/>
 		<element type="iOurWordsAreBackedWithNuclearWeaponsStrategyProb" minOccurs="0"/>
 		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+		<element type="iPleaGrantChancePercent" minOccurs="0"/>
+		<element type="iAcceptPleaRequestProb" minOccurs="0"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+		<element type="iNuclearProductionTacticalWeight" minOccurs="0"/>
+		<element type="iUWAITotalWarClosebyPersonalConfidence" minOccurs="0"/>
+		<element type="iUWAITotalWarDistantPersonalConfidence" minOccurs="0"/>
+		<element type="iUWAILimitedWarPersonalConfidence" minOccurs="0"/>
+		<element type="iAreaWanderingDefenderPowerRatio" minOccurs="0"/>
 		<element type="iBaseAttackOddsChange"/>
 		<element type="iAttackOddsChangeRand" minOccurs="0"/>
 		<element type="iWorseRankDifferenceAttitudeChange"/>
 		<element type="iBetterRankDifferenceAttitudeChange"/>
 		<element type="iCloseBordersAttitudeChange"/>
 		<element type="iLostWarAttitudeChange" minOccurs="0"/>
+		<element type="iAtWarAttitudeChange" minOccurs="0"/>
 		<element type="iAtWarAttitudeDivisor" minOccurs="0"/>
 		<element type="iAtWarAttitudeChangeLimit" minOccurs="0"/>
+		<element type="iAtPeaceAttitudeChange" minOccurs="0"/>
 		<element type="iAtPeaceAttitudeDivisor" minOccurs="0"/>
 		<element type="iAtPeaceAttitudeChangeLimit" minOccurs="0"/>
 		<element type="iSameReligionAttitudeChange" minOccurs="0"/>
@@ -332,11 +360,15 @@
 		<element type="StrategicBonusRefuseAttitudeThreshold"/>
 		<element type="HappinessBonusRefuseAttitudeThreshold"/>
 		<element type="HealthBonusRefuseAttitudeThreshold"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
+		<element type="NonStrategicBonusRefuseAttitudeThreshold" minOccurs="0"/>
+		<!-- XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ -->
 		<element type="MapRefuseAttitudeThreshold"/>
 		<element type="DeclareWarRefuseAttitudeThreshold"/>
 		<element type="DeclareWarThemRefuseAttitudeThreshold"/>
 		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 		<element type="PiracyRaidMaxTargetAttitude" minOccurs="0"/>
+		<element type="PiracyRaidThemAttitudeThreshold" minOccurs="0"/>
 		<element type="PiracyRaidTargetAttitudeThreshold" minOccurs="0"/>
 		<!-- XANA: 12-09-2026 Independent military personality controls (ChatGPT) -->
 		<element type="StopTradingRefuseAttitudeThreshold"/>

@@ -14,6 +14,7 @@ typedef std::string CvString;
 enum AttitudeTypes { NO_ATTITUDE = -1, FURIOUS, ANNOYED, CAUTIOUS, PLEASED, FRIENDLY };
 #define FOR_EACH_ENUM(t) for (AttitudeTypes eLoop##t = FURIOUS; eLoop##t <= FRIENDLY; \
     eLoop##t = static_cast<AttitudeTypes>(eLoop##t + 1))
+#define MIN_INT INT_MIN
 #define FAssert(x) ((void)0)
 #define FAssertMsg(x, m) ((void)0)
 #define FErrorMsg(m) ((void)0)
@@ -40,18 +41,27 @@ struct CvLeaderHeadInfo : CvInfoBase {
     CvLeaderHeadInfo() : m_iWonderConstructRand(0), @CONSTRUCTOR@,
         m_iBuildUnitProb(30), m_iDeclareWarThemRefuseAttitudeThreshold(PLEASED) {}
     CvLeaderHeadInfo(CvLeaderHeadInfo const& kOther) { @COPY_SCALARS@ }
+    // Different fixed inputs make a swapped legacy fallback visible.
+    int getConquestVictoryWeight() const { return 42; }
+    int getMaxWarNearbyPowerRatio() const { return 116; }
+    int getMaxWarDistantPowerRatio() const { return 47; }
+    int getLimitedWarPowerRatio() const { return 98; }
+    int getAtWarAttitudeChange() const;
     @GETTERS@
-    static bool readPersonalityValue(CvXMLLoadUtility&, int&, const char*, int);
-    static bool readPiracyRaidAttitude(CvXMLLoadUtility&, int&, const char*);
+    static bool readPersonalityValue(CvXMLLoadUtility&, int&, const char*, int, int = 0);
+    static bool readPersonalityAttitude(CvXMLLoadUtility&, int&, const char*);
     void read(CvXMLLoadUtility* pXML) { @READ@ }
 };
 struct AttitudeInfo { const char* type; const char* getType() const { return type; } };
 AttitudeInfo const attitudes[] = { @ATTITUDES@ };
+namespace CvGlobals { enum { AT_WAR_ATTITUDE_CHANGE = 1 }; }
 struct Registry {
     CvLeaderHeadInfo personality;
+    int getDefineINT(int key) const { assert(key == CvGlobals::AT_WAR_ATTITUDE_CHANGE); return -6; }
     const CvLeaderHeadInfo& getInfo(int) const { return personality; }
     const AttitudeInfo& getInfo(AttitudeTypes e) const { return attitudes[e]; }
 } GC;
+@WAR_BASE@
 @INTEGER_READER@
 @ATTITUDE_READER@
 
@@ -135,6 +145,16 @@ void testLoader() {
         absent.read(&xml);
         check(absent, 100, 30, PLEASED);
     }
+    CvXMLLoadUtility authoredRaid;
+    CvLeaderHeadInfo raider;
+    const char* authoredName = "PiracyRaidThemAttitudeThreshold";
+    authoredRaid.names[authoredName] = "NONE";
+    authoredRaid.names[raid[1]] = "ATTITUDE_PLEASED";
+    raider.read(&authoredRaid);
+    assert(raider.getPiracyRaidMaxTargetAttitude() == NO_ATTITUDE);
+    authoredRaid.names[raid[0]] = "ATTITUDE_FURIOUS";
+    raider.read(&authoredRaid);
+    assert(raider.getPiracyRaidMaxTargetAttitude() == FURIOUS);
     CvXMLLoadUtility both;
     both.numbers[loss[0]] = 0; both.numbers[loss[1]] = 200;
     both.numbers[nukes[0]] = 0; both.numbers[nukes[1]] = 42;
@@ -146,6 +166,42 @@ void testLoader() {
     mixed.read(&both);
     check(mixed, 200, 42, FRIENDLY);
 
+}
+
+void testRelatedControls() {
+    struct Field {
+        const char* tag;
+        int (CvLeaderHeadInfo::*value)() const;
+    };
+    const Field fields[] = { @RELATED_CASES@ };
+    const int stock[] = {-6, 0, 42, 116, 116, 47, 98};
+    CvXMLLoadUtility empty;
+    for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
+        CvLeaderHeadInfo defaults;
+        defaults.read(&empty);
+        const Field& field = fields[i];
+        assert((defaults.*field.value)() == stock[i]);
+        const int maximum = i < 2 ? 100 : 1000;
+        const int minimum = i < 2 ? -100 : 0;
+        CvXMLLoadUtility xml;
+        xml.numbers[field.tag] = maximum;
+        defaults.read(&xml);
+        CvLeaderHeadInfo child(defaults);
+        child.read(&empty);
+        assert((child.*field.value)() == maximum);
+        xml.numbers[field.tag] = maximum + 1;
+        child.read(&xml);
+        assert((child.*field.value)() == maximum);
+        xml.numbers[field.tag] = minimum;
+        child.read(&xml);
+        assert((child.*field.value)() == minimum);
+        xml.numbers[field.tag] = minimum - 1;
+        child.read(&xml);
+        assert((child.*field.value)() == minimum);
+        xml.numbers[field.tag] = 0;
+        child.read(&xml);
+        assert((child.*field.value)() == 0);
+    }
 }
 
 void testPiracy() {
@@ -298,6 +354,7 @@ void testEffort() {
 
 int main() {
     testLoader();
+    testRelatedControls();
     testPiracy();
     testStrategy();
     testBlend();
