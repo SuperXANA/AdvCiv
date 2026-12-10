@@ -503,11 +503,11 @@ m_iUWAIMilitaryLossProductionPercent(0),
 m_iNuclearDeterrenceStrategyWeight(0),
 m_iNonEmergencyDraftBaseProb(0),
 m_iTechTradingPartnerSearchWeight(0),
-m_iAcceptPleaRequestProb(0),
+m_iPleaGrantChancePercent(0),
 m_iNuclearProductionTacticalWeight(0),
-m_iUWAITotalWarClosebyPersonalConfidence(0),
-m_iUWAITotalWarDistantPersonalConfidence(0),
-m_iUWAILimitedWarPersonalConfidence(0),
+m_iUWAITotalWarBaseConfidencePercent(0),
+m_iUWAINavalAttackConfidenceCapBasePercent(0),
+m_iUWAILimitedWarBaseConfidencePercent(0),
 m_iAreaWanderingDefenderPowerRatio(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
@@ -1026,11 +1026,11 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iNuclearDeterrenceStrategyWeight, "iNuclearDeterrenceStrategyWeight");
 	GetChildXmlValByName(m_iNonEmergencyDraftBaseProb, "iNonEmergencyDraftBaseProb");
 	GetChildXmlValByName(m_iTechTradingPartnerSearchWeight, "iTechTradingPartnerSearchWeight");
-	GetChildXmlValByName(m_iAcceptPleaRequestProb, "iAcceptPleaRequestProb");
+	GetChildXmlValByName(m_iPleaGrantChancePercent, "iPleaGrantChancePercent");
 	GetChildXmlValByName(m_iNuclearProductionTacticalWeight, "iNuclearProductionTacticalWeight");
-	GetChildXmlValByName(m_iUWAITotalWarPersonalConfidence, "iUWAITotalWarPersonalConfidence");
-	GetChildXmlValByName(m_iUWAILimitedWarPersonalConfidence, "iUWAILimitedWarPersonalConfidence");
-	GetChildXmlValByName(m_iUWAINavalWarPersonalConfidence, "iUWAINavalWarPersonalConfidence");
+	GetChildXmlValByName(m_iUWAITotalWarBaseConfidencePercent, "iUWAITotalWarBaseConfidencePercent");
+	GetChildXmlValByName(m_iUWAILimitedWarBaseConfidencePercent, "iUWAILimitedWarBaseConfidencePercent");
+	GetChildXmlValByName(m_iUWAINavalAttackConfidenceCapBasePercent, "iUWAINavalAttackConfidenceCapBasePercent");
 	GetChildXmlValByName(m_iAreaWanderingDefenderPowerRatio, "iAreaWanderingDefenderPowerRatio");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 

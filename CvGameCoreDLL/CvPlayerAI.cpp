@@ -10090,11 +10090,7 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 scaled CvPlayerAI::AI_prDenyHelp() const
 {
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	scaled r = GC.getInfo(getPersonalityType()).getAcceptPleaRequestProb();
-	/* XANA (note):
-	Lower values mean more willing to accept giving help to another
-	Higher values mean harder to have help requests be accepted
-	*/
+	scaled r = GC.getInfo(getPersonalityType()).getPleaGrantChancePercent();
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	if (r <= 0)
 		return 1;

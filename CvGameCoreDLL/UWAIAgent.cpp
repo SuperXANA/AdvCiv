@@ -2877,9 +2877,9 @@ scaled UWAI::Player::warConfidencePersonal(bool bNaval, bool bTotal,
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
-	int const iMaxWarNearbyPR = kPersonality.getUWAITotalWarClosebyPersonalConfidence();
-	int const iMaxWarDistPR = kPersonality.getUWAITotalWarDistantPersonalConfidence();
-	int const iLimWarPR = kPersonality.getUWAILimitedWarPersonalConfidence();
+	int const iMaxWarNearbyPR = kPersonality.getUWAITotalWarBaseConfidencePercent();
+	int const iMaxWarDistPR = kPersonality.getUWAINavalAttackConfidenceCapBasePercent();
+	int const iLimWarPR = kPersonality.getUWAILimitedWarBaseConfidencePercent();
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	scaled r = // Montezuma: 1.3; Elizabeth: 0.85
 			//scaled(iMaxWarNearbyPR + iLimWarPR, 200);

@@ -221,12 +221,13 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getNuclearDeterrenceStrategyWeight() const { return m_iNuclearDeterrenceStrategyWeight; }
 	int getNonEmergencyDraftBaseProb() const { return m_iNonEmergencyDraftBaseProb; }
 	int getTechTradingPartnerSearchWeight() const { return m_iTechTradingPartnerSearchWeight; }
-	int getAcceptPleaRequestProb() const { return m_iAcceptPleaRequestProb; }
+	int getPleaGrantChancePercent() const { return m_iPleaGrantChancePercent; }
 	int getNuclearProductionTacticalWeight() const { return m_iNuclearProductionTacticalWeight; }
-	int getUWAITotalWarClosebyPersonalConfidence() const { return m_iUWAITotalWarClosebyPersonalConfidence; }
-	int getUWAITotalWarDistantPersonalConfidence() const { return m_iUWAITotalWarDistantPersonalConfidence; }
-	int getUWAILimitedWarPersonalConfidence() const { return m_iUWAILimitedWarPersonalConfidence; }
+	int getUWAITotalWarBaseConfidencePercent() const { return m_iUWAITotalWarBaseConfidencePercent; }
+	int getUWAINavalAttackConfidenceCapBasePercent() const { return m_iUWAINavalAttackConfidenceCapBasePercent; }
+	int getUWAILimitedWarBaseConfidencePercent() const { return m_iUWAILimitedWarBaseConfidencePercent; }
 	int getAreaWanderingDefenderPowerRatio() const { return m_iAreaWanderingDefenderPowerRatio; }
+	int getAcceptPleaRequestProb() const { return m_iAcceptPleaRequestProb; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -365,11 +366,11 @@ protected:
 	int m_iNuclearDeterrenceStrategyWeight;
 	int m_iNonEmergencyDraftBaseProb;
 	int m_iTechTradingPartnerSearchWeight;
-	int m_iAcceptPleaRequestProb;
+	int m_iPleaGrantChancePercent;
 	int m_iNuclearProductionTacticalWeight;
-	int m_iUWAITotalWarClosebyPersonalConfidence;
-	int m_iUWAITotalWarDistantPersonalConfidence;
-	int m_iUWAILimitedWarPersonalConfidence;
+	int m_iUWAITotalWarBaseConfidencePercent;
+	int m_iUWAINavalAttackConfidenceCapBasePercent;
+	int m_iUWAILimitedWarBaseConfidencePercent;
 	int m_iAreaWanderingDefenderPowerRatio;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
