@@ -489,6 +489,9 @@ m_iVassalRefuseAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iPiracyRaidThemAttitudeThreshold(NO_ATTITUDE),
 m_iNonStrategicBonusRefuseAttitudeThreshold(NO_ATTITUDE),
+m_iUWAIDemandWarReparationsAttitudeThreshold(NO_ATTITUDE),
+m_iUWAIVengefulNemesisAttitudeThreshold(NO_ATTITUDE),
+m_iUWAIProtectiveAllyAttitudeThreshold(NO_ATTITUDE),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_iVassalPowerModifier(0),
 m_iFreedomAppreciation(0),
@@ -509,6 +512,10 @@ m_iUWAITotalWarBaseConfidencePercent(0),
 m_iUWAINavalAttackConfidenceCapBasePercent(0),
 m_iUWAILimitedWarBaseConfidencePercent(0),
 m_iAreaWanderingDefenderPowerRatio(0),
+m_iUWAIBaseVengefulNemesisWeight(0),
+m_iUWAIPeaceDefenderRespect(0),
+m_iUWAIDiplomacyTradeValuedPartnerWeight(0),
+m_iUWAIWarPrideWeight(0),
 // XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 m_eFavoriteCivic(NO_CIVIC),
 m_eFavoriteReligion(NO_RELIGION),
@@ -1032,6 +1039,10 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iUWAILimitedWarBaseConfidencePercent, "iUWAILimitedWarBaseConfidencePercent");
 	GetChildXmlValByName(m_iUWAINavalAttackConfidenceCapBasePercent, "iUWAINavalAttackConfidenceCapBasePercent");
 	GetChildXmlValByName(m_iAreaWanderingDefenderPowerRatio, "iAreaWanderingDefenderPowerRatio");
+	GetChildXmlValByName(m_iUWAIBaseVengefulNemesisWeight, "iUWAIBaseVengefulNemesisWeight");
+	GetChildXmlValByName(m_iUWAIPeaceDefenderRespect, "iUWAIPeaceDefenderRespect");
+	GetChildXmlValByName(m_iUWAIDiplomacyTradeValuedPartnerWeight, "iUWAIDiplomacyTradeValuedPartnerWeight");
+	GetChildXmlValByName(m_iUWAIWarPrideWeight, "iUWAIWarPrideWeight");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	/*	advc.xmldefault: Rewrote the loading of attitude thresholds
@@ -1082,6 +1093,12 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 			"PiracyRaidThemAttitudeThreshold");
 	pXML->SetInfoIDFromChildXmlVal(m_iNonStrategicBonusRefuseAttitudeThreshold,
 			"NonStrategicBonusRefuseAttitudeThreshold");
+	pXML->SetInfoIDFromChildXmlVal(m_iDemandWarReparationsAttitudeThreshold,
+			"UWAIDemandWarReparationsAttitudeThreshold");
+	pXML->SetInfoIDFromChildXmlVal(m_iVengefulNemesisAttitudeThreshold,
+			"UWAIVengefulNemesisAttitudeThreshold");
+	pXML->SetInfoIDFromChildXmlVal(m_iProtectiveAllyAttitudeThreshold,
+			"UWAIProtectiveAllyAttitudeThreshold");
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");

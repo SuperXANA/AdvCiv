@@ -2537,8 +2537,9 @@ bool UWAI::Player::amendTensions(PlayerTypes eHuman)
 	scaled const rEra = GET_PLAYER(m_eAgent).AI_getCurrEraFactor();
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	if (GET_PLAYER(m_eAgent).AI_getAttitude(eHuman) <=
-		kPersonality.getDemandTributeAttitudeThreshold())
+		kPersonality.getUWAIDemandWarReparationsAttitudeThreshold())
 	{
 		FOR_EACH_ENUM(AIDemand)
 		{
@@ -2550,6 +2551,7 @@ bool UWAI::Player::amendTensions(PlayerTypes eHuman)
 			}
 		}
 	}
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	else
 	{
 		if (GET_PLAYER(m_eAgent).AI_contactRoll(CONTACT_ASK_FOR_HELP,
@@ -2997,8 +2999,10 @@ int UWAI::Player::vengefulness() const
 		BasePeaceWeight (between 0 and 10) now has a dual use; continues to be
 		used for inter-AI diplo modifiers. */
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(kAgent.getPersonalityType());
-	return std::max(0, kPersonality.getRefuseToTalkWarThreshold()
-			- kPersonality.getBasePeaceWeight());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	return std::max(0, kPersonality.getUWAIVengefulNemesisAttitudeThreshold()
+			- kPersonality.getUWAIBaseVengefulNemesisWeight());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 }
 
 
@@ -3013,9 +3017,11 @@ scaled UWAI::Player::protectiveInstinct() const
 		because they're fearful, e.g. Boudica or de Gaulle. */
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int iDPVal = 2 * (ATTITUDE_FRIENDLY - kPersonality.
-			getDefensivePactRefuseAttitudeThreshold());
-	int iWarmongerRespect = kPersonality.getWarmongerRespect();
+			getUWAIProtectiveAllyAttitudeThreshold());
+	int iWarmongerRespect = kPersonality.getUWAIPeaceDefenderRespect();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	return fixp(0.9) + scaled(iDPVal - SQR(iWarmongerRespect), 10);
 }
 
@@ -3026,7 +3032,9 @@ scaled UWAI::Player::diploWeight() const
 		return 0;
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(GET_PLAYER(m_eAgent).
 			getPersonalityType());
-	int const iCR = kPersonality.getContactRand(CONTACT_TRADE_TECH);
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
+	int const iCR = kPersonality.getUWAIDiplomacyTradeValuedPartnerWeight();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	if (iCR <= 0 || iCR > 15)
 		return fixp(0.25);
 	if (iCR <= 1)
@@ -3045,8 +3053,10 @@ scaled UWAI::Player::prideRating(int iMakePeaceRand) const
 		return 0;
 	if (iMakePeaceRand < 0)
 	{
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 		iMakePeaceRand = GC.getInfo(GET_PLAYER(m_eAgent).getPersonalityType()).
-				getMakePeaceRand();
+				getUWAIWarPrideWeight();
+	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	}
 	scaled r(iMakePeaceRand, 110);
 	r -= fixp(0.09);

@@ -205,6 +205,9 @@ public: // advc: All the const functions are exposed to Python except those adde
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getPiracyRaidThemAttitudeThreshold() const { return m_iPiracyRaidThemAttitudeThreshold; }
 	int getNonStrategicBonusRefuseAttitudeThreshold() const { return m_iNonStrategicBonusRefuseAttitudeThreshold; }
+	int getUWAIDemandWarReparationsAttitudeThreshold() const { return m_iUWAIDemandWarReparationsAttitudeThreshold; }
+	int getUWAIVengefulNemesisAttitudeThreshold() const { return m_iUWAIVengefulNemesisAttitudeThreshold; }
+	int getUWAIProtectiveAllyAttitudeThreshold() const { return m_iUWAIProtectiveAllyAttitudeThreshold; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int getVassalPowerModifier() const { return m_iVassalPowerModifier; }
 	CivicTypes getFavoriteCivic() const { return m_eFavoriteCivic; }
@@ -227,7 +230,10 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getUWAINavalAttackConfidenceCapBasePercent() const { return m_iUWAINavalAttackConfidenceCapBasePercent; }
 	int getUWAILimitedWarBaseConfidencePercent() const { return m_iUWAILimitedWarBaseConfidencePercent; }
 	int getAreaWanderingDefenderPowerRatio() const { return m_iAreaWanderingDefenderPowerRatio; }
-	int getAcceptPleaRequestProb() const { return m_iAcceptPleaRequestProb; }
+	int getUWAIBaseVengefulNemesisWeight() const { return m_iUWAIBaseVengefulNemesisWeight; }
+	int getUWAIPeaceDefenderRespect() const { return m_iUWAIPeaceDefenderRespect; }
+	int getUWAIDiplomacyTradeValuedPartnerWeight() const { return m_iUWAIDiplomacyTradeValuedPartnerWeight; }
+	int getUWAIWarPrideWeight() const { return m_iUWAIWarPrideWeight; }
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 
 	const TCHAR* getArtDefineTag() const;
@@ -352,6 +358,9 @@ protected:
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iPiracyRaidThemAttitudeThreshold;
 	int m_iNonStrategicBonusRefuseAttitudeThreshold;
+	int m_iUWAIDemandWarReparationsAttitudeThreshold;
+	int m_iUWAIVengefulNemesisAttitudeThreshold;
+	int m_iUWAIProtectiveAllyAttitudeThreshold;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	int m_iVassalPowerModifier;
 	int m_iFreedomAppreciation;
@@ -372,6 +381,10 @@ protected:
 	int m_iUWAINavalAttackConfidenceCapBasePercent;
 	int m_iUWAILimitedWarBaseConfidencePercent;
 	int m_iAreaWanderingDefenderPowerRatio;
+	int m_iUWAIBaseVengefulNemesisWeight;
+	int m_iUWAIPeaceDefenderRespect;
+	int m_iUWAIDiplomacyTradeValuedPartnerWeight;
+	int m_iUWAIWarPrideWeight;
 	// XANA: 12-12-2026 Expanded AI Personality Values for Advanced Civ
 	CivicTypes m_eFavoriteCivic;
 	ReligionTypes m_eFavoriteReligion;
