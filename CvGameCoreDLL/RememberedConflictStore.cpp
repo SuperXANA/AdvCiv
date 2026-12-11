@@ -1,6 +1,4 @@
-#ifdef _WIN32
 #include "CvGameCoreDLL.h"
-#endif
 #include "RememberedConflictStore.h"
 #include "sqlite/sqlite3.h"
 #include <limits>

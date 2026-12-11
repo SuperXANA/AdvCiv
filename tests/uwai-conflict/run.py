@@ -20,7 +20,8 @@ def main():
         subprocess.run(["cc", "-std=gnu89", "-DSQLITE_CORE", "-DSQLITE_THREADSAFE=1",
                         "-DSQLITE_OMIT_LOAD_EXTENSION", "-c"] + sources, cwd=build, check=True)
         test = build / "history-test"
-        subprocess.run(["c++", "-std=c++03", "-Wall", "-Wextra", "-I", DLL,
+        # The native DLL uses its Windows PCH. The portable store needs only SQLite and the STL.
+        subprocess.run(["c++", "-std=c++03", "-Wall", "-Wextra", "-DCvGameCoreDLL_h", "-I", DLL,
                         HERE / "history.cpp", DLL / "RememberedConflictStore.cpp",
                         *sorted(build.glob("*.o")), "-pthread", "-o", test], check=True)
         subprocess.run([test, build / "history.sqlite"], check=True)
