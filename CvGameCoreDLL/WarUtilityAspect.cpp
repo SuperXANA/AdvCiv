@@ -1,5 +1,6 @@
 #include "CvGameCoreDLL.h"
 #include "WarUtilityAspect.h"
+#include "RememberedConflictGame.h"
 #include "UWAICache.h"
 #include "UWAIReport.h"
 #include "WarEvalParameters.h"
@@ -152,6 +153,45 @@ int WarUtilityAspect::evaluate(PlayerTypes eRivalPlayer)
 	return m_iU - iUtilityBefore;
 }
 
+
+int TeamConflictAspect::evaluate(MilitaryAnalyst const& kMilitaryAnalyst)
+{
+	TeamTypes const eAgent = m_kParams.getAgent();
+	TeamTypes const eTarget = m_kParams.getTarget();
+	if (kMilitaryAnalyst.getAgentPlayer() != GET_TEAM(eAgent).getLeaderID() ||
+			!kMilitaryAnalyst.isWar(eAgent, eTarget))
+		return 0;
+	m_iU = warUtility();
+	return m_iU;
+}
+
+int RememberedConflict::warUtility() const
+{
+	CvPlayer const& kAgent = GET_PLAYER(GET_TEAM(m_kParams.getAgent()).getLeaderID());
+	CvPlayer const& kTarget = GET_PLAYER(GET_TEAM(m_kParams.getTarget()).getLeaderID());
+	// W was applied to the sum before rounding when the game snapshot was built.
+	return GC.getGame().rememberedConflict().utility(
+			kAgent.getPersonalityType(), kTarget.getPersonalityType());
+}
+
+int MultiversalConflict::warUtility() const
+{
+	int const iWeight = range(getUWAI().aspectWeightPercent(xmlID()), 0, 100);
+	if (iWeight == 0)
+		return 0;
+	int iSum = 0;
+	int iPairs = 0;
+	for (MemberIter agent(m_kParams.getAgent()); agent.hasNext(); ++agent)
+	{
+		for (MemberIter target(m_kParams.getTarget()); target.hasNext(); ++target)
+		{
+			iSum += getUWAI().multiversalConflicts().warUtility(
+					agent->getLeaderType(), target->getLeaderType());
+			iPairs++;
+		}
+	}
+	return (iPairs == 0 ? 0 : intdiv::round(iSum * iWeight, 100 * iPairs));
+}
 
 int WarUtilityAspect::preEvaluate() { return 0; }
 

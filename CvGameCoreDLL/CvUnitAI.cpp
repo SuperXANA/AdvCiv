@@ -1268,7 +1268,7 @@ bool CvUnitAI::AI_considerDOW(CvPlot const& kPlot)
 			if (kOurTeam.canDeclareWar(ePlotTeam))
 			{
 				if (gUnitLogLevel > 0) logBBAI("    %S declares war on %S with AI_considerDOW (%S - %S).", kOurTeam.getName().GetCString(), GET_TEAM(ePlotTeam).getName().GetCString(), getName(0).GetCString(), GC.getInfo(AI_getUnitAIType()).getDescription());
-				kOurTeam.declareWar(ePlotTeam, true, NO_WARPLAN);
+				kOurTeam.declareWarFromPlan(ePlotTeam);
 				getPathFinder().reset();
 				return true;
 			}

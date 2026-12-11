@@ -721,6 +721,8 @@ bool CvXMLLoadUtility::LoadPreMenuGlobals()
 	// Allow data to be cached
 	CvEraInfo::allInfosRead(); // advc.erai
 
+	getUWAI().multiversalConflicts().readXML(*this);
+
 	// Add types to global var system
 	for (int i = 0; i < GC.getNumCursorInfos(); ++i)
 	{

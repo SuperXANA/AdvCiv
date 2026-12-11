@@ -1,5 +1,6 @@
 #include "CvGameCoreDLL.h"
 #include "CvGame.h"
+#include "RememberedConflictGame.h"
 #include "CvDeal.h"
 #include "CvAgents.h" // advc.agent
 #include "CoreAI.h"
@@ -38,7 +39,8 @@
 CvGame::CvGame() :
 	m_pRiseFall(new RiseFall()), // advc.700
 	m_pSpah(new StartPointsAsHandicap()), // advc.250b
-	m_pBarbarianWeightMap(new BarbarianWeightMap()) // advc.304
+	m_pBarbarianWeightMap(new BarbarianWeightMap()), // advc.304
+	m_pRememberedConflict(new RememberedConflictGame())
 {
 	m_pReplayInfo = NULL;
 	m_pHallOfFame = NULL; // advc.106i
@@ -53,6 +55,7 @@ CvGame::~CvGame()
 	SAFE_DELETE(m_pRiseFall); // advc.700
 	SAFE_DELETE(m_pSpah); // advc.250b
 	SAFE_DELETE(m_pBarbarianWeightMap); // advc.304
+	SAFE_DELETE(m_pRememberedConflict);
 }
 
 
@@ -170,6 +173,7 @@ void CvGame::init(HandicapTypes eHandicap)
 			makeSpecialBuildingValid(eLoopSpecialBuilding);
 	}
 
+	m_pRememberedConflict->start();
 	AI().AI_init();
 
 	doUpdateCacheOnTurn();
@@ -287,6 +291,7 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 		kPlot.setStartingPlot(false);
 	} // </advc.004j>
 
+	m_pRememberedConflict->regenerate();
 	setFinalInitialized(false);
 	setDawnOfManShown(false); // advc.004x
 
@@ -428,6 +433,7 @@ void CvGame::showDawnOfMan()
 
 void CvGame::uninit()
 {
+	m_pRememberedConflict->reset();
 	m_aszPastCities.clear();
 	m_aszGreatPeopleBorn.clear();
 
@@ -5455,6 +5461,9 @@ void CvGame::setGameState(GameStateTypes eNewValue)
 	if (getGameState() == eNewValue)
 		return;
 	m_eGameState = eNewValue;
+	// Autoplay victories can go directly from ON to EXTENDED.
+	if (eNewValue == GAMESTATE_OVER || eNewValue == GAMESTATE_EXTENDED)
+		m_pRememberedConflict->finish();
 	if (eNewValue == GAMESTATE_OVER)
 	{
 		CvEventReporter::getInstance().gameEnd();
@@ -6082,6 +6091,7 @@ void CvGame::addGreatPersonBornName(CvWString const& szName)
 void CvGame::doTurn()
 {
 	PROFILE_BEGIN("CvGame::doTurn()");
+	m_pRememberedConflict->observeTeams();
 
 	// END OF TURN
 	if (!CvPlot::isAllFog()) // advc.706: Suppress popups
@@ -9142,6 +9152,9 @@ void CvGame::read(FDataStreamBase* pStream)
 	// <advc.052>
 	if (uiFlag >= 3)
 		pStream->Read(&m_bScenario); // </advc.052>
+	if (uiFlag >= 29)
+		m_pRememberedConflict->read(pStream);
+	// Older saves lack a complete Loop observation and keep an empty history.
 	m_iTurnLoadedFromSave = m_iElapsedGameTurns; // advc.044
 	GAMETEXT.setAlwaysShowPlotCulture(uiFlag >= 10); // advc.099f
 	applyOptionEffects(); // advc.310
@@ -9182,7 +9195,8 @@ void CvGame::write(FDataStreamBase* pStream)
 	//uiFlag = 25; // advc.130n (bugfix)
 	//uiFlag = 26; // advc.130w: Cache for expansionist hate
 	//uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
-	uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
+	//uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
+	uiFlag = 29; // ChatGPT draft: Frozen war history and pending observations.
 	pStream->Write(uiFlag);
 	REPRO_TEST_BEGIN_WRITE("Game pt1");
 	pStream->Write(m_iElapsedGameTurns);
@@ -9320,6 +9334,7 @@ void CvGame::write(FDataStreamBase* pStream)
 	pStream->Write(m_iNumCultureVictoryCities);
 	pStream->Write(m_eCultureVictoryCultureLevel);
 	pStream->Write(m_bScenario); // advc.052
+	m_pRememberedConflict->write(pStream);
 	REPRO_TEST_END_WRITE();
 }
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4MultiversalConflicts xmlns="x-schema:CIV4MultiversalConflictsSchema.xml">
+	<!-- Sides belong to this named conflict. Each leader's iWarUtility applies
+	     when evaluating war with a participant on another side. Omitted = 0.
+	     Values and the sum across matching conflicts are limited to -10..10. -->
+	<Conflict>
+		<Type>CONFLICT_FIRE_AND_ICE</Type>
+		<Participant>
+			<LeaderType>LEADER_AQASHA</LeaderType>
+			<SideType>FIRE</SideType>
+			<iWarUtility>8</iWarUtility>
+		</Participant>
+		<Participant>
+			<LeaderType>LEADER_NERATH</LeaderType>
+			<SideType>ICE</SideType>
+			<iWarUtility>8</iWarUtility>
+		</Participant>
+	</Conflict>
+</Civ4MultiversalConflicts>

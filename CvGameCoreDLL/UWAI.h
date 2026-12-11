@@ -3,6 +3,8 @@
 #ifndef UWAI_H
 #define UWAI_H
 
+#include "MultiversalConflictData.h"
+
 class FDataStreamBase;
 
 /*  advc.104: AI functionality for decisions on war and peace.
@@ -84,16 +86,22 @@ public:
 		DO(TACTICAL_SITUATION) \
 		DO(LOVE_OF_PEACE) \
 		DO(THIRD_PARTY_INTERVENTION) \
-		DO(DRAMATIC_ARC)
+		DO(DRAMATIC_ARC) \
+		DO(REMEMBERED_CONFLICT) \
+		DO(MULTIVERSAL_CONFLICT)
 	enum AspectTypes
 	{
 		DO_FOR_EACH_WAR_UTILITY_ASPECT(MAKE_ENUMERATOR)
 		NUM_ASPECTS
 	};
-	scaled aspectWeight(AspectTypes eAspect) const
+	int aspectWeightPercent(AspectTypes eAspect) const
 	{
 		FAssertBounds(0, NUM_ASPECTS, eAspect);
-		return per100(m_aiXmlWeights[eAspect]);
+		return m_aiXmlWeights[eAspect];
+	}
+	scaled aspectWeight(AspectTypes eAspect) const
+	{
+		return per100(aspectWeightPercent(eAspect));
 	}
 	char const* aspectName(AspectTypes eAspect) const
 	{
@@ -101,7 +109,11 @@ public:
 		return m_aszAspectNames[eAspect];
 	}
 
+	MultiversalConflictData& multiversalConflicts() { return m_multiversalConflicts; }
+	MultiversalConflictData const& multiversalConflicts() const { return m_multiversalConflicts; }
+
 private:
+	MultiversalConflictData m_multiversalConflicts;
 	std::vector<int> m_aiXmlWeights;
 	std::vector<char const*> m_aszAspectNames;
 	bool m_bEnabled; // false iff Legacy AI enabled through game option

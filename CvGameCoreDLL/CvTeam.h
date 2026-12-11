@@ -69,6 +69,11 @@ public:
 			bool bPrimaryDoW = true, // K-Mod added bPrimaryDoW, Exposed to Python
 			PlayerTypes eSponsor = NO_PLAYER, // advc.100
 			bool bRandomEvent = false); // advc.106g
+	void declareWarFromPlan(TeamTypes eTarget);
+private:
+	void declareWarImpl(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes ePlan,
+			bool bPrimary, PlayerTypes eSponsor, bool bRandomEvent, bool bFromPlan);
+public:
 	void makePeace(TeamTypes eTarget, bool bBumpUnits = true,																		// Exposed to Python
 			TeamTypes eBroker = NO_TEAM, // advc.100b
 			bool bCapitulate = false, // advc.034

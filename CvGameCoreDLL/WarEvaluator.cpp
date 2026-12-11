@@ -30,6 +30,7 @@ namespace
 {
 	WarEvalParamID aiLastCallParams[iCACHE_SZ];
 	int aiLastCallResult[iCACHE_SZ];
+	int aiLastBaseUtility[iCACHE_SZ];
 	int iLastIndex;
 }
 
@@ -58,7 +59,7 @@ WarEvaluator::WarEvaluator(WarEvalParameters& kWarEvalParams, bool bUseCache)
 :	m_kParams(kWarEvalParams), m_kReport(m_kParams.getReport()),
 	m_kAgent(GET_TEAM(m_kParams.getAgent())),
 	m_kTarget(GET_TEAM(m_kParams.getTarget())),
-	m_bUseCache(bUseCache), m_bPeaceScenario(false)
+	m_bPeaceScenario(false), m_bUseCache(bUseCache), m_iBaseUtility(0)
 {
 	static bool bInitCache = true;
 	if (bInitCache)
@@ -222,6 +223,7 @@ int WarEvaluator::evaluate(WarPlanTypes eWarPlan, int iPreparationTime)
 	if (bExtraRun)
 		m_kReport.setMute(true);
 	int iNonNavalU = evaluate(eWarPlan, false, iPreparationTime);
+	int const iNonNavalBase = m_iBaseUtility;
 	// Assume non-naval war if it hardly makes a difference
 	int const iAntiNavalBias = 3;
 	int iNavalU = MIN_INT;
@@ -238,7 +240,11 @@ int WarEvaluator::evaluate(WarPlanTypes eWarPlan, int iPreparationTime)
 	{
 		if (iNavalU > iNonNavalU + iAntiNavalBias)
 			iU = iNavalU;
-		else iU = iNonNavalU;
+		else
+		{
+			iU = iNonNavalU;
+			m_iBaseUtility = iNonNavalBase;
+		}
 	}
 	/*  Calls to evaluate(WarPlanTypes,bool,int) change some members of m_kParams
 		that the caller may read */
@@ -270,7 +276,10 @@ int WarEvaluator::evaluate(WarPlanTypes eWarPlan, bool bNaval, int iPreparationT
 		for (int i = 0; i < iCACHE_SZ; i++)
 		{
 			if (iParamID == aiLastCallParams[i] && aiLastCallResult[i] != MIN_INT)
+			{
+				m_iBaseUtility = aiLastBaseUtility[i];
 				return aiLastCallResult[i];
+			}
 		}
 	}
 	if (m_bPeaceScenario)
@@ -283,22 +292,27 @@ int WarEvaluator::evaluate(WarPlanTypes eWarPlan, bool bNaval, int iPreparationT
 		m_kReport.log("*War scenario*\n");
 	}
 	vector<WarUtilityAspect*> apAspects;
-	fillWithAspects(apAspects);
+	size_t const iBaseCount = fillWithAspects(apAspects);
 	for (MemberIter itMember(m_kAgent.getID()); itMember.hasNext(); ++itMember)
 		evaluate(itMember->getID(), apAspects);
 	int iU = 0;
+	int iBaseScenario = 0;
 	for (size_t i = 0; i < apAspects.size(); i++)
 	{
 		int iDelta = apAspects[i]->utility();
 		iU += iDelta;
+		if (i < iBaseCount)
+			iBaseScenario += iDelta;
 		if (iDelta != 0)
 			m_kReport.log("%s total: %d", apAspects[i]->aspectName(), iDelta);
 		delete apAspects[i];
 	}
+	m_iBaseUtility = iBaseScenario;
 	m_kReport.log("Bottom line: %d\n", iU);
 	if (!m_bPeaceScenario)
 	{
 		iU -= evaluate(NO_WARPLAN, false, iPreparationTime);
+		m_iBaseUtility = iBaseScenario - m_iBaseUtility; // Recursive call supplied the peace baseline.
 		m_kReport.log("Utility war minus peace: %d\n", iU);
 		// Restore params (changed by recursive call)
 		m_kParams.setNaval(bNaval);
@@ -313,6 +327,7 @@ int WarEvaluator::evaluate(WarPlanTypes eWarPlan, bool bNaval, int iPreparationT
 			WarEvalParamID iParamID = m_kParams.getID();
 			aiLastCallParams[iLastIndex] = iParamID;
 			aiLastCallResult[iLastIndex] = iU;
+			aiLastBaseUtility[iLastIndex] = m_iBaseUtility;
 			iLastIndex = (iLastIndex + 1) % iCACHE_SZ;
 		}
 	}
@@ -320,7 +335,7 @@ int WarEvaluator::evaluate(WarPlanTypes eWarPlan, bool bNaval, int iPreparationT
 }
 
 
-void WarEvaluator::fillWithAspects(vector<WarUtilityAspect*>& kAspects)
+size_t WarEvaluator::fillWithAspects(vector<WarUtilityAspect*>& kAspects)
 {
 	// Abbreviate ...
 	vector<WarUtilityAspect*>& v = kAspects;
@@ -356,7 +371,16 @@ void WarEvaluator::fillWithAspects(vector<WarUtilityAspect*>& kAspects)
 	v.push_back(new LoveOfPeace(params));
 	v.push_back(new ThirdPartyIntervention(params));
 	v.push_back(new DramaticArc(params));
-	FAssert(UWAI::NUM_ASPECTS - (params.isIgnoreDistraction() ? 1 : 0) == (int)v.size());
+	size_t const iBaseCount = v.size();
+	// The alternative-target cache feeds Distraction. Keep historical and authored
+	// bonuses out of that baseline too, so neither becomes fresh historical evidence.
+	if (!params.isIgnoreDistraction())
+	{
+		v.push_back(new RememberedConflict(params));
+		v.push_back(new MultiversalConflict(params));
+	}
+	FAssert(UWAI::NUM_ASPECTS - (params.isIgnoreDistraction() ? 3 : 0) == (int)v.size());
+	return iBaseCount;
 }
 
 

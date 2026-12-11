@@ -224,6 +224,19 @@
 		<DefineName>UWAI_WEIGHT_DRAMATIC_ARC</DefineName>
 		<iDefineIntVal>100</iDefineIntVal>
 	</Define>
+	<Define>
+		<!-- Percentage of signed, per-game historical utility. Applied once to
+		     the sum before dividing by 100 times eligible completed games.
+		     Range 0 to 100. Each game is bounded to +/-50; final cap +/-10. -->
+		<DefineName>UWAI_WEIGHT_REMEMBERED_CONFLICT</DefineName>
+		<iDefineIntVal>20</iDefineIntVal>
+	</Define>
+	<Define>
+		<!-- Percentage of the authored conflict utility between the two teams.
+		     Range 0 to 100. See Civilizations/CIV4MultiversalConflicts.xml. -->
+		<DefineName>UWAI_WEIGHT_MULTIVERSAL_CONFLICT</DefineName>
+		<iDefineIntVal>100</iDefineIntVal>
+	</Define>
 
 	<Define>
 		<!-- Recommended: 100 (BtS behavior)

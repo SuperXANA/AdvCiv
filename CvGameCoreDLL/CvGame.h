@@ -11,6 +11,7 @@ class CvArtInfoBuilding;
 class CvArea;
 class CvHallOfFameInfo; // advc.106i
 class CvGameAI;
+class RememberedConflictGame;
 class CvDeal;
 class CvCivilization; // advc.003w
 class NormalizationTarget; // advc.027
@@ -984,6 +985,8 @@ public:
 	StartPointsAsHandicap const& startPointsAsHandicap() const;
 	int getBarbarianStartTurn() const; // advc.300		(exposed to Python)
 	bool isBarbarianCreationEra() const; // advc.307
+	RememberedConflictGame& rememberedConflict() { return *m_pRememberedConflict; }
+	RememberedConflictGame const& rememberedConflict() const { return *m_pRememberedConflict; }
 	// <advc.304>
 	BarbarianWeightMap& getBarbarianWeightMap() { return *m_pBarbarianWeightMap; }
 	BarbarianWeightMap const& getBarbarianWeightMap() const { return *m_pBarbarianWeightMap; }
@@ -1156,6 +1159,7 @@ protected:
 
 	StartPointsAsHandicap* m_pSpah; // advc.250b
 	RiseFall* m_pRiseFall; // advc.700
+	RememberedConflictGame* m_pRememberedConflict;
 
 	void uninit();
 	void setStartTurnYear(int iTurn = 0); // advc.250c

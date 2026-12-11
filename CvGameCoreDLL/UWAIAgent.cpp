@@ -1,6 +1,7 @@
 #include "CvGameCoreDLL.h"
 #include "UWAIAgent.h"
 #include "WarEvaluator.h"
+#include "RememberedConflictGame.h"
 #include "UWAIReport.h"
 #include "WarEvalParameters.h"
 #include "MilitaryBranch.h"
@@ -1075,6 +1076,7 @@ bool UWAI::Team::considerSwitchTarget(TeamTypes eTarget, int iU,
 	WarPlanTypes const eWP = kAgent.AI_getWarPlan(eTarget);
 	TeamTypes eBestAltTarget = NO_TEAM;
 	int iBestUtility = 0;
+	int iBestBaseUtility = 0;
 	bool const bQualms = (iTurnsRemaining > 0 && kAgent.AI_isAvoidWar(eTarget, true));
 	bool bAltQualms = false; // Qualms about attacking the alt. target
 	for (TeamIter<FREE_MAJOR_CIV,KNOWN_POTENTIAL_ENEMY_OF> itAlt(kAgent.getID());
@@ -1097,6 +1099,7 @@ bool UWAI::Team::considerSwitchTarget(TeamTypes eTarget, int iU,
 		{
 			eBestAltTarget = eAltTarget;
 			iBestUtility = iAltU;
+			iBestBaseUtility = eval.getBaseUtility();
 			bAltQualms = bLoopQualms;
 		}
 	}
@@ -1132,6 +1135,7 @@ bool UWAI::Team::considerSwitchTarget(TeamTypes eTarget, int iU,
 		kAgent.AI_setWarPlan(eTarget, NO_WARPLAN);
 		showWarPlanAbandonedMsg(eTarget);
 		kAgent.AI_setWarPlan(eBestAltTarget, eWP);
+		GC.getGame().rememberedConflict().selectPlan(m_eAgent, eBestAltTarget, eWP, iBestBaseUtility);
 		showWarPrepStartedMsg(eBestAltTarget);
 		kAgent.AI_setWarPlanStateCounter(eBestAltTarget, iWPAge);
 	}
@@ -1160,6 +1164,7 @@ bool UWAI::Team::considerConcludePreparations(TeamTypes eTarget, int iU,
 	if (eWP == WARPLAN_PREPARING_TOTAL)
 		eDirectWP = WARPLAN_TOTAL;
 	bool bConclude = false;
+	int iDirectBase = INT_MIN;
 	if (iTurnsRemaining <= 0)
 	{
 		if (iU < 0)
@@ -1173,6 +1178,7 @@ bool UWAI::Team::considerConcludePreparations(TeamTypes eTarget, int iU,
 		WarEvalParameters params(kAgent.getID(), eTarget, silentReport);
 		WarEvaluator eval(params);
 		int iDirectU = eval.evaluate(eDirectWP);
+		iDirectBase = eval.getBaseUtility();
 		m_pReport->log("Utility of immediate switch to direct war plan: %d", iDirectU);
 		if (iDirectU > 0)
 		{
@@ -1198,6 +1204,8 @@ bool UWAI::Team::considerConcludePreparations(TeamTypes eTarget, int iU,
 		{
 			// Don't AI_setWarPlanStateCounter, i.e. let CvTeamAI reset it to 0.
 			kAgent.AI_setWarPlan(eTarget, eDirectWP);
+			if (iDirectBase != INT_MIN)
+				GC.getGame().rememberedConflict().selectPlan(m_eAgent, eTarget, eDirectWP, iDirectBase);
 		}
 		return false;
 	}
@@ -1400,14 +1408,15 @@ namespace
 {
 	struct TargetData
 	{
-		TargetData(scaled rDrive, TeamTypes eTeam, bool bTotal, int iU)
-		:	rDrive(rDrive), eTeam(eTeam), bTotal(bTotal), iU(iU)
+		TargetData(scaled rDrive, TeamTypes eTeam, bool bTotal, int iU, int iBaseUtility)
+		:	rDrive(rDrive), eTeam(eTeam), bTotal(bTotal), iU(iU), iBaseUtility(iBaseUtility)
 		{}
 		bool operator<(TargetData const& kOther) { return rDrive < kOther.rDrive; }
 		scaled rDrive;
 		TeamTypes eTeam;
 		bool bTotal;
 		int iU;
+		int iBaseUtility;
 	};
 }
 
@@ -1457,15 +1466,18 @@ void UWAI::Team::scheme()
 		WarEvalParameters params(kAgent.getID(), eTarget, *m_pReport);
 		WarEvaluator eval(params);
 		int iTotalU = INT_MIN;
+		int iTotalBase = INT_MIN;
 		bool bTotalNaval = false;
 		int iTotalPrepTime = -1;
 		if (!bSkipTotal)
 		{
 			iTotalU = eval.evaluate(WARPLAN_PREPARING_TOTAL);
+			iTotalBase = eval.getBaseUtility();
 			bTotalNaval = params.isNaval();
 			iTotalPrepTime = params.getPreparationTime();
 		}
 		int const iLimitedU = eval.evaluate(WARPLAN_PREPARING_LIMITED, bShortWork ? 0 : -1);
+		int const iLimitedBase = eval.getBaseUtility();
 		bool const bLimitedNaval = params.isNaval();
 		int const iLimitedPrepTime = params.getPreparationTime();
 		bool bTotal = false;
@@ -1542,7 +1554,8 @@ void UWAI::Team::scheme()
 		rPeacePortionRemaining.decreaseTo(fixp(0.95));
 		// (Let's try it w/o exponentiation)
 		rDrive *= (1 - rPeacePortionRemaining)/*.pow(fixp(1.5))*/;
-		aTargets.push_back(TargetData(rDrive, eTarget, bTotal, iU));
+		aTargets.push_back(TargetData(rDrive, eTarget, bTotal, iU,
+				bTotal ? iTotalBase : iLimitedBase));
 		rTotalDrive += rDrive;
 	}
 	// Descending by drive
@@ -1567,6 +1580,7 @@ void UWAI::Team::scheme()
 			if (!isInBackground())
 			{
 				kAgent.AI_setWarPlan(eTarget, eWP);
+				GC.getGame().rememberedConflict().selectPlan(m_eAgent, eTarget, eWP, aTargets[i].iBaseUtility);
 				showWarPrepStartedMsg(eTarget);
 			}
 			m_pReport->log("War plan initiated (%s)", m_pReport->warPlanName(eWP));
@@ -2141,9 +2155,9 @@ void UWAI::Team::respondToRebuke(TeamTypes eTarget, bool bPrepare)
 	int const iU = eval.evaluate(bPrepare ? WARPLAN_PREPARING_LIMITED : WARPLAN_LIMITED);
 	if (iU < 0)
 		return;
-	if (bPrepare)
-		kAgent.AI_setWarPlan(eTarget, WARPLAN_PREPARING_LIMITED);
-	else kAgent.AI_setWarPlan(eTarget, WARPLAN_LIMITED);
+	WarPlanTypes const ePlan = (bPrepare ? WARPLAN_PREPARING_LIMITED : WARPLAN_LIMITED);
+	kAgent.AI_setWarPlan(eTarget, ePlan);
+	GC.getGame().rememberedConflict().selectPlan(m_eAgent, eTarget, ePlan, eval.getBaseUtility());
 }
 
 

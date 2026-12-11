@@ -1,0 +1,16 @@
+agents:
+  queue: civ4-dll-build
+
+steps:
+  - label: "Build Civ4 DLL ({{matrix.configuration}})"
+    key: build-dll
+    command: "bash .buildkite/dll/run.sh"
+    matrix:
+      setup:
+        configuration: [Release, Debug]
+    env:
+      BUILD_CONFIGURATION: "{{matrix.configuration}}"
+    # A whole-build Rebuild goes back through the workspace gate.
+    retry:
+      manual: false
+

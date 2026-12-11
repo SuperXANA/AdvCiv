@@ -1,6 +1,7 @@
 // team.cpp
 
 #include "CvGameCoreDLL.h"
+#include "RememberedConflictGame.h"
 #include "CvTeam.h"
 #include "CvAgents.h" // advc.agent
 #include "CoreAI.h"
@@ -1047,6 +1048,19 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	PlayerTypes eSponsor, // advc.100
 	bool bRandomEvent) // advc.106g
 {
+	declareWarImpl(eTarget, bNewDiplo, eWarPlan, bPrimaryDoW, eSponsor, bRandomEvent, false);
+}
+
+void CvTeam::declareWarFromPlan(TeamTypes eTarget)
+{
+	// An army is executing an imminent war plan. Other declaration sources
+	// (including scripts and forced votes) can coincidentally name the same target.
+	declareWarImpl(eTarget, true, NO_WARPLAN, true, NO_PLAYER, false, true);
+}
+
+void CvTeam::declareWarImpl(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan,
+	bool bPrimaryDoW, PlayerTypes eSponsor, bool bRandomEvent, bool bFromPlan)
+{
 	PROFILE_FUNC();
 	FAssert(eTarget != NO_TEAM);
 	FAssert(eTarget != getID());
@@ -1083,6 +1097,8 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	setAtWar(eTarget, true);
 	kTarget.setAtWar(getID(), true);
 	m_abJustDeclaredWar.set(eTarget, true); // advc.162
+	GC.getGame().rememberedConflict().declaration(getID(), eTarget, eWarPlan,
+			bPrimaryDoW, eSponsor, bRandomEvent, bFromPlan && getUWAI().isEnabled());
 	// BETTER_BTS_AI_MOD (08/21/09, jdog5000, Efficiency): START
 	GC.getMap().invalidateBorderDangerCache(eTarget);
 	GC.getMap().invalidateBorderDangerCache(getID());
@@ -1616,6 +1632,7 @@ void CvTeam::meet(TeamTypes eTeam, bool bNewDiplo,
 	CvTeam& kTeam = GET_TEAM(eTeam);
 	CvPlot const* pAt = makeHasMet(eTeam, bNewDiplo, pData);
 	CvPlot const* pOtherAt = kTeam.makeHasMet(getID(), bNewDiplo, pData);
+	GC.getGame().rememberedConflict().meet(getID(), eTeam);
 	// <advc.120l> (Not in makeHasMet b/c all the has-met data needs to be set first)
 	if (pData != NULL &&
 		GC.IsGraphicsInitialized() && // No reminder while initializing a scenario

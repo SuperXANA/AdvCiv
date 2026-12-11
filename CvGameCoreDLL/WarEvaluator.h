@@ -31,6 +31,8 @@ public:
 		is preferable. */
 	int evaluate(WarPlanTypes eWarPlan = NO_WARPLAN, int iPreparationTime = -1);
 	int evaluate(WarPlanTypes eWarPlan, bool bNaval, int iPreparationTime);
+	// Same chosen plan and scenario comparison, with both cross-game aspects excluded.
+	int getBaseUtility() const { return m_iBaseUtility; }
 	int defaultPreparationTime(WarPlanTypes eWarPlan = NO_WARPLAN);
 
 private:
@@ -40,7 +42,7 @@ private:
 	void evaluate(PlayerTypes eAgentPlayer, std::vector<WarUtilityAspect*>& kAspects);
 	/*  Creates the top-level war utility aspects: war gains and war costs;
 		the aspect objects create their sub-aspects themselves. */
-	void fillWithAspects(std::vector<WarUtilityAspect*>& kAspects);
+	size_t fillWithAspects(std::vector<WarUtilityAspect*>& kAspects);
 
 	// Caveat: The order of the reference members is important for the ctor
 	WarEvalParameters& m_kParams;
@@ -49,6 +51,7 @@ private:
 	UWAIReport& m_kReport;
 	bool m_bPeaceScenario;
 	bool m_bUseCache;
+	int m_iBaseUtility;
 
 	bool atTotalWarWithTarget() const;
 	void gatherCivsAndTeams();

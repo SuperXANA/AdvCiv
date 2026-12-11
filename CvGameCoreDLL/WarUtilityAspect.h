@@ -150,6 +150,37 @@ private:
 	void resetRival();
 };
 
+// Both conflicts belong to the primary team comparison. Evaluation and weighting
+// happen once per scenario, independent of the number and order of team members.
+class TeamConflictAspect : public WarUtilityAspect
+{
+public:
+	int evaluate(MilitaryAnalyst const& kMilitaryAnalyst);
+protected:
+	TeamConflictAspect(WarEvalParameters const& kParams) : WarUtilityAspect(kParams) {}
+private:
+	void evaluate() {} // Bypass the ordinary per-rival loop.
+	virtual int warUtility() const = 0;
+};
+
+class RememberedConflict : public TeamConflictAspect
+{
+public:
+	RememberedConflict(WarEvalParameters const& kParams) : TeamConflictAspect(kParams) {}
+private:
+	int warUtility() const;
+	UWAI::AspectTypes xmlID() const { return UWAI::REMEMBERED_CONFLICT; }
+};
+
+class MultiversalConflict : public TeamConflictAspect
+{
+public:
+	MultiversalConflict(WarEvalParameters const& kParams) : TeamConflictAspect(kParams) {}
+private:
+	int warUtility() const;
+	UWAI::AspectTypes xmlID() const { return UWAI::MULTIVERSAL_CONFLICT; }
+};
+
 /*	Not a nice name. Derive from this class rather than WarUtilityAspect
 	if evaluate(void) should be called also for parties that aren't part of the
 	military analysis. */

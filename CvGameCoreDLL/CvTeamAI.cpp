@@ -1,4 +1,5 @@
 #include "CvGameCoreDLL.h"
+#include "RememberedConflictGame.h"
 #include "CvTeamAI.h"
 #include "CvPlayerAI.h"
 #include "CoreAI.h"
@@ -4806,6 +4807,7 @@ void CvTeamAI::AI_setWarPlan(TeamTypes eTarget, WarPlanTypes eNewValue, bool bWa
 	WarPlanTypes const eOldValue = AI_getWarPlan(eTarget);
 	if (eOldValue == eNewValue || (!bWar && isAtWar(eTarget)))
 		return;
+	GC.getGame().rememberedConflict().changePlan(getID(), eTarget, eNewValue);
 	AI_updateWarPlanCounts(eTarget, m_aeWarPlan.get(eTarget), eNewValue); // advc.opt
 	m_aeWarPlan.set(eTarget, eNewValue);
 	AI_setWarPlanStateCounter(eTarget, 0);
@@ -4948,6 +4950,10 @@ bool CvTeamAI::AI_isMasterPlanningSeaWar(CvArea const& kArea) const
 void CvTeamAI::AI_setWarPlanNoUpdate(TeamTypes eIndex, WarPlanTypes eNewValue)
 {
 	FAssertBounds(0, MAX_TEAMS, eIndex);
+	// Temporary hypothetical plan substitutions use this function too. Only a
+	// cancellation (e.g. when a team dies) invalidates the pending observation.
+	if (eNewValue == NO_WARPLAN)
+		GC.getGame().rememberedConflict().changePlan(getID(), eIndex, NO_WARPLAN);
 	AI_updateWarPlanCounts(eIndex, m_aeWarPlan.get(eIndex), eNewValue); // advc.opt
 	m_aeWarPlan.set(eIndex, eNewValue);
 }
