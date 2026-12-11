@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4LeaderPersonalityInfos xmlns="x-schema:CIV4CivilizationsSchema.xml">
+  <LeaderPersonalityInfos>
+    <LeaderPersonalityInfo>
+      <Type>LEADERPERSONALITY_DEFAULTS</Type>
+      <iBasePeaceWeight>4</iBasePeaceWeight>
+      <iWarmongerRespect>1</iWarmongerRespect>
+      <iRefuseToTalkWarThreshold>9</iRefuseToTalkWarThreshold>
+      <iMakePeaceRand>55</iMakePeaceRand>
+      <DemandTributeAttitudeThreshold>ATTITUDE_CAUTIOUS</DemandTributeAttitudeThreshold>
+      <DefensivePactRefuseAttitudeThreshold>ATTITUDE_PLEASED</DefensivePactRefuseAttitudeThreshold>
+      <ContactRands>
+        <ContactRand><ContactType>CONTACT_TRADE_TECH</ContactType><iContactRand>8</iContactRand></ContactRand>
+      </ContactRands>
+    </LeaderPersonalityInfo>
+    <LeaderPersonalityInfo>
+      <Type>LEADERPERSONALITY_CALIBRATION</Type>
+      <Description><![CDATA[Calibration <sample>]]></Description>
+      <iBasePeaceWeight>2</iBasePeaceWeight>
+      <iMakePeaceRand>110</iMakePeaceRand>
+      <!-- Author’s note about the attack odds. -->
+      <iBaseAttackOddsChange>3</iBaseAttackOddsChange>
+      <?editor saved?>
+    </LeaderPersonalityInfo>
+  </LeaderPersonalityInfos>
+</Civ4LeaderPersonalityInfos>

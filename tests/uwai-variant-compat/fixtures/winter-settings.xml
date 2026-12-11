@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4LeaderPersonalityInfos xmlns="x-schema:CIV4CivilizationsSchema.xml">
+  <LeaderPersonalityInfos>
+    <LeaderPersonalityInfo>
+      <Type>LEADERPERSONALITY_WINTER</Type>
+      <iUWAIAllyLossConcernPercent>0</iUWAIAllyLossConcernPercent>
+      <iUWAIDiplomacyTradeValuedPartnerWeight>0</iUWAIDiplomacyTradeValuedPartnerWeight>
+      <iUWAIWarPrideWeight>55</iUWAIWarPrideWeight>
+      <UWAIDemandWarReparationsAttitudeThreshold>NONE</UWAIDemandWarReparationsAttitudeThreshold>
+      <UWAIVengefulNemesisAttitudeThreshold>ATTITUDE_FRIENDLY</UWAIVengefulNemesisAttitudeThreshold>
+    </LeaderPersonalityInfo>
+  </LeaderPersonalityInfos>
+</Civ4LeaderPersonalityInfos>

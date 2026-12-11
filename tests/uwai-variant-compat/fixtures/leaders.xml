@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4LeaderHeadInfos xmlns="x-schema:CIV4CivilizationsSchema.xml">
+  <LeaderHeadInfos>
+    <LeaderHeadInfo><Type>LEADER_DEFAULTS</Type></LeaderHeadInfo>
+    <LeaderHeadInfo>
+      <Type>LEADER_SAMPLE</Type>
+      <Personalities>
+        <!-- Explicit reference deliberately differs from the leader's name. -->
+        <Personality><PersonalityType>LEADERPERSONALITY_CALIBRATION</PersonalityType><iWeight>7</iWeight></Personality>
+      </Personalities>
+    </LeaderHeadInfo>
+  </LeaderHeadInfos>
+</Civ4LeaderHeadInfos>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4LeaderPersonalityInfos xmlns="x-schema:CIV4CivilizationsSchema.xml">
+  <LeaderPersonalityInfos>
+    <LeaderPersonalityInfo>
+      <Type>LEADERPERSONALITY_DEFAULTS</Type>
+      <iBasePeaceWeight>2</iBasePeaceWeight>
+      <iWarmongerRespect>1</iWarmongerRespect>
+      <iRefuseToTalkWarThreshold>9</iRefuseToTalkWarThreshold>
+      <iMakePeaceRand>110</iMakePeaceRand>
+      <iUWAIAllyLossConcernPercent>130</iUWAIAllyLossConcernPercent>
+      <DemandTributeAttitudeThreshold>ATTITUDE_CAUTIOUS</DemandTributeAttitudeThreshold>
+      <DefensivePactRefuseAttitudeThreshold>ATTITUDE_PLEASED</DefensivePactRefuseAttitudeThreshold>
+      <ContactRands>
+        <ContactRand><ContactType>CONTACT_TRADE_TECH</ContactType><iContactRand>8</iContactRand></ContactRand>
+      </ContactRands>
+    </LeaderPersonalityInfo>
+    <LeaderPersonalityInfo>
+      <Type>LEADERPERSONALITY_SUMMER</Type>
+      <iWarmongerRespect>2</iWarmongerRespect>
+      <iRefuseToTalkWarThreshold>10</iRefuseToTalkWarThreshold>
+      <iUWAIWarPridePercent>75</iUWAIWarPridePercent>
+      <iUWAIBaseVengefulNemesisWeight>1</iUWAIBaseVengefulNemesisWeight>
+      <UWAIProtectiveAllyAttitudeThreshold>ATTITUDE_ANNOYED</UWAIProtectiveAllyAttitudeThreshold>
+    </LeaderPersonalityInfo>
+    <LeaderPersonalityInfo>
+      <Type>LEADERPERSONALITY_WINTER</Type>
+      <Description><![CDATA[Winter <test>]]></Description>
+      <ParentPersonality>LEADERPERSONALITY_SUMMER</ParentPersonality>
+      <iBasePeaceWeight>4</iBasePeaceWeight>
+      <!-- A winter-only setting with an inherited trade-tech entry. -->
+      <ContactRands>
+        <ContactRand><ContactType>CONTACT_ASK_FOR_HELP</ContactType><iContactRand>4</iContactRand></ContactRand>
+      </ContactRands>
+    </LeaderPersonalityInfo>
+  </LeaderPersonalityInfos>
+</Civ4LeaderPersonalityInfos>

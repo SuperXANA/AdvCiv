@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4LeaderHeadInfos xmlns="x-schema:CIV4CivilizationsSchema.xml">
+  <LeaderHeadInfos>
+    <LeaderHeadInfo>
+      <Type>LEADER_DEFAULTS</Type>
+      <iBasePeaceWeight>4</iBasePeaceWeight>
+      <iWarmongerRespect>1</iWarmongerRespect>
+      <iRefuseToTalkWarThreshold>9</iRefuseToTalkWarThreshold>
+      <iMakePeaceRand>55</iMakePeaceRand>
+      <iUWAIAllyLossConcernPercent>130</iUWAIAllyLossConcernPercent>
+      <DemandTributeAttitudeThreshold>ATTITUDE_CAUTIOUS</DemandTributeAttitudeThreshold>
+      <DefensivePactRefuseAttitudeThreshold>ATTITUDE_PLEASED</DefensivePactRefuseAttitudeThreshold>
+      <ContactRands>
+        <ContactRand><ContactType>CONTACT_TRADE_TECH</ContactType><iContactRand>8</iContactRand></ContactRand>
+      </ContactRands>
+    </LeaderHeadInfo>
+    <LeaderHeadInfo>
+      <Type>LEADER_SAMPLE</Type>
+      <iBasePeaceWeight>2</iBasePeaceWeight>
+      <iMakePeaceRand>110</iMakePeaceRand>
+      <iUWAINemesisVengefulness>0</iUWAINemesisVengefulness>
+      <iUWAIAngeredPartnerCostPercent>0</iUWAIAngeredPartnerCostPercent>
+      <iUWAIWarPrideWeight>110</iUWAIWarPrideWeight>
+      <UWAIPreWarTributeMaxAttitude>NONE</UWAIPreWarTributeMaxAttitude>
+    </LeaderHeadInfo>
+  </LeaderHeadInfos>
+</Civ4LeaderHeadInfos>
