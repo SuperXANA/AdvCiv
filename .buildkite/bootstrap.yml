@@ -1,0 +1,33 @@
+# Copy into the Buildkite pipeline's YAML Steps editor. It runs after checkout.
+agents:
+  queue: civ4-dll-build
+
+# Register both ends of the ordered gate at build creation, before any checkout.
+steps:
+  - label: "Select DLL build for this commit"
+    key: select-dll
+    concurrency: 1
+    concurrency_group: civ4-dll-chatgpt-workspace
+    retry:
+      manual: false
+    command: |
+      if [ -f .buildkite/dll/upload.sh ]; then
+        exec bash .buildkite/dll/upload.sh
+      fi
+      if [ ! -e .buildkite/pipeline.yml ] &&
+          printenv BUILDKITE_SOURCE | grep -Fxq webhook &&
+          ! printenv BUILDKITE_REBUILT_FROM_BUILD_ID | grep -q .; then
+        echo 'This branch has no DLL pipeline. Skipping this push.'
+        exit 0
+      fi
+      echo 'Missing .buildkite/dll/upload.sh. Select an assembled branch with the complete DLL template.' >&2
+      exit 1
+
+  # The Release/Debug jobs are inserted between the uploader and this wait.
+  - wait: ~
+    continue_on_failure: true
+
+  - label: "Release DLL build workspace"
+    command: "echo 'Finished processing DLL build'"
+    concurrency: 1
+    concurrency_group: civ4-dll-chatgpt-workspace
