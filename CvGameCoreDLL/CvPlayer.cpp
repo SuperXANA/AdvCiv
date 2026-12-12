@@ -17519,10 +17519,6 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 						if (bAffectsOurCity && !bShownMessage)
 						{
 							doShowCitySplitMessageForSummonedPlayer(pNewCapital, eCityTakeoverPlayer, getID(), getTeam(), szMessage, bShownMessage);
-							if (bAffectsOtherCity && bShownMessage)
-							{
-								bShownMessage = false; // XANA (note): Also show the message to the other player as well
-							}
 						}
 						if (bAffectsOtherCity && !bShownMessage)
 						{
