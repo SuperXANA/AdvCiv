@@ -410,6 +410,12 @@ public:
 	{
 		return m_pUnitInfo->isFound();
 	}
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
+	bool isHero() const																					// Exposed to Python
+	{
+		return m_pUnitInfo->isHero();
+	}
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
 	bool isGoldenAge() const;																				// Exposed to Python
 	bool canCoexistWithEnemyUnit(TeamTypes eTeam) const;													// Exposed to Python
 
