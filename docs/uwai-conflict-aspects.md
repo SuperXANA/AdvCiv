@@ -39,3 +39,7 @@ Utilities from distinct conflicts sum for each character pair and are bounded to
 For a gameplay check, enable Civ4 logging and set `REPORT_INTERVAL` to 1 in [GlobalDefines_devel.xml](../Assets/XML/GlobalDefines_devel.xml). With a fresh archive and one-member Aqasha and Nerath teams, a detailed ordinary war scenario should show `Multiversal Conflict total: 8` in `uwai<turn>.log`. Zero totals are omitted. After completing that game, inspect its SQLite rows, then start another game with the same personalities and compare the report with the formula above.
 
 The native Buildkite jobs build Win32 Release and Debug with MSVC 7.1 and static SQLite 3.7.5. The [store regression harness](../tests/uwai-conflict/run.py) also runs independently on Linux with `python3 tests/uwai-conflict/run.py`.
+
+## Future personality variants
+
+The [offline identity experiment](../tests/uwai-conflict/identity/README.md) compares explicit aliases, transactional copies and separate histories. Its [C++03 integration reference](uwai-conflict-identity.md) covers frozen save fields and opt-in parent evidence. The standalone DLL retains its original behavior.
