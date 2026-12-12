@@ -9703,7 +9703,8 @@ PlayerTypes CvGame::getBestAvailablePlayerSlot() const
 		CvPlayer const& kPlayer = GET_PLAYER(ePlayer);
 		SlotStatus const eStatus = GC.getInitCore().getSlotStatus(ePlayer);
 		if ((eStatus != SS_CLOSED && eStatus != SS_COMPUTER) ||
-			kPlayer.isAlive() || kPlayer.isHuman() || kPlayer.isHumanDisabled() ||
+			kPlayer.isInitializingSummon() || kPlayer.isAlive() ||
+			kPlayer.isHuman() || kPlayer.isHumanDisabled() ||
 			kPlayer.isMinorCiv())
 		{
 			continue;

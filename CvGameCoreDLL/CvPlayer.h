@@ -844,6 +844,9 @@ public:
 	bool isEverAlive() const { return m_bEverAlive; };																// Exposed to Python
 	void setAlive(bool bNewValue);
 	void verifyAlive();
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	bool isInitializingSummon() const;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 
 	DllExport bool isTurnActive() const { return m_bTurnActive; }
 	DllExport void setTurnActive(bool bNewValue, bool bDoTurn = true);

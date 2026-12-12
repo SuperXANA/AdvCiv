@@ -32,11 +32,12 @@ typedef int LeaderHeadTypes;
 typedef int CivilizationTypes;
 template<typename T>struct enum_traits {static int length(){return 4;}};
 struct CvPlayer {
-    bool alive, human, disabled, minor, ever;
+    bool alive, human, disabled, minor, ever, pending;
     TeamTypes team;
     PlayerTypes parent;
     int cities;
     bool isAlive()const{return alive;}
+    bool isInitializingSummon()const{return pending;}
     bool isHuman()const{return human;}
     bool isHumanDisabled()const{return disabled;}
     bool isMinorCiv()const{return minor;}
@@ -81,7 +82,8 @@ int main(){
     assert(g.getBestAvailablePlayerSlot()==P0);
     players[2].ever=false;GC.s[2]=SS_CLOSED;
     assert(g.getBestAvailablePlayerSlot()==P2);
-    for(int m=0;m<1024;++m){
+    for(int m=0;m<2048;++m){
+        players[2].pending=(m&1024)!=0;
         GC.s[2]=(m&1?SS_OPEN:m&2?SS_TAKEN:SS_CLOSED);
         players[2].alive=(m&4)!=0;
         players[2].human=(m&8)!=0;
@@ -107,7 +109,7 @@ int main(){
     for(int repeat=0;repeat<100;++repeat)for(int n=3;n>=0;--n)insertIntoVector(cache,&a[n],false);
     assert(cache.size()==4);
     for(int n=0;n<4;++n)assert(cache[n]==&a[n]);
-    std::cout<<"PASS 1024 slot exclusion cases, 14336 city cases, 3 counter transitions and 100 idempotent cache cycles\n";
+    std::cout<<"PASS 2048 slot exclusion cases, 14336 city cases, 3 counter transitions and 100 idempotent cache cycles\n";
 }
 '''
 with tempfile.TemporaryDirectory() as d:

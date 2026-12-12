@@ -1,0 +1,226 @@
+// The Python driver replaces @ markers with source sections from CvPlayer.cpp.
+#include <cassert>
+#include <iostream>
+#include <string>
+namespace boost { struct noncopyable {}; }
+typedef int PlayerTypes;
+enum { NO_PLAYER=-1, HOME, OTHER, RECEIVER, NESTED, MAX_PLAYERS, MPOPTION_SIMULTANEOUS_TURNS };
+#define FAssert assert
+#define FAssertEnumBounds(x) assert((x)>=0 && (x)<MAX_PLAYERS)
+struct CvGame {
+    int active, elapsed, local;
+    int getActivePlayer() const {return local;}
+    bool simultaneous, team;
+    bool isMPOption(int) const { return simultaneous; }
+    bool isSimultaneousTeamTurns() const { return team; }
+    int getNumGameTurnActive() const { return active; }
+    int getElapsedGameTurns() const { return elapsed; }
+    void changeNumGameTurnActive(int delta) { active+=delta; assert(active>=0); }
+    void addPlayerSimplified(int,int,int);
+} game;
+struct Globals { CvGame& getGame(){return game;} } GC;
+struct Team { bool isTurnActive() const {return game.team;} } team;
+#define GET_TEAM(id) team
+struct CvPlot { int owner; };
+struct CvCity {
+    CvPlot location;
+    bool eligible;
+    bool isEligibleForSummon() const {return eligible;}
+    CvPlot* plot() {return &location;}
+} cities[2];
+struct Info {
+    int effects;
+    bool isCityEffect() const {return (effects&1)!=0;}
+    bool isOtherPlayerCityEffect() const {return (effects&2)!=0;}
+};
+struct Data { int m_iCityId,m_iOtherPlayerCityId; };
+struct Plan { int eSlot,eLeader,eCiv; };
+struct CvPlayer {
+    int id, cityCount, caches, turns, events, attempts;
+    bool alive, m_bTurnActive, ready, wasDefeated;
+    int getID() const {return id;}
+    bool isActive()const{return id==game.getActivePlayer();}
+    bool isAlive() const {return alive;}
+    bool isInitializingSummon() const;
+    bool isTurnActive() const {return m_bTurnActive;}
+    int getNumCities() const {return cityCount;}
+    CvCity* getCity(int n){return cities[n].location.owner==id ? &cities[n] : NULL;}
+    CvPlayer& AI(){return *this;}
+    void AI_updateAttitude(int){}
+    void setAlive(bool);
+    void setTurnActive(bool,bool=true);
+    void doTurn();
+    void doEvents();
+    void testCallback();
+    void summon(const Info&);
+} players[MAX_PLAYERS];
+typedef CvPlayer CvPlayerAI;
+CvPlayer& GET_PLAYER(int id){return players[id];}
+@guard@
+std::string trace;
+int failMask;
+struct UWAI {
+    bool isEnabled(){return true;}
+    void processNewPlayerInGame(int i){
+        assert(players[i].isInitializingSummon() && !players[i].isTurnActive());
+        trace+='U';
+    }
+} uwai;
+UWAI& getUWAI(){return uwai;}
+void doShowCitySplitMessageForSummonedPlayer(const Plan&,int,int){trace+='M';}
+
+void CvPlayer::setAlive(bool value){
+    alive=value;
+    if(value){
+        CvGame& kGame=game;
+        @activate@
+    } else {
+        assert(!m_bTurnActive && !cityCount);
+        trace+='X';
+    }
+}
+void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn){
+    ++attempts;
+    @turn_entry@
+        assert(ready && !isInitializingSummon());
+        ++caches;
+        trace+='A';
+        @count@
+            @turn@
+            }
+        }
+    } else {
+        @deactivate@
+    }
+}
+void CvPlayer::doTurn(){
+    @do_turn@
+    assert(ready);
+    ++turns;
+    trace+='T';
+    doEvents();
+}
+void CvPlayer::doEvents(){
+    @events@
+    ++events;
+    trace+='E';
+}
+void CvPlayer::testCallback(){
+    assert(isInitializingSummon() && !players[HOME].isInitializingSummon());
+    assert(!players[game.getActivePlayer()].isInitializingSummon());
+    // An external call cannot bypass the guard, even during the second transfer.
+    setTurnActive(true);
+    setTurnActive(true,false);
+    doTurn();
+    doEvents();
+    assert(!isTurnActive() && !caches && !turns && !events);
+    {
+        SummonInitialization other(NESTED);
+        assert(isInitializingSummon() && players[NESTED].isInitializingSummon());
+    }
+    assert(isInitializingSummon() && !players[NESTED].isInitializingSummon());
+}
+void CvGame::addPlayerSimplified(int slot,int,int){
+    CvPlayer& p=players[slot];
+    assert(p.isInitializingSummon() && !p.alive);
+    trace+=p.wasDefeated?'R':'F';
+    p.wasDefeated=false; // reset() clears the old identity.
+    p.setAlive(true);
+    assert(p.attempts==0 && p.alive && !p.cityCount);
+    p.testCallback();
+    p.ready=true;
+    trace+='I';
+}
+CvCity* getSummonedPlayerCity(CvPlot& plot,int slot){
+    if(plot.owner!=slot) return NULL;
+    return &cities[&plot==&cities[0].location?0:1];
+}
+void acquireCityForSummonedPlayer(const Info&,CvCity*& city,CvPlayer& p,bool& diffuse){
+    assert(p.ready && p.isAlive());
+    p.testCallback();
+    if(failMask & (1<<city->location.owner)){city=NULL;return;}
+    city->location.owner=p.id;
+    ++p.cityCount;
+    trace+='C';
+    if(diffuse){trace+='D'; diffuse=false;}
+    trace+='G';
+    p.testCallback();
+}
+void CvPlayer::summon(const Info& kEvent){
+    Plan kPlan={RECEIVER,0,0};
+    Data data={0,1};
+    Data* pTriggeredData=&data;
+    const int eOther=OTHER;
+    CvCity* pCity=NULL;
+    CvCity* pOtherPlayerCity=NULL;
+    @summon@
+}
+
+// Run each scenario twice, with distinct local human perspectives. The players
+// and scheduler are substitutes. There is no game network or renderer here.
+std::string simulate(int mode,int targets,int missing,int failed,bool defeated,
+                     bool lateInShuffle,int initialActive,int localHuman){
+    trace.clear();
+    failMask=failed;
+    game.active=initialActive;
+    game.elapsed=60;
+    game.simultaneous=(mode==0);
+    game.team=(mode==1);
+    for(int i=0;i<MAX_PLAYERS;i++){
+        CvPlayer p={i,0,0,0,0,0,false,false,false,false};
+        players[i]=p;
+    }
+    game.local=localHuman;
+    assert(players[HOME].isActive()!=players[OTHER].isActive());
+    players[HOME].alive=players[OTHER].alive=true;
+    CvPlayer& p=players[RECEIVER];
+    p.wasDefeated=defeated;
+    for(int i=0;i<2;i++){
+        cities[i].location.owner=i;
+        cities[i].eligible=!(missing & (1<<i));
+    }
+    Info event={targets};
+    players[HOME].summon(event);
+    int success=targets&~(missing|failed);
+    int count=(success&1)+((success>>1)&1);
+    assert(!p.isInitializingSummon() && p.isAlive()==(count!=0));
+    assert(p.cityCount==count);
+    bool join=game.simultaneous && count>0;
+    assert(p.isTurnActive()==join && game.active==initialActive+int(join));
+    std::string expected=defeated?"RI":"FI";
+    expected+=count==0?"X":count==1?"CDGUM":"CDGCGUM";
+    if(join)expected+='A';
+    assert(trace==expected);
+    if(game.simultaneous && lateInShuffle && p.isAlive())p.setTurnActive(true);
+    assert(p.caches==int(join) && !p.turns && !p.events && trace==expected);
+    if(join){
+        p.setTurnActive(false);
+        assert(game.active==initialActive);
+        ++game.elapsed;
+        p.setTurnActive(true);
+        assert(game.active==initialActive+1 && p.turns==1 && p.events==1);
+        assert(trace==expected+"ATE");
+    }
+    return trace;
+}
+int main(){
+    int cases=0;
+    for(int mode=0;mode<3;mode++)
+    for(int targets=1;targets<=3;targets++)
+    for(int missing=0;missing<4;missing++)
+    for(int failure=0;failure<4;failure++)
+    for(int old=0;old<2;old++)
+    for(int late=0;late<2;late++)
+    for(int active=0;active<2;active++){
+        std::string a=simulate(mode,targets,missing,failure,old,late,active,HOME);
+        std::string b=simulate(mode,targets,missing,failure,old,late,active,OTHER);
+        assert(a==b);
+        ++cases;
+    }
+    // An ordinary simultaneous player can still activate even without a city.
+    game.simultaneous=true;
+    CvPlayer control={HOME,0,0,0,0,0,false,false,true,false};
+    control.setAlive(true);
+    assert(control.turns==1 && control.events==1);
+    std::cout<<cases<<" paired activation scenarios passed, including a normal activation control.\n";
+}
