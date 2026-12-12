@@ -15385,6 +15385,21 @@ namespace
 			}
 		}
 	}
+	
+	bool addSummonWeight(int& iTotalWeight, int iWeight)
+	{
+		if (iWeight <= 0)
+		{
+			return true;
+		}
+		// CvRandom::get accepts int but its random bound is unsigned-short sized.
+		if ((iWeight > 65535) - iTotalWeight)
+		{
+			return false;
+		}
+		iTotalWeight += iWeight;
+		return true;
+	}
 
 	// Picks a leader from the event's SummonLeaderToGameRandomChances array.
 	// Skips leaders already present in the game.
@@ -15400,7 +15415,10 @@ namespace
 		
 		for (int i = 0; i < iEnumLength; ++i)
 		{
-			iTotalWeight += piChances[aeEligibleLeaders[i]];
+			if (!addSummonWeight(iTotalWeight, piChances[aeEligibleLeaders[i]]))
+			{
+				return NO_LEADER; // XANA (note): If eLeader's weight is extremely massive such that it breaks this boolean check, I think we could also do a break here and return the eLeader ID instead?
+			}
 		}
 
 		if (iTotalWeight <= 0)
@@ -15434,7 +15452,10 @@ namespace
 		
 		for (int i = 0; i < iEnumLength; ++i)
 		{
-			iTotalWeight += piChances[aeEligibleCivs[i]];
+			if (!addSummonWeight(iTotalWeight, piChances[aeEligibleCivs[i]]))
+			{
+				return NO_CIVILIZATION; // XANA (note): If eCiv's weight is extremely massive such that it breaks this boolean check, I think we could also do a break here and return the eCiv ID instead?
+			}
 		}
 
 		if (iTotalWeight <= 0)
@@ -15460,49 +15481,48 @@ namespace
 	// When no filter is used, compatible civs are chosen with equal probability.
 	CivilizationTypes selectCompatibleCivForSummonLeader(LeaderHeadTypes eLeader, const CvEventInfo* pEventFilter, std::vector<CivilizationTypes>& aeEligibleCivs)
 	{
-		if (eLeader == NO_LEADER)
+		if (eLeader <= NO_LEADER || eLeader >= GC.getNumLeaderHeadInfos())
 			return NO_CIVILIZATION;
 
+		bool const bLeadAnyCiv = GC.getGame().isOption(GAMEOPTION_LEAD_ANY_CIV);
 		std::vector<CivilizationTypes> aeCivs;
 		std::vector<int> aiWeights;
 		int iTotalWeight = 0;
 		int const iEnumLength = (int)aeEligibleCivs.size();
+		int const iTotalCivs = GC.getNumCivilizationInfos();
 
 		for (int i = 0; i < iEnumLength; ++i)
 		{
-			CivilizationTypes eCiv = aeEligibleCivs[i];
-			bool bValid = GC.getGame().isOption(GAMEOPTION_LEAD_ANY_CIV);
-			if (!bValid)
+			CivilizationTypes const eCiv = aeEligibleCivs[i];
+			if (eCiv <= NO_CIVILIZATION || eCiv >= iTotalCivs)
 			{
-				CvCivilizationInfo& kCiv = GC.getInfo(eCiv);
-				int iEnumLengthL = kCiv.getNumLeaders();
-				
-				for (int j = 0; j < iEnumLengthL; ++j)
-				{
-					if (kCiv.getLeader(j) == eLeader)
-					{
-						bValid = true;
-						break;
-					}
-				}
-				if (!bValid)
-					continue;
+				continue;
 			}
-
+			CvCivilizationInfo const& kCiv = GC.getInfo(eCiv);
+			if (!bLeadAnyCiv && !kCiv.isLeaders(eLeader))
+			{
+				continue;
+			}
 			if (pEventFilter != NULL && pEventFilter->getSummonCivilizationWeightArray() != NULL)
 			{
 				int iWeight = pEventFilter->getSummonCivilizationWeight(eCiv);
 				if (iWeight <= 0)
+				{
 					continue;
-				aeCivs.push_back(eCiv);
-				aiWeights.push_back(iWeight);
-				iTotalWeight += iWeight;
+				}
+				if (addSummonWeight(iTotalWeight, iWeight))
+				{
+					aeCivs.push_back(eCiv);
+					aiWeights.push_back(iWeight);
+				}
 			}
 			else
 			{
-				aeCivs.push_back(eCiv);
-				aiWeights.push_back(1);
-				iTotalWeight += 1;
+				if (addSummonWeight(iTotalWeight, 1))
+				{
+					aeCivs.push_back(eCiv);
+					aiWeights.push_back(1);
+				}
 			}
 		}
 		if (aeCivs.empty())
@@ -15525,37 +15545,50 @@ namespace
 	// Given a civilization, finds all leaders available to it AND not already in the game.
 	// If pEventFilter is non-NULL, only leaders with a positive weight in the event's
 	// leader chance array are considered (and also must not be in-game).
-	LeaderHeadTypes selectCompatibleLeaderForSummonCiv(CivilizationTypes eCiv, const CvEventInfo* pEventFilter)
+	LeaderHeadTypes selectCompatibleLeaderForSummonCiv(CivilizationTypes eCiv, const CvEventInfo* pEventFilter, const std::vector<LeaderHeadTypes>& aeEligibleLeaders)
 	{
-		if (eCiv == NO_CIVILIZATION)
+		if (eCiv < 0 || eCiv >= GC.getNumCivilizationInfos())
 			return NO_LEADER;
 
-		CvCivilizationInfo& kCiv = GC.getInfo(eCiv);
+		bool const bLeadAnyCiv = GC.getGame().isOption(GAMEOPTION_LEAD_ANY_CIV);
+		CvCivilizationInfo const& kCiv = GC.getInfo(eCiv);
 		std::vector<LeaderHeadTypes> aeLeaders;
 		std::vector<int> aiWeights;
 		int iTotalWeight = 0;
-		int const iEnumLength = kCiv.getNumLeaders();
+		int const iEnumLength = (int)aeEligibleLeaders.size();
+		int const iTotalLeaders = GC.getNumLeaderHeadInfos();
 
 		for (int i = 0; i < iEnumLength; ++i)
 		{
-			LeaderHeadTypes eLeader = (LeaderHeadTypes)kCiv.getLeader(i);
-			if (eLeader == NO_LEADER)
+			LeaderHeadTypes const eLeader = aeEligibleLeaders[i];
+			if (eLeader <= NO_LEADER || eLeader >= iTotalLeaders)
+			{
 				continue;
-
+			}
+			if (!bLeadAnyCiv && !kCiv.isLeaders(eLeader))
+			{
+				continue;
+			}
 			if (pEventFilter != NULL && pEventFilter->getSummonLeaderWeightArray() != NULL)
 			{
 				int iWeight = pEventFilter->getSummonLeaderWeight(eLeader);
 				if (iWeight <= 0)
+				{
 					continue;
-				aeLeaders.push_back(eLeader);
-				aiWeights.push_back(iWeight);
-				iTotalWeight += iWeight;
+				}
+				if (addSummonWeight(iTotalWeight, iWeight))
+				{
+					aeLeaders.push_back(eLeader);
+					aiWeights.push_back(iWeight);
+				}
 			}
 			else
 			{
-				aeLeaders.push_back(eLeader);
-				aiWeights.push_back(1);
-				iTotalWeight += 1;
+				if (addSummonWeight(iTotalWeight, 1))
+				{
+					aeLeaders.push_back(eLeader);
+					aiWeights.push_back(1);
+				}
 			}
 		}
 		if (aeLeaders.empty())
@@ -15604,6 +15637,16 @@ namespace
 		 * STEP 1: Resolve explicitly specified values.
 		 * ============================================================
 		 */
+		if (bHasSpecificLeader && std::find(
+			aeEligibleLeaders.begin(), aeEligibleLeaders.end(), (LeaderHeadTypes)kEvent.getSummonLeader()) == aeEligibleLeaders.end())
+		{
+			return false;
+		}
+		if (bHasSpecificCiv && std::find(
+			aeEligibleCivs.begin(), aeEligibleCivs.end(), (CivilizationTypes)kEvent.getSummonCivilization()) == aeEligibleCivs.end())
+		{
+			return false;
+		}
 		if (bHasSpecificLeader)
 		{
 			eOutLeader = (LeaderHeadTypes)kEvent.getSummonLeader();
@@ -15611,6 +15654,16 @@ namespace
 		if (bHasSpecificCiv)
 		{
 			eOutCiv = (CivilizationTypes)kEvent.getSummonCivilization();
+		}
+		// Explicit pairs take precedence over weighted arrays and need no draw.
+		if (bHasSpecificLeader && bHasSpecificCiv)
+		{
+			if (!GC.getGame().isOption(GAMEOPTION_LEAD_ANY_CIV) &&
+				!GC.getInfo(eOutCiv).isLeaders(eOutLeader))
+			{
+				return false;
+			}
+			return true;
 		}
 		/*
 		 * ============================================================
@@ -15647,14 +15700,14 @@ namespace
 			 */
 			if (bHasLeaderArray)
 			{
-				eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, &kEvent);
+				eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, &kEvent, aeEligibleLeaders);
 			}
 			/*
 			 * Fall back to any compatible leader.
 			 */
 			if (eOutLeader == NO_LEADER)
 			{
-				eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, NULL);
+				eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, NULL, aeEligibleLeaders);
 			}
 			return (eOutLeader != NO_LEADER);
 		}
@@ -15716,14 +15769,14 @@ namespace
 				 */
 				if (bHasLeaderArray)
 				{
-					eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, &kEvent);
+					eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, &kEvent, aeEligibleLeaders);
 				}
 				/*
 				 * Fall back to any compatible leader.
 				 */
 				if (eOutLeader == NO_LEADER)
 				{
-					eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, NULL);
+					eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, NULL, aeEligibleLeaders);
 				}
 				if (eOutLeader != NO_LEADER)
 				{
@@ -15734,18 +15787,22 @@ namespace
 		/*
 		 * No valid leader/civ pair could be constructed.
 		 */
-		LeaderHeadTypes eSummonLeader = NO_LEADER;
-		CivilizationTypes eSummonCiv = NO_CIVILIZATION;
+		eOutLeader = NO_LEADER;
+		eOutCiv = NO_CIVILIZATION;
 		return false;
 	}
 	
 	void defectUnitToPlayer(CvUnit* pUnit, CvPlayer& kNewPlayer)
 	{
-		if (pUnit == NULL) return;
+		if (pUnit == NULL)
+		{
+			return;
+		}
 		// Skip irreplaceable souls — no Great People, no Settlers, no Heroes
 		if (pUnit->isGreatPerson() || pUnit->canFoundCity() || pUnit->isHero()) 
+		{
 			return;
-		
+		}
 		CvPlot* pPlot = pUnit->plot();
 		UnitTypes const eType = pUnit->getUnitType();
 		int const iExp = pUnit->getExperience();
@@ -15770,7 +15827,7 @@ namespace
 			if (iCreateChance > 0)
 			{
 				CvCity& kCity = *kEventPlot.getPlotCity();
-				int const iCreateNum = (kCity.getPopulation() / 2);
+				int iCreateNum = (kCity.getPopulation() / 2);
 				if (iCreateNum <= 0)
 				{
 					iCreateNum = 1; // 1 Unit by Default: Represents the leader and their guard force
@@ -15786,14 +15843,15 @@ namespace
 				}
 			}
 		}
-		if (eSummoner != NO_PLAYER);
+		if (eSummoner != NO_PLAYER)
 		{
 			int const iDefectChance = kEvent.getSummonUnitDefectChance();
 			if (iDefectChance > 0)
 			{
+				std::vector<CvUnit*> apDefectors;
 				FOR_EACH_UNIT_IN(pLoopUnit, kEventPlot)
 				{
-					if (!pLoopUnit->isGreatPerson() && !pLoopUnit->canFoundCity())
+					if (!pLoopUnit->isGreatPerson() && !pLoopUnit->canFoundCity() && !pLoopUnit->isHero())
 					{
 						if (pLoopUnit->getVisualOwner() != kNewPlayer.getID() &&
 							pLoopUnit->getVisualOwner() == eSummoner)
@@ -15818,112 +15876,95 @@ namespace
 	
 	void doWorldTechDiffusionForSummonedPlayer(CvPlayer& kNewPlayer, PlayerTypes const eSummoner)
 	{
-		int const iEnumLength = GC.getNumTechInfos();
-		std::vector<bool> vbGranted(iEnumLength, false);
-		std::vector<bool> vbBase(iEnumLength, false);
-		CvTeam& kTeam = GET_TEAM(kNewPlayer.getID());
-		for (int i = 0; i < iEnumLength; ++i)
+		int const iTechCount = GC.getNumTechInfos();
+		std::vector<bool> abBase(iTechCount, false);
+		std::vector<bool> abGranted(iTechCount, false);
+		std::vector<bool> abAttempted(iTechCount, false);
+		std::vector<TechTypes> aeGrantOrder;
+		CvTeam& kTeam = GET_TEAM(kNewPlayer.getTeam());
+		for (int iBaseTech = 0; iBaseTech < iTechCount; ++iBaseTech)
 		{
-			if (kTeam.isHasTech((TechTypes)i))
-				vbBase[i] = true;
+			abBase[iBaseTech] = kTeam.isHasTech(static_cast<TechTypes>(iBaseTech));
 		}
-		
-		bool bContinueLoopProgress = true;
-		int const iBaseChance = 5;      // 5% if exactly one player knows it
-		int const iPerOwner = 8;        // +8% for each additional owner
-		int const iMaxChance = 75;      // hard cap to preserve randomness
-		bool const bSummonerTechsMoreLikely = (eSummoner != NO_PLAYER);
-		while (bContinueLoopProgress)
+		// Newly granted prerequisites may unlock another pass. A failed roll is
+		// never retried during this catch-up operation.
+		bool bProgress = true;
+		while (bProgress)
 		{
-			bContinueLoopProgress = false;
-			for (int i = 0; i < iEnumLength; ++i)
+			bProgress = false;
+			for (int iTech = 0; iTech < iTechCount; ++iTech)
 			{
-				TechTypes eTech = (TechTypes)i;
-				if (vbBase[i] || vbGranted[i]) continue;
-				
-				CvTechInfo& kTech = GC.getInfo(eTech);
-				
-				// Prereq check: ANDs must all be met (base or newly granted)
+				if (abBase[iTech] || abGranted[iTech] || abAttempted[iTech])
 				{
-					bool bAndMet = (kTech.getNumPrereqAndTechs() > 0);
-					if (bAndMet)
+					continue;
+				}
+				TechTypes const eTech = (TechTypes)iTech;
+				CvTechInfo const& kTech = GC.getInfo(eTech);
+				int const iAndLimit = kTech.getNumAndTechPrereqs();
+				bool bAndMet = true;
+				for (int iAnd = 0; iAnd < iAndLimit; ++iAnd)
+				{
+					int const iPrereq = kTech.getPrereqAndTechs(iAnd);
+					if (iPrereq <= NO_TECH || iPrereq >= iTechCount ||
+						(!abBase[iPrereq] && !abGranted[iPrereq]))
 					{
-						for (int j = 0; j < kTech.getNumPrereqAndTechs(); ++j)
-						{
-							int iPrereq = kTech.getPrereqAndTechs(j);
-							if (!vbBase[iPrereq] && !vbGranted[iPrereq])
-								bAndMet = false;
-						}
-						if (!bAndMet) continue;
+						bAndMet = false;
+						break;
 					}
 				}
-				
-				// Prereq check: ORs need at least one met, if any exist
+				if (!bAndMet)
+					continue;
+				int const iOrLimit = kTech.getNumOrTechPrereqs();
+				bool bOrMet = (iOrLimit == 0);
+				for (int iOr = 0; iOr < iOrLimit; ++iOr)
 				{
-					bool bOrMet = (kTech.getNumPrereqOrTechs() > 0);
-					if (bOrMet)
+					int const iPrereq = kTech.getPrereqOrTechs(iOr);
+					if (!(iPrereq <= NO_TECH || iPrereq >= iTechCount) &&
+						(abBase[iPrereq] || abGranted[iPrereq]))
 					{
-						for (int j = 0; j < kTech.getNumPrereqOrTechs(); ++j)
-						{
-							int iPrereq = kTech.getPrereqOrTechs(j);
-							if (vbBase[iPrereq] || vbGranted[iPrereq])
-								bOrMet = true;
-						}
-						if (!bOrMet) continue;
+						bOrMet = true;
+						break;
 					}
 				}
-				
-				// Count living owners
+				if (!bOrMet)
+					continue;
+				abAttempted[iTech] = true;
+
+				int iOwners = 0;
+				int iSummonerBonus = 0;
+				for (PlayerIter<ALIVE> itOwner; itOwner.hasNext(); ++itOwner)
 				{
-					int iOwners = 0;
-					if (bSummonerTechsMoreLikely)
+					if (!GET_TEAM(itOwner->getTeam()).isHasTech(eTech))
 					{
-						int iAdditionalChance = 0;
+						continue;
 					}
-					for (PlayerIter<ALIVE> it; it.hasNext(); ++it)
+					++iOwners;
+					if (itOwner->getID() == eSummoner)	
 					{
-						if (GET_TEAM(it->getTeam()).isHasTech(eTech))
-						{
-							++iOwners;
-							if (bSummonerTechsMoreLikely &&
-								it->getID() == eSummoner)
-							{
-								iAdditionalChance = 5; // Summoning civ grants additional 5% chance because new leader/civ springs from their city / local population
-							}
-						}
+						iSummonerBonus = 5;
 					}
-					if (iOwners == 0) continue;
-					int iChance = 0;
-					if (bSummonerTechsMoreLikely)
-					{
-						iChance = ((iBaseChance + iAdditionalChance) + (iOwners - 1)) * iPerOwner;
-					}
-					else
-					{
-						iChance = (iBaseChance + (iOwners - 1)) * iPerOwner;
-					}
-					if (iChance > iMaxChance)
-					{
-						iChance = iMaxChance;
-					}
-					if (SyncRandNum(100) < iChance)
-					{
-						vbGranted[i] = true;
-						bContinueLoopProgress = true;
-					}
+				}
+				if (iOwners == 0)
+					continue;
+				// Source policy: 5% for one living owner, +8 percentage points
+				// per additional owner, +5 for the summoner, capped at 75%.
+				int const iChance = std::min(75, 5 + (iOwners - 1) * 8 + iSummonerBonus);
+				if (SyncRandNum(100) < iChance)
+				{
+					abGranted[iTech] = true;
+					aeGrantOrder.push_back(eTech);
+					bProgress = true;
 				}
 			}
 		}
-		for (int i = 0; i < iEnumLength; ++i)
+		// Commit in acceptance order so newly granted prerequisites precede dependants.
+		for (int iGrant = 0; iGrant < (int)aeGrantOrder.size(); ++iGrant)
 		{
-			if (vbGranted[i])
-			{
-				kTeam.setHasTech((TechTypes)i, true, eNewPlayer, false, false);
-			}
+			kTeam.setHasTech(aeGrantOrder[iGrant], true, kNewPlayer.getID(), false, false);
 		}
 	}
 	
-	EraTypes calculateMedianEraOfMajorCivs() const
+	EraTypes calculateMedianEraOfMajorCivs()
 	{
 		std::vector<EraTypes> aeEras;
 		for (PlayerIter<MAJOR_CIV> it; it.hasNext(); ++it)
@@ -15941,7 +15982,7 @@ namespace
 		std::sort(aeEras.begin(), aeEras.end());
 		// Conservative floor: use the lower median for even counts
 		// e.g. 6 civs -> index 2 (the 3rd era in sorted order)
-		return aeEras[static_cast<int>((aeEras.size()) / 2)];
+		return aeEras[(aeEras.size() - 1) / 2];
 	}
 	
 	void grantTechAndMissingPrereqs(TeamTypes eTeam, TechTypes const eTech, CvPlayer& kNewPlayer)
@@ -16042,7 +16083,7 @@ namespace
 		}
 	}
 	
-	void acquireCityForSummonedPlayer(CvEvent const& kEvent, CvCity*& pTargetCity, CvPlayer& kCityTakeoverPlayer, bool& bDoWorldTechDiffusion)
+	void acquireCityForSummonedPlayer(CvEventInfo const& kEvent, CvCity*& pTargetCity, CvPlayer& kCityTakeoverPlayer, bool& bDoWorldTechDiffusion)
 	{
 		if (pTargetCity == NULL)
 		{
@@ -16068,7 +16109,7 @@ namespace
 		pTargetCity = kCityPlot.getPlotCity();
 	}
 	
-	void doShowCitySplitMessageForSummonedPlayer(CvCity*& pNewCapital, PlayerTypes eNewPlayer, PlayerTypes eObserver, TeamTypes eTeamObserver, bool& bShownMessage)
+	void doShowCitySplitMessageForSummonedPlayer(CvCity const* pNewCapital, PlayerTypes eNewPlayer, PlayerTypes eObserver, TeamTypes eTeamObserver, CvWString const& szMessage, bool& bShownMessage)
 	{
 		if (bShownMessage)
 			return;
@@ -16901,7 +16942,7 @@ bool CvPlayer::canDoEvent(EventTypes eEvent, const EventTriggeredData& kTriggere
 			CivilizationTypes eSummonCiv = NO_CIVILIZATION;
 			std::vector<LeaderHeadTypes> aeLeadersNotInGame;
 			std::vector<CivilizationTypes> aeCivsNotInGame;
-			buildEligibleSummonCandidates(aeLeadersNotInGame. aeCivsNotInGame);
+			buildEligibleSummonCandidates(aeLeadersNotInGame, aeCivsNotInGame);
 			bCanDoSummon = resolveSummonLeaderAndCiv(kEvent, aeLeadersNotInGame, aeCivsNotInGame, eSummonLeader, eSummonCiv);
 		}
 		if (!bCanDoSummon)
@@ -17409,7 +17450,7 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 			{
 				std::vector<LeaderHeadTypes> aeLeadersNotInGame;
 				std::vector<CivilizationTypes> aeCivsNotInGame;
-				buildEligibleSummonCandidates(aeLeadersNotInGame. aeCivsNotInGame);
+				buildEligibleSummonCandidates(aeLeadersNotInGame, aeCivsNotInGame);
 				bCanDoSummon = resolveSummonLeaderAndCiv(kEvent, aeLeadersNotInGame, aeCivsNotInGame, eSummonLeader, eSummonCiv);
 			}
 			
@@ -17438,9 +17479,8 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 						}
 					}
 					{
-						CvString szMessage;
-						szMessage = gDLL->getText("TXT_KEY_MISC_MOD_CITY_SPLIT", getNameKey(),
-								GC.getInfo(eSummonCiv).getShortDescriptionKey().
+						CvWString szMessage = gDLL->getText("TXT_KEY_MISC_MOD_CITY_SPLIT",
+								getNameKey(), GC.getInfo(eSummonCiv).getShortDescriptionKey(),
 								GC.getInfo(eSummonLeader).getTextKeyWide());
 						kGame.addReplayMessage(REPLAY_MESSAGE_MAJOR_EVENT, getID(), szMessage, GC.getColorType("HIGHLIGHT_TEXT"));
 						
@@ -17463,12 +17503,12 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 						CvCity const* pNewCapital = kCityTakeoverPlayer.getCapital();
 						if (bAffectsOurCity && !bShownMessage)
 						{
-							doShowCitySplitMessageForSummonedPlayer(pNewCapital, eCityTakeoverPlayer, getID(), getTeam(), bShownMessage);
+							doShowCitySplitMessageForSummonedPlayer(pNewCapital, eCityTakeoverPlayer, getID(), getTeam(), szMessage, bShownMessage);
 						}
 						if (bAffectsOtherCity && !bShownMessage)
 						{
 							PlayerTypes const eOtherPlayer = pTriggeredData->m_eOtherPlayer;
-							doShowCitySplitMessageForSummonedPlayer(pNewCapital, eCityTakeoverPlayer, eOtherPlayer, GET_PLAYER(eOtherPlayer).getTeam(), bShownMessage);
+							doShowCitySplitMessageForSummonedPlayer(pNewCapital, eCityTakeoverPlayer, eOtherPlayer, GET_PLAYER(eOtherPlayer).getTeam(), szMessage, bShownMessage);
 						}
 					}
 				}
