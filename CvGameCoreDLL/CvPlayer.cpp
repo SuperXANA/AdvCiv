@@ -23,6 +23,36 @@
 #include "RiseFall.h" // advc.708: Needed only for savegame compatibility
 #include "SelfMod.h" // advc.092b
 
+// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+namespace
+{
+	// Synchronous only. Track each slot independently across reset(), including
+	// nested Python callbacks, without adding a field to saves or CvPlayer.
+	bool abInitializingSummon[MAX_PLAYERS] = { false };
+
+	class SummonInitialization : private boost::noncopyable
+	{
+		PlayerTypes const m_eSlot;
+	public:
+		explicit SummonInitialization(PlayerTypes eSlot) : m_eSlot(eSlot)
+		{
+			FAssertEnumBounds(eSlot);
+			FAssert(!abInitializingSummon[eSlot]);
+			abInitializingSummon[eSlot] = true;
+		}
+		~SummonInitialization()
+		{
+			abInitializingSummon[m_eSlot] = false;
+		}
+	};
+}
+
+bool CvPlayer::isInitializingSummon() const
+{
+	return (getID() != NO_PLAYER && abInitializingSummon[getID()]);
+}
+// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+
 // advc.003u: Statics moved from CvPlayerAI
 CvPlayerAI** CvPlayer::m_aPlayers = NULL;
 
@@ -2795,6 +2825,10 @@ TCHAR const* CvPlayer::getUnitButton(UnitTypes eUnit) const
 	when a human player ends his/her turn. */
 void CvPlayer::doTurn()
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	PROFILE_FUNC();
 
 	FAssert(isAlive());
@@ -8713,12 +8747,17 @@ void CvPlayer::setAlive(bool bNewValue)
 		if (getNumCities() <= 0)
 			setFoundedFirstCity(false);
 		updatePlotGroups();
-		if (kGame.isMPOption(MPOPTION_SIMULTANEOUS_TURNS) ||
+		// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+		// setTurnActive refreshes AI caches even with bDoTurn=false. Wait for
+		// AI_init, a confirmed city and catch-up before entering it at all.
+		if (!isInitializingSummon() &&
+			(kGame.isMPOption(MPOPTION_SIMULTANEOUS_TURNS) ||
 			kGame.getNumGameTurnActive() == 0 ||
-			(kGame.isSimultaneousTeamTurns() && GET_TEAM(getTeam()).isTurnActive()))
+			(kGame.isSimultaneousTeamTurns() && GET_TEAM(getTeam()).isTurnActive())))
 		{
 			setTurnActive(true);
 		}
+		// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 		gDLL->openSlot(getID());
 		if (!isBarbarian()) // advc.003n
 		{
@@ -8744,7 +8783,10 @@ void CvPlayer::setAlive(bool bNewValue)
 		killCities();
 		killAllDeals();
 
-		setTurnActive(false);
+		// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+		if (isTurnActive())
+			setTurnActive(false);
+		// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 
 		gDLL->endMPDiplomacy();
 		gDLL->endDiplomacy();
@@ -8787,6 +8829,10 @@ void CvPlayer::setAlive(bool bNewValue)
 
 void CvPlayer::verifyAlive()
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	CvGame const& kGame = GC.getGame();
 	if (!isAlive())
 	{
@@ -8851,6 +8897,10 @@ void CvPlayer::verifyAlive()
 
 void CvPlayer::setTurnActiveForPbem(bool bActive)
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (bActive && isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	FAssertMsg(GC.getGame().isPbem(), "You are using setTurnActiveForPbem. Are you sure you know what you're doing?");
 
 	// does nothing more than to set the member variable before saving the game
@@ -8870,6 +8920,10 @@ void CvPlayer::setTurnActiveForPbem(bool bActive)
 // This structure of this function has been changed for K-Mod.
 void CvPlayer::setTurnActive(bool bNewValue, bool bDoTurn)
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (bNewValue && isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	if (isTurnActive() == bNewValue)
 		return;
 
@@ -15294,6 +15348,12 @@ void CvPlayer::setTriggerFired(EventTriggeredData const& kTriggeredData, bool bO
 		}
 	}
 
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	// initInGame restores shared trigger history before the first city.
+	// Recording that history must not dispatch the original event again.
+	if (isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	GC.getPythonCaller()->afterEventTriggered(kTriggeredData);
 
 	if (bAnnounce)
@@ -16097,6 +16157,10 @@ EventTriggeredData* CvPlayer::initTriggeredData(EventTriggerTypes eEventTrigger,
 	int iOtherPlayerCityId, ReligionTypes eReligion, CorporationTypes eCorporation,
 	int iUnitId, BuildingTypes eBuilding)
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return NULL;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	CvEventTriggerInfo& kTrigger = GC.getInfo(eEventTrigger);
 
 	CvCity* pCity = getCity(iCityId);
@@ -16517,6 +16581,10 @@ EventTriggeredData* CvPlayer::initTriggeredData(EventTriggerTypes eEventTrigger,
 
 bool CvPlayer::canDoEvent(EventTypes eEvent, const EventTriggeredData& kTriggeredData) const
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return false;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	if (eEvent == NO_EVENT)
 	{
 		FAssert(false);
@@ -16873,6 +16941,10 @@ bool CvPlayer::canDoEvent(EventTypes eEvent, const EventTriggeredData& kTriggere
 
 void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdateTrigger)
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	FAssert(eEvent != NO_EVENT);
 
 	EventTriggeredData* pTriggeredData = getEventTriggered(iEventTriggeredId);
@@ -17368,57 +17440,74 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 		if (kPlan.stillAvailable() && validSummonTargets(kEvent, getID(), *pTriggeredData))
 		{
 			CvGame& kGame = GC.getGame();
-			kGame.addPlayerSimplified(kPlan.eSlot, kPlan.eLeader, kPlan.eCiv);
 			CvPlayerAI& kNewPlayer = GET_PLAYER(kPlan.eSlot);
-			bool bDoWorldTechDiffusion = true;
-			CvPlot* pOurPlot = NULL;
-			CvPlot* pOtherPlot = NULL;
-			if (kEvent.isCityEffect() && kNewPlayer.isAlive())
 			{
-				pCity = getCity(pTriggeredData->m_iCityId);
-				if (pCity != NULL && pCity->isEligibleForSummon())
+				SummonInitialization kPending(kPlan.eSlot);
+				kGame.addPlayerSimplified(kPlan.eSlot, kPlan.eLeader, kPlan.eCiv);
+				bool bDoWorldTechDiffusion = true;
+				CvPlot* pOurPlot = NULL;
+				CvPlot* pOtherPlot = NULL;
+				if (kEvent.isCityEffect() && kNewPlayer.isAlive())
 				{
-					pOurPlot = pCity->plot();
-					acquireCityForSummonedPlayer(kEvent, pCity, kNewPlayer, bDoWorldTechDiffusion);
+					pCity = getCity(pTriggeredData->m_iCityId);
+					if (pCity != NULL && pCity->isEligibleForSummon())
+					{
+						pOurPlot = pCity->plot();
+						acquireCityForSummonedPlayer(kEvent, pCity, kNewPlayer, bDoWorldTechDiffusion);
+					}
 				}
+				if (kEvent.isOtherPlayerCityEffect() && kNewPlayer.isAlive())
+				{
+					pOtherPlayerCity = GET_PLAYER(eOther).getCity(pTriggeredData->m_iOtherPlayerCityId);
+					if (pOtherPlayerCity != NULL && pOtherPlayerCity->isEligibleForSummon())
+					{
+						pOtherPlot = pOtherPlayerCity->plot();
+						acquireCityForSummonedPlayer(kEvent, pOtherPlayerCity, kNewPlayer,
+								bDoWorldTechDiffusion);
+					}
+				}
+				// The second acquisition can also invalidate a previous city pointer.
+				pCity = (pOurPlot == NULL ? getCity(pTriggeredData->m_iCityId) :
+						getSummonedPlayerCity(*pOurPlot, kPlan.eSlot));
+				if (eOther != NO_PLAYER)
+				{
+					pOtherPlayerCity = (pOtherPlot == NULL ?
+							GET_PLAYER(eOther).getCity(pTriggeredData->m_iOtherPlayerCityId) :
+							getSummonedPlayerCity(*pOtherPlot, kPlan.eSlot));
+				}
+				bool const bOurs = (pOurPlot != NULL && pCity != NULL);
+				bool const bTheirs = (pOtherPlot != NULL && pOtherPlayerCity != NULL);
+				if (kNewPlayer.isAlive() && (bOurs || bTheirs))
+				{
+					if (bOurs)
+					{
+						kNewPlayer.AI_updateAttitude(getID());
+						AI().AI_updateAttitude(kPlan.eSlot);
+					}
+					if (bTheirs)
+					{
+						kNewPlayer.AI_updateAttitude(eOther);
+						GET_PLAYER(eOther).AI_updateAttitude(kPlan.eSlot);
+					}
+					if (getUWAI().isEnabled())
+						getUWAI().processNewPlayerInGame(kPlan.eSlot);
+					doShowCitySplitMessageForSummonedPlayer(kPlan, bOurs ? getID() : eOther,
+							bOurs && bTheirs ? eOther : NO_PLAYER);
+				}
+
+				// Callbacks may have invalidated every target. Retire the empty
+				// slot now, before the shuffled turn loop can encounter it.
+				if (kNewPlayer.isAlive() && kNewPlayer.getNumCities() == 0)
+					kNewPlayer.setAlive(false);
 			}
-			if (kEvent.isOtherPlayerCityEffect() && kNewPlayer.isAlive())
+			// Only simultaneous players join an already running round. Count
+			// this AI once, but defer doTurn and events to its next full turn.
+			// Sequential and team turns use the ordinary turn scheduler.
+			if (kGame.isMPOption(MPOPTION_SIMULTANEOUS_TURNS) &&
+				kNewPlayer.isAlive() && kNewPlayer.getNumCities() > 0 &&
+				!kNewPlayer.isTurnActive())
 			{
-				pOtherPlayerCity = GET_PLAYER(eOther).getCity(pTriggeredData->m_iOtherPlayerCityId);
-				if (pOtherPlayerCity != NULL && pOtherPlayerCity->isEligibleForSummon())
-				{
-					pOtherPlot = pOtherPlayerCity->plot();
-					acquireCityForSummonedPlayer(kEvent, pOtherPlayerCity, kNewPlayer,
-							bDoWorldTechDiffusion);
-				}
-			}
-			// The second acquisition can also invalidate a previous city pointer.
-			pCity = (pOurPlot == NULL ? getCity(pTriggeredData->m_iCityId) :
-					getSummonedPlayerCity(*pOurPlot, kPlan.eSlot));
-			if (eOther != NO_PLAYER)
-			{
-				pOtherPlayerCity = (pOtherPlot == NULL ?
-						GET_PLAYER(eOther).getCity(pTriggeredData->m_iOtherPlayerCityId) :
-						getSummonedPlayerCity(*pOtherPlot, kPlan.eSlot));
-			}
-			bool const bOurs = (pOurPlot != NULL && pCity != NULL);
-			bool const bTheirs = (pOtherPlot != NULL && pOtherPlayerCity != NULL);
-			if (kNewPlayer.isAlive() && (bOurs || bTheirs))
-			{
-				if (bOurs)
-				{
-					kNewPlayer.AI_updateAttitude(getID());
-					AI().AI_updateAttitude(kPlan.eSlot);
-				}
-				if (bTheirs)
-				{
-					kNewPlayer.AI_updateAttitude(eOther);
-					GET_PLAYER(eOther).AI_updateAttitude(kPlan.eSlot);
-				}
-				if (getUWAI().isEnabled())
-					getUWAI().processNewPlayerInGame(kPlan.eSlot);
-				doShowCitySplitMessageForSummonedPlayer(kPlan, bOurs ? getID() : eOther,
-						bOurs && bTheirs ? eOther : NO_PLAYER);
+				kNewPlayer.setTurnActive(true, false);
 			}
 		}
 	}
@@ -17664,6 +17753,10 @@ int CvPlayer::getEventCost(EventTypes eEvent, PlayerTypes eOtherPlayer, bool bRa
 
 void CvPlayer::doEvents()
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	if (GC.getGame().isOption(GAMEOPTION_NO_EVENTS))
 		return;
 	if (isBarbarian() || isMinorCiv())
@@ -17903,6 +17996,10 @@ void CvPlayer::trigger(EventTriggerTypes eTrigger)
 
 void CvPlayer::trigger(const EventTriggeredData& kData)
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	if (isHuman())
 	{
 		CvPopupInfo* pInfo = new CvPopupInfo(BUTTONPOPUP_EVENT, kData.getID());
@@ -17918,6 +18015,10 @@ void CvPlayer::trigger(const EventTriggeredData& kData)
 
 bool CvPlayer::canTrigger(EventTriggerTypes eTrigger, PlayerTypes ePlayer, ReligionTypes eReligion) const
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return false;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	if (!isAlive())
 		return false;
 	if (getID() == ePlayer)
@@ -18124,6 +18225,10 @@ CvUnit* CvPlayer::pickTriggerUnit(EventTriggerTypes eTrigger, CvPlot* pPlot, boo
 
 int CvPlayer::getEventTriggerWeight(EventTriggerTypes eTrigger) const
 {
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
+	if (isInitializingSummon())
+		return 0;
+	// XANA: 12-12-2026 Defer summoned player turns until city transfer (ChatGPT)
 	CvEventTriggerInfo const& kTrigger = GC.getInfo(eTrigger);
 
 	if (kTrigger.getMinDifficulty() != NO_HANDICAP)
