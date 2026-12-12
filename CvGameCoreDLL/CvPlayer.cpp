@@ -15799,7 +15799,7 @@ namespace
 			return;
 		}
 		// Skip irreplaceable souls — no Great People, no Settlers, no Heroes
-		if (pUnit->isGreatPerson() || pUnit->canFoundCity() || pUnit->isHero()) 
+		if (pUnit->isGreatPerson() || pUnit->isFound() || pUnit->isHero()) 
 		{
 			return;
 		}
@@ -15843,7 +15843,6 @@ namespace
 				}
 			}
 		}
-		if (eSummoner != NO_PLAYER)
 		{
 			int const iDefectChance = kEvent.getSummonUnitDefectChance();
 			if (iDefectChance > 0)
@@ -15851,14 +15850,23 @@ namespace
 				std::vector<CvUnit*> apDefectors;
 				FOR_EACH_UNIT_IN(pLoopUnit, kEventPlot)
 				{
-					if (!pLoopUnit->isGreatPerson() && !pLoopUnit->canFoundCity() && !pLoopUnit->isHero())
+					if (!pLoopUnit->isGreatPerson() && !pLoopUnit->isFound() && !pLoopUnit->isHero())
 					{
-						if (pLoopUnit->getVisualOwner() != kNewPlayer.getID() &&
-							pLoopUnit->getVisualOwner() == eSummoner)
+						if (pLoopUnit->getVisualOwner() != kNewPlayer.getID())
 						{
 							if (SyncRandNum(100) < iDefectChance)
 							{
-								apDefectors.push_back(pLoopUnit);
+								if (eSummoner != NO_PLAYER)
+								{
+									if (pLoopUnit->getVisualOwner() == eSummoner)
+									{
+										apDefectors.push_back(pLoopUnit);
+									}
+								}
+								else
+								{
+									apDefectors.push_back(pLoopUnit);
+								}
 							}
 						}
 					}
@@ -15898,36 +15906,40 @@ namespace
 				{
 					continue;
 				}
-				TechTypes const eTech = (TechTypes)iTech;
+				TechTypes const eTech = static_cast<TechTypes>(iTech);
 				CvTechInfo const& kTech = GC.getInfo(eTech);
-				int const iAndLimit = kTech.getNumAndTechPrereqs();
-				bool bAndMet = true;
-				for (int iAnd = 0; iAnd < iAndLimit; ++iAnd)
 				{
-					int const iPrereq = kTech.getPrereqAndTechs(iAnd);
-					if (iPrereq <= NO_TECH || iPrereq >= iTechCount ||
-						(!abBase[iPrereq] && !abGranted[iPrereq]))
+					int const iAndLimit = kTech.getNumAndTechPrereqs();
+					bool bAndMet = true;
+					for (int iAnd = 0; iAnd < iAndLimit; ++iAnd)
 					{
-						bAndMet = false;
-						break;
+						int const iPrereq = kTech.getPrereqAndTechs(iAnd);
+						if (iPrereq <= NO_TECH || iPrereq >= iTechCount ||
+							(!abBase[iPrereq] && !abGranted[iPrereq]))
+						{
+							bAndMet = false;
+							break;
+						}
 					}
+					if (!bAndMet)
+						continue;
 				}
-				if (!bAndMet)
-					continue;
-				int const iOrLimit = kTech.getNumOrTechPrereqs();
-				bool bOrMet = (iOrLimit == 0);
-				for (int iOr = 0; iOr < iOrLimit; ++iOr)
 				{
-					int const iPrereq = kTech.getPrereqOrTechs(iOr);
-					if (!(iPrereq <= NO_TECH || iPrereq >= iTechCount) &&
-						(abBase[iPrereq] || abGranted[iPrereq]))
+					int const iOrLimit = kTech.getNumOrTechPrereqs();
+					bool bOrMet = (iOrLimit == 0);
+					for (int iOr = 0; iOr < iOrLimit; ++iOr)
 					{
-						bOrMet = true;
-						break;
+						int const iPrereq = kTech.getPrereqOrTechs(iOr);
+						if (!(iPrereq <= NO_TECH || iPrereq >= iTechCount) &&
+							(abBase[iPrereq] || abGranted[iPrereq]))
+						{
+							bOrMet = true;
+							break;
+						}
 					}
+					if (!bOrMet)
+						continue;
 				}
-				if (!bOrMet)
-					continue;
 				abAttempted[iTech] = true;
 
 				int iOwners = 0;
@@ -16095,9 +16107,10 @@ namespace
 		{
 			return;
 		}
+		kCityTakeoverPlayer.acquireCity(pTargetCity, false, true, true, false, true);
+		
 		doWorldMilitaryUnitBreachforSummonedPlayer(kEvent, kCityPlot, kCityTakeoverPlayer, eSummoner);
 		
-		kCityTakeoverPlayer.acquireCity(pTargetCity, false, true, true, false, true);
 		if (bDoWorldTechDiffusion)
 		{
 			doWorldTechDiffusionForSummonedPlayer(kCityTakeoverPlayer, eSummoner);
@@ -16944,6 +16957,7 @@ bool CvPlayer::canDoEvent(EventTypes eEvent, const EventTriggeredData& kTriggere
 			std::vector<CivilizationTypes> aeCivsNotInGame;
 			buildEligibleSummonCandidates(aeLeadersNotInGame, aeCivsNotInGame);
 			bCanDoSummon = resolveSummonLeaderAndCiv(kEvent, aeLeadersNotInGame, aeCivsNotInGame, eSummonLeader, eSummonCiv);
+			bCanDoSummon = (bCanDoSummon && (eSummonLeader != NO_LEADER && eSummonCiv != NO_CIVILIZATION));
 		}
 		if (!bCanDoSummon)
 			return false;
@@ -17453,6 +17467,7 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 				buildEligibleSummonCandidates(aeLeadersNotInGame, aeCivsNotInGame);
 				bCanDoSummon = resolveSummonLeaderAndCiv(kEvent, aeLeadersNotInGame, aeCivsNotInGame, eSummonLeader, eSummonCiv);
 			}
+			bCanDoSummon = (bCanDoSummon && (eSummonLeader != NO_LEADER && eSummonCiv != NO_CIVILIZATION));
 			
 			if (eCityTakeoverPlayer != NO_PLAYER && bCanDoSummon)
 			{
@@ -17504,6 +17519,10 @@ void CvPlayer::applyEvent(EventTypes eEvent, int iEventTriggeredId, bool bUpdate
 						if (bAffectsOurCity && !bShownMessage)
 						{
 							doShowCitySplitMessageForSummonedPlayer(pNewCapital, eCityTakeoverPlayer, getID(), getTeam(), szMessage, bShownMessage);
+							if (bAffectsOtherCity && bShownMessage)
+							{
+								bShownMessage = false; // XANA (note): Also show the message to the other player as well
+							}
 						}
 						if (bAffectsOtherCity && !bShownMessage)
 						{
