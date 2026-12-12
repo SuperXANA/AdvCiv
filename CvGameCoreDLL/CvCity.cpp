@@ -3223,8 +3223,7 @@ void CvCity::processBuilding(BuildingTypes eBuilding, int iChange, bool bObsolet
 			if (eDirtyPlayer != NO_PLAYER)
 			{
 				gDLL->UI().setDirty(GlobeLayer_DIRTY_BIT, true);
-				// advc.003p:
-				GET_PLAYER(getOwner()).setBonusHelpDirty();
+				GET_PLAYER(getOwner()).setBonusHelpDirty(); // advc.003p
 			}
 		} // </advc.004w>
 	}
@@ -8415,6 +8414,13 @@ void CvCity::changeNumBonuses(BonusTypes eBonus, int iChange,
 
 	if (isCorporationBonus(eBonus))
 		updateCorporation(/* advc.06d: */ bVerifyProduction);
+	// <advc.003p> CvPlayer::getNumAvailableBonuses has changed
+	if (isActiveOwned() && isCapital())
+	{
+		GET_PLAYER(getOwner()).setBonusHelpDirty();
+		// (New routes, improvements don't already set this.)
+		gDLL->UI().setDirty(GlobeLayer_DIRTY_BIT, true);
+	} // </advc.003p>
 }
 
 // advc.149:
@@ -9305,8 +9311,7 @@ void CvCity::setHasReligion(ReligionTypes eReligion, bool bNewValue, bool bAnnou
 				if (isActiveOwned() && kGame.getCurrentLayer() == GLOBE_LAYER_RESOURCE)
 				{
 					gDLL->UI().setDirty(GlobeLayer_DIRTY_BIT, true);
-					// advc.003p:
-					kOwner.setBonusHelpDirty();
+					kOwner.setBonusHelpDirty(); // advc.003p
 				} // </advc.004w>
 			}
 		}
@@ -12309,6 +12314,19 @@ bool CvCity::isStarCity() const
 }
 
 
+// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+bool CvCity::isEligibleForSummon() const
+{
+	// Check the actual owner, including when the other player's city is chosen.
+	return (getOwner() != NO_PLAYER && !isBarbarian() &&
+			GET_PLAYER(getOwner()).getNumCities() >= CvEventInfo::getMinSummonCities() &&
+			!isCapital() && !isGovernmentCenter() && !isAutoRaze() &&
+			!isHolyCity() && !isHeadquarters() && !isOccupation() &&
+			!isDisorder() && !isCoastal());
+}
+// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+
+
 int CvCity::getTriggerValue(EventTriggerTypes eTrigger) const
 {
 	if (!GC.getPythonCaller()->canTriggerEvent(*this, eTrigger))
@@ -12428,22 +12446,12 @@ int CvCity::getTriggerValue(EventTriggerTypes eTrigger) const
 		if (!bFoundValid)
 			return MIN_INT;
 	}
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
-	if (kTrigger.isSummonLeaderToGame() || kTrigger.isSummonCivilizationToGame())
+	if ((kTrigger.isSummonLeaderToGame() || kTrigger.isSummonCivilizationToGame()) &&
+		!isEligibleForSummon())
 	{
-		if (isBarbarian() ||
-			isCapital() ||
-			isGovernmentCenter() ||
-			isAutoRaze() ||
-			isHolyCity() ||
-			isHeadquarters() ||
-			isOccupation() ||
-			isDisorder() ||
-			isCoastal())
-		{
-			return MIN_INT;
-		}
+		return MIN_INT;
 	}
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 

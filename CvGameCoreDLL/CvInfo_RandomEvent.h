@@ -74,7 +74,7 @@ public: // All the const functions returning primitive types are exposed to Pyth
 	int getInflationModifier() const;
 	int getSpaceProductionModifier() const;
 	int getAIValue() const;
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
 	int getPrereqLeader() const;
 	int getPrereqNotLeader() const;
@@ -85,10 +85,12 @@ public: // All the const functions returning primitive types are exposed to Pyth
 	int getPrereqOtherCivilization() const;
 	int getPrereqOtherNotCivilization() const;
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	int getPrereqThirdLeader() const;
 	int getPrereqThirdCivilization() const;
+	bool isSummon() const;
+	static int getMinSummonCities() { return 4; }
 	int getSummonLeader() const;
 	int getSummonCivilization() const;
 	int getSummonUnitCreateChance() const;
@@ -198,7 +200,7 @@ private:
 	int* m_piClearEventChance;
 	int* m_piUnitCombatPromotions;
 	int* m_piUnitClassPromotions;
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	int* m_piSummonThirdLeaderWeight;
 	int* m_piSummonThirdCivilizationWeight;
@@ -213,7 +215,7 @@ private:
 	CvWString m_szQuestFailText;
 	CvWString m_szLocalInfoText;
 	std::vector<CvWString> m_aszWorldNews;
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
 	int m_iPrereqLeader;
 	int m_iPrereqNotLeader;
@@ -224,7 +226,7 @@ private:
 	int m_iPrereqOtherCivilization;
 	int m_iPrereqOtherNotCivilization;
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	int m_iPrereqThirdLeader;
 	int m_iPrereqThirdCivilization;
@@ -336,7 +338,7 @@ public: // All the const functions returning primitive types are exposed to Pyth
 	const char* getPythonCanDo() const;
 	const char* getPythonCanDoCity() const;
 	const char* getPythonCanDoUnit() const;
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
 	int getPrereqLeader() const;
 	int getPrereqNotLeader() const;
@@ -347,7 +349,7 @@ public: // All the const functions returning primitive types are exposed to Pyth
 	int getPrereqOtherCivilization() const;
 	int getPrereqOtherNotCivilization() const;
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	int getPrereqThirdLeader() const;
 	int getPrereqThirdCivilization() const;
@@ -434,7 +436,7 @@ private:
 	CvString m_szPythonCanDo;
 	CvString m_szPythonCanDoCity;
 	CvString m_szPythonCanDoUnit;
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
 	int m_iPrereqLeader;
 	int m_iPrereqNotLeader;
@@ -445,7 +447,7 @@ private:
 	int m_iPrereqOtherCivilization;
 	int m_iPrereqOtherNotCivilization;
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	int m_iPrereqThirdLeader;
 	int m_iPrereqThirdCivilization;

@@ -69,7 +69,14 @@ CvEventInfo::CvEventInfo() :
 	m_piClearEventChance(NULL),
 	m_piUnitCombatPromotions(NULL),
 	m_piUnitClassPromotions(NULL),
-	
+	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+	/* XANA (note):
+	Event Summons Random Single Leader For City Takeover
+	*/
+	m_piSummonThirdLeaderWeight(NULL),
+	m_piSummonThirdCivilizationWeight(NULL),
+	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
 	m_iPrereqLeader(NO_LEADER),
 	m_iPrereqNotLeader(NO_LEADER),
@@ -80,22 +87,18 @@ CvEventInfo::CvEventInfo() :
 	m_iPrereqOtherCivilization(NO_CIVILIZATION),
 	m_iPrereqOtherNotCivilization(NO_CIVILIZATION),
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
-	
-	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ,
-	m_iSummonUnitCreateChance(0),
-	m_iSummonUnitDefectChance(0),
-	
+
+	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+	m_iPrereqThirdLeader(NO_LEADER),
+	m_iPrereqThirdCivilization(NO_CIVILIZATION),
+
 	/* XANA (note):
 	Event Summons Specific Single Leader For City Takeover
 	*/
 	m_iSummonThirdLeader(NO_LEADER),
 	m_iSummonThirdCivilization(NO_CIVILIZATION),
-	/* XANA (note):
-	Event Summons Random Single Leader For City Takeover
-	*/
-	m_piSummonThirdLeaderWeight(NULL),
-	m_piSummonThirdCivilizationWeight(NULL)
-	
+	m_iSummonUnitCreateChance(0),
+	m_iSummonUnitDefectChance(0)
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 {}
 
@@ -426,6 +429,22 @@ int CvEventInfo::getPrereqOtherNotCivilization() const
 // XANA: FfH Events for AdvancedCiv 03-01-2025
 
 // XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+int CvEventInfo::getPrereqThirdLeader() const
+{
+	return m_iPrereqThirdLeader;
+}
+
+int CvEventInfo::getPrereqThirdCivilization() const
+{
+	return m_iPrereqThirdCivilization;
+}
+
+bool CvEventInfo::isSummon() const
+{
+	return (m_iSummonThirdLeader != NO_LEADER || m_iSummonThirdCivilization != NO_CIVILIZATION ||
+			m_piSummonThirdLeaderWeight != NULL || m_piSummonThirdCivilizationWeight != NULL);
+}
+
 int CvEventInfo::getSummonLeader() const
 {
 	return m_iSummonThirdLeader;
@@ -896,7 +915,7 @@ bool CvEventInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(BuildingHappyChange(), "BuildingExtraHappies");
 	pXML->SetVariableListTagPair(BuildingHealthChange(), "BuildingExtraHealths");
 	// </advc.003t>
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-08-2025
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqLeader, "PrereqLeader");
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqNotLeader, "PrereqNotLeader");
@@ -907,20 +926,20 @@ bool CvEventInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqOtherCivilization, "PrereqOtherCivilization");
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqOtherNotCivilization, "PrereqOtherNotCivilization");
 	// XANA: FfH Events for AdvancedCiv 03-08-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqThirdLeader, "PrereqInGameLeader");
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqThirdCivilization, "PrereqInGameCivilization");
 	pXML->SetInfoIDFromChildXmlVal(m_iSummonThirdLeader, "SummonLeaderToGame");
 	pXML->SetInfoIDFromChildXmlVal(m_iSummonThirdCivilization, "SummonCivilizationToGame");
-	
+
 	pXML->SetVariableListTagPair(&m_piSummonThirdLeaderWeight, "SummonLeaderToGameWeights", GC.getNumLeaderHeadInfos());
 	pXML->SetVariableListTagPair(&m_piSummonThirdCivilizationWeight, "SummonCivilizationToGameWeights", GC.getNumCivilizationInfos());
-	
-	pXML->GetChildXmlValByName(&m_iSummonUnitCreateChance, "iUnitCreationForSummonChance");
-	pXML->GetChildXmlValByName(&m_iSummonUnitDefectChance, "iUnitDefectionToSummonChance");
+
+	pXML->GetChildXmlValByName(&m_iSummonUnitCreateChance, "iUnitCreationForSummonChance", 0);
+	pXML->GetChildXmlValByName(&m_iSummonUnitDefectChance, "iUnitDefectionToSummonChance", 0);
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
-	
+
 	return true;
 }
 
@@ -982,7 +1001,7 @@ CvEventTriggerInfo::CvEventTriggerInfo() :
 	m_bProbabilityUnitMultiply(false),
 	m_bProbabilityBuildingMultiply(false),
 	m_bPrereqEventCity(false),
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
 	m_iPrereqLeader(NO_LEADER),
 	m_iPrereqNotLeader(NO_LEADER),
@@ -993,7 +1012,7 @@ CvEventTriggerInfo::CvEventTriggerInfo() :
 	m_iPrereqOtherCivilization(NO_CIVILIZATION),
 	m_iPrereqOtherNotCivilization(NO_CIVILIZATION),
 	// XANA: FfH Events for AdvancedCiv 03-01-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	m_iPrereqThirdLeader(NO_LEADER),
 	m_iPrereqThirdCivilization(NO_CIVILIZATION),
@@ -1495,11 +1514,11 @@ int CvEventTriggerInfo::getPrereqThirdCivilization() const
 {
 	return m_iPrereqThirdCivilization;
 }
-int CvEventTriggerInfo::isSummonLeaderToGame() const
+bool CvEventTriggerInfo::isSummonLeaderToGame() const
 {
 	return m_bSummonLeaderToGame;
 }
-int CvEventTriggerInfo::isSummonCivilizationToGame() const
+bool CvEventTriggerInfo::isSummonCivilizationToGame() const
 {
 	return m_bSummonCivilizationToGame;
 }
@@ -2302,7 +2321,7 @@ bool CvEventTriggerInfo::read(CvXMLLoadUtility* pXML)
 	pXML->GetChildXmlValByName(m_szPythonCanDo, "PythonCanDo");
 	pXML->GetChildXmlValByName(m_szPythonCanDoCity, "PythonCanDoCity");
 	pXML->GetChildXmlValByName(m_szPythonCanDoUnit, "PythonCanDoUnit");
-	
+
 	// XANA: FfH Events for AdvancedCiv 03-08-2025
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqLeader, "PrereqLeader");
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqNotLeader, "PrereqNotLeader");
@@ -2313,12 +2332,12 @@ bool CvEventTriggerInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqOtherCivilization, "PrereqOtherCivilization");
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqOtherNotCivilization, "PrereqOtherNotCivilization");
 	// XANA: FfH Events for AdvancedCiv 03-08-2025
-	
+
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqThirdLeader, "PrereqInGameLeader");
 	pXML->SetInfoIDFromChildXmlVal(m_iPrereqThirdCivilization, "PrereqInGameCivilization");
-	pXML->GetChildXmlValByName(&m_bSummonLeaderToGame, "bSummonLeaderToGame");
-	pXML->GetChildXmlValByName(&m_bSummonCivilizationToGame, "bSummonCivilizationToGame");
+	pXML->GetChildXmlValByName(&m_bSummonLeaderToGame, "bSummonLeaderToGame", false);
+	pXML->GetChildXmlValByName(&m_bSummonCivilizationToGame, "bSummonCivilizationToGame", false);
 	// XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 
 	return true;

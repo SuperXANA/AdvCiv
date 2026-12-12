@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText>
+	<TEXT>
+		<Tag>TXT_KEY_EVENT_TRIGGER_SUMMON_TEST</Tag>
+		<English>A gate has opened in %s2_City. Who will arrive to rule the city?</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_EVENT_SUMMON_TEST_EXPLICIT</Tag>
+		<English>Welcome Washington and America.</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_EVENT_SUMMON_TEST_WEIGHTED</Tag>
+		<English>Let the gate choose between Washington and Elizabeth.</English>
+	</TEXT>
+</Civ4GameText>

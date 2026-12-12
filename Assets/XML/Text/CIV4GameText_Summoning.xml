@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText>
+	<!-- XANA: FfH Events for AdvancedCiv 03-01-2025 -->
+	<TEXT>
+		<Tag>TXT_KEY_THIS_REQUIRES</Tag>
+		<English>You must play as %s1_Name.</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_THIS_REQUIRES_NOT</Tag>
+		<English>Unavailable when playing as %s1_Name.</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_THIS_ALSO_REQUIRES</Tag>
+		<English>The other player must be %s1_Name.</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_THIS_ALSO_REQUIRES_NOT</Tag>
+		<English>Unavailable when the other player is %s1_Name.</English>
+	</TEXT>
+	<!-- XANA: FfH Events for AdvancedCiv 03-01-2025 -->
+
+	<!-- XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ -->
+	<TEXT>
+		<Tag>TXT_KEY_CITIES_REQUIRED_FOR_SUMMONING</Tag>
+		<English>Each player giving up a city must have at least %d1_MinCities cities.</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_MOD_CITY_SPLIT</Tag>
+		<English>%s3_Leader has arrived from another world! A city formerly ruled by %s1_Owner has joined %s2_Civ.</English>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_MISC_MOD_CITY_SPLIT_TWO</Tag>
+		<English>%s4_Leader has arrived from another world! Two cities, one from %s1_FirstOwner and one from %s2_SecondOwner, have joined %s3_Civ.</English>
+	</TEXT>
+	<!-- XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ -->
+</Civ4GameText>

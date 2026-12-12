@@ -9181,7 +9181,8 @@ void CvGame::write(FDataStreamBase* pStream)
 	//uiFlag = 24;
 	//uiFlag = 25; // advc.130n (bugfix)
 	//uiFlag = 26; // advc.130w: Cache for expansionist hate
-	uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
+	//uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
+	uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
 	pStream->Write(uiFlag);
 	REPRO_TEST_BEGIN_WRITE("Game pt1");
 	pStream->Write(m_iElapsedGameTurns);
@@ -9450,6 +9451,44 @@ void CvGame::onAllGameDataRead()
 				pCity->updateReligionCommerce();
 		}
 	} // </advc.172>
+	if (m_uiSaveFlag < 28)
+	{	/*	Assertions may fail upon calling changeHas... because multiple
+			counts may have wrapped into negative numbers, and CvPlayer performs
+			a global update upon every change. */
+		for (PlayerIter<ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
+		{
+			FOR_EACH_ENUM(Religion)
+			{
+				int const iLegacyCount = itPlayer->getHasReligionCount(eLoopReligion);
+				if (iLegacyCount < 0)
+				{
+					int iFreshCount = 0;
+					FOR_EACH_CITY(pCity, *itPlayer)
+					{
+						if (pCity->isHasReligion(eLoopReligion))
+							iFreshCount++;
+					}
+					itPlayer->changeHasReligionCount(eLoopReligion,
+							iFreshCount - iLegacyCount);
+				}
+			}
+			FOR_EACH_ENUM(Corporation) // Copy-paste-based on the above
+			{
+				int const iLegacyCount = itPlayer->getHasCorporationCount(eLoopCorporation);
+				if (iLegacyCount < 0)
+				{
+					int iFreshCount = 0;
+					FOR_EACH_CITY(pCity, *itPlayer)
+					{
+						if (pCity->isHasCorporation(eLoopCorporation))
+							iFreshCount++;
+					}
+					itPlayer->changeHasCorporationCount(eLoopCorporation,
+							iFreshCount - iLegacyCount);
+				}
+			}
+		}
+	}
 	// <advc.134a>
 	for (PlayerIter<HUMAN> itActive; itActive.hasNext(); ++itActive)
 	{
@@ -9654,24 +9693,47 @@ void CvGame::addPlayer(PlayerTypes eNewPlayer, LeaderHeadTypes eLeader, Civiliza
 	// BETTER_BTS_AI_MOD: END
 }
 
-
 // XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
 PlayerTypes CvGame::getBestAvailablePlayerSlot() const
 {
+	PlayerTypes eDefeated = NO_PLAYER;
 	FOR_EACH_ENUM(CivPlayer) // Don't try to use BARBARIAN_PLAYER slot!
 	{
-		CvPlayer& kLoopPlayer = GET_PLAYER(static_cast<PlayerTypes>(eLoopPlayer));
-		if (!kLoopPlayer.isEverAlive())
-			return eLoopPlayer;
-		if (!GET_TEAM(eLoopPlayer).isAlive())
-			return eLoopPlayer;
+		PlayerTypes const ePlayer = static_cast<PlayerTypes>(eLoopCivPlayer);
+		CvPlayer const& kPlayer = GET_PLAYER(ePlayer);
+		SlotStatus const eStatus = GC.getInitCore().getSlotStatus(ePlayer);
+		if ((eStatus != SS_CLOSED && eStatus != SS_COMPUTER) ||
+			kPlayer.isAlive() || kPlayer.isHuman() || kPlayer.isHumanDisabled() ||
+			kPlayer.isMinorCiv())
+		{
+			continue;
+		}
+		// initInGame must be able to reset the team without affecting a teammate.
+		TeamTypes const eTeam = kPlayer.getTeam();
+		if (eTeam < 0 || eTeam >= MAX_CIV_TEAMS || GET_TEAM(eTeam).isAlive() ||
+			PlayerIter<ANY_AGENT_STATUS,MEMBER_OF>::count(eTeam) != 1)
+		{
+			continue;
+		}
+		if (!kPlayer.isEverAlive())
+			return ePlayer;
+		if (eDefeated == NO_PLAYER)
+			eDefeated = ePlayer;
 	}
-	return NO_PLAYER;
+	return eDefeated;
 }
 
 
 void CvGame::addPlayerSimplified(PlayerTypes eNewPlayer, LeaderHeadTypes eLeader, CivilizationTypes eCiv)
 {
+	// The singleton player and team will both be reset and counted again by
+	// initInGame. Former colonies were already discounted by setParent.
+	CvPlayer const& kOld = GET_PLAYER(eNewPlayer);
+	if (kOld.isEverAlive() && kOld.getParent() == NO_PLAYER)
+	{
+		changeCivPlayersEverAlive(-1);
+		changeCivTeamsEverAlive(-1);
+	}
 	addPlayer(eNewPlayer, eLeader, eCiv);
 }
 // XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ

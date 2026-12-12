@@ -1,233 +1,200 @@
-// Complete actual resolver; selector callbacks and event metadata are stubs.
-#include <algorithm>
-#include <cassert>
-#include <iostream>
-#include <vector>
-typedef int LeaderHeadTypes;typedef int CivilizationTypes;
-enum { NO_LEADER=-1,NO_CIVILIZATION=-1 };
-int calls=0;
-struct CvEventInfo {
- int leader,civ;bool leaderArray,civArray;int weight;
- int getSummonLeader()const{return leader;} int getSummonCivilization()const{return civ;}
- int* getSummonLeaderWeightArray()const{return leaderArray?const_cast<int*>(&weight):0;}
- int* getSummonCivilizationWeightArray()const{return civArray?const_cast<int*>(&weight):0;}
-};
-LeaderHeadTypes selectWeightedSummonLeader(CvEventInfo const&,std::vector<int>& v){++calls;return v.empty()?-1:v[0];}
-CivilizationTypes selectWeightedSummonCiv(CvEventInfo const&,std::vector<int>& v){++calls;return v.empty()?-1:v[0];}
-CivilizationTypes selectCompatibleCivForSummonLeader(int,CvEventInfo const*,std::vector<int>& v){++calls;return v.empty()?-1:v[0];}
-LeaderHeadTypes selectCompatibleLeaderForSummonCiv(int,CvEventInfo const*,std::vector<int>& v){++calls;return v.empty()?-1:v[0];}
-	bool resolveSummonLeaderAndCiv(const CvEventInfo& kEvent, std::vector<LeaderHeadTypes>& aeEligibleLeaders, std::vector<CivilizationTypes>& aeEligibleCivs, LeaderHeadTypes& eOutLeader, CivilizationTypes& eOutCiv)
-	{
-		bool const bHasSpecificLeader = (kEvent.getSummonLeader() != NO_LEADER);
-		bool const bHasSpecificCiv = (kEvent.getSummonCivilization() != NO_CIVILIZATION);
-		bool const bHasLeaderArray = (kEvent.getSummonLeaderWeightArray() != NULL);
-		bool const bHasCivArray = (kEvent.getSummonCivilizationWeightArray() != NULL);
-		/*
-		 * Nothing to resolve.
-		 */
-		if (!bHasSpecificLeader &&
-			!bHasSpecificCiv &&
-			!bHasLeaderArray &&
-			!bHasCivArray)
-		{
-			return false;
-		}
-		/*
-		 * ============================================================
-		 * STEP 1: Resolve explicitly specified values.
-		 * ============================================================
-		 */
-		// XANA: 10-30-2026 Validate explicit summon IDs against unused pools (ChatGPT)
-		if (bHasSpecificLeader &&
-			std::find(aeEligibleLeaders.begin(), aeEligibleLeaders.end(),
-				(LeaderHeadTypes)kEvent.getSummonLeader()) == aeEligibleLeaders.end())
-			return false;
-		if (bHasSpecificCiv &&
-			std::find(aeEligibleCivs.begin(), aeEligibleCivs.end(),
-				(CivilizationTypes)kEvent.getSummonCivilization()) == aeEligibleCivs.end())
-			return false;
-		// XANA: 10-30-2026 Validate explicit summon IDs against unused pools (ChatGPT)
-		if (bHasSpecificLeader)
-		{
-			eOutLeader = (LeaderHeadTypes)kEvent.getSummonLeader();
-		}
-		if (bHasSpecificCiv)
-		{
-			eOutCiv = (CivilizationTypes)kEvent.getSummonCivilization();
-		}
-		// Explicit pairs take precedence over weighted arrays and need no draw.
-		if (bHasSpecificLeader && bHasSpecificCiv)
-			return true;
-		/*
-		 * ============================================================
-		 * STEP 2: If we have a specific value on one side, resolve
-		 * the other side around it.
-		 * ============================================================
-		 */
-		if (eOutLeader != NO_LEADER &&
-			eOutCiv == NO_CIVILIZATION)
-		{
-			/*
-			 * Specific leader + civ array.
-			 */
-			if (bHasCivArray)
-			{
-				eOutCiv = selectCompatibleCivForSummonLeader(eOutLeader, &kEvent, aeEligibleCivs);
-			}
-			/*
-			 * If the civ filter couldn't produce anything, fall back
-			 * to any compatible civilization.
-			 */
-			if (eOutCiv == NO_CIVILIZATION)
-			{
-				eOutCiv = selectCompatibleCivForSummonLeader(eOutLeader, NULL, aeEligibleCivs);
-			}
+// Run with python3 tests/summon-resolver/check.py.
+// Every case exercises the same resolver in eligibility and execution modes.
+// The alive-player iterator also sees the barbarian leader.
+enum { ALIVE, CIV_ALIVE };
+#define TEST_PLAYER_ITER
+#include "summon_fixture.h"
 
-			return (eOutCiv != NO_CIVILIZATION);
-		}
-		if (eOutCiv != NO_CIVILIZATION &&
-			eOutLeader == NO_LEADER)
-		{
-			/*
-			 * Specific civ + leader array.
-			 */
-			if (bHasLeaderArray)
-			{
-				eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, &kEvent, aeEligibleLeaders);
-			}
-			/*
-			 * Fall back to any compatible leader.
-			 */
-			if (eOutLeader == NO_LEADER)
-			{
-				eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, NULL, aeEligibleLeaders);
-			}
-			return (eOutLeader != NO_LEADER);
-		}
-		/*
-		 * ============================================================
-		 * STEP 3: Neither side is currently resolved.
-		 *
-		 * Try the leader side first if it exists.
-		 * ============================================================
-		 */
-		if (bHasLeaderArray)
-		{
-			eOutLeader = selectWeightedSummonLeader(kEvent, aeEligibleLeaders);
-			if (eOutLeader != NO_LEADER)
-			{
-				/*
-				 * We successfully found a leader. Now find a compatible
-				 * civilization, respecting the event's civ filter.
-				 */
-				if (bHasCivArray)
-				{
-					eOutCiv = selectCompatibleCivForSummonLeader(eOutLeader, &kEvent, aeEligibleCivs);
-				}
-				/*
-				 * If the civ filter produced nothing, any compatible
-				 * civ is acceptable.
-				 */
-				if (eOutCiv == NO_CIVILIZATION)
-				{
-					eOutCiv = selectCompatibleCivForSummonLeader(eOutLeader, NULL, aeEligibleCivs);
-				}
-				if (eOutCiv != NO_CIVILIZATION)
-				{
-					return true;
-				}
-				/*
-				 * Important:
-				 *
-				 * We found a leader, but couldn't build a valid pair
-				 * around it. Don't immediately return false. We can
-				 * still try the civilization side below.
-				 */
-				eOutLeader = NO_LEADER;
-			}
-		}
-		/*
-		 * ============================================================
-		 * STEP 4: Try the civilization side if the leader-first path
-		 * failed.
-		 * ============================================================
-		 */
-		if (bHasCivArray)
-		{
-			eOutCiv = selectWeightedSummonCiv(kEvent, aeEligibleCivs);
-			if (eOutCiv != NO_CIVILIZATION)
-			{
-				/*
-				 * Prefer leaders allowed by the event's leader filter.
-				 */
-				if (bHasLeaderArray)
-				{
-					eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, &kEvent, aeEligibleLeaders);
-				}
-				/*
-				 * Fall back to any compatible leader.
-				 */
-				if (eOutLeader == NO_LEADER)
-				{
-					eOutLeader = selectCompatibleLeaderForSummonCiv(eOutCiv, NULL, aeEligibleLeaders);
-				}
-				if (eOutLeader != NO_LEADER)
-				{
-					return true;
-				}
-			}
-		}
-		/*
-		 * No valid leader/civ pair could be constructed.
-		 */
-		eOutLeader = NO_LEADER;
-		eOutCiv = NO_CIVILIZATION;
-		return false;
-	}
-	
-int main() {
- int ids[]={-1,0,1,2,99};int count=0,explicitPairs=0,rejected=0;
- for(int lm=0;lm<8;++lm)for(int cm=0;cm<8;++cm)for(int li=0;li<5;++li)for(int ci=0;ci<5;++ci)for(int flags=0;flags<4;++flags) {
-  std::vector<int> leaders,civs;
-  for(int i=0;i<3;++i){if(lm&(1<<i))leaders.push_back(i);if(cm&(1<<i))civs.push_back(i);}
-  CvEventInfo e={ids[li],ids[ci],(flags&1)!=0,(flags&2)!=0,1};
-  bool hasL=e.leader!=-1,hasC=e.civ!=-1;
-  bool eligibleL=!hasL||std::find(leaders.begin(),leaders.end(),e.leader)!=leaders.end();
-  bool eligibleC=!hasC||std::find(civs.begin(),civs.end(),e.civ)!=civs.end();
-  int l=-1,c=-1;calls=0;
-  bool ok=resolveSummonLeaderAndCiv(e,leaders,civs,l,c);
-  bool expected=false;
-  if(eligibleL&&eligibleC) {
-   if(hasL&&hasC)expected=true;
-   else if(hasL)expected=!civs.empty();
-   else if(hasC)expected=!leaders.empty();
-   else expected=(flags!=0)&&!leaders.empty()&&!civs.empty();
-  }
-  assert(ok==expected);
-  if(!eligibleL||!eligibleC){assert(calls==0);++rejected;}
-  if(eligibleL&&eligibleC&&hasL&&hasC) {
-   assert(l==e.leader&&c==e.civ);assert(calls==0);++explicitPairs;
-  }
-  if(ok){
-   assert(std::find(leaders.begin(),leaders.end(),l)!=leaders.end());
-   assert(std::find(civs.begin(),civs.end(),c)!=civs.end());
-   if(hasL)assert(l==e.leader);
-   if(hasC)assert(c==e.civ);
-  }
-  // Final array-search failure clears partial outputs.
-  if(eligibleL&&eligibleC&&!hasL&&!hasC&&flags!=0&&!ok){assert(l==-1&&c==-1);}
-  ++count;
- }
- // Focused regressions with observable selector counts and stale output state.
- {
-  std::vector<int> leaders(1,0),civs(1,0);
-  CvEventInfo pair={0,0,false,false,1};int l=-1,c=-1;calls=0;
-  assert(resolveSummonLeaderAndCiv(pair,leaders,civs,l,c));
-  assert(l==0&&c==0&&calls==0);
-  CvEventInfo unavailable={1,-1,false,false,1};l=-1;c=-1;calls=0;
-  assert(!resolveSummonLeaderAndCiv(unavailable,leaders,civs,l,c));assert(calls==0);
-  CvEventInfo failed={-1,-1,true,false,1};leaders.clear();l=77;c=88;calls=0;
-  assert(!resolveSummonLeaderAndCiv(failed,leaders,civs,l,c));assert(l==-1&&c==-1);
- }
- std::cout<<count<<" resolver configurations passed; "<<explicitPairs<<" explicit pairs, "<<rejected<<" ineligible-ID rejections\n";
+typedef std::vector<LeaderHeadTypes> Leaders;
+typedef std::vector<CivilizationTypes> Civs;
+
+void check(const CvEventInfo& event, const Leaders& leaders, const Civs& civs,
+           bool expected, int expectedLeader = -1, int expectedCiv = -1,
+           int firstRoll = 0, int secondRoll = 0)
+{
+    resetRolls(firstRoll, secondRoll);
+    LeaderHeadTypes leader = L2;
+    CivilizationTypes civ = C2;
+    for (int query = 0; query < 3; ++query)
+    {
+        assert(resolveSummonLeaderAndCiv(event, leaders, civs, leader, civ, false) == expected);
+        assert(calls == 0);
+        assert(leader == NO_LEADER && civ == NO_CIVILIZATION);
+    }
+    leader = L2;
+    civ = C2;
+    assert(resolveSummonLeaderAndCiv(event, leaders, civs, leader, civ, true) == expected);
+    if (!expected)
+    {
+        assert(calls == 0);
+        assert(leader == NO_LEADER && civ == NO_CIVILIZATION);
+        return;
+    }
+    assert(std::find(leaders.begin(), leaders.end(), leader) != leaders.end());
+    assert(std::find(civs.begin(), civs.end(), civ) != civs.end());
+    assert(GC.game.any || GC.getInfo(civ).isLeaders(leader));
+    if (expectedLeader >= 0)
+        assert(leader == expectedLeader);
+    if (expectedCiv >= 0)
+        assert(civ == expectedCiv);
+    if (event.leader != NO_LEADER)
+        assert(leader == event.leader);
+    if (event.civ != NO_CIVILIZATION)
+        assert(civ == event.civ);
+    if (event.leader != NO_LEADER && event.civ != NO_CIVILIZATION)
+        assert(calls == 0);
+    else
+        assert(calls <= 2);
+}
+
+void checkCandidatePool()
+{
+    Leaders leaders(1, L0);
+    Civs civs(1, C0);
+    GC.civs[0].playable = GC.civs[0].aiPlayable = true; // occupied
+    GC.civs[1].playable = true; // humans only
+    GC.civs[2].aiPlayable = true; // nonplayable
+    buildEligibleSummonCandidates(leaders, civs);
+    assert(leaders.size() == 1 && leaders[0] == L1);
+    assert(civs.empty());
+    GC.civs[1].aiPlayable = true;
+    buildEligibleSummonCandidates(leaders, civs);
+    assert(leaders.size() == 1 && leaders[0] == L1);
+    assert(civs.size() == 1 && civs[0] == C1);
+}
+
+void exhaustive()
+{
+    for (int c = 0; c < 3; ++c)
+        for (int l = 0; l < 3; ++l)
+            GC.civs[c].leaders[l] = true;
+    const int ids[] = {-1, 0, 1, 2, 99};
+    int count = 0, explicitPairs = 0, rejected = 0;
+    for (int lm = 0; lm < 8; ++lm)
+    for (int cm = 0; cm < 8; ++cm)
+    {
+        Leaders leaders;
+        Civs civs;
+        for (int i = 0; i < 3; ++i)
+        {
+            if (lm & (1 << i))
+                leaders.push_back(static_cast<LeaderHeadTypes>(i));
+            if (cm & (1 << i))
+                civs.push_back(static_cast<CivilizationTypes>(i));
+        }
+        for (int li = 0; li < 5; ++li)
+        for (int ci = 0; ci < 5; ++ci)
+        for (int flags = 0; flags < 4; ++flags)
+        {
+            CvEventInfo event;
+            event.leader = ids[li];
+            event.civ = ids[ci];
+            event.hasLeaders = (flags & 1) != 0;
+            event.hasCivs = (flags & 2) != 0;
+            bool hasL = event.leader != NO_LEADER, hasC = event.civ != NO_CIVILIZATION;
+            bool unavailable = (hasL && std::find(leaders.begin(), leaders.end(), event.leader) == leaders.end())
+                || (hasC && std::find(civs.begin(), civs.end(), event.civ) == civs.end());
+            bool expected = !unavailable && (hasL || hasC || flags != 0)
+                    && !leaders.empty() && !civs.empty();
+            check(event, leaders, civs, expected);
+            if (unavailable)
+                ++rejected;
+            if (expected && hasL && hasC)
+                ++explicitPairs;
+            ++count;
+        }
+    }
+    assert(count == 6400 && rejected == 4800 && explicitPairs == 576);
+    std::cout << count << " configurations, " << explicitPairs << " explicit pairs, "
+              << rejected << " unavailable ID rejections passed\n";
+}
+
+void focused()
+{
+    Leaders leaders;
+    Civs civs;
+    for (int i = 0; i < 3; ++i)
+    {
+        leaders.push_back(static_cast<LeaderHeadTypes>(i));
+        civs.push_back(static_cast<CivilizationTypes>(i));
+        for (int j = 0; j < 3; ++j)
+            GC.civs[i].leaders[j] = (i == j && i != 2);
+    }
+
+    // Explicit pairs override arrays but still require compatibility and availability.
+    CvEventInfo e;
+    e.leader = L1;
+    e.civ = C0;
+    e.hasLeaders = e.hasCivs = true;
+    e.lw[0] = e.cw[0] = INT_MAX;
+    check(e, leaders, civs, false);
+    GC.game.any = true;
+    check(e, leaders, civs, true, L1, C0);
+    check(e, Leaders(1, L0), civs, false);
+    GC.game.any = false;
+
+    // Ignore a primary candidate with no compatible counterpart, even at high weight.
+    e = CvEventInfo();
+    e.hasLeaders = true;
+    e.lw[0] = 2;
+    e.lw[1] = 3;
+    e.lw[2] = 500;
+    for (int r = 0; r < 5; ++r)
+    {
+        check(e, leaders, civs, true, r < 2 ? L0 : L1, r < 2 ? C0 : C1, r);
+        assert(bounds[0] == 5);
+    }
+    check(e, leaders, Civs(1, C2), false);
+    e.hasCivs = true;
+    e.cw[0] = 0;
+    e.cw[1] = 3;
+    // A successful leader choice may fall back to a compatible unweighted civilization.
+    check(e, leaders, civs, true, L0, C0);
+    // No viable positively weighted leader. The civilization side can still resolve.
+    e.lw[0] = e.lw[1] = 0;
+    check(e, leaders, civs, true, L1, C1);
+
+    // Positive opposite-side filters take precedence over uniform fallback.
+    GC.game.any = true;
+    e = CvEventInfo();
+    e.leader = L1;
+    e.hasCivs = true;
+    e.cw[0] = -2;
+    e.cw[1] = 0;
+    e.cw[2] = 3;
+    check(e, leaders, civs, true, L1, C2);
+    e.cw[2] = 0;
+    check(e, leaders, civs, true, L1, C1, 1);
+    e = CvEventInfo();
+    e.civ = C1;
+    e.hasLeaders = true;
+    e.lw[0] = 0;
+    e.lw[1] = 0;
+    e.lw[2] = 3;
+    check(e, leaders, civs, true, L2, C1);
+    e.lw[2] = 0;
+    check(e, leaders, civs, true, L1, C1, 1);
+
+    // An unsupported sum cannot silently turn into a uniform choice or side switch.
+    e.lw[0] = 65535;
+    e.lw[1] = 1;
+    check(e, leaders, civs, false);
+    e.civ = NO_CIVILIZATION;
+    e.hasCivs = true;
+    check(e, leaders, civs, false);
+    e.leader = L0;
+    e.cw[0] = 1;
+    e.cw[1] = INT_MAX;
+    check(e, leaders, civs, false);
+    e.leader = NO_LEADER;
+    e.hasLeaders = false;
+    check(e, leaders, civs, false);
+    std::cout << "Compatibility, preference, fallback, overflow and zero-RNG eligibility passed\n";
+}
+
+int main()
+{
+    checkCandidatePool();
+    exhaustive();
+    focused();
 }
