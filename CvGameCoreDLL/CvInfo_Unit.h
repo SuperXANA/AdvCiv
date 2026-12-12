@@ -301,6 +301,9 @@ public: /*  All const functions are exposed to Python except some related to art
 	bool getFeatureNative(int i) const;
 	bool getFreePromotions(int i) const;
 	bool isAnyFreePromotions() const { return (m_pbFreePromotions != NULL); } // advc.003t
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
+	bool isHero() const { return ((getSpecialUnitType() != NO_SPECIALUNIT) ? GC.getInfo(getSpecialUnitType()).isHero() : false); }
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
 	int getLeaderPromotion() const;
 	int getLeaderExperience() const;
 
@@ -561,6 +564,9 @@ public:
 
 	bool isValid() const;
 	bool isCityLoad() const;
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
+	bool isHero() const { return m_bHeroicUnit; }
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
 
 	bool isCarrierUnitAIType(int i) const; // Exposed to Python
 	int getProductionTraits(int i) const; // Exposed to Python
@@ -570,6 +576,9 @@ public:
 protected:
 	bool m_bValid;
 	bool m_bCityLoad;
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
+	bool m_bHeroicUnit;
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
 
 	bool* m_pbCarrierUnitAITypes;
 	int* m_piProductionTraits;

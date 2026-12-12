@@ -1714,7 +1714,10 @@ CvSpecialUnitInfo::CvSpecialUnitInfo() :
 m_bValid(false),
 m_bCityLoad(false),
 m_pbCarrierUnitAITypes(NULL),
-m_piProductionTraits(NULL)
+m_piProductionTraits(NULL),
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
+m_bHeroicUnit(false)
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
 {}
 
 CvSpecialUnitInfo::~CvSpecialUnitInfo()
@@ -1754,6 +1757,9 @@ bool CvSpecialUnitInfo::read(CvXMLLoadUtility* pXML)
 
 	pXML->GetChildXmlValByName(&m_bValid, "bValid");
 	pXML->GetChildXmlValByName(&m_bCityLoad, "bCityLoad");
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
+	pXML->GetChildXmlValByName(&m_bHeroicUnit, "bHeroicUnit");
+// XANA: 08-26-2025 RPG Unit Equipment for AdvancedCiv
 	pXML->SetVariableListTagPair(&m_pbCarrierUnitAITypes, "CarrierUnitAITypes", NUM_UNITAI_TYPES);
 	pXML->SetVariableListTagPair(&m_piProductionTraits, "ProductionTraits", GC.getNumTraitInfos());
 	return true;
