@@ -12,6 +12,10 @@ class CvCityAI;
 class CvUnitAI;
 class CvSelectionGroupAI;
 class UWAICity; // advc.104d
+// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+class CvAIVectorMemory;
+struct DiplomacyProfile;
+// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 /*	<advc.003u> Overwrite definition in CvPlayer.h (should perhaps instead define a
 	new macro "PLAYERAI" - a lot of call locations to change though ...) */
@@ -732,6 +736,50 @@ public:
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	CvAIVectorMemory& memory() { return *m_pMemory; }
 	CvAIVectorMemory const& memory() const { return *m_pMemory; }
+	/*	0: The realism system is off.
+		1: Shadow mode - events get remembered and feelings updated, but
+		   no AI decision is affected.
+		2: Fully active (default).
+		Set through REALISM_DIPLO_MODE in GlobalDefines (optional). */
+	static int AI_getRealismMode();
+	// Sets up our memory if that hasn't happened yet
+	void AI_initMemory();
+	// Do we keep track of memories and feelings about ePlayer?
+	bool AI_isRealismRelevant(PlayerTypes ePlayer) const;
+	/*	Takes a snapshot of how things stand between us and ePlayer:
+		NUM_MEMORY_FEATURE_TYPES numbers between -1 and 1. */
+	void AI_observe(PlayerTypes ePlayer, std::vector<scaled>& arObservations) const;
+	/*	Something that eSubject did has come to our attention.
+		rBaseWeight says how good (positive) or bad (negative) that is for us
+		before taking into account the state of the game; on a scale from
+		-REALISM_SCALE to REALISM_SCALE. iHalfLife: see GameStateMemory. */
+	void AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eContext,
+			scaled rBaseWeight, int iHalfLife);
+	// The context that our current situation with ePlayer puts any talks in
+	DiploSceneTypes AI_getDiploScene(PlayerTypes ePlayer) const;
+	/*	The four ways in which we relate to ePlayer; cf. DiplomacyProfile.
+		Values range from -REALISM_SCALE to REALISM_SCALE. */
+	// Short-term bond: our (true) attitude on a finer scale
+	int AI_getRapportValue(PlayerTypes ePlayer) const;
+	RapportTypes AI_getRapport(PlayerTypes ePlayer) const;
+	// Long-term bond
+	int AI_getAmityValue(PlayerTypes ePlayer) const;
+	AmityTypes AI_getAmity(PlayerTypes ePlayer) const;
+	int AI_getTrustValue(PlayerTypes ePlayer) const;
+	int AI_getTrustTarget(PlayerTypes ePlayer) const;
+	TrustLevelTypes AI_getTrustLevel(PlayerTypes ePlayer) const;
+	EmotionTypes AI_getEmotion(PlayerTypes ePlayer) const;
+	EmotionIntensityTypes AI_getEmotionIntensity(PlayerTypes ePlayer) const;
+	// What our memory says about situations like the current one
+	int AI_getFeeling(PlayerTypes ePlayer) const;
+	/*	The hidden channel: Amity, trust, feeling and emotion combined.
+		Doesn't show in the attitude breakdown. */
+	int AI_getDisposition(PlayerTypes ePlayer) const;
+	// -1, 0 or 1: by how many attitude levels our disposition tips our decisions
+	int AI_getAttitudeShift(PlayerTypes ePlayer) const;
+	/*	For decisions that should take the disposition into account:
+		the attitude that we act upon as opposed to the one that we show. */
+	AttitudeTypes AI_getEffectiveAttitude(PlayerTypes ePlayer, bool bForced = true) const;
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	// <advc.104h>
 	// Returns true if peace deal implemented (or offered to human)
@@ -895,9 +943,28 @@ protected:
 	// XANA: 11-15-2025 Reputation System for Advanced Civ
 	int AI_reputationAttitudeChange(PlayerTypes eOther, ReputationTypes eReputation, IdeologicMarker eMarker,
 			int iCounter, int iDivisor, int iLimit, int iGameTurn) const;
-	void updateSubReputationScores(PlayerTypes ePlayer, ReputationTypes eReputation, int iGameTurn);
+	void AI_updateSubReputationScores(PlayerTypes ePlayer, ReputationTypes eReputation, int iGameTurn);
 	void AI_updateLinkedReputationValues(PlayerTypes eOtherPlayer, MemoryTypes eDecisionMemory, int iGameTurn);
 	// XANA: 11-15-2025 Reputation System for Advanced Civ
+	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+	// Once per turn: records changed conditions as events, updates feelings.
+	void AI_updateDiploProfiles();
+	// Called whenever a memory count goes up
+	void AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes eMemoryType, int iChange);
+	void AI_stirEmotion(DiplomacyProfile& kProfile, int iOutcome,
+			std::vector<scaled> const& arObservations) const;
+	void AI_updateDisposition(PlayerTypes ePlayer, DiplomacyProfile& kProfile) const;
+	// The snapshot taken at the start of our turn or, failing that, a fresh one
+	void AI_getSnapshot(PlayerTypes ePlayer, std::vector<scaled>& arObservations) const;
+	// On/off conditions whose changes we record as events
+	uint AI_diploStateFlags(PlayerTypes ePlayer) const;
+	int AI_memoryHalfLife(MemoryTypes eMemory) const;
+	// Number of turns that it takes our trust to cover the distance to its target
+	int AI_trustInertia() const;
+	static AIMemoryContextTypes AI_getMemoryContext(MemoryTypes eMemory);
+	// NULL if we don't keep track of our relationship with ePlayer
+	DiplomacyProfile const* AI_profile(PlayerTypes ePlayer) const;
+	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	// advc.130r: Are they at war with a partner of ours?
 	bool AI_atWarWithPartner(TeamTypes eOtherTeam,
 			/*  advc.130h: If CheckPartnerAttacked==true, then only partners with
