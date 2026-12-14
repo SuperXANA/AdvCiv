@@ -216,3 +216,26 @@ void CvMessageControl::sendCivLeaderSetup(CvInitCore const& kInitCore)
 {
 	gDLL->sendMessageData(new CvNetCivLeaderSetup(getActivePlayer(), &kInitCore));
 }
+// XANA: 12-14-2026 SQL command net message (Claude)
+/*	Call this from code that runs on one machine only (widgets, popups,
+	Python screens). The active player is the player at this machine, so the
+	message says who caused the write.
+	Do not call this from code that every machine runs by itself (doTurn,
+	AI, combat, events, CvMessageData::Execute): there, every machine with a
+	player at it would send its own copy, and every database would receive
+	the write once per copy. Such code calls CvSQLCommand::execute directly. */
+bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)
+{
+	if (!isActive())
+		return false;
+	// Checked here so that a programming error is caught on the sender's side
+	if (!kCommand.isNetworkCommand())
+	{
+		FErrorMsg("Not sending an invalid or local-only SQL command");
+		return false;
+	}
+	// As everywhere in this file, the message object is left to the EXE
+	gDLL->sendMessageData(new CvNetSQLCommand(getActivePlayer(), kCommand));
+	return true;
+}
+// XANA: 12-14-2026 SQL command net message (Claude)

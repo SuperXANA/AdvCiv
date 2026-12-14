@@ -6,7 +6,11 @@
 #include <fstream>
 
 CvDatabaseManager::CvDatabaseManager() : m_sqlite(NULL), m_bDoCache(false), m_bSqlLoaded(false), m_bActive(false), m_iTransactionGeneration(0), m_bTransactionOpen(false)
-{}
+{
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	resetCommandDigest();
+	// XANA: 12-14-2026 SQL command net message (Claude)
+}
 
 CvDatabaseManager::~CvDatabaseManager()
 {
@@ -134,6 +138,13 @@ bool CvDatabaseManager::init()
 
 bool CvDatabaseManager::uninit()
 {
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	/*	CvGame resets the database whenever a game is started or loaded, so
+		the digest starts over there. Machines that start or load together
+		start over together; a player who joins a running game loads alone
+		and starts at zero while the others do not (docs/SQLiteNetMessage.md). */
+	resetCommandDigest();
+	// XANA: 12-14-2026 SQL command net message (Claude)
 	++m_iTransactionGeneration;
 	m_bTransactionOpen = false;
 	m_bDoCache = false;
@@ -145,6 +156,23 @@ bool CvDatabaseManager::uninit()
 	// Outstanding borrowed statements can return safely, then close can retry.
 	return m_sqlite == NULL;
 }
+
+// XANA: 12-14-2026 SQL command net message (Claude)
+void CvDatabaseManager::resetCommandDigest()
+{
+	m_iCommandsExecuted = 0;
+	m_uiCommandDigest = 2166136261u; // FNV-1a offset basis
+}
+
+/*	Called by CvSQLCommand::execute, also when the write has failed.
+	uiDigest is the current digest with the command already folded in
+	(CvSQLCommand::hash); the outcome is added here. */
+void CvDatabaseManager::noteCommandExecuted(unsigned int uiDigest, bool bSuccess)
+{
+	m_iCommandsExecuted++;
+	m_uiCommandDigest = (uiDigest ^ (bSuccess ? 1u : 0u)) * 16777619u;
+}
+// XANA: 12-14-2026 SQL command net message (Claude)
 
 sqlite3_stmt* CvDatabaseManager::prepareStatementFromCache(const CvString& szKey, const CvString& szSQL)
 {

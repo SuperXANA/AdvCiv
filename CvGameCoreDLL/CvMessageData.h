@@ -1,6 +1,8 @@
 #ifndef CV_MESSAGE_DATA
 #define CV_MESSAGE_DATA
 
+#include "CvSQLCommand.h" // XANA: 12-14-2026 SQL command net message (Claude)
+
 class FDataStreamBase;
 
 class CvMessageData
@@ -455,5 +457,26 @@ private:
 	ArrayEnumMap<PlayerTypes,bool> m_abCivChosenRandomly;
 	ArrayEnumMap<PlayerTypes,bool> m_abLeaderChosenRandomly;
 };
+
+// XANA: 12-14-2026 SQL command net message (Claude)
+/*	Carries one database write from the machine of the player who caused it
+	to every machine in the game. What travels is the CvSQLCommand: an opcode
+	and the parameter values. No SQL text is sent.
+	Sent by CvMessageControl::sendSQLCommand; see CvSQLCommand.h for when to
+	send and when to execute directly. */
+class CvNetSQLCommand : public CvMessageData
+{
+public:
+	CvNetSQLCommand(PlayerTypes ePlayer = NO_PLAYER);
+	CvNetSQLCommand(PlayerTypes ePlayer, CvSQLCommand const& kCommand);
+	virtual void Debug(char* szAddendum);
+	virtual void Execute();
+	virtual void PutInBuffer(FDataStreamBase* pStream);
+	virtual void SetFromBuffer(FDataStreamBase* pStream);
+private:
+	PlayerTypes m_ePlayer;
+	CvSQLCommand m_kCommand;
+};
+// XANA: 12-14-2026 SQL command net message (Claude)
 
 #endif

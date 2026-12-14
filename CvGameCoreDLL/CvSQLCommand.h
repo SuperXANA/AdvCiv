@@ -1,0 +1,150 @@
+#pragma once
+
+#ifndef CV_SQL_COMMAND_H
+#define CV_SQL_COMMAND_H
+
+// XANA: 12-14-2026 SQL command opcodes for synchronized database writes (Claude)
+/*	A CvSQLCommand is one database write, described WITHOUT any SQL text:
+	an opcode (SQLCommandTypes) and the values of its named parameters.
+
+	The opcode is an index into a table in CvSQLCommand.cpp. Each row of that
+	table holds the statement-cache key, the SQL text and the parameters that
+	the statement expects. Every machine has the same DLL and therefore the
+	same table, so "opcode 0 with values (2, 47, 131, 'text')" means exactly
+	the same INSERT on every machine. Neither the SQL nor the cache key ever
+	has to be sent anywhere.
+
+	There are two ways to run a command, and choosing the right one is the
+	whole trick to keeping the players' databases identical:
+
+	1.	kCommand.execute()
+		For code that ALREADY runs on every machine at the same point of the
+		game: turn processing, combat, events, AI, and the Execute function of
+		any net message. No message is sent; every machine performs the write
+		on its own.
+
+	2.	CvMessageControl::getInstance().sendSQLCommand(kCommand)
+		For code that runs on ONE machine only, i.e. anything started by a
+		player's mouse or keyboard (widgets, popups, Python screens). The
+		command travels in a CvNetSQLCommand (CvMessageData.h). The EXE hands
+		that message to every machine, the sender's included, and
+		CvNetSQLCommand::Execute then calls execute() there.
+
+	Calling execute() from UI code writes on one machine only. Calling
+	sendSQLCommand from simulation code makes every machine that has a player
+	at it send its own copy of the message, so that every database receives
+	the write once per copy instead of once.
+	See docs/SQLiteNetMessage.md. */
+
+class FDataStreamBase;
+
+/*	Append new commands just before NUM_SQLCOMMAND_TYPES and add the matching
+	row at the same position of the table in CvSQLCommand.cpp. All players in
+	a network game run the same DLL, so the numbers only have to agree within
+	one build. */
+enum SQLCommandTypes
+{
+	NO_SQLCOMMAND = -1,
+	// Example commands. See the table in CvSQLCommand.cpp for the SQL.
+	SQLCOMMAND_LEADER_NOTE_SET,		// from the UI, through CvNetSQLCommand
+	SQLCOMMAND_LEADER_NOTE_CLEAR,	// from the UI, through CvNetSQLCommand
+	SQLCOMMAND_WAR_DECLARED,		// from simulation code; never on the network
+	NUM_SQLCOMMAND_TYPES
+};
+
+/*	Integers and text only. A floating point number can be transmitted
+	exactly, but computing one is where machines disagree; store such values
+	as integers (e.g. the percent or per-mille value that the game uses).
+	Text is limited to 7-bit ASCII for now. The database is opened with
+	sqlite3_open16 and is therefore UTF-16 inside, while SQLiteStatement
+	binds text as UTF-8: SQLite replaces every byte sequence that is not
+	valid UTF-8 (any accented Latin-1 character, for one) when it converts.
+	ASCII is the part that comes back as it went in. */
+enum SQLParamTypes
+{
+	SQLPARAM_INT,
+	SQLPARAM_TEXT,
+	NUM_SQLPARAM_TYPES
+};
+
+/*	Limits of a single command. They bound the size of a net message: the
+	largest command takes 4 + 4 + 8 * 8 + 255 = 327 bytes on the wire, and
+	CvNetSQLCommand puts the sending player (4 bytes) in front of it.
+	The size of the EXE's message buffer is not documented; raise these only
+	after testing a full-size message between two machines. */
+enum
+{
+	MAX_SQLCOMMAND_PARAMS = 8,
+	MAX_SQLCOMMAND_TEXT_LENGTH = 127, // bytes in one text value
+	MAX_SQLCOMMAND_TOTAL_TEXT = 255 // bytes in all text values of one command
+};
+
+struct SQLCommandParamInfo
+{
+	const char* szName; // As written in the SQL, including the colon: ":iLeaderID"
+	SQLParamTypes eType;
+};
+
+struct SQLCommandInfo
+{
+	const char* szKey; // Key of the statement cache in CvDatabaseManager
+	const char* szSQL; // A single statement that uses named parameters only
+	/*	Whether this command may arrive in a net message. False for commands
+		that only simulation code issues, so that a tampered client cannot
+		make the other machines run them. */
+	bool bNetwork;
+	int iNumParams;
+	SQLCommandParamInfo aParams[MAX_SQLCOMMAND_PARAMS];
+};
+
+class CvSQLCommand
+{
+public:
+	CvSQLCommand();
+	explicit CvSQLCommand(SQLCommandTypes eCommand);
+
+	/*	Add the values in the order in which the table lists the parameters
+		of the command. */
+	CvSQLCommand& addInt(int iValue);
+	CvSQLCommand& addText(const CvString& szValue);
+
+	SQLCommandTypes getType() const { return m_eCommand; }
+	int getNumValues() const { return static_cast<int>(m_values.size()); }
+	/*	True if the opcode is known, the number and types of the values are
+		those that the table demands, and every text is ASCII without a NUL
+		and within the size limits. */
+	bool isValid() const;
+	// True if valid and allowed to arrive in a net message
+	bool isNetworkCommand() const;
+
+	/*	Performs the write on this machine's database. Call this only where
+		every machine calls it at the same point of the game (see above).
+		Returns false if the command is invalid, the database is not
+		available or SQLite reports an error. */
+	bool execute() const;
+
+	// Net message serialization. read() leaves an invalid command on bad input.
+	void write(FDataStreamBase* pStream) const;
+	void read(FDataStreamBase* pStream);
+
+	// Folds the opcode and the values into a running FNV-1a hash
+	unsigned int hash(unsigned int uiHash) const;
+
+	// NULL if eCommand is not in the table
+	static const SQLCommandInfo* getInfo(SQLCommandTypes eCommand);
+
+private:
+	struct Value
+	{
+		SQLParamTypes eType;
+		int iValue;
+		CvString szValue;
+	};
+	void invalidate();
+
+	SQLCommandTypes m_eCommand;
+	std::vector<Value> m_values;
+};
+// XANA: 12-14-2026 SQL command opcodes for synchronized database writes (Claude)
+
+#endif // CV_SQL_COMMAND_H

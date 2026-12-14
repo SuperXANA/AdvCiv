@@ -1,0 +1,238 @@
+# SQL commands over the net message system (draft)
+
+XANA: 2026-12-14. A code draft that shows how a SQLite write can be sent
+through `CvMessageData` / `CvMessageControl` so that every player's database
+receives the same write. Production persistence stays disabled
+(`SQL_SCHEMA_VERSION` is still 0), so in a game the new message travels and is
+executed, but nothing is written yet.
+
+## The idea in one paragraph
+
+No SQL text is sent, and no Base64. A write is described by a `CvSQLCommand`:
+an **opcode** (`SQLCommandTypes`) plus the **values** of its named parameters.
+The opcode is an index into a table in `CvSQLCommand.cpp`. A table row holds
+the statement-cache key, the SQL text and the list of named parameters. Every
+player runs the same DLL, hence the same table, so "opcode 0 with values
+2, 47, 131, 'text'" is the same `INSERT` everywhere. On the receiving machine
+the opcode selects key and SQL, a `SQLiteStatement` is taken from the cache in
+`CvDatabaseManager` as usual, and the values are bound by name
+(`:iLeaderID` gets 47).
+
+## Round trip of one message
+
+```
+ Machine A (the player clicks)                       Machine B, C, ...
+ -----------------------------                       -----------------
+ SQLLeaderNoteData().send(eLeader, "text")
+   builds CvSQLCommand(opcode, values)
+ CvMessageControl::sendSQLCommand(kCommand)
+   gDLL->sendMessageData(new CvNetSQLCommand)
+ EXE: CvNetSQLCommand::PutInBuffer  -> bytes ------> EXE receives the bytes
+      (A writes NOTHING here)
+ EXE hands the same bytes back to A as well
+ EXE: CvMessageData::createMessage(type)             same three calls,
+      CvNetSQLCommand::SetFromBuffer                 same order,
+      CvNetSQLCommand::Execute                       on every machine
+        CvSQLCommand::execute
+          table row -> SQLiteStatement(key, SQL)
+          bind values by name, exec
+```
+
+The sender does not write when it sends. It waits for its own message and
+writes in `Execute`, like everyone else. That is why nobody writes twice, and
+it is how the stock messages work: `CvNetPushOrder`, for example, changes the
+build queue only in its `Execute`.
+
+## Which code does what
+
+| Piece | File | Role |
+|---|---|---|
+| `SQLCommandTypes`, `CvSQLCommand` | `CvSQLCommand.h/.cpp` | Opcodes, the command table, validation, execution, wire format |
+| `GAMEMESSAGE_SQL_COMMAND` | `CvEnums.h` | Message type id, appended at the end of the enum as AdvCiv did for its own messages |
+| `CvNetSQLCommand` | `CvMessageData.h/.cpp` | The message: sender + command. `createMessage` knows the new id |
+| `sendSQLCommand` | `CvMessageControl.h/.cpp` | The only place that sends the message |
+| `SQLLeaderNoteData`, `SQLWarHistoryData` | `CvSQLStructs.h/.cpp` | Example structs: one sends, one writes directly |
+| `sendSQLLeaderNote`, `sendSQLLeaderNoteClear` | `CyMessageControl*` | Example entry points for Python screens |
+| `getNumCommandsExecuted`, `getCommandDigest` | `CvDatabaseManager.h/.cpp` | Counter and running hash of the executed commands |
+
+## The rule that keeps the databases identical
+
+Ask of every write: **does this line of code run on one machine or on all?**
+
+- **All machines** (turn processing, AI, combat, events, the `Execute` of any
+  net message): call `kCommand.execute()`. Every machine does the write by
+  itself. Example: `SQLWarHistoryData::record`.
+- **One machine** (anything that starts with a player's mouse or keyboard:
+  widgets, popups, Python screens): call
+  `CvMessageControl::getInstance().sendSQLCommand(kCommand)`. Example:
+  `SQLLeaderNoteData::send`.
+
+Getting it wrong, both ways:
+
+- `execute()` from UI code writes on that one machine only.
+- `sendSQLCommand` from code that all machines run makes every machine with
+  a player at it send its own copy, so each database gets the row once per
+  copy. (A command that the table does not offer to the network is refused
+  outright.) AdvCiv's own
+  `CvNetFPTest` is sent from every machine (`CvGame::updateTestEndTurn`) and
+  has to guard against the copies with a done-flag in the receiving function
+  (`CvGame::doFPCheck`).
+
+Most of what the design notes plan to record (who attacked whom, events,
+AI memory) comes from code that all machines run. Those writes need no
+message at all. The message is for the smaller group of writes that begin
+with one player's input.
+
+Reading needs no message either. But a result that game rules or the AI use
+must be read in code that all machines run, and a query that can return
+several rows needs an `ORDER BY`.
+
+## Adding a command
+
+1. Add an enumerator to `SQLCommandTypes`, just before
+   `NUM_SQLCOMMAND_TYPES`.
+2. Add the row at the same position of the table in `CvSQLCommand.cpp`: cache
+   key, one SQL statement with named parameters, whether it may arrive over
+   the network, and the parameters with their types. A missing row does not
+   compile.
+3. Add a function to a struct in `CvSQLStructs` that builds the command and
+   either sends or executes it (see the rule above).
+4. Add the tables to `tests/fixtures/sqlite/net_command_example.sql` and run
+   `python3 tests/test_sqlite_net_command.py`. The test prepares every row
+   of the table against the fixture and compares the parameter names.
+
+Values are integers and text. Text is limited to 127 bytes per value and 255
+per command (`MAX_SQLCOMMAND_*`); the size of the EXE's message buffer is not
+documented, so the limits are deliberately small. The largest message is
+331 bytes: 327 for the command and 4 for the sending player.
+
+Text must be 7-bit ASCII for now; anything else is refused on the sender's
+side (`sendSQLCommand` returns false). See "Text and the database encoding"
+below for the reason and for two ways to lift the limit.
+
+## What the draft checks on receipt
+
+Data from another machine is not trusted. `CvSQLCommand::read` bounds every
+count and length before using it. `CvNetSQLCommand::Execute` then runs the
+command only if the opcode exists, the number and types of the values are
+those of the table row, every text is ASCII and within the size limits, and
+the row is marked as a network command. `SQLCOMMAND_WAR_DECLARED` is not, so a modified
+client cannot make the other machines record wars. Because only opcodes
+travel, a client cannot make the others run SQL of its own choosing
+(`ATTACH`, `DROP`, a `PRAGMA`). The player id in the message is stated by the
+sender, as in every Civ4 message; it is range-checked but not proof of who
+sent it.
+
+## What this does not solve
+
+These are the reasons why production stays disabled. The message keeps the
+*writes of a session* identical. It cannot make databases identical that
+started out different.
+
+- **Each machine has its own file with its own past.**
+  `CvDatabaseManager::getLocationForFile` opens
+  `My Games\<mod>\CvGameDatabase[-MP_<game name>].sqlite` on each machine,
+  and the file outlives the game. Rows from earlier games differ between
+  players. Anything the game reads must come from tables that are known to be
+  equal on all machines: emptied at game start, or filled from one authority
+  (for example the host sending its rows as commands).
+- **The database is not in the savegame.** Reloading an older save leaves
+  later rows in the file. A player who joins a running game, and the next
+  player in a PBEM game, get the game from a savegame and none of the rows.
+- **`sqlite3_serialize` is not available.** The bundled SQLite is 3.7.5; that
+  function arrived in 3.23. The backup API (`sqlite3_backup_init`, in
+  `sqlite/sqlite3.h`) can copy the database to a file whose bytes are then
+  written to the savegame stream; writing the rows of the synchronized tables
+  in a fixed order is the other option.
+- **A machine can be without a database.** `DB.isValid()` is local. If
+  opening the file fails on one machine, that machine executes nothing.
+- **Two game instances on one PC share the file.** Testing multiplayer with
+  two instances and the same game name makes both processes write every row
+  into the same database.
+- **Game identity and authority are undecided.** See "Multiplayer and
+  migration gates" in `docs/SQLitePersistencePrototype.md`.
+
+### Text and the database encoding
+
+This concerns every text bind of the wrappers, not only commands.
+`SQLiteConnection::open` uses `sqlite3_open16`, and a database created that
+way stores text as UTF-16. `SQLiteStatement` binds and reads text as UTF-8.
+SQLite converts between the two, and on the way in it replaces every byte
+sequence that is not valid UTF-8. The game's narrow strings are not UTF-8:
+an accented character is a single byte above 127. Checked with the bundled
+3.7.5: the eight bytes `caf\xE9 \xFC x` come back as twelve different bytes,
+and two notes that differ only in such a byte come back identical. The
+result is the same on every machine, so it is not a desync, but it is not
+what was stored. Hence the ASCII rule for command text.
+
+Two ways to lift it, neither done here:
+
+- Put `PRAGMA encoding = "UTF-8";` first in the schema, before the first
+  table. SQLite then stores the bytes it is given; the same eight bytes come
+  back unchanged. The encoding of a database is fixed when its first table
+  is created.
+- Or convert text to UTF-8 before binding and back after reading, and have
+  `CvSQLCommand::isValid` accept exactly the UTF-8 that SQLite 3.7.5 keeps
+  (no overlong forms, no surrogates, not U+FFFE or U+FFFF, nothing above
+  U+10FFFF).
+
+### Detecting a divergence
+
+`DB.getNumCommandsExecuted()` and `DB.getCommandDigest()` change with every
+executed command, including failed ones. Two machines that executed the same
+commands in the same order with the same outcomes report the same numbers.
+The draft does **not** add them to `CvGame::calculateSyncChecksum`. Doing so
+is one line,
+
+```cpp
+iValue += static_cast<int>(DB.getCommandDigest());
+```
+
+but the two numbers must be written to and read from the savegame first.
+Otherwise a player who joins mid-game starts at zero while the others do not,
+and the game reports out-of-sync for as long as it runs.
+
+## Message delivery: what is known and from where
+
+- Every machine, the sender included, executes a sent message once. The DLL
+  shows this: no stock sender applies its change locally.
+- Messages are executed at the same point of the game on all machines. This is
+  the EXE's doing and cannot be read from the DLL. The stock messages depend
+  on it (a move order resolves combat with the synchronized random number
+  generator inside `Execute`), and so does this draft.
+- Messages are not delivered before `CvGame` has taken over game setup (see
+  the advc.190c comments in `CvGame::setInitialItems` and
+  `CvInitCore::reRandomizeCivsAndLeaders`).
+- When the EXE executes a sent message, relative to the return of
+  `sendSQLCommand`, cannot be read from the DLL either, also not for single
+  player. Code that sends must not assume that the row exists on return.
+
+## Verification
+
+| Evidence | What it establishes |
+|---|---|
+| `python3 tests/test_sqlite_net_command.py` (also with `SQLITE_TEST_SANITIZE=1`) | The production `CvSQLCommand`, `CvSQLStructs`, `CvNetSQLCommand` and `sendSQLCommand` code, compiled as C++03 with GCC against the bundled SQLite 3.7.5 and Civ stubs. A stand-in for the EXE serializes, re-creates and executes the message. Covers: table rows against the fixture schema; round trip; replay of the same bytes on a fresh database giving the same rows and digest; a different order, a one-sided write or a different value changing the digest; malformed, truncated and oversized input; local-only opcodes; text with SQL in it; all 127 ASCII codes in a text of the maximum length; refusal of non-ASCII text; a missing database; a statement that fails when it runs. Six deliberate breakages of `CvSQLCommand.cpp` each made the test fail. |
+| The other tests in `tests/` | Still pass; the wrappers changed only by the digest counter in `CvDatabaseManager`. |
+| MSVC 7.1 build | See the Buildkite build of this branch. A host compile with GCC does not show that VC++ 2003 accepts the code. |
+| Two machines in a real game | Not done. Delivery order, timing and the message size limit of the real EXE are untested for this message. |
+
+## Building this branch
+
+`.buildkite` is the `dll-build` template (4cc3b9f4bd) with two changes taken
+from this branch's retired GitHub workflow, because the template builds
+`AdvCiv.vcxproj`, which does not link SQLite:
+
+- `vm.sh` also sends `Project/AISurvivorSQLite.vcxproj` to the builder.
+- `compile.ps1` builds that project and first probes the C compiler and the
+  deployment guard.
+
+`WORKFLOW_COMMIT_SHA` in `pins.env` therefore names the commit of this branch
+that added the variant, not a `dll-build` commit. The source manifest check
+covers the root sources only, as in the template; the old workflow also
+hashed the `sqlite` directory on the builder, and that part was not carried
+over. `.github/workflows/auto-dll-build.yml` is removed on this branch so
+that a push starts one build.
+
+To build a later commit: commit the source change, set `FEATURE_COMMIT_SHA`
+to it in a commit that changes only `pins.env`, and push without a
+skip-ci marker in the last commit message.

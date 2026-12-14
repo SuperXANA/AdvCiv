@@ -69,6 +69,13 @@ CvMessageData* CvMessageData::createMessage(GameMessageTypes eType)
 	// <advc.190c>
 	case GAMEMESSAGE_CIV_LEADER_SETUP:
 		return new CvNetCivLeaderSetup(); // </advc.190c>
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	/*	The EXE calls createMessage on a machine that has received a message,
+		with the type id that the sender's CvMessageData::getType returned.
+		The empty object is then filled by SetFromBuffer. */
+	case GAMEMESSAGE_SQL_COMMAND:
+		return new CvNetSQLCommand();
+	// XANA: 12-14-2026 SQL command net message (Claude)
 	default:
 		FErrorMsg("Unknown message type");
 	}
@@ -1318,3 +1325,56 @@ void CvNetCivLeaderSetup::Execute()
 				m_abLeaderChosenRandomly.get(eLoopPlayer));
 	}
 } // </advc.190c>
+// XANA: 12-14-2026 SQL command net message (Claude)
+CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer) :
+	CvMessageData(GAMEMESSAGE_SQL_COMMAND),
+	m_ePlayer(ePlayer)
+{}
+
+CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer, CvSQLCommand const& kCommand) :
+	CvMessageData(GAMEMESSAGE_SQL_COMMAND),
+	m_ePlayer(ePlayer),
+	m_kCommand(kCommand)
+{}
+
+void CvNetSQLCommand::Debug(char* szAddendum)
+{
+	sprintf(szAddendum, "SQL command, who is %d, opcode is %d, %d values",
+			m_ePlayer, m_kCommand.getType(), m_kCommand.getNumValues());
+}
+
+/*	Sender's machine only: the EXE calls this to turn the message into bytes.
+	The sending player comes first, as in the other messages. */
+void CvNetSQLCommand::PutInBuffer(FDataStreamBase* pStream)
+{
+	pStream->Write(m_ePlayer);
+	m_kCommand.write(pStream);
+}
+
+/*	Every machine: the EXE calls this on the object that createMessage has
+	returned. Must read exactly what PutInBuffer has written, in that order. */
+void CvNetSQLCommand::SetFromBuffer(FDataStreamBase* pStream)
+{
+	pStream->Read((int*)&m_ePlayer);
+	m_kCommand.read(pStream);
+}
+
+/*	Every machine, the sender's included, once per message, and in the same
+	order relative to all other net messages. This is the one place where
+	the write of a UI-originated command happens. The sender does not write
+	when it sends; it waits for its own message like everyone else. */
+void CvNetSQLCommand::Execute()
+{
+	int const iPlayer = m_ePlayer; // (the value has come from another machine)
+	if (iPlayer < 0 || iPlayer >= MAX_PLAYERS)
+		return;
+	/*	Only commands that the table offers to the network. This also turns
+		away anything that SetFromBuffer could not make sense of. */
+	if (!m_kCommand.isNetworkCommand())
+	{
+		FErrorMsg("Net message with an unknown, malformed or local-only SQL command");
+		return;
+	}
+	m_kCommand.execute();
+}
+// XANA: 12-14-2026 SQL command net message (Claude)

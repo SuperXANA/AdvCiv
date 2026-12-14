@@ -1,0 +1,300 @@
+// XANA: 12-14-2026 SQL command opcodes for synchronized database writes (Claude)
+#include "CvGameCoreDLL.h"
+#include "CvSQLCommand.h"
+#include "CvDatabaseManager.h"
+#include "SQLiteStatement.h"
+
+namespace
+{
+	/*	The command table: one row per SQLCommandTypes enumerator, in the same
+		order. This is the only place where the SQL of a synchronized write is
+		spelled out. A row lists the named parameters in the order in which
+		callers add the values and in which they are written to a net message.
+
+		The three rows below are examples for the draft. They assume
+
+			CREATE TABLE LeaderNotes (
+				iPlayerID INTEGER NOT NULL,
+				iLeaderID INTEGER NOT NULL,
+				iTurn INTEGER NOT NULL,
+				szNote TEXT NOT NULL,
+				PRIMARY KEY (iPlayerID, iLeaderID));
+			CREATE TABLE WarHistory (
+				iWarID INTEGER PRIMARY KEY,
+				iTurn INTEGER NOT NULL,
+				iAggressorLeaderID INTEGER NOT NULL,
+				iTargetLeaderID INTEGER NOT NULL);
+
+		(tests/fixtures/sqlite/net_command_example.sql). No schema is installed
+		while SQL_SCHEMA_VERSION is 0, so execute() returns false for now. */
+	const SQLCommandInfo g_aSQLCommands[] =
+	{
+		// SQLCOMMAND_LEADER_NOTE_SET
+		{
+			"LeaderNoteSet",
+			"INSERT OR REPLACE INTO LeaderNotes (iPlayerID, iLeaderID, iTurn, szNote) "
+			"VALUES (:iPlayerID, :iLeaderID, :iTurn, :szNote);",
+			true, // A player enters the note; it has to travel to the others
+			4,
+			{
+				{ ":iPlayerID", SQLPARAM_INT },
+				{ ":iLeaderID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szNote", SQLPARAM_TEXT }
+			}
+		},
+		// SQLCOMMAND_LEADER_NOTE_CLEAR
+		{
+			"LeaderNoteClear",
+			"DELETE FROM LeaderNotes "
+			"WHERE iPlayerID = :iPlayerID AND iLeaderID = :iLeaderID;",
+			true,
+			2,
+			{
+				{ ":iPlayerID", SQLPARAM_INT },
+				{ ":iLeaderID", SQLPARAM_INT }
+			}
+		},
+		// SQLCOMMAND_WAR_DECLARED
+		{
+			"WarDeclared",
+			"INSERT INTO WarHistory (iTurn, iAggressorLeaderID, iTargetLeaderID) "
+			"VALUES (:iTurn, :iAggressorLeaderID, :iTargetLeaderID);",
+			false, // Every machine sees the declaration of war by itself
+			3,
+			{
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":iAggressorLeaderID", SQLPARAM_INT },
+				{ ":iTargetLeaderID", SQLPARAM_INT }
+			}
+		}
+	};
+	// A new enumerator without a table row (or vice versa) fails to compile
+	BOOST_STATIC_ASSERT(sizeof(g_aSQLCommands) / sizeof(g_aSQLCommands[0]) ==
+			NUM_SQLCOMMAND_TYPES);
+
+	// 32-bit FNV-1a. Bytes are taken from the value, not from memory.
+	inline unsigned int hashByte(unsigned int uiHash, unsigned int uiByte)
+	{
+		return (uiHash ^ (uiByte & 0xFFu)) * 16777619u;
+	}
+
+	unsigned int hashInt(unsigned int uiHash, int iValue)
+	{
+		unsigned int const uiValue = static_cast<unsigned int>(iValue);
+		uiHash = hashByte(uiHash, uiValue);
+		uiHash = hashByte(uiHash, uiValue >> 8);
+		uiHash = hashByte(uiHash, uiValue >> 16);
+		return hashByte(uiHash, uiValue >> 24);
+	}
+}
+
+CvSQLCommand::CvSQLCommand() : m_eCommand(NO_SQLCOMMAND) {}
+
+CvSQLCommand::CvSQLCommand(SQLCommandTypes eCommand) : m_eCommand(eCommand) {}
+
+const SQLCommandInfo* CvSQLCommand::getInfo(SQLCommandTypes eCommand)
+{
+	if (eCommand <= NO_SQLCOMMAND || eCommand >= NUM_SQLCOMMAND_TYPES)
+		return NULL;
+	return &g_aSQLCommands[eCommand];
+}
+
+CvSQLCommand& CvSQLCommand::addInt(int iValue)
+{
+	Value kValue;
+	kValue.eType = SQLPARAM_INT;
+	kValue.iValue = iValue;
+	m_values.push_back(kValue);
+	return *this;
+}
+
+CvSQLCommand& CvSQLCommand::addText(const CvString& szValue)
+{
+	Value kValue;
+	kValue.eType = SQLPARAM_TEXT;
+	kValue.iValue = 0;
+	kValue.szValue = szValue;
+	m_values.push_back(kValue);
+	return *this;
+}
+
+void CvSQLCommand::invalidate()
+{
+	m_eCommand = NO_SQLCOMMAND;
+	m_values.clear();
+}
+
+bool CvSQLCommand::isValid() const
+{
+	const SQLCommandInfo* pInfo = getInfo(m_eCommand);
+	if (pInfo == NULL || getNumValues() != pInfo->iNumParams)
+		return false;
+	int iTotalText = 0;
+	for (int i = 0; i < pInfo->iNumParams; i++)
+	{
+		const Value& kValue = m_values[i];
+		if (kValue.eType != pInfo->aParams[i].eType)
+			return false;
+		if (kValue.eType != SQLPARAM_TEXT)
+			continue;
+		int const iLength = static_cast<int>(kValue.szValue.length());
+		if (iLength > MAX_SQLCOMMAND_TEXT_LENGTH)
+			return false;
+		/*	The stored text has to be the text that was sent and hashed.
+			SQLiteStatement binds text as a C string, so a NUL would cut it
+			short, and SQLite alters bytes above 127 unless they happen to
+			form valid UTF-8 (see SQLParamTypes in the header). */
+		const char* szText = kValue.szValue.c_str();
+		for (int j = 0; j < iLength; j++)
+		{
+			unsigned char const ucChar = static_cast<unsigned char>(szText[j]);
+			if (ucChar == 0 || ucChar > 127)
+				return false;
+		}
+		iTotalText += iLength;
+	}
+	return (iTotalText <= MAX_SQLCOMMAND_TOTAL_TEXT);
+}
+
+bool CvSQLCommand::isNetworkCommand() const
+{
+	return (isValid() && getInfo(m_eCommand)->bNetwork);
+}
+
+bool CvSQLCommand::execute() const
+{
+	if (!isValid())
+	{
+		FErrorMsg("SQL command does not match the command table");
+		return false;
+	}
+	const SQLCommandInfo& kInfo = *getInfo(m_eCommand);
+	bool bSuccess = false;
+	if (DB.isValid())
+	{
+		/*	The opcode has selected the cache key and the SQL text. From here
+			on, this is what any CvSQLStructs function does by hand. */
+		SQLiteStatement kStatement(kInfo.szKey, kInfo.szSQL);
+		bSuccess = kStatement.isPrepared();
+		for (int i = 0; bSuccess && i < kInfo.iNumParams; i++)
+		{
+			const char* szName = kInfo.aParams[i].szName;
+			if (kInfo.aParams[i].eType == SQLPARAM_INT)
+				bSuccess = kStatement.bind(szName, m_values[i].iValue);
+			else bSuccess = kStatement.bind(szName, m_values[i].szValue);
+			// A failure here means that the table row and its SQL disagree
+			FAssertMsg(bSuccess, "SQL command parameter is not in the statement");
+		}
+		if (bSuccess)
+			bSuccess = kStatement.exec();
+	}
+	/*	Recorded whether or not the write succeeded: a machine whose database
+		is missing or full ends up with a different digest than the others. */
+	DB.noteCommandExecuted(hash(DB.getCommandDigest()), bSuccess);
+	return bSuccess;
+}
+
+/*	Wire format (all integers as the stream's 4-byte int):
+		opcode, number of values,
+		then per value: type, and either the integer
+		or the byte length followed by that many bytes (no terminator). */
+void CvSQLCommand::write(FDataStreamBase* pStream) const
+{
+	pStream->Write(static_cast<int>(m_eCommand));
+	pStream->Write(getNumValues());
+	for (int i = 0; i < getNumValues(); i++)
+	{
+		const Value& kValue = m_values[i];
+		pStream->Write(static_cast<int>(kValue.eType));
+		if (kValue.eType == SQLPARAM_INT)
+		{
+			pStream->Write(kValue.iValue);
+			continue;
+		}
+		int const iLength = static_cast<int>(kValue.szValue.length());
+		pStream->Write(iLength);
+		if (iLength > 0)
+			pStream->Write(iLength, kValue.szValue.c_str());
+	}
+}
+
+/*	The data comes from another machine: nothing is trusted until isValid()
+	has compared it with the command table. Counts and lengths are checked
+	before they are used, so that a bad message cannot make this function
+	read or keep more than the largest command (see MAX_SQLCOMMAND_PARAMS). */
+void CvSQLCommand::read(FDataStreamBase* pStream)
+{
+	invalidate();
+	int iCommand = NO_SQLCOMMAND;
+	pStream->Read(&iCommand);
+	int iValues = 0;
+	pStream->Read(&iValues);
+	if (iValues < 0 || iValues > MAX_SQLCOMMAND_PARAMS)
+		return;
+	int iTotalText = 0;
+	for (int i = 0; i < iValues; i++)
+	{
+		int iType = -1;
+		pStream->Read(&iType);
+		if (iType == SQLPARAM_INT)
+		{
+			int iValue = 0;
+			pStream->Read(&iValue);
+			addInt(iValue);
+		}
+		else if (iType == SQLPARAM_TEXT)
+		{
+			int iLength = -1;
+			pStream->Read(&iLength);
+			if (iLength < 0 || iLength > MAX_SQLCOMMAND_TEXT_LENGTH ||
+				iTotalText + iLength > MAX_SQLCOMMAND_TOTAL_TEXT)
+			{
+				invalidate();
+				return;
+			}
+			iTotalText += iLength;
+			/*	Zeroed first: should the stream ever deliver fewer bytes than
+				announced, the rest is NUL on every machine, not whatever
+				happened to be on this machine's stack. */
+			char szBuffer[MAX_SQLCOMMAND_TEXT_LENGTH + 1] = { 0 };
+			if (iLength > 0)
+				pStream->Read(iLength, szBuffer);
+			CvString szValue;
+			// Keeps an embedded NUL, which isValid() then rejects
+			szValue.assign(szBuffer, static_cast<size_t>(iLength));
+			addText(szValue);
+		}
+		else
+		{
+			invalidate();
+			return;
+		}
+	}
+	if (iCommand > NO_SQLCOMMAND && iCommand < NUM_SQLCOMMAND_TYPES)
+		m_eCommand = static_cast<SQLCommandTypes>(iCommand);
+	else invalidate();
+}
+
+unsigned int CvSQLCommand::hash(unsigned int uiHash) const
+{
+	uiHash = hashInt(uiHash, m_eCommand);
+	uiHash = hashInt(uiHash, getNumValues());
+	for (int i = 0; i < getNumValues(); i++)
+	{
+		const Value& kValue = m_values[i];
+		uiHash = hashInt(uiHash, kValue.eType);
+		if (kValue.eType == SQLPARAM_INT)
+		{
+			uiHash = hashInt(uiHash, kValue.iValue);
+			continue;
+		}
+		int const iLength = static_cast<int>(kValue.szValue.length());
+		uiHash = hashInt(uiHash, iLength);
+		const char* szText = kValue.szValue.c_str();
+		for (int j = 0; j < iLength; j++)
+			uiHash = hashByte(uiHash, static_cast<unsigned char>(szText[j]));
+	}
+	return uiHash;
+}
+// XANA: 12-14-2026 SQL command opcodes for synchronized database writes (Claude)

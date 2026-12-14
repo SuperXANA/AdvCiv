@@ -8,12 +8,14 @@
 struct sqlite3;
 struct sqlite3_stmt;
 class SQLiteConnection;
+class CvSQLCommand; // XANA: 12-14-2026 SQL command net message (Claude)
 
 class CvDatabaseManager : private boost::noncopyable
 {
 	friend class SQLiteStatement; // XANA (note): The Statement class is the only one needing access to the sqlite pointer cache. For safety we will hide the cache from the rest of the normal game code.
 	friend class SQLiteTransaction; // XANA: 10-27-2026 Validate transaction ownership.
 	friend class CvGame; // XANA (note): The CvGame class is the only one needing access to the initializing functions. For safety we will hide the loading methods from the rest of the normal game code.
+	friend class CvSQLCommand; // XANA: 12-14-2026 SQL command net message (Claude)
 public:
 	CvDatabaseManager();
 	~CvDatabaseManager();
@@ -21,6 +23,14 @@ public:
 	bool exec(const CvString& szSQL);
 	bool exec(const char* szSQL) { return exec(CvString(szSQL)); }
 	bool isValid() const;
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	/*	How many CvSQLCommands this machine has executed since the database
+		was last (re)initialized, and a running hash of them and their results.
+		Two machines that have executed the same commands in the same order,
+		with the same outcomes, report the same two numbers. */
+	int getNumCommandsExecuted() const { return m_iCommandsExecuted; }
+	unsigned int getCommandDigest() const { return m_uiCommandDigest; }
+	// XANA: 12-14-2026 SQL command net message (Claude)
 	
 private:
 	// XANA: 10-27-2026 Track transaction boundaries, including raw SQL batches.
@@ -31,6 +41,10 @@ private:
 	bool isTransactionCurrent(unsigned long iGeneration);
 	static void traceTransactionState(void* pManager, const char* szSQL);
 	// XANA: END transaction tracking interface.
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	void noteCommandExecuted(unsigned int uiDigest, bool bSuccess);
+	void resetCommandDigest();
+	// XANA: 12-14-2026 SQL command net message (Claude)
 	sqlite3_stmt* prepareStatementFromCache(const CvString& szKey, const CvString& szSQL);
 	void returnStatementToCache(const CvString& szKey, sqlite3_stmt*& kStatement);
 	void clearStatementPool();
@@ -67,5 +81,9 @@ private:
 	unsigned long m_iTransactionGeneration;
 	bool m_bTransactionOpen;
 	// XANA: END transaction identity state.
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	int m_iCommandsExecuted;
+	unsigned int m_uiCommandDigest;
+	// XANA: 12-14-2026 SQL command net message (Claude)
 };
 #endif

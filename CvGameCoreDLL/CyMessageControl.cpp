@@ -78,3 +78,15 @@ int CyMessageControl::GetConnState(int iPlayer)
 {
 	return gDLL->getConnState((PlayerTypes)iPlayer);
 }
+
+// XANA: 12-14-2026 SQL command net message (Claude)
+bool CyMessageControl::sendSQLLeaderNote(int /*LeaderHeadTypes*/ eLeader, std::string szNote)
+{
+	return SQLLeaderNoteData().send((LeaderHeadTypes)eLeader, CvString(szNote));
+}
+
+bool CyMessageControl::sendSQLLeaderNoteClear(int /*LeaderHeadTypes*/ eLeader)
+{
+	return SQLLeaderNoteData().sendClear((LeaderHeadTypes)eLeader);
+}
+// XANA: 12-14-2026 SQL command net message (Claude)

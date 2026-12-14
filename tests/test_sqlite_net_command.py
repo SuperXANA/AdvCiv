@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""C++03 host test of the SQL command net message draft.
+
+XANA: 12-14-2026 SQL command net message (Claude)
+
+Compiles the production CvSQLCommand and CvSQLStructs sources, the SQLite
+wrappers, and the CvNetSQLCommand / sendSQLCommand code cut out of
+CvMessageData.cpp and CvMessageControl.cpp, against small Civ stubs and the
+bundled SQLite 3.7.5. A stand-in for the EXE (FakeDLL::sendMessageData below)
+does what the real one does with a net message: serialize on the sender,
+create an empty message of the same type, fill it from the bytes, execute.
+
+This is not a Civ4 DLL build and not an in-game or two-machine test. The real
+EXE's delivery order, timing and message size limit are outside its reach.
+
+Run from the repository root: python3 tests/test_sqlite_net_command.py
+SQLITE_TEST_LIBRARY may name a prebuilt SQLite 3.7.5 static library.
+SQLITE_TEST_SANITIZE=1 adds ASan and UBSan.
+"""
+import os, pathlib, re, shutil, subprocess, tempfile
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+DLL=ROOT/'CvGameCoreDLL'
+STUB=r'''
+#ifndef TEST_CIV_H
+#define TEST_CIV_H
+#include <string>
+#include <map>
+#include <vector>
+#include <sstream>
+#include <fstream>
+#include <algorithm>
+#include <utility>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
+#include <cstdarg>
+#include <climits>
+#include <cmath>
+#include <limits>
+using std::sprintf;
+namespace boost { class noncopyable { protected: noncopyable() {} ~noncopyable() {} private: noncopyable(const noncopyable&); noncopyable& operator=(const noncopyable&); }; }
+namespace stdext { template<class K,class V> class hash_map : public std::map<K,V> {}; }
+template<bool> struct TestStaticAssert; template<> struct TestStaticAssert<true> { enum { value=1 }; };
+#define TEST_JOIN2(a,b) a##b
+#define TEST_JOIN(a,b) TEST_JOIN2(a,b)
+#define BOOST_STATIC_ASSERT(x) typedef char TEST_JOIN(test_static_assert_,__LINE__)[TestStaticAssert<(x)>::value]
+// Failed assertions are counted, not fatal: the tests check that bad input
+// is reported and then handled.
+extern int g_iFailedAsserts;
+#define FAssert(expr) do { if (!(expr)) g_iFailedAsserts++; } while(0)
+#define FAssertMsg(expr,msg) FAssert(expr)
+#define FErrorMsg(msg) FAssertMsg(false,msg)
+// The constructors, conversion and operators of the production CvString, so
+// that overloads resolve here as they do in the DLL. Note that construction
+// and assignment from std::string stop at the first NUL.
+class CvString : public std::string { public:
+ CvString() {} CvString(int iLen) { reserve(static_cast<size_t>(iLen)); } CvString(const char* s) { operator=(s); } CvString(const std::string& s) { assign(s.c_str()); }
+ operator const char*() const { return c_str(); }
+ char& operator[](int i) { return std::string::operator[](static_cast<size_t>(i)); }
+ char& operator[](std::string::size_type i) { return std::string::operator[](i); }
+ char operator[](int i) const { return std::string::operator[](static_cast<size_t>(i)); }
+ const CvString& operator=(const char* s) { if (s) assign(s); else clear(); return *this; }
+ const CvString& operator=(const std::string& s) { assign(s.c_str()); return *this; }
+ const char* GetCString() const { return c_str(); } int GetLength()const{return static_cast<int>(size());}
+};
+class CvWString { std::basic_string<unsigned short> s; public:
+ CvWString() {} CvWString(const char* x) { while(*x) s+=static_cast<unsigned short>(*x++); }
+ bool empty()const{return s.empty();} const unsigned short* GetCString()const{return s.c_str();}
+};
+class scaled { int i; public:
+ enum { MIN=INT_MIN/2048, MAX=INT_MAX/2048 };
+ scaled():i(0){} scaled(int n):i(n*2048){} scaled(unsigned n):i(n*2048){}
+ scaled(int n,int den):i(n*2048/den){} scaled(unsigned n,unsigned den):i(n*2048/den){}
+ static scaled fromDouble(double d) { scaled r;r.i=static_cast<int>(std::floor(d*2048+0.5));return r; }
+ double getDouble()const{return i/2048.0;}
+};
+// (The extra enumerators give the stub enums the full range of int.)
+enum PlayerTypes { NO_PLAYER=-1, TEST_PLAYER_MIN=INT_MIN, TEST_PLAYER_MAX=INT_MAX };
+enum LeaderHeadTypes { NO_LEADER=-1, TEST_LEADER_MIN=INT_MIN, TEST_LEADER_MAX=INT_MAX };
+enum GameMessageTypes { GAMEMESSAGE_PING, GAMEMESSAGE_SQL_COMMAND };
+enum { MAX_PLAYERS=19 };
+// The few stream functions that the draft uses, over a byte string. A read
+// past the end is counted and leaves the destination as it was, so that the
+// tests see what the production code makes of a message that is too short.
+class FDataStreamBase { std::string m_s; size_t m_pos; public:
+ int m_iOverruns;
+ FDataStreamBase():m_pos(0),m_iOverruns(0) {}
+ explicit FDataStreamBase(const std::string& s):m_s(s),m_pos(0),m_iOverruns(0) {}
+ const std::string& bytes()const{return m_s;} size_t left()const{return m_s.size()-m_pos;} size_t position()const{return m_pos;}
+ void Write(int v) { m_s.append(reinterpret_cast<const char*>(&v),sizeof(v)); }
+ void Write(int n,const char* p) { m_s.append(p,static_cast<size_t>(n)); }
+ void Read(int n,char* p) { for(int i=0;i<n;i++) { if(m_pos<m_s.size()) p[i]=m_s[m_pos++]; else m_iOverruns++; } }
+ void Read(int* v) { Read(static_cast<int>(sizeof(int)),reinterpret_cast<char*>(v)); }
+};
+class CvDatabaseManager; extern CvDatabaseManager g_database;
+#define DB g_database
+#define SAFE_DELETE(x) do { delete (x); (x)=NULL; } while(0)
+#define PROFILE_FUNC() ((void)0)
+#include "CvDatabaseSchema.h"
+class CvGame; class CvMessageData;
+struct TestMod { CvString getFullPath()const{return ".";} };
+struct TestGlobals { TestMod getModName()const{return TestMod();} CvGame& getGame()const; }; extern TestGlobals GC;
+struct FakeDLL { void sendMessageData(CvMessageData* pData); }; extern FakeDLL* gDLL;
+#include "CvSQLStructs.h" // part of the production precompiled header
+#endif
+'''
+GAME_H=r'''
+#ifndef TEST_GAME_H
+#define TEST_GAME_H
+class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1) {}
+ PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;} };
+#endif
+'''
+CONTROL_H=r'''
+#ifndef TEST_MESSAGE_CONTROL_H
+#define TEST_MESSAGE_CONTROL_H
+class CvSQLCommand;
+class CvMessageControl { public: static CvMessageControl& getInstance(); bool sendSQLCommand(CvSQLCommand const& kCommand); };
+#endif
+'''
+DATA_H=r'''
+#ifndef TEST_MESSAGE_DATA_H
+#define TEST_MESSAGE_DATA_H
+#include "CvSQLCommand.h"
+class CvMessageData { public:
+ virtual ~CvMessageData() {}
+ virtual void Debug(char* szAddendum) = 0;
+ virtual void Execute() = 0;
+ virtual void PutInBuffer(FDataStreamBase* pStream) = 0;
+ virtual void SetFromBuffer(FDataStreamBase* pStream) = 0;
+ GameMessageTypes getType() const { return m_eType; }
+ static CvMessageData* createMessage(GameMessageTypes eType);
+protected: CvMessageData(GameMessageTypes eType):m_eType(eType) {}
+private: GameMessageTypes m_eType; };
+@CLASS@
+#endif
+'''
+TEST=r'''
+#include "CvGameCoreDLL.h"
+#define private public
+#include "CvDatabaseManager.h"
+#include "SQLiteConnection.h"
+#include "SQLiteStatement.h"
+#include "CvSQLCommand.h"
+#undef private
+#include "CvDatabaseFwd.h"
+#include "CvMessageData.h"
+#include "CvMessageControl.h"
+#include "CvGame.h"
+#include <cassert>
+#include <iostream>
+#include <set>
+CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
+int g_iFailedAsserts=0; CvGame g_game; CvGame& TestGlobals::getGame()const{return g_game;}
+CvMessageControl& CvMessageControl::getInstance() { static CvMessageControl c; return c; }
+CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { return eType==GAMEMESSAGE_SQL_COMMAND ? new CvNetSQLCommand() : NULL; }
+
+// --- Stand-in for the EXE --------------------------------------------------
+typedef std::pair<GameMessageTypes,std::string> Packet;
+std::vector<Packet> g_wire; // every message that was sent, in order
+bool g_bDeliver=true;
+// What every machine does with a received message.
+static void deliver(const Packet& packet)
+{
+ CvMessageData* pMessage=CvMessageData::createMessage(packet.first);assert(pMessage!=NULL);
+ FDataStreamBase in(packet.second);pMessage->SetFromBuffer(&in);
+ char szDebug[256];pMessage->Debug(szDebug);assert(std::strlen(szDebug)<100);
+ pMessage->Execute();delete pMessage;
+}
+// What the sender's machine does: bytes out, then the message comes back to
+// the sender like to everyone else. The original object is never executed.
+void FakeDLL::sendMessageData(CvMessageData* pData)
+{
+ FDataStreamBase out;pData->PutInBuffer(&out);Packet packet(pData->getType(),out.bytes());delete pData;
+ g_wire.push_back(packet);if(g_bDeliver) deliver(packet);
+}
+FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
+// ----------------------------------------------------------------------------
+
+static int rows(const char* table) { std::string sql("SELECT count(*) FROM ");sql+=table;SQLiteStatement s(table,sql.c_str());assert(s.exec());return s.getInt(0); }
+static std::string wire(const CvSQLCommand& c) { FDataStreamBase s;c.write(&s);return s.bytes(); }
+static void put(std::string& s,int v) { s.append(reinterpret_cast<const char*>(&v),sizeof(v)); }
+static Packet packet(int player,const std::string& command) { std::string s;put(s,player);return Packet(GAMEMESSAGE_SQL_COMMAND,s+command); }
+static void freshDatabase() { assert(DB.reset());assert(DB.isValid());assert(DB.getNumCommandsExecuted()==0); }
+static const LeaderHeadTypes eLeader47=static_cast<LeaderHeadTypes>(47);
+static const LeaderHeadTypes eLeader3=static_cast<LeaderHeadTypes>(3);
+
+int main() {
+ freshDatabase();
+ unsigned int const uiEmptyDigest=DB.getCommandDigest();
+
+ // 1. Every row of the command table agrees with its own SQL.
+ std::set<std::string> keys;
+ for (int i=0;i<NUM_SQLCOMMAND_TYPES;i++) {
+  const SQLCommandInfo* info=CvSQLCommand::getInfo(static_cast<SQLCommandTypes>(i));
+  assert(info!=NULL&&info->szKey!=NULL&&info->szSQL!=NULL&&*info->szKey&&*info->szSQL);
+  assert(keys.insert(info->szKey).second); // cache keys are unique
+  assert(info->iNumParams>=0&&info->iNumParams<=MAX_SQLCOMMAND_PARAMS);
+  sqlite3_stmt* stmt=NULL;const char* tail=NULL;
+  assert(sqlite3_prepare_v2(DB.m_sqlite->m_database,info->szSQL,-1,&stmt,&tail)==SQLITE_OK);
+  assert(tail!=NULL&&*tail=='\0'); // exactly one statement
+  assert(sqlite3_bind_parameter_count(stmt)==info->iNumParams);
+  std::set<int> used;
+  for (int j=0;j<info->iNumParams;j++) {
+   assert(info->aParams[j].eType==SQLPARAM_INT||info->aParams[j].eType==SQLPARAM_TEXT);
+   int idx=sqlite3_bind_parameter_index(stmt,info->aParams[j].szName);
+   assert(idx>0&&used.insert(idx).second);
+  }
+  assert(sqlite3_stmt_readonly(stmt)==0); // commands are writes
+  sqlite3_finalize(stmt);
+ }
+ assert(CvSQLCommand::getInfo(NO_SQLCOMMAND)==NULL&&CvSQLCommand::getInfo(NUM_SQLCOMMAND_TYPES)==NULL);
+
+ // 2. The player at this machine adds a note. The only write is the one in
+ //    CvNetSQLCommand::Execute, after the message has made the round trip.
+ g_game.m_eActive=static_cast<PlayerTypes>(2);g_game.m_iTurn=131;
+ g_bDeliver=false;
+ assert(SQLLeaderNoteData().send(eLeader47,"Broke the peace of turn 90"));
+ assert(g_wire.size()==1&&rows("LeaderNotes")==0&&DB.getNumCommandsExecuted()==0); // sent, not yet written
+ g_bDeliver=true;deliver(g_wire[0]);
+ assert(rows("LeaderNotes")==1&&DB.getNumCommandsExecuted()==1);
+ assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(2),eLeader47)=="Broke the peace of turn 90");
+ assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(1),eLeader47).empty());
+ { SQLiteStatement s("check","SELECT iTurn FROM LeaderNotes WHERE iPlayerID=2 AND iLeaderID=47");assert(s.exec()&&s.getInt(0)==131); }
+ // No SQL text and no cache key on the wire: 4 ints, type tags, one text.
+ assert(g_wire[0].second.find("INSERT")==std::string::npos&&g_wire[0].second.find("LeaderNote")==std::string::npos);
+ assert(g_wire[0].second.size()==4+4+4+3*8+8+26);
+
+ // 3. A second note for the same leader replaces the first; another player's
+ //    note is a separate row; clearing removes one row.
+ g_game.m_iTurn=140;assert(SQLLeaderNoteData().send(eLeader47,"Made amends"));
+ assert(rows("LeaderNotes")==1&&SQLLeaderNoteData().query(static_cast<PlayerTypes>(2),eLeader47)=="Made amends");
+ g_game.m_eActive=static_cast<PlayerTypes>(0);assert(SQLLeaderNoteData().send(eLeader47,""));
+ assert(SQLLeaderNoteData().send(eLeader3,"Trades fairly"));assert(rows("LeaderNotes")==3);
+ assert(SQLLeaderNoteData().sendClear(eLeader47));assert(rows("LeaderNotes")==2);
+ assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader47).empty());
+ assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(2),eLeader47)=="Made amends");
+ // One cached statement per opcode, and the next command takes that very one.
+ assert(DB.m_statementPool["LeaderNoteSet"].size()==1&&DB.m_statementPool["LeaderNoteClear"].size()==1);
+ { sqlite3_stmt* const pCached=DB.m_statementPool["LeaderNoteSet"][0];
+   assert(SQLLeaderNoteData().send(eLeader3,"Trades fairly"));
+   assert(DB.m_statementPool["LeaderNoteSet"].size()==1&&DB.m_statementPool["LeaderNoteSet"][0]==pCached); }
+
+ // 4. A write of the simulation: executed directly, nothing is sent.
+ size_t const sent=g_wire.size();
+ assert(SQLWarHistoryData().record(eLeader47,eLeader3));assert(SQLWarHistoryData().record(eLeader47,eLeader3));
+ assert(g_wire.size()==sent&&rows("WarHistory")==2);
+ assert(SQLWarHistoryData().count(eLeader47,eLeader3)==2&&SQLWarHistoryData().count(eLeader3,eLeader47)==0);
+ // ... and it cannot be sent, nor forced on others by a hand-made message.
+ CvSQLCommand war(SQLCOMMAND_WAR_DECLARED);war.addInt(5).addInt(1).addInt(2);
+ assert(war.isValid()&&!war.isNetworkCommand());
+ int asserts=g_iFailedAsserts;assert(!CvMessageControl::getInstance().sendSQLCommand(war));
+ assert(g_wire.size()==sent&&g_iFailedAsserts==asserts+1);
+ int const executed=DB.getNumCommandsExecuted();unsigned int const uiDigestA=DB.getCommandDigest();
+ asserts=g_iFailedAsserts;deliver(packet(0,wire(war)));
+ assert(g_iFailedAsserts==asserts+1&&rows("WarHistory")==2&&DB.getNumCommandsExecuted()==executed);
+ assert(executed==8&&uiDigestA!=uiEmptyDigest);
+
+ // 5. A second machine that receives the same messages in the same order,
+ //    and whose simulation records the same wars, ends up identical.
+ std::vector<Packet> const session(g_wire);
+ freshDatabase();assert(rows("LeaderNotes")==0&&DB.getCommandDigest()==uiEmptyDigest);
+ for (size_t i=0;i<session.size();i++) deliver(session[i]);
+ assert(SQLWarHistoryData().record(eLeader47,eLeader3));assert(SQLWarHistoryData().record(eLeader47,eLeader3));
+ assert(rows("LeaderNotes")==2&&rows("WarHistory")==2);
+ assert(DB.getNumCommandsExecuted()==executed&&DB.getCommandDigest()==uiDigestA);
+ assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(2),eLeader47)=="Made amends");
+ // A different order, or a write on one machine only, shows in the digest.
+ freshDatabase();
+ for (size_t i=session.size();i>0;i--) deliver(session[i-1]);
+ assert(SQLWarHistoryData().record(eLeader47,eLeader3));assert(SQLWarHistoryData().record(eLeader47,eLeader3));
+ assert(DB.getNumCommandsExecuted()==executed&&DB.getCommandDigest()!=uiDigestA);
+ freshDatabase();
+ for (size_t i=0;i<session.size();i++) deliver(session[i]);
+ assert(SQLWarHistoryData().record(eLeader47,eLeader3));
+ assert(DB.getCommandDigest()!=uiDigestA);
+
+ // 6. Input from another machine is checked before it is used.
+ freshDatabase();
+ CvSQLCommand note(SQLCOMMAND_LEADER_NOTE_SET);note.addInt(1).addInt(47).addInt(9).addText("ok");
+ assert(note.isValid()&&note.isNetworkCommand());
+ { CvSQLCommand copy;FDataStreamBase in(wire(note));copy.read(&in);
+   assert(in.left()==0&&in.m_iOverruns==0&&copy.isValid()&&copy.getType()==note.getType()&&copy.hash(7u)==note.hash(7u)); }
+ std::vector<std::string> bad;
+ { CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9);bad.push_back(wire(c)); }            // a value is missing
+ { CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9).addInt(5);bad.push_back(wire(c)); }  // int where text belongs
+ { CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_CLEAR);c.addInt(1).addInt(47).addInt(9);bad.push_back(wire(c)); }          // one value too many
+ { CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9).addText(std::string(128,'x'));bad.push_back(wire(c)); } // text too long
+ { std::string s;put(s,NUM_SQLCOMMAND_TYPES);put(s,0);bad.push_back(s); }                                             // unknown opcode
+ { std::string s;put(s,-7);put(s,0);bad.push_back(s); }
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_CLEAR);put(s,-1);bad.push_back(s); }                                    // negative count
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_CLEAR);put(s,INT_MAX);bad.push_back(s); }                               // huge count
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_CLEAR);put(s,2);put(s,9);put(s,1);bad.push_back(s); }                   // unknown value type
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,INT_MAX);bad.push_back(s); } // huge text length
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,-1);bad.push_back(s); }
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,3);s.append("a\0b",3);bad.push_back(s); } // NUL inside a text
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,4);s.append("caf\xE9",4);bad.push_back(s); } // a byte above 127
+ std::string truncated;put(truncated,SQLCOMMAND_LEADER_NOTE_SET);put(truncated,4);put(truncated,0);put(truncated,1);put(truncated,0);put(truncated,47);put(truncated,0);put(truncated,9);put(truncated,1);put(truncated,5);truncated.append("ab",2);
+ bad.push_back(truncated);                                                                                             // text shorter than announced
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,MAX_SQLCOMMAND_PARAMS);for(int k=0;k<MAX_SQLCOMMAND_PARAMS;k++) { put(s,1);put(s,127);s.append(127,'x'); } bad.push_back(s); } // 8 * 127 bytes of text
+ bad.push_back(std::string());                                                                                         // empty message body
+ size_t const maxCommand=static_cast<size_t>(4+4+MAX_SQLCOMMAND_PARAMS*8+MAX_SQLCOMMAND_TOTAL_TEXT);
+ for (size_t i=0;i<bad.size();i++) {
+  CvSQLCommand c;FDataStreamBase in(bad[i]);c.read(&in);
+  assert(!c.isValid()&&!c.isNetworkCommand());
+  assert(in.position()<=maxCommand); // never reads more than the largest command (the 8 * 127 case is 1088 bytes long)
+  asserts=g_iFailedAsserts;deliver(packet(1,bad[i]));assert(g_iFailedAsserts==asserts+1);
+  asserts=g_iFailedAsserts;assert(!c.execute()&&g_iFailedAsserts==asserts+1);
+  asserts=g_iFailedAsserts;assert(!CvMessageControl::getInstance().sendSQLCommand(c)&&g_iFailedAsserts==asserts+1);
+ }
+ // The limit on all text of one command, where read() applies it: 127+127+1
+ // bytes are taken in, one byte more is not. (No row of the command table
+ // has three text parameters, so isValid() cannot be driven to that limit.)
+ for (int extra=1;extra<=2;extra++) {
+  std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,3);
+  put(s,1);put(s,127);s.append(127,'x');put(s,1);put(s,127);s.append(127,'y');put(s,1);put(s,extra);s.append(static_cast<size_t>(extra),'z');
+  CvSQLCommand c;FDataStreamBase in(s);c.read(&in);
+  assert(c.getNumValues()==(extra==1 ? 3 : 0)&&!c.isValid()&&in.m_iOverruns==0);
+ }
+ // A text that is shorter than announced becomes the same bytes on every
+ // machine (NUL-filled, hence invalid), not what was on this machine's stack.
+ { CvSQLCommand c;FDataStreamBase in(truncated);c.read(&in);
+   assert(in.m_iOverruns==3&&c.getNumValues()==4&&c.m_values[3].szValue.size()==5&&std::memcmp(c.m_values[3].szValue.data(),"ab\0\0\0",5)==0); }
+ // A sender outside the player range is turned away without a write.
+ deliver(packet(-1,wire(note)));deliver(packet(MAX_PLAYERS,wire(note)));
+ assert(rows("LeaderNotes")==0&&DB.getNumCommandsExecuted()==0);
+ deliver(packet(MAX_PLAYERS-1,wire(note)));assert(rows("LeaderNotes")==1&&DB.getNumCommandsExecuted()==1);
+ // Without an active player (e.g. before the game has one) nothing is sent.
+ size_t const before=g_wire.size();g_game.m_eActive=NO_PLAYER;
+ assert(!CvMessageControl::getInstance().sendSQLCommand(note)&&g_wire.size()==before);
+ g_game.m_eActive=static_cast<PlayerTypes>(0);
+
+ // 7. Text is ASCII and is stored as data: SQL in it is just characters, and
+ //    all 127 ASCII codes (a text of the maximum length) come back unchanged.
+ assert(SQLLeaderNoteData().send(eLeader3,"x'); DROP TABLE LeaderNotes; --"));
+ assert(rows("LeaderNotes")==2&&SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader3)=="x'); DROP TABLE LeaderNotes; --");
+ { std::string ascii;for(int ch=1;ch<=127;ch++) ascii+=static_cast<char>(ch);assert(ascii.size()==static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH));
+   assert(SQLLeaderNoteData().send(eLeader3,CvString(ascii)));
+   CvString stored=SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader3);assert(stored.size()==127&&stored==ascii); }
+ // Anything else is refused on the sender's side: nothing is sent or written.
+ { size_t const sentBefore=g_wire.size();int const executedBefore=DB.getNumCommandsExecuted();
+   const char* refused[]={"caf\xE9","caf\xC3\xA9"}; // Latin-1 and UTF-8 spelling of the same word
+   for (int k=0;k<2;k++) { asserts=g_iFailedAsserts;assert(!SQLLeaderNoteData().send(eLeader3,refused[k]));assert(g_iFailedAsserts==asserts+1); }
+   asserts=g_iFailedAsserts;assert(!SQLLeaderNoteData().send(eLeader3,CvString(std::string(128,'x'))));assert(g_iFailedAsserts==asserts+1);
+   assert(g_wire.size()==sentBefore&&DB.getNumCommandsExecuted()==executedBefore); }
+ // The digest depends on every value, not only on the opcode.
+ { CvSQLCommand a(SQLCOMMAND_LEADER_NOTE_SET);a.addInt(1).addInt(47).addInt(9).addText("ok");
+   CvSQLCommand b(SQLCOMMAND_LEADER_NOTE_SET);b.addInt(1).addInt(47).addInt(10).addText("ok");
+   CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9).addText("oK");
+   unsigned int digest[4];const CvSQLCommand* commands[4]={&a,&b,&c,&a};
+   for (int k=0;k<4;k++) { freshDatabase();assert(commands[k]->execute());digest[k]=DB.getCommandDigest(); }
+   assert(digest[0]!=digest[1]&&digest[0]!=digest[2]&&digest[1]!=digest[2]&&digest[0]==digest[3]); }
+
+ // 8. A machine without a usable database executes nothing, and its digest
+ //    differs from that of a machine where the same command succeeded.
+ freshDatabase();assert(note.execute());unsigned int const uiWritten=DB.getCommandDigest();
+ assert(DB.uninit());assert(!DB.isValid()&&DB.getNumCommandsExecuted()==0);
+ assert(!note.execute());assert(DB.getNumCommandsExecuted()==1&&DB.getCommandDigest()!=uiWritten);
+ assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(1),eLeader47).empty());
+ assert(SQLWarHistoryData().count(eLeader47,eLeader3)==0);
+ // A statement that SQLite rejects (here: the table is gone) also counts as failed.
+ freshDatabase();assert(DB.exec("DROP TABLE LeaderNotes;"));
+ asserts=g_iFailedAsserts;assert(!note.execute());assert(DB.getNumCommandsExecuted()==1&&DB.getCommandDigest()!=uiWritten);
+ assert(g_iFailedAsserts==asserts);
+ // So does a statement that prepares and binds but fails when it runs. The
+ // cached statement is usable again afterwards.
+ freshDatabase();assert(SQLWarHistoryData().record(eLeader47,eLeader3));unsigned int const uiRecorded=DB.getCommandDigest();
+ freshDatabase();assert(DB.exec("CREATE TRIGGER NoWar BEFORE INSERT ON WarHistory BEGIN SELECT RAISE(ABORT,'refused'); END;"));
+ asserts=g_iFailedAsserts;assert(!SQLWarHistoryData().record(eLeader47,eLeader3));
+ assert(g_iFailedAsserts==asserts&&rows("WarHistory")==0&&DB.getNumCommandsExecuted()==1&&DB.getCommandDigest()!=uiRecorded);
+ assert(DB.exec("DROP TRIGGER NoWar;"));assert(SQLWarHistoryData().record(eLeader47,eLeader3));
+ assert(rows("WarHistory")==1&&DB.getNumCommandsExecuted()==2&&DB.m_statementPool["WarDeclared"].size()==1);
+ assert(DB.uninit());
+ std::cout<<"SQL command net message tests passed; runtime "<<sqlite3_libversion()<<"\n";
+ return 0;
+}
+'''
+def cut(text, start, end=None):
+ """The production text from the line containing start up to (and including) end."""
+ i=text.index(start)
+ return text[i:] if end is None else text[i:text.index(end,i)+len(end)]
+with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
+ d=pathlib.Path(td)
+ names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
+ for n in names:
+  for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h']: shutil.copy(DLL/n,d)
+ header=d/'CvDatabaseSchema.h';header.write_text(header.read_text().replace('SQL_SCHEMA_VERSION (0)','SQL_SCHEMA_VERSION (1)'))
+ (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
+ # As in test_sqlite_wrappers.py: only the Windows path discovery is replaced.
+ manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('CvWString CvDatabaseManager::getLocationForFile()')]+'''extern CvString testDatabasePath; CvWString CvDatabaseManager::getLocationForFile() { return CvWString(testDatabasePath.c_str()); }\n''';manager.write_text(s)
+ # The schema that CvDatabaseManager::init installs in the scratch directory.
+ shutil.copy(ROOT/'tests/fixtures/sqlite/net_command_example.sql',d/'.\\Assets\\SQL\\CvGameDatabaseSchema.sql')
+ # The message class and the sender, exactly as they are in the DLL sources.
+ data_h=(DLL/'CvMessageData.h').read_text();data_cpp=(DLL/'CvMessageData.cpp').read_text();control_cpp=(DLL/'CvMessageControl.cpp').read_text()
+ assert 'case GAMEMESSAGE_SQL_COMMAND:\n\t\treturn new CvNetSQLCommand();' in data_cpp
+ assert re.search(r'GAMEMESSAGE_SQL_COMMAND,[^\n]*\nENUM_END\(GameMessage, GAMEMESSAGE\)',(DLL/'CvEnums.h').read_text())
+ (d/'CvMessageData.h').write_text(DATA_H.replace('@CLASS@',cut(data_h,'class CvNetSQLCommand : public CvMessageData','\n};')))
+ (d/'net_message.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvMessageData.h"\n#include "CvMessageControl.h"\n#include "CvGame.h"\n'
+  'namespace { PlayerTypes getActivePlayer() { return GC.getGame().getActivePlayer(); } bool isActive() { return getActivePlayer()!=NO_PLAYER; } }\n'
+  +cut(data_cpp,'CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer) :')+cut(control_cpp,'bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)'))
+ (d/'CvGameCoreDLL.h').write_text(STUB);(d/'CvGame.h').write_text(GAME_H);(d/'CvMessageControl.h').write_text(CONTROL_H);(d/'test.cpp').write_text(TEST)
+ lib=os.environ.get('SQLITE_TEST_LIBRARY')
+ if not lib:
+  # Use exactly the same upstream core source manifest as the Windows build.
+  manifest=(DLL/'BuildSQLite/Makefile.sqlite').read_text()
+  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest)
+  sources=list(dict.fromkeys(sources));assert len(sources)==83
+  objects=[]
+  for name in sources:
+   obj=d/(name+'.o');objects.append(str(obj))
+   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=1','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(DLL/'sqlite'),'-c',str(DLL/'sqlite'/(name+'.c')),'-o',str(obj)],check=True)
+  lib=str(d/'libsqlite3_375.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
+ cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'net_message.cpp'),str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
+ if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
+ subprocess.run(cmd,check=True);subprocess.run([str(d/'test')],check=True,cwd=d)

@@ -1,6 +1,8 @@
 #ifndef CV_MESSAGE_CONTROL
 #define CV_MESSAGE_CONTROL
 
+class CvSQLCommand; // XANA: 12-14-2026 SQL command net message (Claude)
+
 class CvMessageControl
 {
 public:
@@ -36,6 +38,12 @@ public:
 	DllExport void sendPing(int iX, int iY);
 	void sendFPTest(int iResult); // advc.003g
 	void sendCivLeaderSetup(CvInitCore const& kInitCore); // advc.190c
+	// XANA: 12-14-2026 SQL command net message (Claude)
+	/*	For database writes that a player causes through the UI. Returns
+		whether a message was sent. The write itself happens later, in
+		CvNetSQLCommand::Execute, on every machine. */
+	bool sendSQLCommand(CvSQLCommand const& kCommand);
+	// XANA: 12-14-2026 SQL command net message (Claude)
 };
 
 
