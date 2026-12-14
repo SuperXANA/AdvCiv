@@ -16374,76 +16374,91 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 	szBuffer.append(szBreakdown);
 	// </advc.004q>
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	/*	Debug mode only: the hidden side of the relationship. None of this is
-		part of the attitude total above, and none of it is shown in a normal
-		game. (Hence no text keys; the names are hardcoded.) */
-	if (kGame.isDebugMode() && CvPlayerAI::AI_getRealismMode() > 0 &&
-		kPlayer.AI_isRealismRelevant(eTargetPlayer))
+	/*	Trust isn't a number in the attitude breakdown; it's a line of its own
+		that says how far the leader trusts the player and names the deed that
+		weighs heaviest in that. (No text keys yet; the frame is hardcoded in
+		English. The deed is the game's own, translated memory description
+		where there is one.) */
+	if (CvPlayerAI::AI_getRealismMode() > 0 && kPlayer.AI_isRealismRelevant(eTargetPlayer))
 	{
-		static wchar const* const aszRapport[] =
-		{
-			L"True Enemy", L"Hostile", L"Disliked", L"Aggravated", L"Irritated",
-			L"Neutral",
-			L"Amiable", L"Acquainted", L"Comrade", L"Confident", L"True Ally"
-		};
-		static wchar const* const aszAmity[] =
-		{
-			L"Hated", L"Resented", L"Fractured", L"Cold", L"Distant",
-			L"Neutral",
-			L"Liked", L"Warm", L"Befriended", L"Loved", L"Devoted"
-		};
 		static wchar const* const aszTrust[] =
 		{
 			L"Absolute Distrust", L"Paranoid", L"Distrustful", L"Suspicious", L"Wary",
 			L"Guarded",
 			L"Unwary", L"Reliable", L"Confident", L"Credible", L"Absolute Trust"
 		};
-		static wchar const* const aszEmotion[] =
-		{
-			L"Calm", L"Angry", L"Fearful", L"Greedy", L"Grateful", L"Confident",
-			L"Suspicious"
-		};
-		static wchar const* const aszIntensity[] =
-		{
-			L"calm", L"low", L"medium", L"high", L"intense"
-		};
-		static wchar const* const aszScene[] =
-		{
-			L"Default", L"Military Victory", L"Military Defeat", L"Economic Boom",
-			L"Economic Crisis", L"Isolated", L"Dominant", L"Pleading", L"Demanding"
-		};
-		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszRapport) == (int)NUM_RAPPORT_TYPES);
-		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszAmity) == (int)NUM_AMITY_TYPES);
 		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszTrust) == (int)NUM_TRUSTLEVEL_TYPES);
-		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszEmotion) == (int)NUM_EMOTION_TYPES);
-		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszIntensity) == (int)NUM_EMOTIONINTENSITY_TYPES);
-		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszScene) == (int)NUM_DIPLOSCENE_TYPES);
-		szBuffer.append(NEWLINE);
-		szTempBuffer.Format(L"[Realism%s] Rapport: %s (%d), Amity: %s (%d)",
-				CvPlayerAI::AI_getRealismMode() < 2 ? L", shadow mode" : L"",
-				aszRapport[kPlayer.AI_getRapport(eTargetPlayer)],
-				kPlayer.AI_getRapportValue(eTargetPlayer),
-				aszAmity[kPlayer.AI_getAmity(eTargetPlayer)],
-				kPlayer.AI_getAmityValue(eTargetPlayer));
-		szBuffer.append(szTempBuffer);
-		szBuffer.append(NEWLINE);
-		szTempBuffer.Format(L"Trust: %s (%d, heading for %d), Emotion: %s (%s)",
-				aszTrust[kPlayer.AI_getTrustLevel(eTargetPlayer)],
-				kPlayer.AI_getTrustValue(eTargetPlayer),
-				kPlayer.AI_getTrustTarget(eTargetPlayer),
-				aszEmotion[kPlayer.AI_getEmotion(eTargetPlayer)],
-				aszIntensity[kPlayer.AI_getEmotionIntensity(eTargetPlayer)]);
-		szBuffer.append(szTempBuffer);
-		szBuffer.append(NEWLINE);
-		szTempBuffer.Format(L"Scene: %s, Feeling: %d, Disposition: %d (acts %s), Memories: %d",
-				aszScene[kPlayer.AI_getDiploScene(eTargetPlayer)],
-				kPlayer.AI_getFeeling(eTargetPlayer),
-				kPlayer.AI_getDisposition(eTargetPlayer),
-				kPlayer.AI_getAttitudeShift(eTargetPlayer) > 0 ? L"one level friendlier" :
-				(kPlayer.AI_getAttitudeShift(eTargetPlayer) < 0 ? L"one level cooler" :
-				L"as shown"),
-				kPlayer.memory().getNumMemories());
-		szBuffer.append(szTempBuffer);
+		TrustLevelTypes const eTrust = kPlayer.AI_getTrustLevel(eTargetPlayer);
+		int const iShift = kPlayer.AI_getAttitudeShift(eTargetPlayer);
+		if (eTrust != TRUSTLEVEL_GUARDED || iShift != 0)
+		{
+			CvWString szReason;
+			AIMemoryContextTypes eContext = NO_AI_MEMORY_CONTEXT;
+			MemoryTypes eMemory = NO_MEMORY;
+			bool bGoodDeed = false;
+			if (kPlayer.AI_getTrustReason(eTargetPlayer, eContext, eMemory, bGoodDeed))
+			{
+				if (eMemory != NO_MEMORY)
+					szReason = GC.getInfo(eMemory).getDescription();
+				else switch (eContext)
+				{
+				case AI_MEMORY_CONTEXT_KEPT_AGREEMENTS:
+					szReason = L"You have honored our agreements"; break;
+				case AI_MEMORY_CONTEXT_RELIGION_CHANGE:
+					szReason = (bGoodDeed ? L"You embraced our faith" :
+							L"You abandoned our faith"); break;
+				case AI_MEMORY_CONTEXT_CIVIC_CHANGE:
+					szReason = (bGoodDeed ? L"You adopted our favorite civic" :
+							L"You abandoned our favorite civic"); break;
+				case AI_MEMORY_CONTEXT_TRADED_WITH_ENEMY:
+					szReason = (bGoodDeed ? L"You stopped dealing with our worst enemy" :
+							L"You deal with our worst enemy"); break;
+				case AI_MEMORY_CONTEXT_WAR_ON_ENEMY:
+					szReason = (bGoodDeed ? L"You went to war against our enemy" :
+							L"You left us alone in our war"); break;
+				default: break;
+				}
+			}
+			CvWString szLine;
+			szLine.Format(L"Trust: %s", aszTrust[eTrust]);
+			if (!szReason.empty())
+			{
+				szLine += L" - ";
+				szLine += szReason;
+			}
+			if (iShift != 0)
+			{
+				szLine += (iShift > 0 ? L" (treats you better than the attitude suggests)" :
+						L" (treats you worse than the attitude suggests)");
+			}
+			szTempBuffer.Format(SETCOLR L"%s" ENDCOLR, TEXT_COLOR(
+					eTrust > TRUSTLEVEL_GUARDED ? "COLOR_POSITIVE_TEXT" :
+					(eTrust < TRUSTLEVEL_GUARDED ? "COLOR_NEGATIVE_TEXT" :
+					"COLOR_HIGHLIGHT_TEXT")), szLine.GetCString());
+			szBuffer.append(NEWLINE);
+			szBuffer.append(szTempBuffer);
+		}
+		if (kGame.isDebugMode()) // The numbers behind it
+		{
+			static wchar const* const aszBond[] =
+			{
+				L"Hated", L"Resented", L"Fractured", L"Cold", L"Distant",
+				L"Neutral",
+				L"Liked", L"Warm", L"Befriended", L"Loved", L"Devoted"
+			};
+			BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszBond) == (int)NUM_AMITY_TYPES);
+			szTempBuffer.Format(L"[Realism%s] Trust %d (heading for %d), Bond: %s (%d), "
+					L"Attitude on that scale: %d, Memories: %d",
+					CvPlayerAI::AI_getRealismMode() < 2 ? L", shadow mode" : L"",
+					kPlayer.AI_getTrustValue(eTargetPlayer),
+					kPlayer.AI_getTrustTarget(eTargetPlayer),
+					aszBond[kPlayer.AI_getBond(eTargetPlayer)],
+					kPlayer.AI_getBondValue(eTargetPlayer),
+					kPlayer.AI_getRapportValue(eTargetPlayer),
+					kPlayer.memory().getNumMemories());
+			szBuffer.append(NEWLINE);
+			szBuffer.append(szTempBuffer);
+		}
 	}
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	/*if (NO_PLAYER != eTargetPlayer) {

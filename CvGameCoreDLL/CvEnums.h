@@ -2353,23 +2353,6 @@ ENUM_END(CityPlot, CITYPLOT)
 #define NUM_CITY_PLOTS ((int)NUM_CITYPLOT_TYPES)
 
 // XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-ENUM_START(Rapport, RAPPORT)
-	RAPPORT_TRUE_ENEMY,
-	RAPPORT_HOSTILE,
-	RAPPORT_DISLIKED,
-	RAPPORT_AGGRAVATED,
-	RAPPORT_IRRITATED,
-	
-	RAPPORT_NEUTRAL,
-	
-	RAPPORT_AMIABLE,
-	RAPPORT_ACQUAINTED,
-	RAPPORT_COMRADE,
-	RAPPORT_CONFIDENT,
-	RAPPORT_TRUE_ALLY,
-ENUM_END(Rapport, RAPPORT)
-// Sort Term Bond Styles -^
-
 ENUM_START(Amity, AMITY)
 	AMITY_HATED,
 	AMITY_RESENTED,
@@ -2403,46 +2386,10 @@ ENUM_START(TrustLevel, TRUSTLEVEL)
 	TRUSTLEVEL_ABSOLUTE_TRUST,
 ENUM_END(TrustLevel, TRUSTLEVEL)
 
-ENUM_START(EmotionIntensity, EMOTIONINTENSITY)
-	EMOTIONINTENSITY_CALM,
-	EMOTIONINTENSITY_LOW,
-	EMOTIONINTENSITY_MEDIUM,
-	EMOTIONINTENSITY_HIGH,
-	EMOTIONINTENSITY_INTENSE,
-ENUM_END(EmotionIntensity, EMOTIONINTENSITY)
-// Emotion Intensity Styles -^
-
-ENUM_START(Emotion, EMOTION)
-	EMOTION_CALM,		 // Default when nothing is happening
-	EMOTION_ANGRY,       // Betrayal, broken deals
-	EMOTION_FEARFUL,     // Power disparity
-	EMOTION_GREEDY,      // See opportunity
-	EMOTION_GRATEFUL,    // Recent gift/rescue
-	EMOTION_CONFIDENT,	 // Known advntage, self-satisfied
-	EMOTION_SUSPICIOUS,  // Unknown intentions
-ENUM_END(Emotion, EMOTION)
-// Emotion Styles modified by emotion intensity -^
-
-ENUM_START(DiploScene, DIPLOSCENE)
-	DIPLOSCENE_DEFAULT,				// Scene with no effect on values
-	DIPLOSCENE_MILITARY_VICTORY,    // Won major battle recently
-	DIPLOSCENE_MILITARY_DEFEAT,     // Lost units/cities
-	DIPLOSCENE_ECONOMIC_BOOM,       // Tech lead/gold surplus
-	DIPLOSCENE_ECONOMIC_CRISIS,     // Inflation/war weariness
-	DIPLOSCENE_DIPLOMATIC_ISOLATED, // No allies, surrounded
-	DIPLOSCENE_DIPLOMATIC_DOMINANT, // Controlling UN/AP, vassals
-	DIPLOSCENE_PLEADING,            // Asking for mercy/peace
-	DIPLOSCENE_DEMANDING,           // Making threats
-ENUM_END(DiploScene, DIPLOSCENE)
-// Diplomatic Scenes that are calculated on-the-fly based on game state, modifies the Rapport, Amity, and Trust Level data and/or requirement, used when deciding what to do about a player diplomacy request -^
-
-#define NO_MEMORY_HYPERPLANE (-1)
-#define NUM_MEMORY_HYPERPLANE_TYPES (8)
-
 /*	The game-state snapshot that an AI player takes of its relationship with
 	another player. Each feature is a scaled number between -1 and 1.
-	The same snapshot is stored with every memory, used as the query for
-	recalling similar memories and classified into a DiploSceneTypes value. */
+	The snapshot is stored with every memory. Memories of what a player did
+	when things stood as they do now count the most. */
 ENUM_START(MemoryFeature, MEMORY_FEATURE)
 	MEMORY_FEATURE_POWER_BALANCE,	// -1: they dwarf us, 1: we dwarf them
 	MEMORY_FEATURE_RAPPORT,			// Our attitude toward them; -1: furious, 1: friendly
@@ -2483,6 +2430,7 @@ ENUM_START(AIMemoryContext, AI_MEMORY_CONTEXT)
 	// Contexts without a MemoryTypes counterpart; recorded when the AI's own evaluation changes
 	AI_MEMORY_CONTEXT_TRADED_WITH_ENEMY,	// Started (-) or stopped (+) dealing with our worst enemy
 	AI_MEMORY_CONTEXT_WAR_ON_ENEMY,			// Joined (+) or left (-) a war against a team we're fighting
+	AI_MEMORY_CONTEXT_KEPT_AGREEMENTS,		// Kept the peace while we had open borders, trade or a pact
 ENUM_END(AIMemoryContext, AI_MEMORY_CONTEXT)
 // XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 

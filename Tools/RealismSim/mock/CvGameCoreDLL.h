@@ -121,6 +121,8 @@ inline scaled operator+(scaled a, scaled b) { a += b; return a; }
 inline scaled operator-(scaled a, scaled b) { a -= b; return a; }
 inline scaled operator*(scaled a, scaled b) { a *= b; return a; }
 inline scaled operator/(scaled a, scaled b) { a /= b; return a; }
+inline scaled operator+(int i, scaled b) { return scaled(i) + b; }
+inline scaled operator-(int i, scaled b) { return scaled(i) - b; }
 #define fixp(dConstExpr) scaled::fromDouble(dConstExpr)
 inline scaled per100(int i) { return scaled(i, 100); }
 
@@ -160,6 +162,15 @@ public:
 	int getSameReligionAttitudeChangeLimit() const { return 4; }
 	int getFavoriteCivicAttitudeChangeLimit() const { return 4; }
 	int getShareWarAttitudeChangeLimit() const { return 3; }
+	int iWarmongerRespect, iBaseAttitude, iBasePeaceWeight;
+	int getWarmongerRespect() const { return iWarmongerRespect; }
+	int getBaseAttitude() const { return iBaseAttitude; }
+	int getBasePeaceWeight() const { return iBasePeaceWeight; }
+	int getAtWarAttitudeChangeLimit() const { return -2; }
+	int getAtPeaceAttitudeChangeLimit() const { return 2; }
+	int getOpenBordersAttitudeChangeLimit() const { return 2; }
+	int getDefensivePactAttitudeChangeLimit() const { return 2; }
+	int getBonusTradeAttitudeChangeLimit() const { return 2; }
 };
 class CvGameSpeedInfo { public: int getGoldenAgePercent() const { return 100; } };
 class FVariableSystem
@@ -180,18 +191,15 @@ public:
 	GameSpeedTypes getGameSpeedType() const { return MOCK_GAMESPEED; }
 	std::pair<uint,uint> getInitialRandSeed() const { return std::make_pair(123456u, 654321u); }
 };
-class CvGameMemoryPool;
 class CvGlobals
 {
 public:
 	static CvGlobals& getInstance();
-	CvGameMemoryPool* getGameMemoryPool() const { return m_pGameMemoryPool; }
 	CvGame& getGame() { return m_game; }
 	CvInitCore& getInitCore() { return m_initCore; }
 	CvLeaderHeadInfo& getInfo(LeaderHeadTypes e) { return m_aLeaders[e]; }
 	CvGameSpeedInfo& getInfo(GameSpeedTypes) { return m_speed; }
 	FVariableSystem* getDefinesVarSystem() { return &m_vars; }
-	CvGameMemoryPool* m_pGameMemoryPool;
 	CvGame m_game; CvInitCore m_initCore; CvGameSpeedInfo m_speed; FVariableSystem m_vars;
 	CvLeaderHeadInfo m_aLeaders[MOCK_NUM_LEADERS];
 };

@@ -28,9 +28,6 @@
 #include "CvHallOfFameInfo.h" // advc.106i
 #include "BBAILog.h" // BBAI
 #include "CvBugOptions.h" // K-Mod
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-#include "CvAIVectorMemory.h"
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
 	(Won't matter so long as CvGame is a singleton class.) */
@@ -623,11 +620,6 @@ void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 
 	if (!bConstructorCall)
 		AI().AI_reset();
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	// The memories of AI players belong to the game that is being discarded
-	if (GC.getGameMemoryPool() != NULL)
-		GC.getGameMemoryPool()->clear();
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 	m_aiActivePlayerCycledGroups.clear(); // K-Mod
 	m_bInBetweenTurns = false; // advc.106b
@@ -9158,10 +9150,6 @@ void CvGame::read(FDataStreamBase* pStream)
 	// <advc.052>
 	if (uiFlag >= 3)
 		pStream->Read(&m_bScenario); // </advc.052>
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	if (uiFlag >= 29)
-		GC.getGameMemoryPool()->read(pStream);
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	m_iTurnLoadedFromSave = m_iElapsedGameTurns; // advc.044
 	GAMETEXT.setAlwaysShowPlotCulture(uiFlag >= 10); // advc.099f
 	applyOptionEffects(); // advc.310
@@ -9202,8 +9190,7 @@ void CvGame::write(FDataStreamBase* pStream)
 	//uiFlag = 25; // advc.130n (bugfix)
 	//uiFlag = 26; // advc.130w: Cache for expansionist hate
 	//uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
-	//uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
-	uiFlag = 29; // XANA: Realism System (game-wide memory pool of the AI players)
+	uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
 	pStream->Write(uiFlag);
 	REPRO_TEST_BEGIN_WRITE("Game pt1");
 	pStream->Write(m_iElapsedGameTurns);
@@ -9342,9 +9329,6 @@ void CvGame::write(FDataStreamBase* pStream)
 	pStream->Write(m_eCultureVictoryCultureLevel);
 	pStream->Write(m_bScenario); // advc.052
 	REPRO_TEST_END_WRITE();
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	GC.getGameMemoryPool()->write(pStream);
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 }
 
 void CvGame::writeReplay(FDataStreamBase& stream, PlayerTypes ePlayer)

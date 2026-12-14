@@ -1,8 +1,7 @@
-// Behavioural test of CvAIVectorMemory against the stub header. Not part of the mod.
+// Unit test of CvAIVectorMemory against the stub header. Not part of the mod.
 #include "CvGameCoreDLL.h"
 #include "CvAIVectorMemory.h"
 #include <cstdio>
-static CvGlobals g; CvGlobals& CvGlobals::getInstance() { return g; }
 static int iFail = 0;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL line %d: %s\n", __LINE__, #cond); iFail++; } } while(0)
 static std::vector<scaled> obs(int a, int b, int c, int d, int e, int f) // tenths
@@ -10,79 +9,74 @@ static std::vector<scaled> obs(int a, int b, int c, int d, int e, int f) // tent
   v.push_back(scaled(d,10)); v.push_back(scaled(e,10)); v.push_back(scaled(f,10)); return v; }
 int main()
 {
-	g.m_pGameMemoryPool = new CvGameMemoryPool();
-	CvGameMemoryPool& kPool = *g.m_pGameMemoryPool;
 	PlayerTypes const eA = (PlayerTypes)0, eB = (PlayerTypes)1, eC = (PlayerTypes)2;
-	CvAIVectorMemory kMem; kMem.init(eA, 12345);
-	// Friendly, entangled situation: B backstabs us on turn 10
+	std::vector<scaled> kEven(NUM_MEMORY_FEATURE_TYPES, scaled(1));
+	CvAIVectorMemory kMem; kMem.init(eA, 12345, kEven);
 	std::vector<scaled> kFriendly = obs(0, 6, 0, 10, 5, -10);
+	std::vector<scaled> kNearly = obs(0, 5, 0, 10, 5, -10);
 	std::vector<scaled> kHostile = obs(-6, -8, -5, -10, -5, 10);
-	CHECK(kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 10) == 0);
-	kMem.recordMemory(eB, AI_MEMORY_CONTEXT_WAR_DECLARATION, kFriendly, -90, 10, 60);
-	int const iFresh = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 10);
-	int const iSpecific = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_WAR_DECLARATION, kFriendly, 10);
-	int const iOtherCtx = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_SPY_CAUGHT, kFriendly, 10);
-	int const iLater = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 70);
-	int const iMuchLater = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 250);
-	int const iOtherPlayer = kMem.predictOutcome(eC, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 10);
-	int const iOpposite = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kHostile, 10);
-	printf("fresh %d, specific ctx %d, other ctx %d, after one half-life %d, after four %d, other player %d, opposite situation %d\n",
-			iFresh, iSpecific, iOtherCtx, iLater, iMuchLater, iOtherPlayer, iOpposite);
-	CHECK(iFresh == -90); CHECK(iSpecific == -90); CHECK(iOtherCtx == 0);
-	CHECK(iLater == -45); CHECK(iMuchLater > iLater && iMuchLater < 0);
-	CHECK(iOtherPlayer < 0 && iOtherPlayer > iFresh); // generalizes, weaker
-	CHECK(iOpposite == 0); // mirrored snapshot shares no hyperplane side
-	// Good deeds in the same situation pull the expectation back up
-	kMem.recordMemory(eB, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, kFriendly, 40, 12, 60);
-	kMem.recordMemory(eB, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, kFriendly, 40, 13, 60);
-	int const iMixed = kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 13);
-	printf("mixed record %d\n", iMixed); CHECK(iMixed > iFresh && iMixed < 40);
-	CHECK(kMem.getNumMemories() == 3 && kPool.size() == 3);
-	// Save and load: pool first, then player; and the other way round
-	for (int iOrder = 0; iOrder < 2; iOrder++)
+	CHECK(kMem.predictOutcome(eB, kFriendly, 10) == 0);
+	// One bad deed of weight 50: counts double, 100*100/(100+100) = 50
+	kMem.recordMemory(eB, AI_MEMORY_CONTEXT_WAR_DECLARATION, MEMORY_DECLARED_WAR, kFriendly, -50, 10, 60);
+	GameStateMemory const* pReason = NULL;
+	int const iSame = kMem.predictOutcome(eB, kFriendly, 10, &pReason);
+	int const iNear = kMem.predictOutcome(eB, kNearly, 10);
+	int const iFar = kMem.predictOutcome(eB, kHostile, 10);
+	int const iLater = kMem.predictOutcome(eB, kFriendly, 70);
+	printf("bad deed -50: same situation %d, nearly the same %d, very different %d, one half-life later %d, other player %d\n",
+			iSame, iNear, iFar, iLater, kMem.predictOutcome(eC, kFriendly, 10));
+	CHECK(iSame == -50); CHECK(pReason != NULL && pReason->eMemory == MEMORY_DECLARED_WAR);
+	CHECK(iNear <= iSame + 2 && iNear >= iSame);	// smooth: a small change in the situation changes little
+	CHECK(iFar > iSame && iFar < 0);				// still counts, but less
+	CHECK(iLater > iSame && iLater < 0);
+	CHECK(kMem.predictOutcome(eC, kFriendly, 10) == 0); // deeds aren't held against others
+	// A good deed of the same weight counts half as much: 50*100/150 = 33
+	CvAIVectorMemory kGood; kGood.init(eA, 1, kEven);
+	kGood.recordMemory(eB, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, MEMORY_GIVE_HELP, kFriendly, 50, 10, 60);
+	CHECK(kGood.predictOutcome(eB, kFriendly, 10) == 33);
+	// Good deeds add up with diminishing returns and never pass the end of the scale
+	int iPrev = 33;
+	for (int i = 0; i < 20; i++)
 	{
-		FDataStreamBase kPoolStream, kMemStream;
-		kPool.write(&kPoolStream); kMem.write(&kMemStream);
-		CvAIVectorMemory kLoaded;
-		CvGameMemoryPool* pOld = g.m_pGameMemoryPool;
-		g.m_pGameMemoryPool = new CvGameMemoryPool();
-		if (iOrder == 0) { g.m_pGameMemoryPool->read(&kPoolStream); kLoaded.read(&kMemStream); }
-		else { kLoaded.read(&kMemStream); g.m_pGameMemoryPool->read(&kPoolStream); }
-		CHECK(kLoaded.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 13) == iMixed);
-		CHECK(kLoaded.getNumMemories() == 3);
-		kLoaded.uninit();
-		CHECK(g.m_pGameMemoryPool->get(0) == NULL); // released on uninit
-		delete g.m_pGameMemoryPool; g.m_pGameMemoryPool = pOld;
+		kGood.recordMemory(eB, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, MEMORY_GIVE_HELP, kFriendly, 50, 10, 60);
+		int const iNow = kGood.predictOutcome(eB, kFriendly, 10);
+		CHECK(iNow >= iPrev && iNow < REALISM_SCALE); iPrev = iNow;
 	}
-	// Forgetting: weak memories go, slots get reused
-	kMem.recordMemory(eC, AI_MEMORY_CONTEXT_VOTED_FOR_US, kHostile, 5, 13, 10);
-	CHECK(kMem.getNumMemories() == 4);
-	kMem.forgetOldMemories(200, 3, 256);
-	printf("after forgetting at turn 200: %d memories\n", kMem.getNumMemories());
-	CHECK(kMem.getNumMemories() == 3); CHECK(kPool.get(3) == NULL);
-	kMem.forgetOldMemories(200, 0, 2); CHECK(kMem.getNumMemories() == 2);
-	int const iReused = kMem.recordMemory(eC, AI_MEMORY_CONTEXT_SPY_CAUGHT, kHostile, -20, 200, 30);
-	CHECK(iReused < 4 && kPool.size() == 4);
-	kMem.forgetPlayer(eC);
-	CHECK(kMem.predictOutcome(eC, AI_MEMORY_CONTEXT_SPY_CAUGHT, kHostile, 200) == 0);
-	// A cleared pool must not be corrupted by stale indices
-	kPool.clear();
-	CHECK(kMem.predictOutcome(eB, AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, kFriendly, 200) == 0);
-	CvAIVectorMemory kOther; kOther.init(eB, 777);
-	kOther.recordMemory(eA, AI_MEMORY_CONTEXT_MADE_DEMAND, kFriendly, -30, 201, 30);
-	kMem.uninit(); // stale indices: must not release kOther's memory
-	CHECK(kPool.get(0) != NULL && kPool.get(0)->iRefCount == 1);
-	// Different seeds group situations differently (bucket signatures differ somewhere)
-	int iDiff = 0;
-	for (int i = -10; i <= 10; i += 4) for (int j = -10; j <= 10; j += 4)
+	// Mixed record: the reason is the deed that weighs most in the direction of the result
+	kMem.recordMemory(eB, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, MEMORY_GIVE_HELP, kFriendly, 30, 12, 60);
+	int const iMixed = kMem.predictOutcome(eB, kFriendly, 12, &pReason);
+	printf("after a favor of 30: %d\n", iMixed);
+	CHECK(iMixed > iSame && iMixed < 0 && pReason->eMemory == MEMORY_DECLARED_WAR);
+	// Attention: a leader who only looks at one feature sees two situations alike that another tells apart
 	{
-		CvAIVectorMemory k1, k2; k1.init(eA, 1); k2.init(eA, 99999);
-		std::vector<scaled> q = obs(i, j, 3, -2, 5, 1), r = obs(i + 3, j - 3, 3, -2, 5, 1);
-		k1.recordMemory(eB, AI_MEMORY_CONTEXT_MADE_DEMAND, q, -50, 1, 50);
-		k2.recordMemory(eB, AI_MEMORY_CONTEXT_MADE_DEMAND, q, -50, 1, 50);
-		if (k1.predictOutcome(eB, AI_MEMORY_CONTEXT_MADE_DEMAND, r, 1) != k2.predictOutcome(eB, AI_MEMORY_CONTEXT_MADE_DEMAND, r, 1)) iDiff++;
+		std::vector<scaled> kOnlyPower(NUM_MEMORY_FEATURE_TYPES, scaled(0)); kOnlyPower[MEMORY_FEATURE_POWER_BALANCE] = 1;
+		CvAIVectorMemory kNarrow; kNarrow.init(eA, 1, kOnlyPower);
+		std::vector<scaled> a = obs(3, 9, 0, 10, 10, -10), b = obs(3, -9, 0, -10, -10, 10);
+		scaled arA[NUM_MEMORY_FEATURE_TYPES], arB[NUM_MEMORY_FEATURE_TYPES];
+		for (int i = 0; i < NUM_MEMORY_FEATURE_TYPES; i++) { arA[i] = a[i]; arB[i] = b[i]; }
+		CHECK(kNarrow.similarity(arA, arB).round() == 1);
+		CHECK(kMem.similarity(arA, arB) < scaled(1, 2));
 	}
-	printf("seed-dependent recalls: %d of 36 probes differ\n", iDiff); CHECK(iDiff > 0);
+	// findLatest, forgetting, forgetPlayer
+	CHECK(kMem.findLatest(eB, AI_MEMORY_CONTEXT_REQUEST_TO_HELP) != NULL);
+	CHECK(kMem.findLatest(eB, AI_MEMORY_CONTEXT_SPY_CAUGHT) == NULL);
+	kMem.recordMemory(eC, AI_MEMORY_CONTEXT_VOTED_FOR_US, MEMORY_VOTED_FOR_US, kHostile, 5, 13, 10);
+	CHECK(kMem.getNumMemories() == 3);
+	kMem.forgetOldMemories(200, 3, 256); CHECK(kMem.getNumMemories() == 2);
+	kMem.forgetOldMemories(200, 0, 1); CHECK(kMem.getNumMemories() == 1);
+	CHECK(kMem.getMemory(0).eMemory == MEMORY_DECLARED_WAR); // the strongest survives
+	// Save and load
+	kMem.profile(eB).rTrust = -42; kMem.profile(eB).eReasonMemory = MEMORY_DECLARED_WAR;
+	FDataStreamBase kStream; kMem.write(&kStream);
+	CvAIVectorMemory kLoaded; kLoaded.read(&kStream);
+	CHECK(kStream.m_iPos == kStream.m_aiData.size());
+	CHECK(kLoaded.isInitialized() && kLoaded.getNumMemories() == 1 && kLoaded.getSeed() == 12345);
+	CHECK(kLoaded.predictOutcome(eB, kFriendly, 200) == kMem.predictOutcome(eB, kFriendly, 200));
+	CHECK(kLoaded.profile(eB).rTrust.round() == -42 && kLoaded.profile(eB).eReasonMemory == MEMORY_DECLARED_WAR);
+	kMem.forgetPlayer(eB);
+	CHECK(kMem.getNumMemories() == 0 && kMem.profile(eB).rTrust.round() == 0);
+	FDataStreamBase kEmpty; CvAIVectorMemory kUninit; kUninit.write(&kEmpty); kLoaded.read(&kEmpty);
+	CHECK(!kLoaded.isInitialized() && kLoaded.getNumMemories() == 0);
 	printf(iFail == 0 ? "ALL TESTS PASSED\n" : "%d FAILURES\n", iFail);
 	return iFail;
 }

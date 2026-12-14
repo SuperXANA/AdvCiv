@@ -1,5 +1,5 @@
 // Runs the real realism code (extracted from CvPlayerAI.cpp) in the mock world
-// through a few diplomatic stories and prints how the feelings develop.
+// through a few diplomatic stories and prints how bond and trust develop.
 // Not part of the mod.
 #include "CvGameCoreDLL.h"
 #include "CvAIVectorMemory.h"
@@ -23,29 +23,26 @@ static int iFail = 0;
 
 static char const* aszTrust[] = { "AbsDistrust", "Paranoid", "Distrustful", "Suspicious", "Wary",
 		"Guarded", "Unwary", "Reliable", "Confident", "Credible", "AbsTrust" };
-static char const* aszAmity[] = { "Hated", "Resented", "Fractured", "Cold", "Distant", "Neutral",
+static char const* aszBond[] = { "Hated", "Resented", "Fractured", "Cold", "Distant", "Neutral",
 		"Liked", "Warm", "Befriended", "Loved", "Devoted" };
-static char const* aszEmotion[] = { "Calm", "Angry", "Fearful", "Greedy", "Grateful", "Confident", "Suspicious" };
-static char const* aszIntensity[] = { "calm", "low", "medium", "high", "intense" };
 static char const* aszAttitude[] = { "Furious", "Annoyed", "Cautious", "Pleased", "Friendly" };
-static char const* aszScene[] = { "Default", "MilVictory", "MilDefeat", "EcoBoom", "EcoCrisis",
-		"Isolated", "Dominant", "Pleading", "Demanding" };
+static char const* aszMemory[NUM_MEMORY_TYPES];
 
 static PlayerTypes const eAI = (PlayerTypes)0;	// the leader whose mind we watch
 static PlayerTypes const eYou = (PlayerTypes)1;	// "the human" (not flagged human, so both sides think)
 static PlayerTypes const eThird = (PlayerTypes)2;
-static PlayerTypes const eFourth = (PlayerTypes)3;
 
 static int g_iForcedMode = -1; // REALISM_DIPLO_MODE as if set in XML; -1: not set
-static void resetWorld(int iSeedVariant = 0)
+static void resetWorld()
 {
-	CvGameMemoryPool* pOld = g_globals.m_pGameMemoryPool;
 	for (int i = 0; i < MOCK_PLAYERS; i++) { delete g_apPlayers[i]; g_apPlayers[i] = NULL; }
-	delete pOld;
-	g_globals.m_pGameMemoryPool = new CvGameMemoryPool();
 	memset(&g_world, 0, sizeof(g_world));
 	g_world.bFinalInitialized = true;
 	g_world.iRealismModeXML = g_iForcedMode;
+	for (int i = 0; i < NUM_MEMORY_TYPES; i++) aszMemory[i] = "?";
+	aszMemory[MEMORY_DECLARED_WAR] = "You declared war on us"; aszMemory[MEMORY_GIVE_HELP] = "You gave us help";
+	aszMemory[MEMORY_TRADED_TECH_TO_US] = "You traded us tech"; aszMemory[MEMORY_ACCEPT_DEMAND] = "You gave us tribute";
+	aszMemory[MEMORY_VOTED_FOR_US] = "You voted for us"; aszMemory[MEMORY_DECLARED_WAR_ON_FRIEND] = "You declared war on our friend";
 	for (int i = 0; i < MOCK_PLAYERS; i++)
 	{
 		g_world.aiPower[i] = 100;
@@ -60,47 +57,55 @@ static void resetWorld(int iSeedVariant = 0)
 	for (int l = 0; l < MOCK_NUM_LEADERS; l++)
 	{
 		CvLeaderHeadInfo& k = g_globals.m_aLeaders[l];
+		k.iWarmongerRespect = 1; k.iBaseAttitude = 0; k.iBasePeaceWeight = 4;
 		for (int m = 0; m < NUM_MEMORY_TYPES; m++) { k.aiDecayRand[m] = (l == 0 ? 40 : 90); k.aiAttitudePercent[m] = 0; }
 		int const iMult = (l == 0 ? 100 : 130);
 		k.aiAttitudePercent[MEMORY_DECLARED_WAR] = -300 * iMult / 100;
 		k.aiDecayRand[MEMORY_DECLARED_WAR] = (l == 0 ? 100 : 0);
 		k.aiAttitudePercent[MEMORY_DECLARED_WAR_ON_FRIEND] = -100 * iMult / 100;
-		k.aiAttitudePercent[MEMORY_RAZED_CITY] = -200 * iMult / 100;
 		k.aiAttitudePercent[MEMORY_GIVE_HELP] = 100;
-		k.aiAttitudePercent[MEMORY_REFUSED_HELP] = -100;
 		k.aiAttitudePercent[MEMORY_ACCEPT_DEMAND] = 100;
-		k.aiAttitudePercent[MEMORY_REJECTED_DEMAND] = -100;
 		k.aiAttitudePercent[MEMORY_TRADED_TECH_TO_US] = 10;
-		k.aiAttitudePercent[MEMORY_STOPPED_TRADING] = -100;
 		k.aiAttitudePercent[MEMORY_VOTED_FOR_US] = 100;
-		k.aiAttitudePercent[MEMORY_LIBERATED_CITIES] = 150;
-		k.aiAttitudePercent[MEMORY_ACCEPTED_JOIN_WAR] = 100;
 	}
-	(void)iSeedVariant;
 }
 
 static void setWar(PlayerTypes e1, PlayerTypes e2, bool bWar)
 {
 	g_world.aabWar[e1][e2] = g_world.aabWar[e2][e1] = bWar;
 	g_world.aiNumWars[e1] += (bWar ? 1 : -1); g_world.aiNumWars[e2] += (bWar ? 1 : -1);
-	if (bWar) { g_world.aabOpenBorders[e1][e2] = g_world.aabOpenBorders[e2][e1] = false;
-		g_world.aabDefensivePact[e1][e2] = g_world.aabDefensivePact[e2][e1] = false; }
+	if (bWar) { g_world.aabOpenBorders[e1][e2] = g_world.aabOpenBorders[e2][e1] = false; g_world.aaiBonusTrade[e1][e2] = g_world.aaiBonusTrade[e2][e1] = 0; }
 	else g_world.aaiWarSuccess[e1][e2] = g_world.aaiWarSuccess[e2][e1] = 0;
 }
+static void setTies(PlayerTypes e1, PlayerTypes e2, bool b)
+{
+	g_world.aabOpenBorders[e1][e2] = g_world.aabOpenBorders[e2][e1] = b;
+	g_world.aaiBonusTrade[e1][e2] = g_world.aaiBonusTrade[e2][e1] = (b ? 5 : 0);
+}
 
+static char const* reason(PlayerTypes eOf, PlayerTypes eAbout)
+{
+	AIMemoryContextTypes eContext; MemoryTypes eMemory; bool bGood;
+	if (!mockPlayer(eOf).AI_getTrustReason(eAbout, eContext, eMemory, bGood)) return "-";
+	if (eMemory != NO_MEMORY) return aszMemory[eMemory];
+	switch (eContext)
+	{
+	case AI_MEMORY_CONTEXT_KEPT_AGREEMENTS: return "You have honored our agreements";
+	case AI_MEMORY_CONTEXT_RELIGION_CHANGE: return bGood ? "You embraced our faith" : "You abandoned our faith";
+	case AI_MEMORY_CONTEXT_TRADED_WITH_ENEMY: return bGood ? "You stopped dealing with our worst enemy" : "You deal with our worst enemy";
+	case AI_MEMORY_CONTEXT_WAR_ON_ENEMY: return bGood ? "You went to war against our enemy" : "You left us alone in our war";
+	default: return "(other)";
+	}
+}
 static void printRow(PlayerTypes eOf, PlayerTypes eAbout, char const* szNote = "")
 {
 	CvPlayerAI const& k = mockPlayer(eOf);
-	printf("  t%3d | att %3d %-8s | amity %4d %-10s | trust %4d (->%4d) %-11s | %-10s %-7s | feel %4d | disp %4d | acts as %-8s | %-10s %s\n",
-			g_world.iTurn, k.AI_getAttitudeVal(eAbout, false), aszAttitude[k.AI_getAttitude(eAbout)],
-			k.AI_getAmityValue(eAbout), aszAmity[k.AI_getAmity(eAbout)],
+	printf("  t%3d | shows %-8s (%3d) | bond %4d %-10s | trust %4d (->%4d) %-11s | acts as %-8s | why: %-34s %s\n",
+			g_world.iTurn, aszAttitude[k.AI_getAttitude(eAbout)], k.AI_getAttitudeVal(eAbout, false),
+			k.AI_getBondValue(eAbout), aszBond[k.AI_getBond(eAbout)],
 			k.AI_getTrustValue(eAbout), k.AI_getTrustTarget(eAbout), aszTrust[k.AI_getTrustLevel(eAbout)],
-			aszEmotion[k.AI_getEmotion(eAbout)], aszIntensity[k.AI_getEmotionIntensity(eAbout)],
-			k.AI_getFeeling(eAbout), k.AI_getDisposition(eAbout),
-			aszAttitude[k.AI_getEffectiveAttitude(eAbout)], aszScene[k.AI_getDiploScene(eAbout)], szNote);
+			aszAttitude[k.AI_getEffectiveAttitude(eAbout)], reason(eOf, eAbout), szNote);
 }
-
-// One game turn: every player updates its profiles at the start of its turn
 static void nextTurn()
 {
 	g_world.iTurn++;
@@ -120,7 +125,7 @@ static void run(int iTurns, PlayerTypes eOf, PlayerTypes eAbout, int iPrintEvery
 			if (iAtt < iAttitudeDriftTo) iAtt++; else if (iAtt > iAttitudeDriftTo) iAtt--;
 		}
 		nextTurn();
-		if (i % iPrintEvery == 0 || i == iTurns) printRow(eOf, eAbout);
+		if (i % iPrintEvery == 0) printRow(eOf, eAbout);
 	}
 }
 // A memory count goes up - the same call that AI_setMemoryCount makes
@@ -130,32 +135,23 @@ static void event(PlayerTypes eWitness, PlayerTypes eDoer, MemoryTypes eMemory, 
 	printRow(eWitness, eDoer, szNote);
 }
 
-static void event(PlayerTypes eWitness, PlayerTypes eDoer, MemoryTypes eMemory, int iCount, char const* szNote);
-static void run(int iTurns, PlayerTypes eOf, PlayerTypes eAbout, int iPrintEvery, int iAttitudeDriftTo);
 // Modes 0 and 1: the betrayal story must leave decisions untouched
 static int testMode(int iMode)
 {
 	g_iForcedMode = iMode;
 	resetWorld();
-	g_world.aaiAttitude[eAI][eYou] = 9; g_world.aabOpenBorders[eAI][eYou] = g_world.aabOpenBorders[eYou][eAI] = true;
-	run(30, eAI, eYou, 100, MAX_INT);
-	event(eAI, eYou, MEMORY_DECLARED_WAR, 3, "<- YOU DECLARE WAR");
-	run(10, eAI, eYou, 10, MAX_INT);
+	g_world.aaiAttitude[eAI][eYou] = 9; setTies(eAI, eYou, true);
+	run(30, eAI, eYou, 100);
+	mockPlayer(eAI).AI_perceiveMemoryChange(eYou, MEMORY_DECLARED_WAR, 3);
+	run(10, eAI, eYou, 100);
 	CvPlayerAI const& k = mockPlayer(eAI);
 	CHECK(CvPlayerAI::AI_getRealismMode() == iMode);
 	CHECK(k.AI_getEffectiveAttitude(eYou) == k.AI_getAttitude(eYou));
 	CHECK(k.AI_getAttitudeShift(eYou) == 0);
 	if (iMode == 0)
-	{
-		CHECK(k.AI_getTrustValue(eYou) == 0 && k.AI_getAmityValue(eYou) == 0 && k.AI_getDisposition(eYou) == 0);
-		CHECK(k.memory().getNumMemories() == 0 && !k.memory().isInitialized() && g_globals.m_pGameMemoryPool->size() == 0);
-	}
-	else
-	{
-		CHECK(k.AI_getTrustValue(eYou) < -30 && k.memory().getNumMemories() == 1);
-		CHECK(k.AI_getDisposition(eYou) < -25);
-	}
-	printf("\nMode %d: %s (%d check failures, %d asserts)\n", iMode, (iFail == 0 && g_iMockAsserts == 0 ? "OK" : "PROBLEMS FOUND"), iFail, g_iMockAsserts);
+		CHECK(k.AI_getTrustValue(eYou) == 0 && k.AI_getBondValue(eYou) == 0 && !k.memory().isInitialized());
+	else CHECK(k.AI_getTrustValue(eYou) < -30 && k.memory().getNumMemories() >= 1);
+	printf("Mode %d: %s (%d check failures, %d asserts)\n", iMode, (iFail == 0 && g_iMockAsserts == 0 ? "OK" : "PROBLEMS FOUND"), iFail, g_iMockAsserts);
 	return iFail + g_iMockAsserts;
 }
 
@@ -163,10 +159,10 @@ int main(int argc, char** argv)
 {
 	if (argc > 1)
 		return testMode(atoi(argv[1]));
-	printf("\n=== Story 1: The long con. 60 good turns with open borders and favors, then you declare war.\n");
+
+	printf("\n=== Story 1: The long con. 55 good turns with open borders, trade and favors, then you declare war.\n");
 	resetWorld();
-	g_world.aaiAttitude[eAI][eYou] = 4; g_world.aabOpenBorders[eAI][eYou] = g_world.aabOpenBorders[eYou][eAI] = true;
-	g_world.aaiBonusTrade[eAI][eYou] = 5;
+	g_world.aaiAttitude[eAI][eYou] = 4; setTies(eAI, eYou, true);
 	nextTurn(); printRow(eAI, eYou, "<- first contact");
 	for (int i = 0; i < 6; i++)
 	{
@@ -175,32 +171,28 @@ int main(int argc, char** argv)
 				(i % 2 == 0 ? "<- you traded a tech" : "<- you gave help"));
 	}
 	int const iTrustBefore = mockPlayer(eAI).AI_getTrustValue(eYou);
-	int const iAmityBefore = mockPlayer(eAI).AI_getAmityValue(eYou);
-	CHECK(iTrustBefore > 10); CHECK(iAmityBefore > 20);
+	CHECK(iTrustBefore > 15); CHECK(mockPlayer(eAI).AI_getBondValue(eYou) > 20);
 	CHECK(mockPlayer(eAI).AI_getAttitude(eYou) == ATTITUDE_FRIENDLY);
 	nextTurn();
-	setWar(eAI, eYou, true); g_world.aaiAttitude[eAI][eYou] -= 9; // DoW memory + lost open borders
+	setWar(eAI, eYou, true); g_world.aaiAttitude[eAI][eYou] -= 9;
 	event(eAI, eYou, MEMORY_DECLARED_WAR, 3, "<- YOU DECLARE WAR");
-	int const iTrustBetrayed = mockPlayer(eAI).AI_getTrustValue(eYou);
-	CHECK(iTrustBetrayed < iTrustBefore - 40);
-	CHECK(mockPlayer(eAI).AI_getEmotion(eYou) == EMOTION_ANGRY);
-	CHECK(mockPlayer(eAI).AI_getEmotionIntensity(eYou) >= EMOTIONINTENSITY_HIGH);
+	int const iLongConTrustHit = iTrustBefore - mockPlayer(eAI).AI_getTrustValue(eYou);
+	CHECK(iLongConTrustHit > 40);
+	CHECK(strcmp(reason(eAI, eYou), "You declared war on us") == 0);
 	g_world.aaiWarSuccess[eYou][eAI] = 30; g_world.aaiWarSuccess[eAI][eYou] = 10;
-	run(20, eAI, eYou, 5, -6);
+	run(20, eAI, eYou, 10, -6);
 	setWar(eAI, eYou, false);
-	printf("  ... peace. 80 quiet turns; attitude recovers to Pleased through ordinary modifiers.\n");
-	run(80, eAI, eYou, 10, 5);
+	printf("  ... peace; open borders and trade resume; attitude recovers to Pleased through ordinary modifiers.\n");
+	setTies(eAI, eYou, true);
+	run(100, eAI, eYou, 20, 5);
 	CHECK(mockPlayer(eAI).AI_getAttitude(eYou) == ATTITUDE_PLEASED);
-	// The headline behaviour: looks Pleased again, but hasn't forgotten
 	CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) < -20);
-	printf("  => shows %s, trust level %s, acts as %s\n", aszAttitude[mockPlayer(eAI).AI_getAttitude(eYou)],
-			aszTrust[mockPlayer(eAI).AI_getTrustLevel(eYou)], aszAttitude[mockPlayer(eAI).AI_getEffectiveAttitude(eYou)]);
-	int const iLongConTrustHit = iTrustBefore - iTrustBetrayed;
+	CHECK(mockPlayer(eAI).AI_getEffectiveAttitude(eYou) == ATTITUDE_CAUTIOUS);
 
-	printf("\n=== Story 2: Same war declaration, but on a leader who already disliked you and had no ties with you.\n");
+	printf("\n=== Story 2: The same war declaration on a leader who already disliked you and had no ties with you.\n");
 	resetWorld();
 	g_world.aaiAttitude[eAI][eYou] = -7;
-	run(60, eAI, eYou, 30);
+	run(60, eAI, eYou, 60);
 	int const iTrustBefore2 = mockPlayer(eAI).AI_getTrustValue(eYou);
 	nextTurn();
 	setWar(eAI, eYou, true); g_world.aaiAttitude[eAI][eYou] -= 6;
@@ -208,34 +200,24 @@ int main(int argc, char** argv)
 	int const iEnemyTrustHit = iTrustBefore2 - mockPlayer(eAI).AI_getTrustValue(eYou);
 	printf("  => immediate trust loss: %d here vs. %d for the betrayed friend\n", iEnemyTrustHit, iLongConTrustHit);
 	CHECK(iLongConTrustHit > iEnemyTrustHit + 20);
-	run(10, eAI, eYou, 5);
+	run(10, eAI, eYou, 10);
 
-	printf("\n=== Story 3: The reliable partner. 150 turns of steady small favors, attitude Pleased.\n");
+	printf("\n=== Story 3: The reliable partner. Open borders and trade for 300 turns, a favor now and then, attitude Pleased.\n");
 	resetWorld();
-	g_world.aaiAttitude[eAI][eYou] = 5; g_world.aabOpenBorders[eAI][eYou] = g_world.aabOpenBorders[eYou][eAI] = true;
-	for (int i = 0; i < 15; i++)
+	g_world.aaiAttitude[eAI][eYou] = 5; setTies(eAI, eYou, true);
+	int iFlips = 0, iLast = 0;
+	for (int i = 1; i <= 300; i++)
 	{
-		run(10, eAI, eYou, 100, 7);
-		mockPlayer(eAI).AI_perceiveMemoryChange(eYou, (i % 3 == 2 ? MEMORY_GIVE_HELP : MEMORY_TRADED_TECH_TO_US), (i % 3 == 2 ? 2 : 1));
-		if (i % 3 == 2) printRow(eAI, eYou, "<- after tech, tech, help");
+		if (i % 20 == 0 && g_world.aaiAttitude[eAI][eYou] < 7) g_world.aaiAttitude[eAI][eYou]++;
+		nextTurn();
+		if (i % 10 == 0) mockPlayer(eAI).AI_perceiveMemoryChange(eYou, (i % 30 == 0 ? MEMORY_GIVE_HELP : MEMORY_TRADED_TECH_TO_US), (i % 30 == 0 ? 2 : 1));
+		int const iNow = mockPlayer(eAI).AI_getAttitudeShift(eYou);
+		if (iNow != iLast) { iFlips++; iLast = iNow; }
+		if (i % 50 == 0) printRow(eAI, eYou);
 	}
-	CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) >= 20);
-	CHECK(mockPlayer(eAI).AI_getAttitudeShift(eYou) >= 0);
-	{	// Flip-flop check: count how often the acted-upon attitude changes over 150 more turns of the same
-		int iFlips = 0; int iLast = mockPlayer(eAI).AI_getAttitudeShift(eYou);
-		for (int i = 0; i < 150; i++)
-		{
-			nextTurn();
-			if (i % 10 == 9) mockPlayer(eAI).AI_perceiveMemoryChange(eYou, (i % 30 == 29 ? MEMORY_GIVE_HELP : MEMORY_TRADED_TECH_TO_US), (i % 30 == 29 ? 2 : 1));
-			int const iNow = mockPlayer(eAI).AI_getAttitudeShift(eYou);
-			if (iNow != iLast) { iFlips++; iLast = iNow; }
-		}
-		printRow(eAI, eYou, "<- after 300 turns");
-		printf("  => acted-upon attitude changed %d times in the last 150 turns\n", iFlips);
-		CHECK(iFlips <= 3);
-		CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) >= 28); // Reliable or better
-	}
-	printf("  => memories held: %d, pool size %d\n", mockPlayer(eAI).memory().getNumMemories(), g_globals.m_pGameMemoryPool->size());
+	printf("  => acted-upon attitude changed %d time(s) in 300 turns; memories held: %d\n", iFlips, mockPlayer(eAI).memory().getNumMemories());
+	CHECK(iFlips <= 2); CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) >= 28);
+	CHECK(mockPlayer(eAI).memory().getNumMemories() <= 60);
 
 	printf("\n=== Story 4: Respected enemy. Annoyed with you over borders and religion, but you've always kept your word.\n");
 	resetWorld();
@@ -245,86 +227,73 @@ int main(int argc, char** argv)
 		run(10, eAI, eYou, 100);
 		mockPlayer(eAI).AI_perceiveMemoryChange(eYou, (i % 2 ? MEMORY_ACCEPT_DEMAND : MEMORY_VOTED_FOR_US), 2);
 	}
-	printRow(eAI, eYou);
+	nextTurn(); printRow(eAI, eYou);
 	CHECK(mockPlayer(eAI).AI_getAttitude(eYou) == ATTITUDE_ANNOYED);
-	CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) > 15); // trusted though disliked
-	CHECK(mockPlayer(eAI).AI_getAmityValue(eYou) < 0);
+	CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) > 15); CHECK(mockPlayer(eAI).AI_getBondValue(eYou) < 0);
 
-	printf("\n=== Story 5: Events derived from the AI's own evaluations (no MemoryTypes behind them).\n");
+	printf("\n=== Story 5: Deeds derived from the AI's own evaluations (no MemoryTypes behind them).\n");
 	resetWorld();
 	g_world.aaiAttitude[eAI][eYou] = 1; g_world.aeReligion[eAI] = MOCK_RELIGION_A; g_world.aeReligion[eYou] = MOCK_RELIGION_B;
-	run(5, eAI, eYou, 5);
+	run(4, eAI, eYou, 100);
 	g_world.aeReligion[eYou] = MOCK_RELIGION_A; g_world.aiConversionTimer[eYou] = 5;
 	nextTurn(); printRow(eAI, eYou, "<- you converted to their religion");
 	CHECK(mockPlayer(eAI).memory().getNumMemories() == 1);
-	CHECK(mockPlayer(eAI).AI_getEmotion(eYou) == EMOTION_GRATEFUL);
-	run(8, eAI, eYou, 8);
+	int const iTrustConverted = mockPlayer(eAI).AI_getTrustTarget(eYou);
+	run(8, eAI, eYou, 100);
 	g_world.aeWorstEnemy[eAI] = (TeamTypes)eThird; g_world.aaiRivalTradeAttitude[eAI][eYou] = -2;
 	nextTurn(); printRow(eAI, eYou, "<- you trade with their worst enemy");
 	CHECK(mockPlayer(eAI).memory().getNumMemories() == 2);
-	run(8, eAI, eYou, 8);
+	// Smoothness: an unrelated change in the situation must not swing the expectation wildly
+	CHECK(mockPlayer(eAI).AI_getTrustTarget(eYou) < iTrustConverted);
+	int const iBeforeWar = mockPlayer(eAI).AI_getTrustTarget(eYou);
+	run(8, eAI, eYou, 100);
 	setWar(eAI, eThird, true); setWar(eYou, eThird, true); g_world.aabShareWar[eAI][eYou] = g_world.aabShareWar[eYou][eAI] = true;
 	g_world.aaiRivalTradeAttitude[eAI][eYou] = 0;
 	nextTurn(); printRow(eAI, eYou, "<- you both fight their worst enemy now");
-	CHECK(mockPlayer(eAI).memory().getNumMemories() == 4); // stopped trading with enemy + war on enemy
-	// It was the AI who changed religion: not your doing, no event
+	CHECK(mockPlayer(eAI).memory().getNumMemories() == 4);
+	CHECK(mockPlayer(eAI).AI_getTrustTarget(eYou) > iBeforeWar);
 	int const iBefore = mockPlayer(eAI).memory().getNumMemories();
 	g_world.aeReligion[eAI] = MOCK_RELIGION_B; g_world.aiConversionTimer[eAI] = 5;
-	nextTurn(); CHECK(mockPlayer(eAI).memory().getNumMemories() == iBefore);
+	nextTurn(); CHECK(mockPlayer(eAI).memory().getNumMemories() == iBefore); // their own conversion isn't your deed
 
-	printf("\n=== Story 6: Once bitten, twice shy. After being backstabbed by a friend, how does the leader feel about ANOTHER friend in the same position?\n");
+	printf("\n=== Story 6: Personality. The same betrayal as seen by leader A and by leader B (grudge holder).\n");
 	resetWorld();
-	g_world.aaiAttitude[eAI][eYou] = 9; g_world.aabOpenBorders[eAI][eYou] = g_world.aabOpenBorders[eYou][eAI] = true; g_world.aaiBonusTrade[eAI][eYou] = 5;
-	g_world.aaiAttitude[eAI][eThird] = 9; g_world.aabOpenBorders[eAI][eThird] = g_world.aabOpenBorders[eThird][eAI] = true; g_world.aaiBonusTrade[eAI][eThird] = 5;
-	g_world.aaiAttitude[eAI][eFourth] = -8; g_world.aiPower[eFourth] = 60;
-	run(20, eAI, eThird, 20);
-	nextTurn(); mockPlayer(eAI).AI_perceiveMemoryChange(eYou, MEMORY_DECLARED_WAR, 3);
-	nextTurn();
-	printRow(eAI, eYou, "<- the backstabber");
-	printRow(eAI, eThird, "<- the innocent friend in the same situation");
-	printRow(eAI, eFourth, "<- a disliked, weaker neighbor (different situation)");
-	CHECK(mockPlayer(eAI).AI_getFeeling(eThird) < 0);
-	CHECK(mockPlayer(eAI).AI_getFeeling(eThird) > mockPlayer(eAI).AI_getFeeling(eYou));
-	CHECK(mockPlayer(eAI).AI_getFeeling(eFourth) == 0);
-
-	printf("\n=== Story 7: Personality. The same war declaration on leader A (forgets in 40-100 turns) and leader B (grudge holder).\n");
-	resetWorld();
-	g_world.aaiAttitude[eAI][eYou] = 6; g_world.aaiAttitude[eThird][eYou] = 6; g_world.aaiAttitude[eYou][eAI] = 0;
-	// eAI and eThird are leader A; compare with a leader-B player watching the same events
+	g_world.aaiAttitude[eAI][eYou] = 6; g_world.aaiAttitude[eThird][eYou] = 6;
 	g_world.aePersonality[eThird] = MOCK_LEADER_B;
 	run(20, eAI, eYou, 100);
 	nextTurn();
 	mockPlayer(eAI).AI_perceiveMemoryChange(eYou, MEMORY_DECLARED_WAR, 3);
 	mockPlayer(eThird).AI_perceiveMemoryChange(eYou, MEMORY_DECLARED_WAR, 3);
 	printRow(eAI, eYou, "<- leader A"); printRow(eThird, eYou, "<- leader B");
-	for (int i = 0; i < 4; i++) { run(40, eAI, eYou, 100); run(0, eThird, eYou, 1); printRow(eThird, eYou, "<- leader B"); }
-	CHECK(mockPlayer(eThird).AI_getTrustValue(eYou) < mockPlayer(eAI).AI_getTrustValue(eYou));
+	for (int i = 0; i < 4; i++) { run(50, eAI, eYou, 50); printRow(eThird, eYou, "<- leader B"); }
+	CHECK(mockPlayer(eThird).AI_getTrustValue(eYou) < mockPlayer(eAI).AI_getTrustValue(eYou) - 10);
+	CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) > -45); // A is getting over it
 
-	printf("\n=== Mode switch and save/load\n");
+	printf("\n=== Story 7: An old friend after one quarrel, an old rival after one favor (the bond at work).\n");
+	resetWorld();
+	g_world.aaiAttitude[eAI][eYou] = 12; g_world.aaiAttitude[eAI][eThird] = -9;
+	run(80, eAI, eYou, 80);
+	g_world.aaiAttitude[eAI][eYou] = 1; g_world.aaiAttitude[eAI][eThird] = 4; // a border spat; a big gift
+	nextTurn();
+	printRow(eAI, eYou, "<- old friend, attitude just fell to Cautious");
+	printRow(eAI, eThird, "<- old rival, attitude just rose to Pleased");
+	CHECK(mockPlayer(eAI).AI_getEffectiveAttitude(eYou) == ATTITUDE_PLEASED);
+	CHECK(mockPlayer(eAI).AI_getEffectiveAttitude(eThird) == ATTITUDE_CAUTIOUS);
+	run(60, eAI, eYou, 60); printRow(eAI, eThird, "<- 60 turns later the bond has caught up");
+	CHECK(mockPlayer(eAI).AI_getAttitudeShift(eYou) == 0 && mockPlayer(eAI).AI_getAttitudeShift(eThird) == 0);
+
+	printf("\n=== Save/load\n");
 	{
-		// Mode 1 (shadow): feelings are tracked, decisions untouched
-		CvPlayerAI const& k = mockPlayer(eThird);
-		CHECK(k.AI_getDisposition(eYou) <= -25);
-		CHECK(k.AI_getAttitudeShift(eYou) == -1); // mode 2 is the default
-		CHECK(k.AI_getAttitude(eYou) == ATTITUDE_PLEASED && k.AI_getEffectiveAttitude(eYou) == ATTITUDE_CAUTIOUS);
-		// Round trip through the save format
-		FDataStreamBase kPoolStream, kMemStream;
-		g_globals.m_pGameMemoryPool->write(&kPoolStream);
-		mockPlayer(eThird).memory().write(&kMemStream);
-		int const iTrust = k.AI_getTrustValue(eYou), iDisp = k.AI_getDisposition(eYou), iMem = k.memory().getNumMemories();
-		int const iAmity = k.AI_getAmityValue(eYou);
-		mockPlayer(eThird).memory().uninit();
-		CHECK(k.AI_getTrustValue(eYou) == 0);
-		mockPlayer(eThird).memory().read(&kMemStream);
-		CvGameMemoryPool* pOld = g_globals.m_pGameMemoryPool; g_globals.m_pGameMemoryPool = new CvGameMemoryPool();
-		g_globals.m_pGameMemoryPool->read(&kPoolStream); delete pOld;
-		CHECK(k.AI_getTrustValue(eYou) == iTrust); CHECK(k.AI_getDisposition(eYou) == iDisp);
-		CHECK(k.AI_getAmityValue(eYou) == iAmity);
-		int const iFeeling = k.AI_getFeeling(eYou);
-		nextTurn();
-		CHECK(k.memory().getNumMemories() == iMem);
-		CHECK(abs(k.AI_getFeeling(eYou) - iFeeling) <= 1);
-		printf("  save/load: trust %d, disposition %d, memories %d restored\n", iTrust, iDisp, iMem);
+		CvPlayerAI& k = mockPlayer(eAI);
+		k.AI_perceiveMemoryChange(eYou, MEMORY_GIVE_HELP, 2);
+		FDataStreamBase kStream; k.memory().write(&kStream);
+		int const iTrust = k.AI_getTrustValue(eYou), iBond = k.AI_getBondValue(eYou), iMem = k.memory().getNumMemories();
+		k.memory().uninit(); CHECK(k.AI_getBondValue(eYou) == 0);
+		k.memory().read(&kStream);
+		CHECK(k.AI_getTrustValue(eYou) == iTrust && k.AI_getBondValue(eYou) == iBond && k.memory().getNumMemories() == iMem);
+		int const iTarget = k.AI_getTrustTarget(eYou); nextTurn();
+		CHECK(abs(k.AI_getTrustTarget(eYou) - iTarget) <= 2);
+		printf("  trust %d, bond %d, memories %d restored\n", iTrust, iBond, iMem);
 	}
 	printf("\n%s (%d check failures, %d asserts)\n", (iFail == 0 && g_iMockAsserts == 0 ? "ALL SCENARIO CHECKS PASSED" : "PROBLEMS FOUND"), iFail, g_iMockAsserts);
 	return iFail + g_iMockAsserts;

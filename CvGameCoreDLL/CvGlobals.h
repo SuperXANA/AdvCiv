@@ -42,9 +42,6 @@ class CvMap;
 class CvPlayerAI;
 class CvTeamAI;
 class CvWorldInfo;
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-class CvGameMemoryPool;
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 // <advc.enum>
 #define FORWARD_DECLARE_INFO_CLASS(Name, Dummy) class Cv##Name##Info;
 DO_FOR_EACH_INFO_TYPE(FORWARD_DECLARE_INFO_CLASS) // </advc.enum>
@@ -707,13 +704,6 @@ public:
 	CvDLLUtilityIFaceBase* getDLLIFace() const { return m_pDLL; } // advc: const
 	DllExport CvDLLUtilityIFaceBase* getDLLIFaceNonInl();
 	ModName const& getModName() const { return m_modName; } // advc.106i
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	/*	Game-wide storage for the memories of AI players; see CvAIVectorMemory.h.
-		NULL before CvGlobals::init and after uninit. Emptied by CvGame::reset
-		and saved along with CvGame. (Only a pointer here b/c CvGlobals.h gets
-		compiled before the memory struct can be defined.) */
-	CvGameMemoryPool* getGameMemoryPool() const { return m_pGameMemoryPool; }
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 	DllExport void setDLLProfiler(FProfiler* prof);
 	FProfiler* getDLLProfiler();
@@ -832,9 +822,6 @@ protected:
 	bool m_bZoomIn;
 	bool m_bLoadGameFromFile;*/ // advc.003j: Unused; not even written.
 	ModName m_modName; // advc.106i
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	CvGameMemoryPool* m_pGameMemoryPool; /* global memory struct, AI players store index pointers to this memory data */
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 	FMPIManager* m_pFMPMgr;
 

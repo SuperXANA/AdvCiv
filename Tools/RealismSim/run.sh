@@ -13,7 +13,7 @@ python3 "$HERE/mock/extract.py"
 # original would pick up the real precompiled header instead of the stand-in.
 cp "$SRC/CvAIVectorMemory.cpp" "$HERE/stub/CvAIVectorMemory.gen.cpp"
 cp "$SRC/CvAIVectorMemory.cpp" "$HERE/mock/CvAIVectorMemory.gen.cpp"
-cp "$HERE/mock/RealismEnums.gen.h" "$HERE/stub/"
+cp "$HERE/mock/RealismEnums.gen.h" "$HERE/mock/MemoryEnum.gen.h" "$HERE/stub/"
 g++ $FLAGS -fsyntax-only -I"$HERE/stub" -I"$SRC" "$HERE/stub/CvAIVectorMemory.gen.cpp"
 echo "SYNTAX OK: CvAIVectorMemory.cpp"
 g++ $FLAGS -I"$HERE/stub" -I"$SRC" "$HERE/stub/test_memory.cpp" "$HERE/stub/CvAIVectorMemory.gen.cpp" -o "$HERE/stub/test_memory"

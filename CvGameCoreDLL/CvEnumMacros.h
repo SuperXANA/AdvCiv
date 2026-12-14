@@ -185,12 +185,8 @@
 	DO(DiplomacyPower, DIPLOMACYPOWER) \
 	DO(AIDemand, AI_DEMAND) /* advc.104m */ \
 	/* XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence */ \
-	DO(Rapport, RAPPORT) \
 	DO(Amity, AMITY) \
 	DO(TrustLevel, TRUSTLEVEL) \
-	DO(EmotionIntensity, EMOTIONINTENSITY) \
-	DO(Emotion, EMOTION) \
-	DO(DiploScene, DIPLOSCENE) \
 	DO(MemoryFeature, MEMORY_FEATURE) \
 	DO(AIMemoryContext, AI_MEMORY_CONTEXT)
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence

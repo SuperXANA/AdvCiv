@@ -7567,10 +7567,9 @@ int CvPlayerAI::AI_refuseToTalkTurns(PlayerTypes ePlayer) const
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	if (AI_getRealismMode() >= 2)
 	{
-		/*	Hidden channel: slower to come to the table with those whom we've
-			come to distrust or resent, quicker with those whom we think well
-			of deep down. Up to 50% either way. */
-		r *= scaled(200 - AI_getDisposition(ePlayer), 200);
+		/*	Slower to come to the table with those whom we've come to
+			distrust, quicker with those whom we trust. Up to 50% either way. */
+		r *= scaled(200 - AI_getTrustValue(ePlayer), 200);
 	}
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	return r.uround();
@@ -9940,8 +9939,8 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 			AttitudeTypes eNoHelpThresh = (AttitudeTypes)GC.getInfo(
 					getPersonalityType()).getNoGiveHelpAttitudeThreshold();
 			// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-			/*	Hidden channel: Whether a request comes across as a plea or as
-				a demand also depends on what we feel deep down about ePlayer. */
+			/*	Whether a request comes across as a plea or as a demand also
+				depends on our trust in and our long-term bond with ePlayer. */
 			//bDemand = (AI_getAttitude(ePlayer) <= eNoHelpThresh);
 			bDemand = (AI_getEffectiveAttitude(ePlayer) <= eNoHelpThresh);
 			// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
@@ -9989,16 +9988,9 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 			// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 			if (AI_getRealismMode() >= 2 && !bSameTeam && !bVassal)
 			{
-				/*	Hidden channel: more generous toward those whom we think
-					well of deep down, stingier toward the others;
-					up to 50% either way. */
-				iThreshold = (iThreshold * (200 + AI_getDisposition(ePlayer))) / 200;
-				// Fear makes us give in to demands
-				if (bDemand && AI_getEmotion(ePlayer) == EMOTION_FEARFUL)
-				{
-					iThreshold += (iThreshold *
-							m_pMemory->profile(ePlayer).iEmotionIntensity) / 200;
-				}
+				/*	More generous toward those whom we trust, stingier toward
+					the others; up to 50% either way. */
+				iThreshold = (iThreshold * (200 + AI_getTrustValue(ePlayer))) / 200;
 			}
 			// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 			iThreshold -= kPlayer.AI_getPeacetimeGrantValue(getID());
@@ -12415,7 +12407,7 @@ DenialTypes CvPlayerAI::AI_bonusTrade(BonusTypes eBonus, PlayerTypes eToPlayer,
 		}
 		// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 		//AttitudeTypes eAttitude = AI_getAttitude(eToPlayer);
-		AttitudeTypes eAttitude = AI_getEffectiveAttitude(eToPlayer); // Hidden channel
+		AttitudeTypes eAttitude = AI_getEffectiveAttitude(eToPlayer); // Trust and bond
 		// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 		if (bStrategic)
 		{	// <advc.036>
@@ -13315,8 +13307,7 @@ DenialTypes CvPlayerAI::AI_stopTradingTrade(TeamTypes eTradeTeam,
 
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	//AttitudeTypes const eAttitude = kOurTeam.AI_getAttitude(TEAMID(ePlayer));
-	/*	Hidden channel: What we feel deep down about the one who is asking
-		tips the scales. */
+	// Our trust in and long-term bond with the one who is asking tip the scales
 	AttitudeTypes const eAttitude = static_cast<AttitudeTypes>(range(
 			kOurTeam.AI_getAttitude(TEAMID(ePlayer)) + AI_getAttitudeShift(ePlayer),
 			ATTITUDE_FURIOUS, ATTITUDE_FRIENDLY));
@@ -13424,7 +13415,7 @@ DenialTypes CvPlayerAI::AI_civicTrade(CivicTypes eCivic, PlayerTypes ePlayer) co
 	}
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	//if (AI_getAttitude(ePlayer) <= GC.getInfo(getPersonalityType()).
-	if (AI_getEffectiveAttitude(ePlayer) <= GC.getInfo(getPersonalityType()). // Hidden channel
+	if (AI_getEffectiveAttitude(ePlayer) <= GC.getInfo(getPersonalityType()). // Trust and bond
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 		getAdoptCivicRefuseAttitudeThreshold())
 	{
@@ -13498,7 +13489,7 @@ DenialTypes CvPlayerAI::AI_religionTrade(ReligionTypes eReligion,
 	}
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	//if (AI_getAttitude(ePlayer) <= GC.getInfo(getPersonalityType()).
-	if (AI_getEffectiveAttitude(ePlayer) <= GC.getInfo(getPersonalityType()). // Hidden channel
+	if (AI_getEffectiveAttitude(ePlayer) <= GC.getInfo(getPersonalityType()). // Trust and bond
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 		getConvertReligionRefuseAttitudeThreshold())
 	{
@@ -19012,11 +19003,17 @@ int CvPlayerAI::AI_ideologyAttitudeChange(PlayerTypes eOther, IdeologicMarker eM
 
 
 // XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-/*	How AI players perceive what others do, what they remember of it and how
-	that shapes their feelings. Storage and recall are in CvAIVectorMemory. */
+/*	How AI players perceive what others do, what they remember of it and what
+	that does to their long-term bond with and their trust in other players.
+	Storage and recall are in CvAIVectorMemory.
+	The chain is short on purpose:
+	  deed -> memory (weighted by how things stood) -> trust
+	  attitude, averaged over time -> bond
+	  trust and bond -> at most one attitude level of difference in decisions
+	Attitude itself (the short-term feeling) works as it always has. */
 namespace
 {
-	/*	On/off conditions whose changes get recorded as events;
+	/*	On/off conditions whose changes get recorded as deeds;
 		see CvPlayerAI::AI_diploStateFlags. */
 	enum DiploStateFlags
 	{
@@ -19029,42 +19026,31 @@ namespace
 	};
 
 	// Tuning knobs. Weights are on the scale from 0 to REALISM_SCALE.
-	// Event weight that one point of attitude change is worth
+	// Weight of a deed that changes our attitude by one point
 	int const iREALISM_WEIGHT_PER_ATTITUDE_POINT = 25;
-	/*	Events below this weight only affect the track record;
-		they're not remembered individually. */
-	int const iREALISM_MIN_EVENT_WEIGHT = 3;
-	// Events from this weight upward leave an immediate mark on the long-term bond
-	int const iREALISM_AMITY_JUMP_WEIGHT = 40;
-	// Turns (on Normal speed) that the long-term bond takes to catch up with our attitude
-	int const iREALISM_AMITY_TURNS = 30;
+	// Deeds below this weight aren't worth remembering
+	int const iREALISM_MIN_EVENT_WEIGHT = 2;
+	// Turns (on Normal speed) that the bond takes to catch up with our attitude
+	int const iREALISM_BOND_TURNS = 30;
 	// Half-life of memories in turns on Normal speed: bounds and a default
 	int const iREALISM_MIN_HALF_LIFE = 10;
 	int const iREALISM_MAX_HALF_LIFE = 300;
 	int const iREALISM_DEFAULT_HALF_LIFE = 60;
-	/*	How much of an event's weight goes into the track record, in percent.
-		Bad deeds count twice as much as good ones. */
-	int const iREALISM_TRACK_RECORD_GOOD_PERCENT = 33;
-	int const iREALISM_TRACK_RECORD_BAD_PERCENT = 67;
-	/*	Hundredths of a point that the track record gains per turn of peace
-		for each tie between us (open borders, trade, defensive pact):
-		Every turn that an agreement is honored is a small promise kept. */
-	int const iREALISM_TRACK_RECORD_PER_TIE = 5;
-	// Times the trust inertia: turns in which the track record fades by about 60%
-	int const iREALISM_TRACK_RECORD_FADE = 80;
-	/*	Disposition at which our decisions get tipped by one attitude level,
-		and the (lower) disposition at which that stops again. */
-	int const iREALISM_DISPOSITION_SHIFT_THRESH = 25;
-	int const iREALISM_DISPOSITION_UNSHIFT_THRESH = 15;
-	/*	What the disposition is made of, in percent. The bond counts insofar
-		as it differs from our current attitude - which is what the
-		disposition gets added to. */
-	int const iREALISM_DISPOSITION_TRUST_WEIGHT = 50;
-	int const iREALISM_DISPOSITION_FEELING_WEIGHT = 25;
-	int const iREALISM_DISPOSITION_AMITY_WEIGHT = 25;
+	/*	Honoring agreements: Every iREALISM_AGREEMENT_INTERVAL turns of peace,
+		the memory of that grows by one point per tie between us (open
+		borders, trade, defensive pact), up to iREALISM_AGREEMENT_MAX_WEIGHT. */
+	int const iREALISM_AGREEMENT_INTERVAL = 5;
+	int const iREALISM_AGREEMENT_MAX_WEIGHT = 40;
+	/*	What tips our decisions, in percent: trust, and how far the bond
+		differs from our current attitude. */
+	int const iREALISM_SHIFT_TRUST_WEIGHT = 60;
+	int const iREALISM_SHIFT_BOND_WEIGHT = 40;
+	// Where the tipping by one attitude level starts and where it stops again
+	int const iREALISM_SHIFT_THRESH = 20;
+	int const iREALISM_UNSHIFT_THRESH = 12;
 	// Forgetting: how often, what is too faint to keep, how much we can hold
 	int const iREALISM_FORGET_INTERVAL = 10;
-	int const iREALISM_FORGET_STRENGTH = 3;
+	int const iREALISM_FORGET_STRENGTH = 2;
 	int const iREALISM_MAX_MEMORIES = 256;
 
 	/*	Divides the scale from -REALISM_SCALE to REALISM_SCALE into iSteps
@@ -19075,38 +19061,6 @@ namespace
 		iValue = range(iValue, -REALISM_SCALE, REALISM_SCALE);
 		return ((2 * iValue + 2 * REALISM_SCALE + 1) * iSteps) /
 				(2 * (2 * REALISM_SCALE + 1));
-	}
-
-	// What a deed worth rChange does to a track record
-	void changeTrackRecord(scaled& rTrackRecord, scaled rChange)
-	{
-		scaled rFactor;
-		if (rChange.isPositive())
-		{
-			/*	Good deeds: The better the record already is, the less there is
-				to add. And while the record is bad, good deeds are met with
-				reserve ("what are they after?") - trust comes back slowly at
-				first and faster once the worst is forgotten. */
-			if (rTrackRecord.isNegative())
-			{
-				rFactor = (rTrackRecord + REALISM_SCALE) / REALISM_SCALE;
-				rFactor.increaseTo(fixp(0.25));
-			}
-			else rFactor = (-rTrackRecord + REALISM_SCALE) / REALISM_SCALE;
-		}
-		// Bad deeds: The higher they stood in our esteem, the further they fall.
-		else rFactor = (rTrackRecord + REALISM_SCALE) / REALISM_SCALE;
-		rTrackRecord += rChange * rFactor;
-		rTrackRecord.clamp(-REALISM_SCALE, REALISM_SCALE);
-	}
-
-	/*	Where trust is heading: mostly what they've done to us overall, partly
-		what our memory says about situations like the current one. */
-	scaled trustTarget(DiplomacyProfile const& kProfile)
-	{
-		scaled rTarget = (kProfile.rTrackRecord * 2 + kProfile.iFeeling) / 3;
-		rTarget.clamp(-REALISM_SCALE, REALISM_SCALE);
-		return rTarget;
 	}
 }
 
@@ -19131,16 +19085,52 @@ void CvPlayerAI::AI_initMemory()
 {
 	if (m_pMemory->isInitialized() || !isMajorCiv() || getPersonalityType() == NO_LEADER)
 		return;
-	/*	Map seed, leader personality and player slot all go into the seed:
-		The same leader thinks a little differently in every game, and
-		no two leaders in a game think alike. (The seed gets saved, so it's
-		no problem that the personality can change later on.) */
+	/*	Map seed, leader personality and player slot all go into the seed
+		(which gets saved, so it's no problem that personalities can change). */
 	uint uiSeed = GC.getGame().getInitialRandSeed().first;
 	if (uiSeed == 0) // E.g. scenarios
 		uiSeed = GC.getInitCore().getMapRandSeed();
 	uiSeed = uiSeed * 31u + static_cast<uint>(getPersonalityType());
 	uiSeed = uiSeed * 31u + static_cast<uint>(getID());
-	m_pMemory->init(getID(), static_cast<int>(uiSeed & 0x7FFFFFFFu));
+	int const iSeed = static_cast<int>(uiSeed & 0x7FFFFFFFu);
+	/*	Attention: which parts of a situation this leader looks at when
+		comparing "then" and "now". Taken from what the leader's attitude
+		responds to according to LeaderHead XML - a leader who makes much of a
+		shared faith also notices whether a deed was done by a brother in
+		faith. 1 is the norm; between 0.5 and 2. */
+	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
+	int aiEmphasis[NUM_MEMORY_FEATURE_TYPES];
+	/*	(The numbers added and subtracted are roughly the BtS averages,
+		so that an average leader ends up near 0.) */
+	aiEmphasis[MEMORY_FEATURE_POWER_BALANCE] = 2 * kPersonality.getWarmongerRespect() - 2;
+	aiEmphasis[MEMORY_FEATURE_RAPPORT] = abs(kPersonality.getBaseAttitude());
+	aiEmphasis[MEMORY_FEATURE_WAR_PRESSURE] =
+			abs(kPersonality.getAtWarAttitudeChangeLimit()) +
+			abs(kPersonality.getAtPeaceAttitudeChangeLimit()) - 4;
+	aiEmphasis[MEMORY_FEATURE_ENTANGLEMENT] =
+			abs(kPersonality.getOpenBordersAttitudeChangeLimit()) +
+			abs(kPersonality.getDefensivePactAttitudeChangeLimit()) +
+			abs(kPersonality.getBonusTradeAttitudeChangeLimit()) - 5;
+	aiEmphasis[MEMORY_FEATURE_COMMON_CAUSE] =
+			abs(kPersonality.getSameReligionAttitudeChangeLimit()) +
+			abs(kPersonality.getFavoriteCivicAttitudeChangeLimit()) +
+			abs(kPersonality.getShareWarAttitudeChangeLimit()) - 8;
+	// Peaceful leaders are more sensitive to the trouble they're in
+	aiEmphasis[MEMORY_FEATURE_OUR_DISTRESS] = kPersonality.getBasePeaceWeight() / 2 - 2;
+	std::vector<scaled> arAttention;
+	for (int i = 0; i < NUM_MEMORY_FEATURE_TYPES; i++)
+	{
+		scaled rAttention = 1 + per100(15 * aiEmphasis[i]);
+		/*	The same leader isn't quite the same in every game:
+			up to 15% more or less, depending on the map seed. */
+		std::vector<int> aiHashInputs;
+		aiHashInputs.push_back(iSeed);
+		aiHashInputs.push_back(i);
+		rAttention *= fixp(0.85) + scaled::hash(aiHashInputs, getID()) * fixp(0.3);
+		rAttention.clamp(fixp(0.5), 2);
+		arAttention.push_back(rAttention);
+	}
+	m_pMemory->init(getID(), iSeed, arAttention);
 }
 
 
@@ -19309,7 +19299,7 @@ AIMemoryContextTypes CvPlayerAI::AI_getMemoryContext(MemoryTypes eMemory)
 	case MEMORY_EVENT_BAD_TO_US: return AI_MEMORY_CONTEXT_EVENT_BAD_TO_US;
 	case MEMORY_LIBERATED_CITIES:
 	case MEMORY_INDEPENDENCE: return AI_MEMORY_CONTEXT_LIBERATED_CITY;
-	/*	Not events in their own right: the "recent" memories are timers, and
+	/*	Not deeds in their own right: the "recent" memories are timers, and
 		MEMORY_RECEIVED_TECH_FROM_ANY counts trades that didn't involve us. */
 	default: return NO_AI_MEMORY_CONTEXT;
 	}
@@ -19323,9 +19313,9 @@ int CvPlayerAI::AI_memoryHalfLife(MemoryTypes eMemory) const
 	{
 		/*	MemoryDecayRand: number of turns after which, on average, one count
 			of the memory stops affecting our attitude. 0 means never.
-			The story behind it stays with us about twice as long. */
+			By then, the story behind it has lost half of its hold on us. */
 		int const iDecayRand = GC.getInfo(getPersonalityType()).getMemoryDecayRand(eMemory);
-		iHalfLife = (iDecayRand > 0 ? 2 * iDecayRand : iREALISM_MAX_HALF_LIFE);
+		iHalfLife = (iDecayRand > 0 ? iDecayRand : iREALISM_MAX_HALF_LIFE);
 	}
 	iHalfLife = range(iHalfLife, iREALISM_MIN_HALF_LIFE, iREALISM_MAX_HALF_LIFE);
 	// Same game speed adjustment as for the decay of memory counts
@@ -19364,7 +19354,7 @@ void CvPlayerAI::AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes e
 	AIMemoryContextTypes const eContext = AI_getMemoryContext(eMemoryType);
 	if (eContext == NO_AI_MEMORY_CONTEXT || !AI_isRealismRelevant(eAboutPlayer))
 		return;
-	/*	The base weight follows from the attitude change that the event causes;
+	/*	The base weight follows from the attitude change that the deed causes;
 		cf. AI_getMemoryAttitude. This is where MemoryAttitudePercent, i.e. the
 		leader's personality, comes in. */
 	int iDiv = 195;
@@ -19375,12 +19365,12 @@ void CvPlayerAI::AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes e
 		iAttitudePercent = 4 + (iAttitudePercent * 4) / 5;
 	AI_perceiveEvent(eAboutPlayer, eContext,
 			scaled(iChange * iAttitudePercent * iREALISM_WEIGHT_PER_ATTITUDE_POINT, iDiv),
-			AI_memoryHalfLife(eMemoryType));
+			AI_memoryHalfLife(eMemoryType), eMemoryType);
 }
 
 
 void CvPlayerAI::AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eContext,
-	scaled rBaseWeight, int iHalfLife)
+	scaled rBaseWeight, int iHalfLife, MemoryTypes eMemory)
 {
 	if (AI_getRealismMode() <= 0 || rBaseWeight == 0 || !AI_isRealismRelevant(eSubject))
 		return;
@@ -19413,24 +19403,13 @@ void CvPlayerAI::AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eCo
 		rStakes += rDistress / (bGood ? 2 : 4);
 	if (!bGood && rEntanglement.isPositive())
 		rStakes += rEntanglement / 2;
-	/*	Jitter: The same deed doesn't always leave the same impression.
-		Depends on the map and our personality (through the seed of our memory),
-		on the turn and on who did what; between 0.875 and 1.125. */
-	std::vector<int> aiHashInputs;
-	aiHashInputs.push_back(kGame.getGameTurn());
-	aiHashInputs.push_back(eContext);
-	aiHashInputs.push_back(eSubject);
-	aiHashInputs.push_back(m_pMemory->getSeed());
-	scaled const rJitter = fixp(0.875) + scaled::hash(aiHashInputs, getID()) / 4;
 
-	scaled rOutcome = rBaseWeight * rSurprise * rStakes * rJitter;
+	scaled rOutcome = rBaseWeight * rSurprise * rStakes;
 	rOutcome.clamp(-REALISM_SCALE, REALISM_SCALE);
 	int const iOutcome = rOutcome.round();
-	changeTrackRecord(kProfile.rTrackRecord, rOutcome * per100(bGood ?
-			iREALISM_TRACK_RECORD_GOOD_PERCENT : iREALISM_TRACK_RECORD_BAD_PERCENT));
 	if (abs(iOutcome) < iREALISM_MIN_EVENT_WEIGHT)
-		return; // Too trivial to remember as a story of its own
-	m_pMemory->recordMemory(eSubject, eContext, arObservations, iOutcome,
+		return;
+	m_pMemory->recordMemory(eSubject, eContext, eMemory, arObservations, iOutcome,
 			kGame.getGameTurn(), iHalfLife);
 	/*	Betrayal: Harm that we didn't see coming costs trust right away,
 		no matter how slow we normally are to change our mind. */
@@ -19439,103 +19418,53 @@ void CvPlayerAI::AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eCo
 		kProfile.rTrust += rOutcome * (rSurprise - 1) * 2;
 		kProfile.rTrust.clamp(-REALISM_SCALE, REALISM_SCALE);
 	}
-	// What matters a lot leaves a mark on the long-term bond at once
-	if (abs(iOutcome) >= iREALISM_AMITY_JUMP_WEIGHT)
-	{
-		kProfile.rAmity += rOutcome / 4;
-		kProfile.rAmity.clamp(-REALISM_SCALE, REALISM_SCALE);
-	}
-	AI_stirEmotion(kProfile, iOutcome, arObservations);
 	// So that our decisions reflect this right away, not just from our next turn.
-	AI_updateDisposition(eSubject, kProfile);
+	AI_updateTrustTarget(eSubject, kProfile, arObservations);
+	AI_updateAttitudeShift(eSubject, kProfile);
 }
 
 
-// Derives the cached trust target and disposition from the other profile data
-void CvPlayerAI::AI_updateDisposition(PlayerTypes ePlayer, DiplomacyProfile& kProfile) const
+/*	Asks our memory what to expect of ePlayer as things stand (arObservations)
+	and which memory weighs heaviest in that. */
+void CvPlayerAI::AI_updateTrustTarget(PlayerTypes ePlayer, DiplomacyProfile& kProfile,
+	std::vector<scaled> const& arObservations) const
 {
-	kProfile.iTrustTarget = trustTarget(kProfile).round();
-	scaled rDisposition = kProfile.rTrust * iREALISM_DISPOSITION_TRUST_WEIGHT;
-	rDisposition += kProfile.iFeeling * iREALISM_DISPOSITION_FEELING_WEIGHT;
+	GameStateMemory const* pReason = NULL;
+	kProfile.iTrustTarget = m_pMemory->predictOutcome(ePlayer, arObservations,
+			GC.getGame().getGameTurn(), &pReason);
+	if (pReason == NULL)
+	{
+		kProfile.eReasonContext = NO_AI_MEMORY_CONTEXT;
+		kProfile.eReasonMemory = NO_MEMORY;
+		kProfile.iReasonOutcome = 0;
+	}
+	else
+	{
+		kProfile.eReasonContext = pReason->eContext;
+		kProfile.eReasonMemory = pReason->eMemory;
+		kProfile.iReasonOutcome = pReason->iOutcome;
+	}
+}
+
+
+// Do trust and bond tip our decisions? Slow to change so that we don't flip-flop.
+void CvPlayerAI::AI_updateAttitudeShift(PlayerTypes ePlayer, DiplomacyProfile& kProfile) const
+{
 	/*	An old friend gets the benefit of the doubt when we're cross with them,
 		and an old rival doesn't win us over with a few recent favors. */
-	rDisposition += (kProfile.rAmity - AI_getRapportValue(ePlayer)) *
-			iREALISM_DISPOSITION_AMITY_WEIGHT;
-	rDisposition /= 100;
-	int iEmotionBias = 0;
-	switch (kProfile.eEmotion)
-	{
-	case EMOTION_ANGRY: iEmotionBias = -kProfile.iEmotionIntensity / 4; break;
-	case EMOTION_SUSPICIOUS: iEmotionBias = -kProfile.iEmotionIntensity / 8; break;
-	case EMOTION_GRATEFUL: iEmotionBias = kProfile.iEmotionIntensity / 4; break;
-	/*	Fear, confidence and greed don't make us like anyone any better
-		or worse; they matter for specific decisions. */
-	default: break;
-	}
-	kProfile.iDisposition = range(rDisposition.round() + iEmotionBias,
-			-REALISM_SCALE, REALISM_SCALE);
-	// Does this tip our decisions? Slow to change so that we don't flip-flop.
-	if (kProfile.iDisposition >= iREALISM_DISPOSITION_SHIFT_THRESH)
+	scaled rTipping = kProfile.rTrust * iREALISM_SHIFT_TRUST_WEIGHT;
+	rTipping += (kProfile.rBond - AI_getRapportValue(ePlayer)) * iREALISM_SHIFT_BOND_WEIGHT;
+	int const iTipping = (rTipping / 100).round();
+	if (iTipping >= iREALISM_SHIFT_THRESH)
 		kProfile.iAttitudeShift = 1;
-	else if (kProfile.iDisposition <= -iREALISM_DISPOSITION_SHIFT_THRESH)
+	else if (iTipping <= -iREALISM_SHIFT_THRESH)
 		kProfile.iAttitudeShift = -1;
-	else if (abs(kProfile.iDisposition) < iREALISM_DISPOSITION_UNSHIFT_THRESH ||
+	else if (abs(iTipping) < iREALISM_UNSHIFT_THRESH ||
 		// Sign has changed
-		(kProfile.iDisposition > 0) != (kProfile.iAttitudeShift > 0))
+		(iTipping > 0) != (kProfile.iAttitudeShift > 0))
 	{
 		kProfile.iAttitudeShift = 0;
 	}
-}
-
-
-void CvPlayerAI::AI_stirEmotion(DiplomacyProfile& kProfile, int iOutcome,
-	std::vector<scaled> const& arObservations) const
-{
-	int const iStrength = abs(iOutcome);
-	scaled const rPower = arObservations[MEMORY_FEATURE_POWER_BALANCE];
-	scaled const rRapport = arObservations[MEMORY_FEATURE_RAPPORT];
-	scaled const rWar = arObservations[MEMORY_FEATURE_WAR_PRESSURE];
-	scaled const rDistress = arObservations[MEMORY_FEATURE_OUR_DISTRESS];
-	EmotionTypes eStirred;
-	if (iOutcome < 0)
-	{
-		/*	They've hurt us. Frightening if they're much stronger and we're
-			under pressure already; infuriating if we thought well of them or
-			it's a serious matter; otherwise it makes us wonder what they're up to. */
-		if (rPower < fixp(-0.3) && (rDistress.isPositive() || rWar.isNegative()))
-			eStirred = EMOTION_FEARFUL;
-		else if (rRapport > fixp(0.2) || iStrength >= 40)
-			eStirred = EMOTION_ANGRY;
-		else eStirred = EMOTION_SUSPICIOUS;
-	}
-	else
-	{
-		/*	They've done us good. If we're far stronger and doing fine, that's
-			just our due; otherwise we're thankful. */
-		if (rPower > fixp(0.3) && !rDistress.isPositive() && iStrength < 30)
-			eStirred = EMOTION_CONFIDENT;
-		else eStirred = EMOTION_GRATEFUL;
-	}
-	// (EMOTION_GREEDY isn't triggered by anything yet)
-	if (kProfile.eEmotion == eStirred)
-	{	// More of the same
-		kProfile.iEmotionIntensity = std::min(REALISM_SCALE,
-				std::max(iStrength, kProfile.iEmotionIntensity + iStrength / 3));
-	}
-	else if (iStrength >= kProfile.iEmotionIntensity)
-	{	// The new emotion takes over
-		kProfile.eEmotion = eStirred;
-		kProfile.iEmotionIntensity = iStrength;
-	}
-	else
-	{	// Mixed feelings take the edge off
-		kProfile.iEmotionIntensity -= iStrength / 2;
-		return;
-	}
-	// Holds for a while before it starts to fade
-	int const iHoldTurns = ((3 + kProfile.iEmotionIntensity / 10) *
-			GC.getInfo(GC.getGame().getGameSpeedType()).getGoldenAgePercent()) / 100;
-	kProfile.iEmotionTimer = std::max(kProfile.iEmotionTimer, iHoldTurns);
 }
 
 
@@ -19553,6 +19482,12 @@ void CvPlayerAI::AI_updateDiploProfiles()
 	int const iInertia = AI_trustInertia();
 	CvLeaderHeadInfo const& kPersonality = GC.getInfo(getPersonalityType());
 	CvTeamAI const& kOurTeam = GET_TEAM(getTeam());
+	// Not every turn, and not all players on the same turn.
+	if ((iTurn + getID()) % iREALISM_FORGET_INTERVAL == 0)
+	{
+		m_pMemory->forgetOldMemories(iTurn, iREALISM_FORGET_STRENGTH,
+				iREALISM_MAX_MEMORIES);
+	}
 	std::vector<scaled> arObservations;
 	for (PlayerAIIter<MAJOR_CIV,KNOWN_TO> it(getTeam()); it.hasNext(); ++it)
 	{
@@ -19562,7 +19497,7 @@ void CvPlayerAI::AI_updateDiploProfiles()
 			continue;
 		DiplomacyProfile& kProfile = m_pMemory->profile(ePlayer);
 		/*	1) Conditions that have changed since our previous turn get
-			recorded as events - along with the old snapshot, which is
+			recorded as deeds - along with the old snapshot, which is
 			still in place at this point. */
 		{
 			uint const uiNewFlags = AI_diploStateFlags(ePlayer);
@@ -19615,7 +19550,7 @@ void CvPlayerAI::AI_updateDiploProfiles()
 						}
 					}
 					/*	No longer brothers in arms. If we're still at war, then
-						it's them who've left us to it. (Otherwise no event.) */
+						it's them who've left us to it. (Otherwise no deed.) */
 					else if (kOurTeam.getNumWars() > 0)
 						iWeight = -iWeight / 2;
 					else iWeight = 0;
@@ -19624,8 +19559,8 @@ void CvPlayerAI::AI_updateDiploProfiles()
 				}
 			}
 			/*	Just met: Our first impression is all that there is to the
-				long-term bond so far. */
-			else kProfile.rAmity = AI_getRapportValue(ePlayer);
+				bond so far. */
+			else kProfile.rBond = AI_getRapportValue(ePlayer);
 			kProfile.uiStateFlags = uiNewFlags;
 		}
 		// 2) Fresh snapshot of how things stand between us
@@ -19634,96 +19569,52 @@ void CvPlayerAI::AI_updateDiploProfiles()
 		{
 			kProfile.arSnapshot[i] = arObservations[i];
 		}
-		// 3) What does our memory say about situations like this one?
-		kProfile.iFeeling = m_pMemory->predictOutcome(ePlayer,
-				AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE, arObservations, iTurn);
-		/*	4) Their track record: Honoring agreements counts in their favor,
-			a little every turn; and ancient history matters less. */
-		if (!kOurTeam.isAtWar(kPlayer.getTeam()))
+		/*	3) Honoring agreements is a deed too, just a quiet one: one memory
+			per player that grows while the peace holds and the ties last. */
+		if ((iTurn + getID()) % iREALISM_AGREEMENT_INTERVAL == 0 &&
+			!kOurTeam.isAtWar(kPlayer.getTeam()))
 		{
 			// (0 to 4 ties; see AI_observe.)
 			int const iTies = (arObservations[MEMORY_FEATURE_ENTANGLEMENT] * 2).round() + 2;
 			if (iTies > 0)
 			{
-				changeTrackRecord(kProfile.rTrackRecord,
-						scaled(iREALISM_TRACK_RECORD_PER_TIE * iTies, iSpeedPercent));
+				GameStateMemory* pKept = m_pMemory->findLatest(ePlayer,
+						AI_MEMORY_CONTEXT_KEPT_AGREEMENTS);
+				if (pKept == NULL)
+				{
+					m_pMemory->recordMemory(ePlayer, AI_MEMORY_CONTEXT_KEPT_AGREEMENTS,
+							NO_MEMORY, arObservations,
+							std::max(iTies, iREALISM_MIN_EVENT_WEIGHT), iTurn,
+							(iREALISM_DEFAULT_HALF_LIFE * iSpeedPercent) / 100);
+				}
+				else
+				{
+					pKept->iOutcome = std::min(iREALISM_AGREEMENT_MAX_WEIGHT,
+							pKept->iOutcome + iTies);
+					pKept->iTurn = iTurn;
+					for (int i = 0; i < NUM_MEMORY_FEATURE_TYPES; i++)
+					{
+						pKept->arFeatures[i] = arObservations[i];
+					}
+				}
 			}
 		}
-		kProfile.rTrackRecord -= kProfile.rTrackRecord /
-				(iREALISM_TRACK_RECORD_FADE * iInertia);
-		// 5) The long-term bond follows our attitude from a distance
+		// 4) The bond follows our attitude from a distance
 		{
-			scaled rDiff = scaled(AI_getRapportValue(ePlayer)) - kProfile.rAmity;
-			int iAmityTurns = (iREALISM_AMITY_TURNS * iSpeedPercent) / 100;
+			scaled rDiff = scaled(AI_getRapportValue(ePlayer)) - kProfile.rBond;
+			int iBondTurns = (iREALISM_BOND_TURNS * iSpeedPercent) / 100;
 			if (rDiff.isNegative()) // Bad times sink in faster than good times
-				iAmityTurns = (iAmityTurns * 2) / 3;
-			kProfile.rAmity += rDiff / std::max(1, iAmityTurns);
-			/*	(On the branch that has the Reputation System, the reputation
-				attitudes also color the bond a little. Not available here.) */
-			kProfile.rAmity.clamp(-REALISM_SCALE, REALISM_SCALE);
+				iBondTurns = (iBondTurns * 2) / 3;
+			kProfile.rBond += rDiff / std::max(1, iBondTurns);
+			kProfile.rBond.clamp(-REALISM_SCALE, REALISM_SCALE);
 		}
-		// 6) Emotions run their course
-		if (kProfile.eEmotion != EMOTION_CALM)
-		{
-			if (kProfile.iEmotionTimer > 0)
-				kProfile.iEmotionTimer--;
-			else
-			{
-				kProfile.iEmotionIntensity -= std::max(3,
-						(kProfile.iEmotionIntensity * 15) / 100);
-			}
-			if (kProfile.iEmotionIntensity <= 0)
-			{
-				kProfile.eEmotion = EMOTION_CALM;
-				kProfile.iEmotionIntensity = 0;
-				kProfile.iEmotionTimer = 0;
-			}
-		}
-		// 7) Trust moves toward what their record and our feeling suggest
-		kProfile.rTrust += (trustTarget(kProfile) - kProfile.rTrust) / iInertia;
+		// 5) Trust moves toward what our memories of them suggest
+		AI_updateTrustTarget(ePlayer, kProfile, arObservations);
+		kProfile.rTrust += (scaled(kProfile.iTrustTarget) - kProfile.rTrust) / iInertia;
 		kProfile.rTrust.clamp(-REALISM_SCALE, REALISM_SCALE);
-		// 8) All of it combined: the hidden channel
-		AI_updateDisposition(ePlayer, kProfile);
+		// 6) Does any of this tip our decisions?
+		AI_updateAttitudeShift(ePlayer, kProfile);
 	}
-	// Not every turn, and not all players on the same turn.
-	if ((iTurn + getID()) % iREALISM_FORGET_INTERVAL == 0)
-	{
-		m_pMemory->forgetOldMemories(iTurn, iREALISM_FORGET_STRENGTH,
-				iREALISM_MAX_MEMORIES);
-	}
-}
-
-
-DiploSceneTypes CvPlayerAI::AI_getDiploScene(PlayerTypes ePlayer) const
-{
-	if (AI_profile(ePlayer) == NULL)
-		return DIPLOSCENE_DEFAULT;
-	std::vector<scaled> arObservations;
-	AI_getSnapshot(ePlayer, arObservations);
-	scaled const rPower = arObservations[MEMORY_FEATURE_POWER_BALANCE];
-	scaled const rRapport = arObservations[MEMORY_FEATURE_RAPPORT];
-	scaled const rWar = arObservations[MEMORY_FEATURE_WAR_PRESSURE];
-	scaled const rEntanglement = arObservations[MEMORY_FEATURE_ENTANGLEMENT];
-	scaled const rCause = arObservations[MEMORY_FEATURE_COMMON_CAUSE];
-	scaled const rDistress = arObservations[MEMORY_FEATURE_OUR_DISTRESS];
-	if (GET_TEAM(getTeam()).isAtWar(TEAMID(ePlayer)))
-	{
-		if (rWar < fixp(-0.5) && rDistress.isPositive())
-			return DIPLOSCENE_PLEADING;
-		if (rWar < fixp(-0.3))
-			return DIPLOSCENE_MILITARY_DEFEAT;
-		if (rWar > fixp(0.3))
-			return (rPower > fixp(0.3) ? DIPLOSCENE_DEMANDING : DIPLOSCENE_MILITARY_VICTORY);
-		return DIPLOSCENE_DEFAULT;
-	}
-	if (m_bWasFinancialTrouble)
-		return DIPLOSCENE_ECONOMIC_CRISIS;
-	if (rPower > fixp(0.35))
-		return (rRapport.isNegative() ? DIPLOSCENE_DEMANDING : DIPLOSCENE_DIPLOMATIC_DOMINANT);
-	if (rPower < fixp(-0.35) && rEntanglement.isNegative() && !rCause.isPositive())
-		return DIPLOSCENE_DIPLOMATIC_ISOLATED;
-	// (DIPLOSCENE_ECONOMIC_BOOM can't be told from the snapshot yet)
-	return DIPLOSCENE_DEFAULT;
 }
 
 
@@ -19737,26 +19628,17 @@ int CvPlayerAI::AI_getRapportValue(PlayerTypes ePlayer) const
 }
 
 
-RapportTypes CvPlayerAI::AI_getRapport(PlayerTypes ePlayer) const
-{
-	if (AI_profile(ePlayer) == NULL)
-		return RAPPORT_NEUTRAL;
-	return static_cast<RapportTypes>(realismLevel(
-			AI_getRapportValue(ePlayer), NUM_RAPPORT_TYPES));
-}
-
-
-int CvPlayerAI::AI_getAmityValue(PlayerTypes ePlayer) const
+int CvPlayerAI::AI_getBondValue(PlayerTypes ePlayer) const
 {
 	DiplomacyProfile const* pProfile = AI_profile(ePlayer);
-	return (pProfile == NULL ? 0 : pProfile->rAmity.round());
+	return (pProfile == NULL ? 0 : pProfile->rBond.round());
 }
 
 
-AmityTypes CvPlayerAI::AI_getAmity(PlayerTypes ePlayer) const
+AmityTypes CvPlayerAI::AI_getBond(PlayerTypes ePlayer) const
 {
 	return static_cast<AmityTypes>(realismLevel(
-			AI_getAmityValue(ePlayer), NUM_AMITY_TYPES));
+			AI_getBondValue(ePlayer), NUM_AMITY_TYPES));
 }
 
 
@@ -19781,38 +19663,24 @@ TrustLevelTypes CvPlayerAI::AI_getTrustLevel(PlayerTypes ePlayer) const
 }
 
 
-EmotionTypes CvPlayerAI::AI_getEmotion(PlayerTypes ePlayer) const
+/*	The deed that weighs heaviest on our trust in ePlayer, for telling the
+	player why we trust or distrust them. False if there is nothing to tell
+	or if the deed points the other way than our trust does. */
+bool CvPlayerAI::AI_getTrustReason(PlayerTypes ePlayer, AIMemoryContextTypes& eContext,
+	MemoryTypes& eMemory, bool& bGoodDeed) const
 {
 	DiplomacyProfile const* pProfile = AI_profile(ePlayer);
-	return (pProfile == NULL ? EMOTION_CALM : pProfile->eEmotion);
-}
-
-
-EmotionIntensityTypes CvPlayerAI::AI_getEmotionIntensity(PlayerTypes ePlayer) const
-{
-	DiplomacyProfile const* pProfile = AI_profile(ePlayer);
-	if (pProfile == NULL || pProfile->eEmotion == EMOTION_CALM ||
-		pProfile->iEmotionIntensity <= 0)
+	if (pProfile == NULL || pProfile->eReasonContext == NO_AI_MEMORY_CONTEXT ||
+		pProfile->iReasonOutcome == 0)
 	{
-		return EMOTIONINTENSITY_CALM;
+		return false;
 	}
-	// Four levels above calm, a quarter of the scale each
-	return static_cast<EmotionIntensityTypes>(EMOTIONINTENSITY_LOW + std::min(3,
-			((pProfile->iEmotionIntensity - 1) * 4) / REALISM_SCALE));
-}
-
-
-int CvPlayerAI::AI_getFeeling(PlayerTypes ePlayer) const
-{
-	DiplomacyProfile const* pProfile = AI_profile(ePlayer);
-	return (pProfile == NULL ? 0 : pProfile->iFeeling);
-}
-
-
-int CvPlayerAI::AI_getDisposition(PlayerTypes ePlayer) const
-{
-	DiplomacyProfile const* pProfile = AI_profile(ePlayer);
-	return (pProfile == NULL ? 0 : pProfile->iDisposition);
+	bGoodDeed = (pProfile->iReasonOutcome > 0);
+	if (bGoodDeed != pProfile->rTrust.isPositive())
+		return false;
+	eContext = pProfile->eReasonContext;
+	eMemory = pProfile->eReasonMemory;
+	return true;
 }
 
 
@@ -24072,7 +23940,7 @@ void CvPlayerAI::write(FDataStreamBase* pStream)
 	//uiFlag = 20; // advc.115f
 	//uiFlag = 21; // advc.130c (remove separate cache for score diff)
 	//uiFlag = 22; // advc.130w: Cache for expansionist hate
-	uiFlag = 23; // XANA: Realism System (vector memory and diplomacy profiles)
+	uiFlag = 23; // XANA: Realism System (memories, bond and trust)
 	pStream->Write(uiFlag);
 
 	pStream->Write(m_iPeaceWeight);

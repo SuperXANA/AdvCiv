@@ -22,11 +22,11 @@ namespace boost { class noncopyable { protected: noncopyable() {} ~noncopyable()
 enum PlayerTypes { NO_PLAYER = -1, MAX_CIV_PLAYERS = 18, BARBARIAN_PLAYER = MAX_CIV_PLAYERS, MAX_PLAYERS };
 enum TeamTypes { NO_TEAM = -1, BARBARIAN_TEAM = MAX_CIV_PLAYERS, MAX_CIV_TEAMS = BARBARIAN_TEAM, MAX_TEAMS };
 // The realism block of the real CvEnums.h, extracted by check.sh
+#include "MemoryEnum.gen.h" // likewise
 #include "RealismEnums.gen.h"
 // Every realism enum registered for traits must have NO_... and NUM_..._TYPES enumerators
 #define STUB_CHECK_ENUM(Name, PREFIX) inline int stubCheck##Name() { Name##Types e = NO_ENUM_TYPE(PREFIX); (void)e; return NUM_ENUM_TYPES(PREFIX); }
-STUB_CHECK_ENUM(Rapport, RAPPORT) STUB_CHECK_ENUM(Amity, AMITY) STUB_CHECK_ENUM(TrustLevel, TRUSTLEVEL)
-STUB_CHECK_ENUM(EmotionIntensity, EMOTIONINTENSITY) STUB_CHECK_ENUM(Emotion, EMOTION) STUB_CHECK_ENUM(DiploScene, DIPLOSCENE)
+STUB_CHECK_ENUM(Amity, AMITY) STUB_CHECK_ENUM(TrustLevel, TRUSTLEVEL)
 STUB_CHECK_ENUM(MemoryFeature, MEMORY_FEATURE) STUB_CHECK_ENUM(AIMemoryContext, AI_MEMORY_CONTEXT)
 
 inline int range(int iNum, int iLow, int iHigh) { return (iNum < iLow ? iLow : (iNum > iHigh ? iHigh : iNum)); }
@@ -71,6 +71,10 @@ public:
 	bool isPositive() const { return m_i > 0; }
 	template<typename T> void increaseTo(T lo) { if (*this < lo) *this = lo; }
 	template<typename T> void decreaseTo(T hi) { if (*this > hi) *this = hi; }
+	template<typename L, typename H> void clamp(L lo, H hi) { increaseTo(lo); decreaseTo(hi); }
+	static scaled fromDouble(double d) { scaled r; r.m_i = (int)(d * 2048 + (d > 0 ? 0.5 : -0.5)); return r; }
+	scaled& operator*=(int i) { m_i *= i; return *this; }
+	scaled operator+(int i) const { scaled r(*this); r.m_i += i * 2048; return r; }
 	bool operator<(scaled r) const { return m_i < r.m_i; }
 	bool operator>(scaled r) const { return m_i > r.m_i; }
 	bool operator<(int i) const { return m_i < i * 2048; }
@@ -92,14 +96,7 @@ inline scaled operator+(scaled a, scaled b) { a += b; return a; }
 inline scaled operator-(scaled a, scaled b) { a -= b; return a; }
 inline scaled operator*(scaled a, scaled b) { a *= b; return a; }
 inline scaled operator/(scaled a, scaled b) { a /= b; return a; }
+inline scaled operator-(int i, scaled b) { return scaled(i) - b; }
+#define fixp(dConstExpr) scaled::fromDouble(dConstExpr)
 
-class CvGameMemoryPool;
-class CvGlobals
-{
-public:
-	static CvGlobals& getInstance();
-	CvGameMemoryPool* getGameMemoryPool() const { return m_pGameMemoryPool; }
-	CvGameMemoryPool* m_pGameMemoryPool;
-};
-#define GC CvGlobals::getInstance()
 #endif

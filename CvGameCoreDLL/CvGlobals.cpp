@@ -9,9 +9,6 @@
 #include "FAStarFunc.h" // advc: only for getPlotGroupFinder
 #include "CvInfo_All.h"
 #include "CvXMLLoadUtility.h" // advc.003v
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-#include "CvAIVectorMemory.h"
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 // <advc.003o>
 #ifdef USE_TSC_PROFILER
 #include "TSCProfiler.h"
@@ -30,9 +27,6 @@ m_pFMPMgr(NULL),
 m_asyncRand(NULL),
 m_pPythonCaller(NULL), // advc.003y
 m_pLogger(NULL), // advc
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-m_pGameMemoryPool(NULL),
-// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 m_interface(NULL),
 m_game(NULL),
 m_agents(NULL), // advc.agent
@@ -217,9 +211,6 @@ void CvGlobals::init() // allocate
 	m_iniInitCore = new CvInitCore();
 	gDLL->initGlobals(); // some globals need to be allocated outside the dll
 	m_pLogger = new CvDLLLogger(isLogging(), isRandLogging()); // advc
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	m_pGameMemoryPool = new CvGameMemoryPool(); // Before the game, which empties the pool upon reset.
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	m_game = new CvGameAI();
 	m_map = new CvMap();
 
@@ -265,9 +256,6 @@ void CvGlobals::uninit() // free
 
 	CvPlayer::freeStatics();
 	CvTeam::freeStatics();
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	SAFE_DELETE(m_pGameMemoryPool); // After the players, which release their memories upon destruction.
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 	SAFE_DELETE(m_asyncRand);
 	SAFE_DELETE(m_pPythonCaller); // advc.003y

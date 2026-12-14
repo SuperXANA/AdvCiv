@@ -12,7 +12,7 @@ b=cpp.index(TAG, cpp.index("AttitudeTypes CvPlayerAI::AI_getEffectiveAttitude", 
 open('RealismImpl.gen.h','w').write(cpp[a:b]+"\n")
 h=open(SRC+'CvPlayerAI.h',encoding='latin-1').read()
 a=h.index("\t/*\t0: The realism system is off."); b=h.index(TAG,a)
-c=h.index("\t// Once per turn: records changed conditions as events"); d=h.index(TAG,c)
+c=h.index("\t// Once per turn: records changed conditions as deeds"); d=h.index(TAG,c)
 open('RealismDecl.gen.h','w').write("public:\n"+h[a:b]+"protected:\n"+h[c:d]+"\n")
 enums=open(SRC+'CvEnums.h',encoding='latin-1').read()
 a=enums.index("ENUM_START(Memory, MEMORY)"); b=enums.index("ENUM_END(Memory, MEMORY)",a)+len("ENUM_END(Memory, MEMORY)")
