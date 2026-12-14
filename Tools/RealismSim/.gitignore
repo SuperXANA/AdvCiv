@@ -1,0 +1,4 @@
+*.gen.h
+mock/sim
+stub/test_memory
+*.gen.cpp
