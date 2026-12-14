@@ -17,6 +17,9 @@
 #include "CvBugOptions.h"
 #include "CvPopupInfo.h"
 #include "CvDLLSymbolIFaceBase.h"
+// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+#include "CvAIVectorMemory.h"
+// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 
 static char* szErrorMsg; // for displaying assertion and error messages
@@ -16359,6 +16362,79 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 
 	szBuffer.append(szBreakdown);
 	// </advc.004q>
+	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+	/*	Debug mode only: the hidden side of the relationship. None of this is
+		part of the attitude total above, and none of it is shown in a normal
+		game. (Hence no text keys; the names are hardcoded.) */
+	if (kGame.isDebugMode() && CvPlayerAI::AI_getRealismMode() > 0 &&
+		kPlayer.AI_isRealismRelevant(eTargetPlayer))
+	{
+		static wchar const* const aszRapport[] =
+		{
+			L"True Enemy", L"Hostile", L"Disliked", L"Aggravated", L"Irritated",
+			L"Neutral",
+			L"Amiable", L"Acquainted", L"Comrade", L"Confident", L"True Ally"
+		};
+		static wchar const* const aszAmity[] =
+		{
+			L"Hated", L"Resented", L"Fractured", L"Cold", L"Distant",
+			L"Neutral",
+			L"Liked", L"Warm", L"Befriended", L"Loved", L"Devoted"
+		};
+		static wchar const* const aszTrust[] =
+		{
+			L"Absolute Distrust", L"Paranoid", L"Distrustful", L"Suspicious", L"Wary",
+			L"Guarded",
+			L"Unwary", L"Reliable", L"Confident", L"Credible", L"Absolute Trust"
+		};
+		static wchar const* const aszEmotion[] =
+		{
+			L"Calm", L"Angry", L"Fearful", L"Greedy", L"Grateful", L"Confident",
+			L"Suspicious"
+		};
+		static wchar const* const aszIntensity[] =
+		{
+			L"calm", L"low", L"medium", L"high", L"intense"
+		};
+		static wchar const* const aszScene[] =
+		{
+			L"Default", L"Military Victory", L"Military Defeat", L"Economic Boom",
+			L"Economic Crisis", L"Isolated", L"Dominant", L"Pleading", L"Demanding"
+		};
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszRapport) == (int)NUM_RAPPORT_TYPES);
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszAmity) == (int)NUM_AMITY_TYPES);
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszTrust) == (int)NUM_TRUSTLEVEL_TYPES);
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszEmotion) == (int)NUM_EMOTION_TYPES);
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszIntensity) == (int)NUM_EMOTIONINTENSITY_TYPES);
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszScene) == (int)NUM_DIPLOSCENE_TYPES);
+		szBuffer.append(NEWLINE);
+		szTempBuffer.Format(L"[Realism%s] Rapport: %s (%d), Amity: %s (%d)",
+				CvPlayerAI::AI_getRealismMode() < 2 ? L", shadow mode" : L"",
+				aszRapport[kPlayer.AI_getRapport(eTargetPlayer)],
+				kPlayer.AI_getRapportValue(eTargetPlayer),
+				aszAmity[kPlayer.AI_getAmity(eTargetPlayer)],
+				kPlayer.AI_getAmityValue(eTargetPlayer));
+		szBuffer.append(szTempBuffer);
+		szBuffer.append(NEWLINE);
+		szTempBuffer.Format(L"Trust: %s (%d, heading for %d), Emotion: %s (%s)",
+				aszTrust[kPlayer.AI_getTrustLevel(eTargetPlayer)],
+				kPlayer.AI_getTrustValue(eTargetPlayer),
+				kPlayer.AI_getTrustTarget(eTargetPlayer),
+				aszEmotion[kPlayer.AI_getEmotion(eTargetPlayer)],
+				aszIntensity[kPlayer.AI_getEmotionIntensity(eTargetPlayer)]);
+		szBuffer.append(szTempBuffer);
+		szBuffer.append(NEWLINE);
+		szTempBuffer.Format(L"Scene: %s, Feeling: %d, Disposition: %d (acts %s), Memories: %d",
+				aszScene[kPlayer.AI_getDiploScene(eTargetPlayer)],
+				kPlayer.AI_getFeeling(eTargetPlayer),
+				kPlayer.AI_getDisposition(eTargetPlayer),
+				kPlayer.AI_getAttitudeShift(eTargetPlayer) > 0 ? L"one level friendlier" :
+				(kPlayer.AI_getAttitudeShift(eTargetPlayer) < 0 ? L"one level cooler" :
+				L"as shown"),
+				kPlayer.memory().getNumMemories());
+		szBuffer.append(szTempBuffer);
+	}
+	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	/*if (NO_PLAYER != eTargetPlayer) {
 		int iWarWeariness = GET_PLAYER(eTargetPlayer).getModifiedWarWearinessPercentAnger(GET_TEAM(GET_PLAYER(eTargetPlayer).getTeam()).getWarWeariness(eTeam) * std::max(0, 100 + kTeam.getEnemyWarWearinessModifier()));
 		if (iWarWeariness / 10000 > 0) {
