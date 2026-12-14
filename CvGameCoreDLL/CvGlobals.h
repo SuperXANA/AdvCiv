@@ -42,6 +42,9 @@ class CvMap;
 class CvPlayerAI;
 class CvTeamAI;
 class CvWorldInfo;
+// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+class CvGameMemoryPool;
+// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 // <advc.enum>
 #define FORWARD_DECLARE_INFO_CLASS(Name, Dummy) class Cv##Name##Info;
 DO_FOR_EACH_INFO_TYPE(FORWARD_DECLARE_INFO_CLASS) // </advc.enum>
@@ -705,21 +708,11 @@ public:
 	DllExport CvDLLUtilityIFaceBase* getDLLIFaceNonInl();
 	ModName const& getModName() const { return m_modName; } // advc.106i
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	GameStateMemory* getGameMemory(int iIndex) const
-	{
-		if (iIndex > 0 && iIndex < (int)m_gameMemory.size())
-		{
-			return &m_gameMemory[iIndex];
-		}
-		return NULL;
-	}
-	GameStateMemory const* getGameMemory(int iIndex) const { CvGlobals const& kThis = *this; return kThis.getGameMemory(iIndex); }
-	/* XANA: [TODO] Unfinished work to add data to m_gameMemory data storage context
-	void addGameMemory(int iOtherPlayer, int iMemoryContext, )
-	{
-		;
-	}
-	*/
+	/*	Game-wide storage for the memories of AI players; see CvAIVectorMemory.h.
+		NULL before CvGlobals::init and after uninit. Emptied by CvGame::reset
+		and saved along with CvGame. (Only a pointer here b/c CvGlobals.h gets
+		compiled before the memory struct can be defined.) */
+	CvGameMemoryPool* getGameMemoryPool() const { return m_pGameMemoryPool; }
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 	DllExport void setDLLProfiler(FProfiler* prof);
@@ -840,8 +833,7 @@ protected:
 	bool m_bLoadGameFromFile;*/ // advc.003j: Unused; not even written.
 	ModName m_modName; // advc.106i
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	typedef std::vector<GameStateMemory> GameMemoryData;
-	GameMemoryData m_gameMemory; /* global memory struct, AI players store index pointers to this memory data */
+	CvGameMemoryPool* m_pGameMemoryPool; /* global memory struct, AI players store index pointers to this memory data */
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 	FMPIManager* m_pFMPMgr;

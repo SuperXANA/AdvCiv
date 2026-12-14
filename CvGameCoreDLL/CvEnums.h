@@ -2453,9 +2453,20 @@ ENUM_END(DiploScene, DIPLOSCENE)
 // Diplomatic Scenes that are calculated on-the-fly based on game state, modifies the Rapport, Amity, and Trust Level data and/or requirement, used when deciding what to do about a player diplomacy request -^
 
 #define NO_MEMORY_HYPERPLANE (-1)
-#define NO_MEMORY_FEATURE (-1)
 #define NUM_MEMORY_HYPERPLANE_TYPES (8)
-#define NUM_MEMORY_FEATURE_TYPES (6)
+
+/*	The game-state snapshot that an AI player takes of its relationship with
+	another player. Each feature is a scaled number between -1 and 1.
+	The same snapshot is stored with every memory, used as the query for
+	recalling similar memories and classified into a DiploSceneTypes value. */
+ENUM_START(MemoryFeature, MEMORY_FEATURE)
+	MEMORY_FEATURE_POWER_BALANCE,	// -1: they dwarf us, 1: we dwarf them
+	MEMORY_FEATURE_RAPPORT,			// Our attitude toward them; -1: furious, 1: friendly
+	MEMORY_FEATURE_WAR_PRESSURE,	// 0: peace, -1: losing a war against them, 1: winning it
+	MEMORY_FEATURE_ENTANGLEMENT,	// -1: no ties, 1: open borders, pact and heavy trade
+	MEMORY_FEATURE_COMMON_CAUSE,	// -1: they side with our worst enemy, 1: shared war, faith, civic
+	MEMORY_FEATURE_OUR_DISTRESS,	// -1: we're secure, 1: we're in serious trouble
+ENUM_END(MemoryFeature, MEMORY_FEATURE)
 
 ENUM_START(AIMemoryContext, AI_MEMORY_CONTEXT)
 	AI_MEMORY_CONTEXT_GENERAL_KNOWLEDGE,
@@ -2476,7 +2487,7 @@ ENUM_START(AIMemoryContext, AI_MEMORY_CONTEXT)
 	AI_MEMORY_CONTEXT_MADE_DEMAND,
 	AI_MEMORY_CONTEXT_CANCELLED_OPEN_BORDERS,
 	AI_MEMORY_CONTEXT_CANCELLED_DEFENSIVE_PACT, // advc.130p
-	AI_MEMORY_CONTEXT_PERFOMED_TECH_TRADE,
+	AI_MEMORY_CONTEXT_PERFORMED_TECH_TRADE,
 	AI_MEMORY_CONTEXT_GOT_TECH_FROM_US,
 	AI_MEMORY_CONTEXT_GOT_TECH_FROM_OTHER,
 	AI_MEMORY_CONTEXT_VOTED_AGAINST_US,
@@ -2484,6 +2495,10 @@ ENUM_START(AIMemoryContext, AI_MEMORY_CONTEXT)
 	AI_MEMORY_CONTEXT_EVENT_GOOD_TO_US,
 	AI_MEMORY_CONTEXT_EVENT_BAD_TO_US,
 	AI_MEMORY_CONTEXT_LIBERATED_CITY,
+	AI_MEMORY_CONTEXT_CANCELLED_VASSAL_AGREEMENT, // advc.143
+	// Contexts without a MemoryTypes counterpart; recorded when the AI's own evaluation changes
+	AI_MEMORY_CONTEXT_TRADED_WITH_ENEMY,	// Started (-) or stopped (+) dealing with our worst enemy
+	AI_MEMORY_CONTEXT_WAR_ON_ENEMY,			// Joined (+) or left (-) a war against a team we're fighting
 ENUM_END(AIMemoryContext, AI_MEMORY_CONTEXT)
 // XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 

@@ -203,11 +203,13 @@
 	/* XANA: 02-14-2026 FfH Faction Alignment for Advanced Civ */ \
 	/* XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence */ \
 	DO(Rapport, RAPPORT) \
-	DO(Amity, Amity) \
-	DO(TrustLevel, TRUSTLEVEL) \ \
+	DO(Amity, AMITY) \
+	DO(TrustLevel, TRUSTLEVEL) \
 	DO(EmotionIntensity, EMOTIONINTENSITY) \
 	DO(Emotion, EMOTION) \
-	DO(DiploScene, DIPLOSCENE)
+	DO(DiploScene, DIPLOSCENE) \
+	DO(MemoryFeature, MEMORY_FEATURE) \
+	DO(AIMemoryContext, AI_MEMORY_CONTEXT)
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 
 // For generating enum definitions and traits ...
