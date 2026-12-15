@@ -208,8 +208,21 @@ and the game reports out-of-sync for as long as it runs.
 
 ## Verification
 
-For the current engine and native checks see [SQLite build integration](SQLiteBuildIntegration.md).
-The following table records the original 3.7.5 draft tests.
+### SQLite 3.55.0 · December 15, 2026
+
+[Buildkite #33](SQLite-3.55.0-Buildkite-33.md) passed in Debug and Release on MSVC 7.1.
+Both jobs ran the standalone SQLite checker and linked the SQL command and
+message objects into the DLL. See the [build guide](SQLiteBuildIntegration.md)
+for the native project and compatibility fixes.
+
+The separate Linux tests passed with the 87-file SQLite build. Run
+[`python3 tests/test_sqlite_net_command.py`](../tests/test_sqlite_net_command.py)
+from the repository root to exercise the message round trip with a stand-in for
+the Civ4 executable. The [persistence tests](../tests/test_sqlite_persistence.py)
+use a fixture. Production `SQL_SCHEMA_VERSION` remains zero. Loading the DLL
+in Civ4 and checking actual delivery between two game clients remain open.
+
+### Historical SQLite 3.7.5 draft results
 
 | Evidence | What it establishes |
 |---|---|

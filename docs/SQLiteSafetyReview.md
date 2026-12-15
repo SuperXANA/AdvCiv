@@ -1,5 +1,9 @@
 # SQLite foundation safety review
 
+> This document records the SQLite 3.7.5 work. For the NetMessage branch's
+> SQLite 3.55.0 build, see [Buildkite #33](SQLite-3.55.0-Buildkite-33.md)
+> and the [build guide](SQLiteBuildIntegration.md).
+
 Reviewed branch: `AISurvivorStatTracking` at
 `f2575de4bb94f561d3e1f0df651489487e3742ae`.
 Changes are isolated in `AISurvivorSQLiteFixes-ChatGPT`.
