@@ -255,6 +255,18 @@ int CvAIVectorMemory::predictOutcome(PlayerTypes eSubject,
 	/*	Diminishing returns: The first good or bad deed makes the biggest
 		difference; no number of deeds gets past the end of the scale.
 		One fresh deed of weight 50 results in 33 if good and in -50 if bad. */
+	// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
+	/*	For a busy subject, the product rSum * 100 can exceed scaled's
+		range before the division. Use the equivalent complement for large
+		sums only, retaining the original rounding for ordinary histories. */
+	int const iScaleSquared = REALISM_SCALE * REALISM_SCALE;
+	if (rSum.abs() > iScaleSquared)
+	{
+		scaled const rMagnitude = REALISM_SCALE -
+				scaled(iScaleSquared) / (rSum.abs() + REALISM_SCALE);
+		return (rSum.isNegative() ? -rMagnitude.round() : rMagnitude.round());
+	}
+	// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
 	scaled const rResult = rSum * REALISM_SCALE / (rSum.abs() + REALISM_SCALE);
 	return range(rResult.round(), -REALISM_SCALE, REALISM_SCALE);
 }
@@ -274,53 +286,74 @@ GameStateMemory* CvAIVectorMemory::findLatest(PlayerTypes eSubject,
 }
 
 
-void CvAIVectorMemory::forgetOldMemories(int iTurn, int iMinStrength, int iMaxMemories)
+// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
+void CvAIVectorMemory::forgetOldMemories(int iTurn, int iMinStrength,
+	int iMaxMemories, int iMinPerPlayer, bool const* abRelevant)
 {
 	if (m_aMemories.empty())
-	{
 		return;
-	}
-	/*	Strength of a memory: how much it mattered times how vivid it still is.
-		Times 100 for precision, paired with the position in m_aMemories. */
+
+	// A reservation never extends the lifetime of a faded deed.
 	std::vector<std::pair<int,int> > aStrengthPerPos;
 	aStrengthPerPos.reserve(m_aMemories.size());
-	for (size_t i = 0; i < m_aMemories.size(); i++)
+	for (int i = 0; i < getNumMemories(); i++)
 	{
 		GameStateMemory const& kMemory = m_aMemories[i];
 		int const iStrength = (kMemory.vividness(iTurn) *
 				(abs(kMemory.iOutcome) * 100)).round();
-		aStrengthPerPos.push_back(std::make_pair(iStrength, (int)i));
+		if (iStrength >= iMinStrength * 100)
+			aStrengthPerPos.push_back(std::make_pair(iStrength, i));
 	}
-	// Weakest first; ties are broken by position, so the result is deterministic.
-	std::sort(aStrengthPerPos.begin(), aStrengthPerPos.end());
-	std::vector<bool> abForget(m_aMemories.size(), false);
-	int iRemaining = getNumMemories();
-	bool bAnyForgotten = false;
-	for (size_t i = 0; i < aStrengthPerPos.size(); i++)
-	{
-		if (aStrengthPerPos[i].first >= iMinStrength * 100 && iRemaining <= iMaxMemories)
-		{
-			break; // All the others are stronger
-		}
-		abForget[aStrengthPerPos[i].second] = true;
-		iRemaining--;
-		bAnyForgotten = true;
-	}
-	if (!bAnyForgotten)
-	{
+	int const iEligible = (int)aStrengthPerPos.size();
+	int const iKeep = std::min(iEligible, std::max(0, iMaxMemories));
+	if (iKeep == getNumMemories())
 		return;
-	}
-	std::vector<GameStateMemory> aKeep;
-	aKeep.reserve(iRemaining);
-	for (size_t i = 0; i < m_aMemories.size(); i++)
+
+	std::vector<bool> abKeep(m_aMemories.size(), false);
+	int iRemaining = iKeep;
+	if (iEligible > iKeep)
 	{
-		if (!abForget[i])
+		// Visit strongest first. Later vector positions still win ties.
+		std::sort(aStrengthPerPos.begin(), aStrengthPerPos.end());
+		if (iMinPerPlayer > 0 && abRelevant != NULL)
 		{
-			aKeep.push_back(m_aMemories[i]);
+			int aiReserved[MAX_CIV_PLAYERS] = { 0 };
+			for (int j = iEligible - 1; j >= 0 && iRemaining > 0; j--)
+			{
+				int const iPos = aStrengthPerPos[j].second;
+				PlayerTypes const eSubject = m_aMemories[iPos].eSubject;
+				if (eSubject < 0 || eSubject >= MAX_CIV_PLAYERS ||
+					!abRelevant[eSubject] || aiReserved[eSubject] >= iMinPerPlayer)
+				{
+					continue;
+				}
+				abKeep[iPos] = true;
+				aiReserved[eSubject]++;
+				iRemaining--;
+			}
 		}
+	}
+	// Unused reservations return to the shared pool.
+	for (int k = iEligible - 1; k >= 0 && iRemaining > 0; k--)
+	{
+		int const iPos = aStrengthPerPos[k].second;
+		if (!abKeep[iPos])
+		{
+			abKeep[iPos] = true;
+			iRemaining--;
+		}
+	}
+	// Keep insertion order for findLatest, reason ties and save/load.
+	std::vector<GameStateMemory> aKeep;
+	aKeep.reserve(iKeep);
+	for (size_t n = 0; n < m_aMemories.size(); n++)
+	{
+		if (abKeep[n])
+			aKeep.push_back(m_aMemories[n]);
 	}
 	m_aMemories.swap(aKeep);
 }
+// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
 
 
 void CvAIVectorMemory::forgetPlayer(PlayerTypes eSubject)

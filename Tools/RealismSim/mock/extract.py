@@ -1,6 +1,7 @@
 # Pulls the realism code out of the real sources so that it can be compiled
 # against the mock world. Not part of the mod.
 import sys
+import xml.etree.ElementTree as ET
 import os
 HERE=os.path.dirname(os.path.abspath(__file__))
 SRC=os.path.join(HERE,'..','..','..','CvGameCoreDLL','')
@@ -19,3 +20,15 @@ a=enums.index("ENUM_START(Memory, MEMORY)"); b=enums.index("ENUM_END(Memory, MEM
 open('MemoryEnum.gen.h','w').write(enums[a:b]+"\n")
 a=enums.index(TAG); b=enums.index(TAG,a+10)
 open('RealismEnums.gen.h','w').write(enums[a:b]+"\n")
+
+
+# Guard the shipped XML separately from the mock override and omission tests.
+defines = ET.parse(os.path.join(SRC, '..', 'Assets', 'XML', 'AI_Variables_GlobalDefines.xml'))
+ns = {'x': 'x-schema:CIV4GlobalDefinesSchema.xml'}
+for name, default in [('REALISM_MIN_MEMORIES_PER_PLAYER', 4),
+                      ('REALISM_MEMORIES_PER_CONTACT', 24),
+                      ('REALISM_MAX_ADAPTIVE_MEMORIES', 384)]:
+    values = [d.findtext('x:iDefineIntVal', namespaces=ns) for d in defines.findall('x:Define', ns)
+              if d.findtext('x:DefineName', namespaces=ns) == name]
+    if values != [str(default)]:
+        sys.exit('Expected one %s = %d, got %r' % (name, default, values))

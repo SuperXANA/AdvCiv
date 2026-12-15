@@ -19051,7 +19051,20 @@ namespace
 	// Forgetting: how often, what is too faint to keep, how much we can hold
 	int const iREALISM_FORGET_INTERVAL = 10;
 	int const iREALISM_FORGET_STRENGTH = 2;
-	int const iREALISM_MAX_MEMORIES = 256;
+	// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
+	int const iREALISM_BASE_MEMORIES = 256;
+	// Bound both XML-driven allocation and the sum of up to 200 points per deed.
+	int const iREALISM_MEMORY_LIMIT = 4096;
+
+	int realismMemoryDefine(char const* szName, int iDefault, int iMinimum = 0)
+	{
+		// Older XML sets omit these optional defines.
+		int iValue;
+		if (!GC.getDefinesVarSystem()->GetValue(szName, iValue))
+			return iDefault;
+		return range(iValue, iMinimum, iREALISM_MEMORY_LIMIT);
+	}
+	// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
 
 	/*	Divides the scale from -REALISM_SCALE to REALISM_SCALE into iSteps
 		levels of equal size. With an odd number of steps, the middle level
@@ -19485,8 +19498,28 @@ void CvPlayerAI::AI_updateDiploProfiles()
 	// Not every turn, and not all players on the same turn.
 	if ((iTurn + getID()) % iREALISM_FORGET_INTERVAL == 0)
 	{
+		// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
+		bool abRelevant[MAX_CIV_PLAYERS] = { false };
+		int iContacts = 0;
+		for (PlayerAIIter<MAJOR_CIV,KNOWN_TO> itContact(getTeam()); itContact.hasNext(); ++itContact)
+		{
+			PlayerTypes const eContact = itContact->getID();
+			if (AI_isRealismRelevant(eContact))
+			{
+				abRelevant[eContact] = true;
+				iContacts++;
+			}
+		}
+		int const iMax = realismMemoryDefine("REALISM_MAX_ADAPTIVE_MEMORIES",
+				384, iREALISM_BASE_MEMORIES);
+		int const iRate = realismMemoryDefine("REALISM_MEMORIES_PER_CONTACT", 24);
+		int const iBudget = range(iRate * iContacts, iREALISM_BASE_MEMORIES, iMax);
+		// Even extreme XML settings must leave room for every relevant player.
+		int const iMinimum = std::min(iBudget / std::max(1, iContacts),
+				realismMemoryDefine("REALISM_MIN_MEMORIES_PER_PLAYER", 4));
 		m_pMemory->forgetOldMemories(iTurn, iREALISM_FORGET_STRENGTH,
-				iREALISM_MAX_MEMORIES);
+				iBudget, iMinimum, abRelevant);
+		// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
 	}
 	std::vector<scaled> arObservations;
 	for (PlayerAIIter<MAJOR_CIV,KNOWN_TO> it(getTeam()); it.hasNext(); ++it)

@@ -5,6 +5,7 @@
 #define MOCK_PCH_H
 #include <vector>
 #include <map>
+#include <string>
 #include <algorithm>
 #include <utility>
 #include <cstdlib>
@@ -127,12 +128,12 @@ inline scaled operator-(int i, scaled b) { return scaled(i) - b; }
 inline scaled per100(int i) { return scaled(i, 100); }
 
 // ---- The fake world: one team per player, all state in plain public arrays
-#define MOCK_PLAYERS 4
+#define MOCK_PLAYERS MAX_CIV_PLAYERS
 struct MockWorld
 {
 	int iTurn;
 	bool bFinalInitialized;
-	int iRealismModeXML; // < 0: define not present
+	int iKnownPlayers; // First N slots have met each other
 	int aiPower[MOCK_PLAYERS];
 	bool abHuman[MOCK_PLAYERS];
 	int aaiAttitude[MOCK_PLAYERS][MOCK_PLAYERS]; // of [i] toward [j]
@@ -176,10 +177,12 @@ class CvGameSpeedInfo { public: int getGoldenAgePercent() const { return 100; } 
 class FVariableSystem
 {
 public:
+	std::map<std::string, int> defines;
 	bool GetValue(char const* szVariable, int& iValue) const
 	{
-		if (g_world.iRealismModeXML < 0) { iValue = 0; return false; }
-		iValue = g_world.iRealismModeXML; return true;
+		std::map<std::string, int>::const_iterator it = defines.find(szVariable);
+		if (it == defines.end()) { iValue = 0; return false; }
+		iValue = it->second; return true;
 	}
 };
 class CvInitCore { public: uint getMapRandSeed() const { return 4711u; } };
@@ -219,7 +222,7 @@ public:
 	int getNumWars(bool bIgnoreMinors = true, bool bIgnoreVassals = false) const { return g_world.aiNumWars[m_eID]; }
 	int AI_getWarSuccessRating() const { return g_world.aiWarSuccessRating[m_eID]; }
 	TeamTypes AI_getWorstEnemy() const { return g_world.aeWorstEnemy[m_eID]; }
-	bool isHasMet(TeamTypes) const { return true; }
+	bool isHasMet(TeamTypes e) const { return m_eID < g_world.iKnownPlayers && e < g_world.iKnownPlayers; }
 	bool isVassal(TeamTypes) const { return false; }
 };
 typedef CvTeamAI CvTeam;

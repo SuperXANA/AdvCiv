@@ -318,4 +318,25 @@
 		<DefineName>BBAI_MINIMUM_FOUND_VALUE</DefineName>
 		<iDefineIntVal>600</iDefineIntVal>
 	</Define>
+
+	<!-- XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT) -->
+	<!-- Applied on each observer's ten-turn pruning sweep, after normal fading. -->
+	<Define>
+		<!-- Strongest deeds protected per relevant player. Unused slots are
+		     shared. Zero disables reservations. Limited by budget / contacts. -->
+		<DefineName>REALISM_MIN_MEMORIES_PER_PLAYER</DefineName>
+		<iDefineIntVal>4</iDefineIntVal>
+	</Define>
+	<Define>
+		<!-- Multiply by living, met major players on other teams.
+		     The budget starts at 256. Zero disables growth. Range 0 to 4096. -->
+		<DefineName>REALISM_MEMORIES_PER_CONTACT</DefineName>
+		<iDefineIntVal>24</iDefineIntVal>
+	</Define>
+	<Define>
+		<!-- Maximum shared budget per observer after a sweep. Range 256 to 4096. -->
+		<DefineName>REALISM_MAX_ADAPTIVE_MEMORIES</DefineName>
+		<iDefineIntVal>384</iDefineIntVal>
+	</Define>
+	<!-- XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT) -->
 </Civ4Defines>

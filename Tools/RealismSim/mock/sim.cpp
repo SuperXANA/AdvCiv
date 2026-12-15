@@ -38,7 +38,10 @@ static void resetWorld()
 	for (int i = 0; i < MOCK_PLAYERS; i++) { delete g_apPlayers[i]; g_apPlayers[i] = NULL; }
 	memset(&g_world, 0, sizeof(g_world));
 	g_world.bFinalInitialized = true;
-	g_world.iRealismModeXML = g_iForcedMode;
+	g_world.iKnownPlayers = 4;
+	g_globals.m_vars.defines.clear();
+	if (g_iForcedMode >= 0)
+		g_globals.m_vars.defines["REALISM_DIPLO_MODE"] = g_iForcedMode;
 	for (int i = 0; i < NUM_MEMORY_TYPES; i++) aszMemory[i] = "?";
 	aszMemory[MEMORY_DECLARED_WAR] = "You declared war on us"; aszMemory[MEMORY_GIVE_HELP] = "You gave us help";
 	aszMemory[MEMORY_TRADED_TECH_TO_US] = "You traded us tech"; aszMemory[MEMORY_ACCEPT_DEMAND] = "You gave us tribute";
@@ -133,6 +136,47 @@ static void event(PlayerTypes eWitness, PlayerTypes eDoer, MemoryTypes eMemory, 
 {
 	mockPlayer(eWitness).AI_perceiveMemoryChange(eDoer, eMemory, iCount);
 	printRow(eWitness, eDoer, szNote);
+}
+
+// Drive the real turn hook. A negative argument omits that XML define.
+static void testMemoryBudget(int iContacts, int iFloor, int iRate, int iLimit,
+		int iExpectedBudget, int iExpectedWars)
+{
+	resetWorld();
+	g_world.iKnownPlayers = iContacts + 1; // Includes the observer
+	std::map<std::string, int>& xml = g_globals.m_vars.defines;
+	if (iFloor >= 0) xml["REALISM_MIN_MEMORIES_PER_PLAYER"] = iFloor;
+	if (iRate >= 0) xml["REALISM_MEMORIES_PER_CONTACT"] = iRate;
+	if (iLimit >= 0) xml["REALISM_MAX_ADAPTIVE_MEMORIES"] = iLimit;
+
+	// Aqasha (slot 1) remembers Nerath, a quiet friend and a very active donor.
+	CvPlayerAI& k = mockPlayer((PlayerTypes)1);
+	PlayerTypes const eRival = (PlayerTypes)0, eFriend = (PlayerTypes)2, eDonor = (PlayerTypes)3;
+	k.AI_initMemory();
+	CvAIVectorMemory& mem = k.memory();
+	std::vector<scaled> obs;
+	k.AI_observe(eRival, obs); // All three relationships have identical snapshots
+	mem.recordMemory(eFriend, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, MEMORY_GIVE_HELP, obs, 50, 9, 60);
+	for (int t = 9; t <= 49; t += 10)
+		mem.recordMemory(eRival, AI_MEMORY_CONTEXT_WAR_DECLARATION, MEMORY_DECLARED_WAR, obs, -50, t, 60);
+	for (int i = 0; i < 400; ++i)
+		mem.recordMemory(eDonor, AI_MEMORY_CONTEXT_REQUEST_TO_HELP, MEMORY_GIVE_HELP, obs, 20, 308, 60);
+	g_world.iTurn = 308;
+	k.AI_updateDiploProfiles();
+	CHECK(mem.getNumMemories() == 406);
+	CHECK(k.AI_getTrustTarget(eRival) < 0 && k.AI_getTrustTarget(eFriend) == 8);
+	g_world.iTurn = 309; // (turn + owner) % 10 == 0
+	k.AI_updateDiploProfiles();
+	int iWars = 0;
+	for (int j = 0; j < mem.getNumMemories(); ++j)
+		if (mem.getMemory(j).eSubject == eRival) ++iWars;
+	CHECK(mem.getNumMemories() == iExpectedBudget);
+	CHECK(iWars == iExpectedWars);
+	CHECK(k.AI_getTrustTarget(eFriend) == (iExpectedWars > 0 ? 8 : 0));
+	CHECK(iExpectedWars > 0 ? k.AI_getTrustTarget(eRival) < 0 : k.AI_getTrustTarget(eRival) == 0);
+	printf("  %2d contacts, floor/rate/limit %d/%d/%d: %d deeds, %d wars, targets %d/%d\n",
+			iContacts, iFloor, iRate, iLimit, mem.getNumMemories(), iWars,
+			k.AI_getTrustTarget(eRival), k.AI_getTrustTarget(eFriend));
 }
 
 // Modes 0 and 1: the betrayal story must leave decisions untouched
@@ -295,6 +339,18 @@ int main(int argc, char** argv)
 		CHECK(abs(k.AI_getTrustTarget(eYou) - iTarget) <= 2);
 		printf("  trust %d, bond %d, memories %d restored\n", iTrust, iBond, iMem);
 	}
+	printf("\n=== Memory budgets (-1 means omitted)\n");
+	testMemoryBudget( 3, -1, -1,  -1, 256, 4);
+	testMemoryBudget(11, -1, -1,  -1, 264, 4);
+	testMemoryBudget(17, -1, -1,  -1, 384, 4);
+	testMemoryBudget(11,  2, 25, 300, 275, 2);
+	testMemoryBudget(17,  2, 25, 300, 300, 2);
+	testMemoryBudget(17,  0, -1,  -1, 384, 0);
+	testMemoryBudget(17, -1,  0,  -1, 256, 4);
+	testMemoryBudget(17,  0,  0,  -1, 256, 0);
+	testMemoryBudget(17, -1, -1, 100, 256, 4);
+	testMemoryBudget(17, MAX_INT, MAX_INT, 384, 384, 5);
+	testMemoryBudget(17, 4, 24, MAX_INT, 406, 5);
 	printf("\n%s (%d check failures, %d asserts)\n", (iFail == 0 && g_iMockAsserts == 0 ? "ALL SCENARIO CHECKS PASSED" : "PROBLEMS FOUND"), iFail, g_iMockAsserts);
 	return iFail + g_iMockAsserts;
 }

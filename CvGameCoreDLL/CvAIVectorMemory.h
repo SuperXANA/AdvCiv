@@ -114,10 +114,13 @@ public:
 	scaled similarity(scaled const* arFeatures1, scaled const* arFeatures2) const;
 	// The most recent memory about eSubject of the given kind; NULL if none.
 	GameStateMemory* findLatest(PlayerTypes eSubject, AIMemoryContextTypes eContext);
-	/*	Drops the memories whose strength (absolute outcome times vividness)
-		has faded below iMinStrength and, beyond that, the faintest ones
-		until at most iMaxMemories remain. */
-	void forgetOldMemories(int iTurn, int iMinStrength, int iMaxMemories);
+	// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
+	/*	Expire faint deeds first. Protect up to iMinPerPlayer strongest survivors
+		per relevant player, then share the remaining slots. The caller bounds
+		the minimum so that all reservations fit. No mask means no reservations. */
+	void forgetOldMemories(int iTurn, int iMinStrength, int iMaxMemories,
+			int iMinPerPlayer = 0, bool const* abRelevant = NULL);
+	// XANA: 12-15-2026 Adaptive diplomatic memory retention (ChatGPT)
 	// Drops all memories about eSubject and resets the profile
 	void forgetPlayer(PlayerTypes eSubject);
 	int getNumMemories() const { return (int)m_aMemories.size(); }
