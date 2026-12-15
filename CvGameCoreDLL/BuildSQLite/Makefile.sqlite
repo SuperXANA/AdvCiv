@@ -1,18 +1,19 @@
 # XANA: 2026-10-27 SQLite C build integration (ChatGPT)
 # Invoke from the existing Project directory. Keep Makefile.user machine-local.
-# XANA: 12-14-2026 Static-link check for the SQLite 3.23.1 import (ChatGPT).
-# Core subset of LIBOBJS0 with serialization enabled and worker threads off.
-# loadext.c also implements built-in extension registration when external
-# loading is omitted. memdb.c supplies the serialization API.
-# https://github.com/sqlite/sqlite/blob/version-3.23.1/Makefile.in
+# XANA: 2026-12-15 SQLite 3.5x split sources, tested against 3.55.0 (ChatGPT).
+# Keep the generated 3.5x sources together in $(SOURCE_DIR)\sqlite.
+# https://github.com/sqlite/sqlite/blob/version-3.55.0/main.mk
+# Use a new output directory so an old archive cannot satisfy sqlite_check.
 !include Makefile
 
-SQLITE_OBJ_DIR = $(TEMP_TARGET_FILES)\sqlite
+SQLITE_OBJ_DIR = $(TEMP_TARGET_FILES)\sqlite35x
 SQLITE_LIB = $(SQLITE_OBJ_DIR)\sqlite3.lib
-SQLITE_CFLAGS = /nologo /TC /Y- /MD /W3 /DWIN32 /D_WINDOWS /DSQLITE_CORE /DSQLITE_THREADSAFE=1 /DSQLITE_OMIT_LOAD_EXTENSION /DSQLITE_ENABLE_DESERIALIZE
+SQLITE_CFLAGS = /nologo /TC /Y- /MD /W3 /DWIN32 /D_WINDOWS /DSQLITE_CORE /DSQLITE_THREADSAFE=0 /DSQLITE_OMIT_LOAD_EXTENSION /DSQLITE_ENABLE_DESERIALIZE
+# VC7.1 can emit unavailable byte-swap helpers. Keep the portable path
+# in both configurations. Disabling intrinsics also hides MSVC_VERSION.
+SQLITE_CFLAGS = $(SQLITE_CFLAGS) /DSQLITE_DISABLE_INTRINSIC=1 /DSQLITE_HAVE_C99_MATH_FUNCS=0
 !IF "$(TARGET)" == "Debug"
-# VC7.1 /Od otherwise needs unavailable _byteswap_ushort and _byteswap_ulong.
-SQLITE_CFLAGS = $(SQLITE_CFLAGS) /Od /Z7 /D_DEBUG /DSQLITE_DISABLE_INTRINSIC=1
+SQLITE_CFLAGS = $(SQLITE_CFLAGS) /Od /Z7 /D_DEBUG
 !ELSE
 SQLITE_CFLAGS = $(SQLITE_CFLAGS) /O2 /DNDEBUG
 !ENDIF
@@ -49,6 +50,7 @@ SQLITE_OBJS = \
     $(SQLITE_OBJ_DIR)\hash.obj \
     $(SQLITE_OBJ_DIR)\icu.obj \
     $(SQLITE_OBJ_DIR)\insert.obj \
+    $(SQLITE_OBJ_DIR)\json.obj \
     $(SQLITE_OBJ_DIR)\legacy.obj \
     $(SQLITE_OBJ_DIR)\loadext.obj \
     $(SQLITE_OBJ_DIR)\main.obj \
@@ -86,6 +88,7 @@ SQLITE_OBJS = \
     $(SQLITE_OBJ_DIR)\tokenize.obj \
     $(SQLITE_OBJ_DIR)\trigger.obj \
     $(SQLITE_OBJ_DIR)\update.obj \
+    $(SQLITE_OBJ_DIR)\upsert.obj \
     $(SQLITE_OBJ_DIR)\util.obj \
     $(SQLITE_OBJ_DIR)\vacuum.obj \
     $(SQLITE_OBJ_DIR)\vdbe.obj \
@@ -97,6 +100,7 @@ SQLITE_OBJS = \
     $(SQLITE_OBJ_DIR)\vdbetrace.obj \
     $(SQLITE_OBJ_DIR)\wal.obj \
     $(SQLITE_OBJ_DIR)\walker.obj \
+    $(SQLITE_OBJ_DIR)\window.obj \
     $(SQLITE_OBJ_DIR)\where.obj \
     $(SQLITE_OBJ_DIR)\wherecode.obj \
     $(SQLITE_OBJ_DIR)\whereexpr.obj \
@@ -106,7 +110,7 @@ SQLITE_OBJS = \
 # XANA: 2026-10-27 Use an additive entry point whose link command explicitly
 # includes the archive. The preserved machine Makefile owns the other targets.
 sqlite_dll: precompile $(OBJS) $(SQLITE_LIB) $(Target_RESOURCE)
-	@ECHO Linking Civ4 DLL with static SQLite 3.23.1
+	@ECHO Linking Civ4 DLL with static SQLite 3.5x
 	$(LD) /out:$(Target_BIN_TEMP) $(LDFLAGS) $(LIBS) "$(SQLITE_LIB)" $(OBJS) $(Target_RESOURCE)
 	COPY "$(Target_BIN_TEMP)" "$(Target_BIN)"
 !IFDEF YOURMOD
@@ -229,9 +233,9 @@ $(SQLITE_OBJ_DIR)\fts3_write.obj: $(SOURCE_DIR)\sqlite\fts3_write.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
-$(SQLITE_OBJ_DIR)\func.obj: $(SOURCE_DIR)\sqlite\func.c
+$(SQLITE_OBJ_DIR)\func.obj: $(SOURCE_DIR)\sqlite\func.c $(SOURCE_DIR)\BuildSQLite\vc71-signbit.h
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
-	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /FI"$(SOURCE_DIR)\BuildSQLite\vc71-signbit.h" /Fo"$@" /c "$(SOURCE_DIR)\sqlite\func.c"
 
 $(SQLITE_OBJ_DIR)\global.obj: $(SOURCE_DIR)\sqlite\global.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
@@ -246,6 +250,10 @@ $(SQLITE_OBJ_DIR)\icu.obj: $(SOURCE_DIR)\sqlite\icu.c
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
 $(SQLITE_OBJ_DIR)\insert.obj: $(SOURCE_DIR)\sqlite\insert.c
+	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+
+$(SQLITE_OBJ_DIR)\json.obj: $(SOURCE_DIR)\sqlite\json.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
@@ -325,9 +333,9 @@ $(SQLITE_OBJ_DIR)\os_unix.obj: $(SOURCE_DIR)\sqlite\os_unix.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
-$(SQLITE_OBJ_DIR)\os_win.obj: $(SOURCE_DIR)\sqlite\os_win.c
+$(SQLITE_OBJ_DIR)\os_win.obj: $(SOURCE_DIR)\sqlite\os_win.c $(SOURCE_DIR)\BuildSQLite\vc71-ticks.h
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
-	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /FI"$(SOURCE_DIR)\BuildSQLite\vc71-ticks.h" /Fo"$@" /c "$(SOURCE_DIR)\sqlite\os_win.c"
 
 $(SQLITE_OBJ_DIR)\pager.obj: $(SOURCE_DIR)\sqlite\pager.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
@@ -397,11 +405,13 @@ $(SQLITE_OBJ_DIR)\update.obj: $(SOURCE_DIR)\sqlite\update.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
-# SQLite 3.23.1 util.c:535 deliberately computes infinity in sqlite3AtoF
-# when the compiler provides no INFINITY macro. Keep C4056 and C4756 everywhere else.
+$(SQLITE_OBJ_DIR)\upsert.obj: $(SOURCE_DIR)\sqlite\upsert.c
+	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+
 $(SQLITE_OBJ_DIR)\util.obj: $(SOURCE_DIR)\sqlite\util.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
-	@$(CC) $(SQLITE_CFLAGS) /wd4056 /wd4756 $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
 $(SQLITE_OBJ_DIR)\vacuum.obj: $(SOURCE_DIR)\sqlite\vacuum.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
@@ -423,9 +433,9 @@ $(SQLITE_OBJ_DIR)\vdbeblob.obj: $(SOURCE_DIR)\sqlite\vdbeblob.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
-$(SQLITE_OBJ_DIR)\vdbemem.obj: $(SOURCE_DIR)\sqlite\vdbemem.c
+$(SQLITE_OBJ_DIR)\vdbemem.obj: $(SOURCE_DIR)\sqlite\vdbemem.c $(SOURCE_DIR)\BuildSQLite\vc71-signbit.h
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
-	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /FI"$(SOURCE_DIR)\BuildSQLite\vc71-signbit.h" /Fo"$@" /c "$(SOURCE_DIR)\sqlite\vdbemem.c"
 
 $(SQLITE_OBJ_DIR)\vdbesort.obj: $(SOURCE_DIR)\sqlite\vdbesort.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
@@ -455,6 +465,10 @@ $(SQLITE_OBJ_DIR)\whereexpr.obj: $(SOURCE_DIR)\sqlite\whereexpr.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
+$(SQLITE_OBJ_DIR)\window.obj: $(SOURCE_DIR)\sqlite\window.c
+	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
+
 $(SQLITE_OBJ_DIR)\utf.obj: $(SOURCE_DIR)\sqlite\utf.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
@@ -463,12 +477,13 @@ $(SQLITE_OBJ_DIR)\vtab.obj: $(SOURCE_DIR)\sqlite\vtab.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
-# XANA: 12-14-2026 Test-only target, separate from sqlite_dll. No Civ4 launch.
-# Link the same archive that supplied the DLL, not a system SQLite library.
+# XANA: 2026-12-15 Run a console check against the same static library.
+# The executable checks the header version and source ID before printing PASS.
 sqlite_check: $(SQLITE_LIB)
-	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$(SQLITE_OBJ_DIR)\check3231.obj" /c "$(SOURCE_DIR)\BuildSQLite\check3231.c"
-	@$(LD) /nologo /incremental:no /subsystem:console /out:"$(SQLITE_OBJ_DIR)\check3231.exe" "$(SQLITE_OBJ_DIR)\check3231.obj" "$(SQLITE_LIB)" $(GLOBAL_LIBS) kernel32.lib
+	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$(SQLITE_OBJ_DIR)\check35x.obj" /c "$(SOURCE_DIR)\BuildSQLite\check35x.c"
+	@$(LD) /nologo /incremental:no /subsystem:console /out:"$(SQLITE_OBJ_DIR)\check35x.exe" "$(SQLITE_OBJ_DIR)\check35x.obj" "$(SQLITE_LIB)" $(GLOBAL_LIBS) kernel32.lib
 	@set PATH=$(TOOLKIT)\bin;$(PATH)
-	"$(SQLITE_OBJ_DIR)\check3231.exe" > "$(SQLITE_OBJ_DIR)\check3231.log"
-	@type "$(SQLITE_OBJ_DIR)\check3231.log"
-	@findstr /L /C:"SQLite 3.23.1 PASS" "$(SQLITE_OBJ_DIR)\check3231.log" >NUL
+	"$(SQLITE_OBJ_DIR)\check35x.exe" > "$(SQLITE_OBJ_DIR)\check35x.log"
+	@type "$(SQLITE_OBJ_DIR)\check35x.log"
+	@findstr /B /L /C:"SQLite static check PASS" "$(SQLITE_OBJ_DIR)\check35x.log" >NUL
+# XANA: END SQLite 3.5x test.
