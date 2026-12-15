@@ -7,15 +7,18 @@ and findings, no game code. The database stays off in the game
 
 Everything below was measured by `tests/test_sqlite_serialize.py` on the host
 (GCC, 64-bit Linux) against the bundled sources with the defines of
-`BuildSQLite/Makefile.sqlite`, unless a line says otherwise. **Nothing here
-has run under MSVC 7.1 or in a game yet**; see [Still open](#still-open).
+`BuildSQLite/Makefile.sqlite`, unless a line says otherwise. The image
+comparison (E2) also ran under MSVC 7.1, in
+[Buildkite #34](#e2-on-windows-buildkite-34). **Nothing here has run in a game
+yet**; see [Still open](#still-open).
 
 ## Summary
 
 - **The same statements give the same bytes**, with any number of saves and
   loads in between, as long as the database is of the "loaded" kind from its
-  first statement (E1, E5). Measured as runs inside one process on one
-  machine, not yet across compilers or machines.
+  first statement (E1, E5). A fixed workload gave the same eight images
+  under GCC on 64-bit Linux and under MSVC 7.1, Release and Debug, on two
+  Windows builders (E2).
 - **Save, quit, load and continue through `CvDatabaseManager` and
   `CvSQLCommand` works** with a UTF-8 database: same rows, same digest, same
   image as a game that was never saved (E5).
@@ -102,7 +105,8 @@ design therefore makes every database loaded from its first statement.
 
 | # | Question | Result | Consequence |
 |---|---|---|---|
-| E1 | Same statements, same bytes? | Yes: two runs; reloaded once; reloaded 19 times; page sizes 512 to 8192; UTF-8 and UTF-16. | An image hash can serve as a sync check, if E2 confirms it across compilers. |
+| E1 | Same statements, same bytes? | Yes: two runs; reloaded once; reloaded 19 times; page sizes 512 to 8192; UTF-8 and UTF-16. | An image hash can serve as a sync check. |
+| E2 | The same images from another compiler? | Yes: MSVC 7.1 (32-bit, Release and Debug) and GCC (64-bit Linux) give the same size and hashes for all eight images of the fixed workload. | For integer and text columns, the bytes did not depend on compiler, word size, optimization or operating system. |
 | E1 | Do reads, `quick_check`, `integrity_check` or serializing change the image? | No. | Saving and checking have no side effects. |
 | E1 | A write in one run only | Image differs, also if the row is deleted again (15,898 bytes). A rolled-back write leaves no trace. | A local write shows in an image hash. |
 | E1 | Same rows, written in transactions of ten | Image differs in 36 bytes. | Transaction boundaries must not depend on anything local. |
@@ -177,6 +181,42 @@ version's `sqlite3.c` and `sqlite3.h`:
 SQLITE_TEST_SOURCE=/path/to/amalgamation python3 tests/test_sqlite_serialize.py
 ```
 
+## E2 on Windows: Buildkite #34
+
+[Buildkite #34](https://buildkite.com/xana/advciv/builds/34) · December 15,
+2026 · checkout `8eab776`, feature `d3ec91d` · **Passed**
+
+`check35x.exe` runs before the DLL link. It builds eight images of one fixed
+2000-statement workload (`check-image.h`) and prints each next to the values
+that GCC produced on the host. Both jobs printed the same lines:
+
+```text
+image utf8-1024-plain            size=84992 all=21999b2c body=64871bbc SAME-AS-HOST
+image utf8-1024-plain-resumed    size=84992 all=0e42191f body=64871bbc SAME-AS-HOST
+image utf8-1024-loaded           size=84992 all=70580873 body=64871bbc SAME-AS-HOST
+image utf8-1024-loaded-resumed   size=84992 all=70580873 body=64871bbc SAME-AS-HOST
+image utf8-4096-loaded           size=98304 all=664e3ebf body=6041f2e0 SAME-AS-HOST
+image utf16-4096-plain           size=167936 all=cdb3cec9 body=050dba99 SAME-AS-HOST
+image utf16-4096-loaded          size=167936 all=633a2dde body=050dba99 SAME-AS-HOST
+image utf16-4096-loaded-resumed  size=167936 all=633a2dde body=050dba99 SAME-AS-HOST
+```
+
+`all` is a 32-bit FNV-1a hash of every byte, `body` the same without the
+twelve header bytes. "Resumed" reloads the database after 1000 statements,
+with freed heap blocks overwritten first. Equal sizes and hashes are strong
+evidence of equal bytes, not a byte comparison.
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/34#01a278ef-17a5-4c17-8868-1b8c17d48414) | `CIV4-BUILD-SYS2` | 00:04:35.51 | 0 | 0 | 7,262,208 | `2c87e54b09bad55b5bb436754da21bb370c99f1202e417ad711770a42bdbf631` |
+| [Debug](https://buildkite.com/xana/advciv/builds/34#01a278ef-17a8-4899-b0ad-9a2fef8ba2ed) | `CIV4-BUILD-SYS` | 00:04:10.09 | 0 | 0 | 26,476,544 | `1ca4176462935323f1cb448b091f39765cf7c0331f20bdaa0dd79422baaf1b8c` |
+
+Both jobs verified `_MSC_VER == 1310`, printed the SQLite 3.55.0 source id of
+Buildkite #33 and the `SQLite static check PASS` line, and uploaded empty
+warning, error and source-difference logs. The provenance check passed: the
+checked-out `CvGameCoreDLL` tree equals base plus feature
+(`f0e2a0bbe37343e00f8d01eb0d97ef1210f33f9b`).
+
 ## Rules for the save hook (next round)
 
 1. **UTF-8.** Open the per-game database as UTF-8, or issue
@@ -211,13 +251,9 @@ notices writes that did not go through `CvSQLCommand`.
 
 ## Still open
 
-- **E2, the Windows half.** `check35x.c` now prints the size and two hashes
-  of eight images of a fixed 2000-statement workload, next to the values GCC
-  produced (`check-image.h`). Whether MSVC 7.1 produces the same bytes, in
-  Release and in Debug, is read from the Buildkite log. The lines are
-  printed, not asserted, so a difference cannot fail the DLL build. No build
-  of this branch has run yet.
-- **Two machines.** Every "two runs" above is two connections in one process.
+- **Two machines in a game.** Apart from E2, every "two runs" above is two
+  connections in one process. E2 covers one fixed workload on three machines,
+  not the game.
 - **REAL values** on the DLL's x87 arithmetic.
 - **Only a running game can show:** that a joining player's game state comes
   through `CvGame::write` and `CvGame::read`; which thread calls them (SQLite
@@ -237,5 +273,5 @@ notices writes that did not go through `CvSQLCommand`.
 | A changed value in `check-image.h` | The test fails with "the host values in check-image.h are out of date". |
 | The five older host tests | Still pass on this branch. |
 | `SQLITE_TEST_SOURCE` with 3.23.1 and 3.51.0, plain and with `SQLITE_TEST_SANITIZE=1` | The comparison table above. |
-| MSVC 7.1 | Not done. `check-image.h` compiles as C89 under GCC with `-pedantic`; that says nothing about VC++ 2003. |
+| [Buildkite #34](https://buildkite.com/xana/advciv/builds/34), Release and Debug | `check-image.h` compiles with MSVC 7.1; E2; the DLL still builds with 0 warnings and 0 errors. The experiments E1 and E3 to E12 did not run on Windows. |
 | A running game | Not done. |
