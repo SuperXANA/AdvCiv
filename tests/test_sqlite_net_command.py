@@ -6,7 +6,7 @@ XANA: 12-14-2026 SQL command net message (Claude)
 Compiles the production CvSQLCommand and CvSQLStructs sources, the SQLite
 wrappers, and the CvNetSQLCommand / sendSQLCommand code cut out of
 CvMessageData.cpp and CvMessageControl.cpp, against small Civ stubs and the
-bundled SQLite 3.7.5. A stand-in for the EXE (FakeDLL::sendMessageData below)
+bundled SQLite 3.23.1. A stand-in for the EXE (FakeDLL::sendMessageData below)
 does what the real one does with a net message: serialize on the sender,
 create an empty message of the same type, fill it from the bytes, execute.
 
@@ -14,7 +14,7 @@ This is not a Civ4 DLL build and not an in-game or two-machine test. The real
 EXE's delivery order, timing and message size limit are outside its reach.
 
 Run from the repository root: python3 tests/test_sqlite_net_command.py
-SQLITE_TEST_LIBRARY may name a prebuilt SQLite 3.7.5 static library.
+SQLITE_TEST_LIBRARY may name a prebuilt SQLite 3.23.1 static library.
 SQLITE_TEST_SANITIZE=1 adds ASan and UBSan.
 """
 import os, pathlib, re, shutil, subprocess, tempfile
@@ -404,13 +404,13 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
   manifest=(DLL/'BuildSQLite/Makefile.sqlite').read_text()
-  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest)
-  sources=list(dict.fromkeys(sources));assert len(sources)==83
+  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest.split('sqlite_dll:',1)[0])
+  sources=list(dict.fromkeys(sources));assert len(sources)==84
   objects=[]
   for name in sources:
    obj=d/(name+'.o');objects.append(str(obj))
-   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=1','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(DLL/'sqlite'),'-c',str(DLL/'sqlite'/(name+'.c')),'-o',str(obj)],check=True)
-  lib=str(d/'libsqlite3_375.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
+   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=0','-DSQLITE_ENABLE_DESERIALIZE','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(DLL/'sqlite'),'-c',str(DLL/'sqlite'/(name+'.c')),'-o',str(obj)],check=True)
+  lib=str(d/'libsqlite3_3231.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
  cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'net_message.cpp'),str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
  if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
  subprocess.run(cmd,check=True);subprocess.run([str(d/'test')],check=True,cwd=d)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """C++03 regression tests of production SQLite wrappers with minimal Civ stubs.
-Builds the bundled 3.7.5 engine by default; SQLITE_TEST_LIBRARY can override
+Builds the bundled 3.23.1 engine by default; SQLITE_TEST_LIBRARY can override
 the link library. This is not a Civ4 DLL/in-game test. The generated
 manager replaces only its Windows path-discovery function with a test path.
 """
@@ -67,7 +67,7 @@ TEST=r'''
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
 static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"); assert(s.exec());return s.getInt("n"); }
 #ifdef SQLITE_TEST_AUTHORIZER_FAULTS
-// The 3.7.5 implementation returns OK on a valid connection. Inject failure
+// The 3.23.1 implementation returns OK on a valid connection. Inject failure
 // at each call site to exercise cleanup paths without changing vendor code.
 typedef int (*TestAuthorizer)(void*,int,const char*,const char*,const char*,const char*);
 static int authorizerFault=0;
@@ -309,13 +309,13 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
   manifest=(ROOT/'CvGameCoreDLL/BuildSQLite/Makefile.sqlite').read_text()
-  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest)
-  sources=list(dict.fromkeys(sources));assert len(sources)==83
+  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest.split('sqlite_dll:',1)[0])
+  sources=list(dict.fromkeys(sources));assert len(sources)==84
   objects=[]
   for name in sources:
    obj=d/(name+'.o');objects.append(str(obj))
-   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=1','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(ROOT/'CvGameCoreDLL/sqlite'),'-c',str(ROOT/'CvGameCoreDLL/sqlite'/(name+'.c')),'-o',str(obj)],check=True)
-  lib=str(d/'libsqlite3_375.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
+   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=0','-DSQLITE_ENABLE_DESERIALIZE','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(ROOT/'CvGameCoreDLL/sqlite'),'-c',str(ROOT/'CvGameCoreDLL/sqlite'/(name+'.c')),'-o',str(obj)],check=True)
+  lib=str(d/'libsqlite3_3231.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
  cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
  if os.environ.get('SQLITE_TEST_AUTHORIZER_FAULTS'):cmd[1:1]=['-DSQLITE_TEST_AUTHORIZER_FAULTS','-Wl,--wrap=sqlite3_set_authorizer']
  if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']

@@ -473,12 +473,12 @@
     <NMakeBuildCommandLine>set TARGET=Debug
 nmake /f ..\BuildSQLite\Makefile.sqlite source_list /NOLOGO
 nmake /f ..\BuildSQLite\Makefile.sqlite fastdep /NOLOGO
-nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll /NOLOGO</NMakeBuildCommandLine>
+nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll sqlite_check /NOLOGO</NMakeBuildCommandLine>
     <NMakeReBuildCommandLine>set TARGET=Debug
 nmake /f ..\BuildSQLite\Makefile.sqlite clean /NOLOGO
 nmake /f ..\BuildSQLite\Makefile.sqlite source_list /NOLOGO
 nmake /f ..\BuildSQLite\Makefile.sqlite fastdep /NOLOGO
-nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll /NOLOGO</NMakeReBuildCommandLine>
+nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll sqlite_check /NOLOGO</NMakeReBuildCommandLine>
     <NMakeCleanCommandLine>set TARGET=Debug
 nmake /f ..\BuildSQLite\Makefile.sqlite clean /NOLOGO</NMakeCleanCommandLine>
     <AdditionalOptions>/DWIN32 /D_WINDOWS /D_USRDLL /D_DEBUG /DUSE_DATA_DIR /D_CODE_EDITOR</AdditionalOptions>
@@ -505,12 +505,12 @@ nmake /f ..\BuildSQLite\Makefile.sqlite clean /NOLOGO</NMakeCleanCommandLine>
     <NMakeBuildCommandLine>set TARGET=Release
 nmake /f ..\BuildSQLite\Makefile.sqlite source_list /NOLOGO
 nmake /f ..\BuildSQLite\Makefile.sqlite fastdep /NOLOGO
-nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll /NOLOGO</NMakeBuildCommandLine>
+nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll sqlite_check /NOLOGO</NMakeBuildCommandLine>
     <NMakeReBuildCommandLine>set TARGET=Release
 nmake /f ..\BuildSQLite\Makefile.sqlite clean /NOLOGO
 nmake /f ..\BuildSQLite\Makefile.sqlite source_list /NOLOGO
 nmake /f ..\BuildSQLite\Makefile.sqlite fastdep /NOLOGO
-nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll /NOLOGO</NMakeReBuildCommandLine>
+nmake /f ..\BuildSQLite\Makefile.sqlite sqlite_dll sqlite_check /NOLOGO</NMakeReBuildCommandLine>
     <NMakeCleanCommandLine>set TARGET=Release
 nmake /f ..\BuildSQLite\Makefile.sqlite clean /NOLOGO</NMakeCleanCommandLine>
     <AdditionalOptions>/DWIN32 /D_WINDOWS /D_USRDLL /DNDEBUG /DFINAL_RELEASE /DUSE_DATA_DIR /D_CODE_EDITOR</AdditionalOptions>
