@@ -1,11 +1,11 @@
-# Realism System: build status of this branch
+# Realism System build status
 
 ## Last verified build
 
 | | |
 |---|---|
-| Buildkite build | [advciv #25](https://buildkite.com/xana/advciv/builds/25), passed 2026-12-14 |
-| Built commit | `479a9beaa9982976044e093f0746c6988f2dab0e` (branch `RealismOnly-ClaudeAI`) |
+| Buildkite build | [advciv #27](https://buildkite.com/xana/advciv/builds/27), passed 2026-12-15 UTC |
+| Built commit | `969b516e05548bc4fe08f4c7eb670e19a7edf444` (branch `RealismOnly-ChatGPT`) |
 | Compiler | MSVC 7.1 (`_MSC_VER` 1310), configurations Release and Debug |
 | Errors / warnings | none in either configuration (`JustErrors.log` and `JustWarnings.log` empty) |
 | Source check | `source-hashes.diff` empty: compiled tree = base + feature overlay |
@@ -13,16 +13,43 @@
 Pins in `.buildkite/dll/pins.env` at that commit:
 
 - base `5970334b64a875b5cdb370c94fc9a98db4eacda6` (branch `1.14`)
-- feature `4ed3ff8acd` ("Realism System, second draft")
+- feature `70ce2e9e6c23cb76600f9772eb898eea0b5e4fe3` (adaptive memory)
 - workflow `4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f` (branch `dll-build`)
 
-Earlier: build #24 compiled the first draft (commit `f0bd9879b0`, feature
+This branch extends the second draft verified by
+[build #25](https://buildkite.com/xana/advciv/builds/25) on `RealismOnly-ClaudeAI`
+at `479a9beaa9982976044e093f0746c6988f2dab0e`. The two builds use the same
+baseline and workflow. Build #27 changed only the feature pin in the final
+assembly commit.
+
+Build #24 compiled the first draft (commit `f0bd9879b0`, feature
 `cc9c5f3cad`) equally cleanly. The first draft used locality-sensitive hashing,
 a game-wide memory pool, emotions and scenes; the second draft removed them.
 
+## Adaptive memory
+
+Every ten turns, each observer counts its living, known major contacts on
+other teams. The pool starts at 256, grows to 24 records per contact when that
+is larger, and stops at 384. After fading, each contact gets up to four of
+its strongest remaining deeds. The remaining slots go to the strongest deeds
+across all subjects. New events can exceed the budget between sweeps.
+
+[The tuning table](../Tools/RealismSim/README.md#adaptive-diplomatic-memory)
+describes the optional settings in
+[AI_Variables_GlobalDefines.xml](../Assets/XML/AI_Variables_GlobalDefines.xml).
+The save layout and relative influence of positive and negative deeds are
+unchanged from build #25. Large sums use an equivalent bounded calculation
+to avoid overflowing the multiplication before the trust target is normalized.
+
+The local RealismSim tests covered missing, zero and overridden defines,
+staggered sweeps, a crowded rivalry and quiet friendship, expiration, ordering,
+slot reset, save round trips and large totals. The mock uses its own fixed-point
+arithmetic. Civ4 gameplay and in-game XML loading remain unverified.
+
 ## What the second draft is
 
-All edits are bracketed by `// XANA: 05-02-2026 Realism System ...`.
+The second draft uses the 05-02-2026 XANA markers. Adaptive DLL and XML edits
+use the 12-15-2026 XANA markers.
 
 - Attitude is unchanged (the short-term feeling).
 - Bond (`AmityTypes`): the attitude averaged over a long time.
