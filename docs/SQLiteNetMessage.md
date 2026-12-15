@@ -139,11 +139,10 @@ started out different.
 - **The database is not in the savegame.** Reloading an older save leaves
   later rows in the file. A player who joins a running game, and the next
   player in a PBEM game, get the game from a savegame and none of the rows.
-- **`sqlite3_serialize` is not available.** The bundled SQLite is 3.7.5; that
-  function arrived in 3.23. The backup API (`sqlite3_backup_init`, in
-  `sqlite/sqlite3.h`) can copy the database to a file whose bytes are then
-  written to the savegame stream; writing the rows of the synchronized tables
-  in a fixed order is the other option.
+- **Save integration remains open.** The bundled SQLite 3.55.0 supports
+  `sqlite3_serialize` and `sqlite3_deserialize`. The native checker exercises
+  both functions in memory. The draft still sends individual commands and
+  does not include a database image in the savegame.
 - **A machine can be without a database.** `DB.isValid()` is local. If
   opening the file fails on one machine, that machine executes nothing.
 - **Two game instances on one PC share the file.** Testing multiplayer with
@@ -159,8 +158,8 @@ This concerns every text bind of the wrappers, not only commands.
 way stores text as UTF-16. `SQLiteStatement` binds and reads text as UTF-8.
 SQLite converts between the two, and on the way in it replaces every byte
 sequence that is not valid UTF-8. The game's narrow strings are not UTF-8:
-an accented character is a single byte above 127. Checked with the bundled
-3.7.5: the eight bytes `caf\xE9 \xFC x` come back as twelve different bytes,
+an accented character is a single byte above 127. In the original
+3.7.5 test, the eight bytes `caf\xE9 \xFC x` come back as twelve different bytes,
 and two notes that differ only in such a byte come back identical. The
 result is the same on every machine, so it is not a desync, but it is not
 what was stored. Hence the ASCII rule for command text.
@@ -172,7 +171,7 @@ Two ways to lift it, neither done here:
   back unchanged. The encoding of a database is fixed when its first table
   is created.
 - Or convert text to UTF-8 before binding and back after reading, and have
-  `CvSQLCommand::isValid` accept exactly the UTF-8 that SQLite 3.7.5 keeps
+  `CvSQLCommand::isValid` accept exactly the UTF-8 that SQLite keeps
   (no overlong forms, no surrogates, not U+FFFE or U+FFFF, nothing above
   U+10FFFF).
 
@@ -208,6 +207,9 @@ and the game reports out-of-sync for as long as it runs.
   player. Code that sends must not assume that the row exists on return.
 
 ## Verification
+
+For the current engine and native checks see [SQLite build integration](SQLiteBuildIntegration.md).
+The following table records the original 3.7.5 draft tests.
 
 | Evidence | What it establishes |
 |---|---|

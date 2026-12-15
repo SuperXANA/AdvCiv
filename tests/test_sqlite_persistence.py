@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Inactive persistence protocol regressions against bundled SQLite 3.23.1.
+"""Inactive persistence protocol regressions against bundled SQLite 3.55.0.
 
 This TEST-ONLY adapter supplies opaque identities; it does not discover game IDs,
 read Civ4 saves, replay gameplay, or mutate live AI memory. It builds a temporary
-shared host library from the native build's 84-source SQLite manifest. No system
+shared host library from the native build's 87-source SQLite manifest. No system
 SQLite, production initialization, C++ source, or installation asset is changed.
 Run: python tests/test_sqlite_persistence.py
 """
@@ -20,7 +20,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/sqlite/persistence_v1.sql"
 SQLITE_DIR = ROOT / "CvGameCoreDLL/sqlite"
-SOURCE_ID = "2018-04-10 17:39:29 4bb2294022060e61de7da5c227a69ccd846ba330e31626ebcd59a94efd148b3b"
+SOURCE_ID = "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985"
 EVENT_COLUMNS = (
     "game_id", "timeline_id", "occurrence_id", "sequence_no", "turn",
     "record_kind", "type_key", "trigger_key", "local_trigger_id", "actor_id",
@@ -53,7 +53,7 @@ def build_engine(directory):
     manifest = (ROOT / "CvGameCoreDLL/BuildSQLite/Makefile.sqlite").read_text()
     names = list(dict.fromkeys(re.findall(
         r"\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj", manifest.split('sqlite_dll:', 1)[0])))
-    if len(names) != 84:
+    if len(names) != 87:
         raise AssertionError("SQLite manifest changed; review the test build")
     objects = []
     for name in names:
@@ -61,11 +61,12 @@ def build_engine(directory):
         subprocess.run([
             "gcc", "-std=c89", "-w", "-fPIC", "-DSQLITE_CORE",
             "-DSQLITE_THREADSAFE=0", "-DSQLITE_ENABLE_DESERIALIZE", "-DSQLITE_OMIT_LOAD_EXTENSION",
+            "-DSQLITE_DISABLE_INTRINSIC=1", "-DSQLITE_HAVE_C99_MATH_FUNCS=0",
             "-I", str(SQLITE_DIR), "-c", str(SQLITE_DIR / (name + ".c")),
             "-o", str(obj),
         ], check=True)
         objects.append(str(obj))
-    library = directory / "libsqlite3_persistence_3231.so"
+    library = directory / "libsqlite3_persistence_3550.so"
     subprocess.run(["gcc", "-shared", "-o", str(library)] + objects +
                    ["-ldl", "-lpthread", "-lm"], check=True)
     api = ctypes.CDLL(str(library))
@@ -107,8 +108,8 @@ def build_engine(directory):
         function = getattr(api, name)
         function.restype = result
         function.argtypes = arguments
-    assert api.sqlite3_libversion() == b"3.23.1"
-    assert api.sqlite3_libversion_number() == 3023001
+    assert api.sqlite3_libversion() == b"3.55.0"
+    assert api.sqlite3_libversion_number() == 3055000
     assert api.sqlite3_sourceid().decode("ascii") == SOURCE_ID
     return api
 
@@ -359,7 +360,7 @@ class PersistenceRegressions(unittest.TestCase):
         with Connection(cls.api, ":memory:") as reference:
             reference.exec(cls.schema)
             cls.signature = reference.signature()
-        print("Bundled engine: SQLite 3.23.1; source ID " + SOURCE_ID, flush=True)
+        print("Bundled engine: SQLite 3.55.0; source ID " + SOURCE_ID, flush=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -524,7 +525,7 @@ class PersistenceRegressions(unittest.TestCase):
         event, memories = observation()
         store.apply_batch([(event, memories)])
         before = self.rows(store)
-        # 3.23.1 defaults recursive triggers OFF. REPLACE must fail even then.
+        # 3.55.0 defaults recursive triggers OFF. REPLACE must fail even then.
         store.db.exec("PRAGMA recursive_triggers=OFF")
         self.assertEqual(store.db.scalar("PRAGMA recursive_triggers"), 0)
         for table in ("fixture_metadata", "game_record", "timeline_record",

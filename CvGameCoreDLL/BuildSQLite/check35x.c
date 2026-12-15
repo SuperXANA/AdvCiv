@@ -1,0 +1,145 @@
+/* XANA: 2026-12-15 Check the 3.5x static library outside Civ4 (ChatGPT).
+   Use in-memory databases only. Also run with NDEBUG, so no assert(). */
+#include <float.h>
+#include <stdio.h>
+#include <string.h>
+#include "sqlite3.h"
+
+#define CHECK(x) do { if (!(x)) { \
+    fprintf(stderr, "SQLite check failed at line %d: %s\n", __LINE__, #x); \
+    return 1; \
+} } while (0)
+
+#if SQLITE_VERSION_NUMBER < 3050000 || SQLITE_VERSION_NUMBER >= 3060000
+# error Expected SQLite 3.50.x through 3.59.x. Check the sqlite3.h include path.
+#endif
+
+/* Both scalar JSON and the eponymous json_each table must be linked.
+   Execute the conflicting UPDATE branch and use the result in a window. */
+static int checkFeatures(sqlite3 *db)
+{
+    sqlite3_stmt *s = 0;
+    CHECK(sqlite3_exec(db,
+        "CREATE TABLE turns(id INTEGER PRIMARY KEY, value INTEGER);"
+        "INSERT INTO turns VALUES(1,4);"
+        "INSERT INTO turns VALUES(1,380) ON CONFLICT(id) DO UPDATE "
+        "SET value=turns.value+excluded.value;", 0, 0, 0) == SQLITE_OK);
+    CHECK(sqlite3_prepare_v2(db,
+        "SELECT t.value, json_extract('[4,384]','$[1]'), j.value, "
+        "row_number() OVER (ORDER BY j.key) "
+        "FROM turns t, json_each('[4,384]') j ORDER BY j.key DESC LIMIT 1",
+        -1, &s, 0) == SQLITE_OK);
+    CHECK(sqlite3_step(s) == SQLITE_ROW);
+    CHECK(sqlite3_column_int(s, 0) == 384);
+    CHECK(sqlite3_column_int(s, 1) == 384);
+    CHECK(sqlite3_column_int(s, 2) == 384);
+    CHECK(sqlite3_column_int(s, 3) == 2);
+    CHECK(sqlite3_step(s) == SQLITE_DONE);
+    CHECK(sqlite3_finalize(s) == SQLITE_OK);
+    return 0;
+}
+
+#if SQLITE_VERSION_NUMBER >= 3055000
+/* Exercise both signbit call sites independently of the definition in
+   the forced header. On x86 the two zeros compare equal but differ in bits. */
+static int checkSignedZero(sqlite3 *db)
+{
+    sqlite3_stmt *s = 0;
+    /* XANA: 2026-12-15 VC7.1 may store both zero literals as +0.0.
+       Build the Win32 x86 negative zero directly, independently of the
+       _copysign implementation that the SQLite code is testing. */
+    static const unsigned char negativeZero[8] = {
+        0, 0, 0, 0, 0, 0, 0, 0x80
+    };
+    double positive = 0.0, negative;
+    double stored, magnitude;
+    CHECK(sizeof(negative) == sizeof(negativeZero));
+    memcpy(&negative, negativeZero, sizeof(negative));
+    CHECK(negative == 0.0);
+    /* XANA: END VC7.1 signed-zero input. */
+    CHECK(memcmp(&positive, &negative, sizeof(double)) != 0);
+    CHECK(sqlite3_exec(db, "CREATE TABLE signs(v NUMERIC);", 0, 0, 0)
+          == SQLITE_OK);
+    CHECK(sqlite3_prepare_v2(db, "INSERT INTO signs VALUES(?1)", -1, &s, 0)
+          == SQLITE_OK);
+    CHECK(sqlite3_bind_double(s, 1, negative) == SQLITE_OK);
+    CHECK(sqlite3_step(s) == SQLITE_DONE);
+    CHECK(sqlite3_finalize(s) == SQLITE_OK);
+    CHECK(sqlite3_prepare_v2(db, "SELECT v,abs(v) FROM signs", -1, &s, 0)
+          == SQLITE_OK);
+    CHECK(sqlite3_step(s) == SQLITE_ROW);
+    CHECK(sqlite3_column_type(s, 0) == SQLITE_FLOAT);
+    stored = sqlite3_column_double(s, 0);
+    magnitude = sqlite3_column_double(s, 1);
+    CHECK(memcmp(&stored, &negative, sizeof(double)) == 0);
+    CHECK(memcmp(&magnitude, &positive, sizeof(double)) == 0);
+    CHECK(sqlite3_finalize(s) == SQLITE_OK);
+    return 0;
+}
+#endif
+
+int main(void)
+{
+    sqlite3 *db = 0, *copy = 0;
+    sqlite3_stmt *stmt = 0;
+    sqlite3_int64 size = 0;
+    unsigned char *image;
+    const char *note = "1e999";
+    const char *query =
+        "SELECT turn, note, CAST(note AS REAL), CAST('-1e999' AS REAL), "
+        "CAST('1e-999' AS REAL), CAST('1e308' AS REAL) "
+        "FROM notes WHERE turn > 0 ORDER BY turn DESC";
+    printf("SQLite runtime %s, threadsafe=%d, source %s\n",
+        sqlite3_libversion(), sqlite3_threadsafe(), sqlite3_sourceid());
+    CHECK(sqlite3_libversion_number() == SQLITE_VERSION_NUMBER);
+    CHECK(strcmp(sqlite3_libversion(), SQLITE_VERSION) == 0);
+    CHECK(strcmp(sqlite3_sourceid(), SQLITE_SOURCE_ID) == 0);
+    CHECK(sqlite3_threadsafe() == SQLITE_THREADSAFE);
+    CHECK(sqlite3_open(":memory:", &db) == SQLITE_OK);
+#ifdef _WIN32
+    {
+        char entropy[8];
+        sqlite3_vfs *vfs = sqlite3_vfs_find(0);
+        CHECK(vfs != 0 && vfs->xRandomness != 0);
+        CHECK(vfs->xRandomness(vfs, 8, entropy) == 8);
+    }
+#endif
+    CHECK(checkFeatures(db) == 0);
+#if SQLITE_VERSION_NUMBER >= 3055000
+    CHECK(checkSignedZero(db) == 0);
+#endif
+    CHECK(sqlite3_exec(db, "CREATE TABLE notes(turn INTEGER, note TEXT);"
+        "INSERT INTO notes VALUES (4,'first');", 0, 0, 0) == SQLITE_OK);
+    CHECK(sqlite3_prepare_v2(db, "INSERT INTO notes VALUES (?1,?2)",
+        -1, &stmt, 0) == SQLITE_OK);
+    CHECK(sqlite3_bind_int(stmt, 1, 384) == SQLITE_OK);
+    CHECK(sqlite3_bind_text(stmt, 2, note, -1, SQLITE_STATIC) == SQLITE_OK);
+    CHECK(sqlite3_step(stmt) == SQLITE_DONE);
+    CHECK(sqlite3_finalize(stmt) == SQLITE_OK);
+    image = sqlite3_serialize(db, "main", &size, 0);
+    CHECK(image != 0 && size > 0);
+    CHECK(sqlite3_close(db) == SQLITE_OK);
+    CHECK(sqlite3_open(":memory:", &copy) == SQLITE_OK);
+    CHECK(sqlite3_deserialize(copy, "main", image, size, size,
+        SQLITE_DESERIALIZE_READONLY) == SQLITE_OK);
+    CHECK(sqlite3_prepare_v2(copy, query, -1, &stmt, 0) == SQLITE_OK);
+    CHECK(sqlite3_step(stmt) == SQLITE_ROW);
+    CHECK(sqlite3_column_int(stmt, 0) == 384);
+    CHECK(sqlite3_column_type(stmt, 1) == SQLITE_TEXT);
+    CHECK(strcmp((const char *)sqlite3_column_text(stmt, 1), note) == 0);
+    CHECK(sqlite3_column_double(stmt, 2) > DBL_MAX);
+    CHECK(sqlite3_column_double(stmt, 3) < -DBL_MAX);
+    CHECK(sqlite3_column_double(stmt, 4) == 0.0);
+    CHECK(sqlite3_column_double(stmt, 5) > 1.0e307);
+    CHECK(sqlite3_column_double(stmt, 5) <= DBL_MAX);
+    CHECK(sqlite3_step(stmt) == SQLITE_ROW);
+    CHECK(sqlite3_column_int(stmt, 0) == 4);
+    CHECK(sqlite3_step(stmt) == SQLITE_DONE);
+    CHECK(sqlite3_finalize(stmt) == SQLITE_OK);
+    CHECK(sqlite3_close(copy) == SQLITE_OK);
+    sqlite3_free(image);
+    puts("SQLite static check PASS " SQLITE_VERSION
+         " (UPSERT, JSON, window functions, serialization, numeric checks)");
+    return 0;
+}
+/* XANA: END SQLite 3.5x check. */
