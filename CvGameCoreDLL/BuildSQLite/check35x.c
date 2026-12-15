@@ -14,6 +14,10 @@
 # error Expected SQLite 3.50.x through 3.59.x. Check the sqlite3.h include path.
 #endif
 
+/* XANA: 12-15-2026 Database image experiment; prints only (Claude). */
+#include "check-image.h"
+/* XANA: 12-15-2026 Database image experiment; prints only (Claude). */
+
 /* Both scalar JSON and the eponymous json_each table must be linked.
    Execute the conflicting UPDATE branch and use the result in a window. */
 static int checkFeatures(sqlite3 *db)
@@ -138,6 +142,9 @@ int main(void)
     CHECK(sqlite3_finalize(stmt) == SQLITE_OK);
     CHECK(sqlite3_close(copy) == SQLITE_OK);
     sqlite3_free(image);
+    /* XANA: 12-15-2026 Image lines; a difference does not fail the check (Claude). */
+    image_experiment();
+    /* XANA: 12-15-2026 Image lines; a difference does not fail the check (Claude). */
     puts("SQLite static check PASS " SQLITE_VERSION
          " (UPSERT, JSON, window functions, serialization, numeric checks)");
     return 0;

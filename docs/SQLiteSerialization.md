@@ -1,0 +1,241 @@
+# Database images for savegames and multiplayer on SQLite 3.55.0
+
+XANA: 2026-12-15 (Claude). First round of the serialization plan: experiments
+and findings, no game code. The database stays off in the game
+(`SQL_SCHEMA_VERSION` is 0). Base: `SQLiteNetMessage-3231-ChatGPT` at
+`1cbf8fb`, SQLite 3.55.0 ([Buildkite #33](SQLite-3.55.0-Buildkite-33.md)).
+
+Everything below was measured by `tests/test_sqlite_serialize.py` on the host
+(GCC, 64-bit Linux) against the bundled sources with the defines of
+`BuildSQLite/Makefile.sqlite`, unless a line says otherwise. **Nothing here
+has run under MSVC 7.1 or in a game yet**; see [Still open](#still-open).
+
+## Summary
+
+- **The same statements give the same bytes**, with any number of saves and
+  loads in between, as long as the database is of the "loaded" kind from its
+  first statement (E1, E5). Measured as runs inside one process on one
+  machine, not yet across compilers or machines.
+- **Save, quit, load and continue through `CvDatabaseManager` and
+  `CvSQLCommand` works** with a UTF-8 database: same rows, same digest, same
+  image as a game that was never saved (E5).
+- **SQLite 3.55.0 removes the load hazards of 3.23.1.** It refuses a load
+  while a statement is in mid-step or a transaction is open, and statements
+  kept in the manager's cache are safe across a load. 3.51.0 still accepted
+  the first and then used freed memory.
+- **One condition: the database must be UTF-8.** On a connection opened the
+  way `SQLiteConnection::open` opens it today (`sqlite3_open16`), the first
+  statement after a load fails.
+- **The commands that arrived since 3.7.5 fit the design**: UPSERT,
+  `RETURNING`, `STRICT` tables, generated columns and schema changes all give
+  byte-identical images with a save and load in the middle (E12).
+- **An image check cannot tell damaged row content from real content.** SQLite
+  keeps no checksums; 39% of randomly damaged images pass every check (E7).
+
+## What was decided
+
+| Question | Decision |
+|---|---|
+| Reloading an older save | Finished games only: a game's record is copied into the cross-game file once, when the game ends. |
+| Multiplayer memory | The host's: at the start of a new game the host sends its relevant rows with the opcode messages. |
+| This round | Experiments and findings. |
+
+## What 3.55.0 offers
+
+"Measured" names the experiment. Where it says so, the image stayed
+byte-identical with a save and load in the middle.
+
+### For the savegame
+
+| Feature | Measured | Use |
+|---|---|---|
+| `sqlite3_serialize`, `SQLITE_SERIALIZE_NOCOPY` | E4, E6: a loaded database hands out its live buffer in 0.03 us; a plain one returns NULL | The image written in `CvGame::write`, without a copy |
+| `sqlite3_deserialize` with `FREEONCLOSE` and `RESIZEABLE` | E5, E6 | The load in `CvGame::read`; SQLite owns the buffer, also after a failed call |
+| Refusal with `SQLITE_BUSY` in mid-step or inside a transaction | probes | A load at the wrong moment fails cleanly |
+| `sqlite3_txn_state` | E12: NONE, READ, WRITE as documented | The manager can ask before saving or loading |
+| `SQLITE_DESERIALIZE_READONLY` | E6: a write returns `SQLITE_READONLY` | Checking an image from a save without being able to change it |
+| `SQLITE_FCNTL_SIZE_LIMIT` | E12: at 256 KB the next insert fails with `SQLITE_FULL`, database intact, deletes and small inserts still work | A ceiling for the save. The default is 1 GiB, and **a load resets it** |
+| `SQLITE_DBCONFIG_DEFENSIVE` | E12: an `UPDATE` of `sqlite_schema` is refused; survives a load; image unchanged by it | No statement can edit the schema table |
+| `ALTER TABLE` `ADD`, `RENAME` and `DROP COLUMN` | E12: byte-identical with a load before and after | Upgrading the schema of an older save in memory |
+| `VACUUM INTO 'file'` | E12: image untouched, file passes `integrity_check` with the same rows; refuses an existing file | Writing the running game's database out for a database browser |
+
+### For the command table of the net message
+
+| Feature | Measured | Use |
+|---|---|---|
+| UPSERT (`ON CONFLICT ... DO UPDATE`) | E12: 1200 tallies equal a count of the rows | One opcode maintains a tally; no read-then-write in game code |
+| `RETURNING` | E12: same ids with and without a load | The new row id from the statement itself. `last_insert_rowid()` does not survive a load (E11) |
+| `STRICT` tables | E12: text for an `INTEGER` column fails with `SQLITE_CONSTRAINT_DATATYPE`, image unchanged in every byte. An ordinary table stores the text | A bad value fails the same way on every machine |
+| Generated columns | E12: indexed pair key, same bytes | Derived keys computed by SQLite, not twice in C++ and Python |
+| Authorizer reports each function at prepare time | E12: `abs`, `last_insert_rowid`, `random`, `unixepoch` reported; refusing `random` fails the prepare | A start-up check that no networked command calls a function that differs between machines |
+| Window functions, `ORDER BY` inside an aggregate, JSON | E12: result equals a count made in C++; image unchanged | Read side only: "whom did each leader attack most", or a leader's rivals as one text value for Python |
+
+Example from E12 (an experiment table, not part of the game's schema):
+
+```sql
+INSERT INTO Rivalry (iLeaderA, iLeaderB, iWars, iLastTurn) VALUES (:a, :b, 1, :turn)
+ON CONFLICT (iLeaderA, iLeaderB) DO UPDATE SET iWars = iWars + 1, iLastTurn = excluded.iLastTurn;
+```
+
+### Not in this build
+
+Math functions (`sqrt`, `pow`), FTS5, R-Tree, `generate_series`, `dbstat` and
+extension loading are not enabled. The session extension (changesets) is
+declared in `sqlite3.h` and its source is in the tree, but it is not among the
+87 compiled files.
+
+## Two kinds of in-memory database
+
+- **Plain**: what `sqlite3_open(":memory:")` gives. Three header fields stay
+  0: the file change counter (bytes 24 to 27), version-valid-for (92 to 95)
+  and the library version (96 to 99).
+- **Loaded**: a database after `sqlite3_deserialize`. It lives in one buffer,
+  and SQLite maintains the three fields as it does for a file.
+
+After a workload of inserts, replacements and deletes of single rows, a plain
+and a loaded database differ only in those twelve bytes. That does not hold
+in general: right after a delete that frees pages they differ in 1205 other
+bytes (E11). **Only two loaded databases can be compared byte for byte.** The
+design therefore makes every database loaded from its first statement.
+
+## Findings
+
+| # | Question | Result | Consequence |
+|---|---|---|---|
+| E1 | Same statements, same bytes? | Yes: two runs; reloaded once; reloaded 19 times; page sizes 512 to 8192; UTF-8 and UTF-16. | An image hash can serve as a sync check, if E2 confirms it across compilers. |
+| E1 | Do reads, `quick_check`, `integrity_check` or serializing change the image? | No. | Saving and checking have no side effects. |
+| E1 | A write in one run only | Image differs, also if the row is deleted again (15,898 bytes). A rolled-back write leaves no trace. | A local write shows in an image hash. |
+| E1 | Same rows, written in transactions of ten | Image differs in 36 bytes. | Transaction boundaries must not depend on anything local. |
+| E1 | `VACUUM` | Same bytes if both runs do it at the same statement; another size than without. | Never as part of saving. |
+| E1 | Same rows, opposite insert order | Image differs in 5,589 bytes. | The image reflects history, not only content. |
+| E3 | Size, empty | Example schema: 3.5 KB at page size 512, 5 KB at 1024, 20 KB at 4096. Ten tables and six indexes: 10.5 KB, 19 KB, 68 KB. | Page size 1024 or 512. |
+| E3 | Size, filled | 53 to 56 bytes per short row including its index entry. Deleting 900 of 1000 rows does not shrink the image. | A save grows by tens of KB per thousand rows. |
+| E4 | Time (host, indicative) | 188 KB image: copy 4.5 us, load 49 us, FNV-1a hash 0.2 ms, `quick_check` 0.3 ms, `integrity_check` 1.0 ms. 2.9 MB image: 0.2 ms, 0.4 ms, 3.1 ms, 4.8 ms, 21 ms. | Saving costs nothing noticeable. A hash per turn is affordable; per statement is not for large images. |
+| E5 | Save at 300 statements, quit, load, continue to 600; and a run that only loads that save | Same rows, digest and image (every byte) as the run without a save. UTF-8 database, loaded from the start. | The save hook can be this simple. |
+| E5 | The same on today's UTF-16 connection | Fails: "attached databases must use the same text encoding as main database". | The per-game database must be UTF-8. |
+| E5 | What the image does not carry | The command counter and digest of `CvDatabaseManager`. | Save them beside the image, or keep them in a table (E9). |
+| E5 | After a load | `foreign_keys` still on, transaction tracking works, statement cache refills. | No extra work for those. |
+| E6 | Serialize inside an open transaction | Plain: the image contains the uncommitted row. Loaded: it does not; with a transaction that updates 60,000 rows the image is a damaged database. | Never save inside a transaction. |
+| E6 | Without `RESIZEABLE` | Growing beyond the buffer fails with `SQLITE_FULL`. | Always pass it for the game's database. |
+| E7 | Hand-made bad images | Empty, short, truncated, one page long, wrong magic or page size, marked as WAL, all 0xFF: refused before SQLite sees them. Extra trigger, view or table, missing index, other schema or `user_version`: refused by comparing `sqlite_schema` and the version. | These checks belong in the load hook. |
+| E7 | Each page of a 21-page image wiped in turn | `integrity_check` refuses 14 of 20. One passes with all rows intact (a free page). Five pass with changed rows, for instance the last page of a long text. | A structural check is not a content check. |
+| E7 | 1,055 distinct randomly damaged images | 1% refused by the size and header checks, 58% by `integrity_check` (`quick_check` would miss 12 of those 617), 2% by the schema comparison. 39% pass, and all of them took 200 more statements and a final `integrity_check` without error. No crash, also not in the instrumented build. | Use `integrity_check`. To notice accidental damage, store a hash of the image in the save. |
+| E8 | Text bytes | UTF-8 database: all 255 non-NUL byte values come back unchanged, also through an image. UTF-16 database: 255 bytes in, 447 out. | With UTF-8 the ASCII-only rule for command text can go. |
+| E8 | Can the schema file choose encoding and page size? | `PRAGMA encoding` takes effect. `PRAGMA page_size` does not: the manager has already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`. |
+| E9 | Counter and digest in a one-row table | Travels with the image; same bytes after a reload. One page more; 9.0 instead of 7.6 us per statement. | An alternative to saving the two numbers separately. |
+| E10 | Host's rows on three databases with different cross-game files | Per-game images byte-identical. Attaching, the end-of-game copy and detaching do not touch the per-game image. A load keeps the file attached. | The two-database design holds. |
+| E10 | The same game ends twice | The second ending adds nothing. | Whether a later ending should replace the first is open. |
+| E12 | The newer commands | See [What 3.55.0 offers](#what-3550-offers). | |
+
+## Where byte equality ends
+
+E11. Each row is a way for two machines that ran the same game to hold
+different bytes. The game has to stay clear of them.
+
+| What | 3.55.0 | Rule |
+|---|---|---|
+| One side changes `cache_size`, `secure_delete` or `reverse_unordered_selects`, or calls `sqlite3_db_cacheflush` | Images differ (417 to 134,173 bytes) | Connection settings are the same on every machine and never set from Python or a config file. |
+| `PRAGMA secure_delete = ON` across a load | The load resets it to 0; images differ | Leave it at its default. |
+| `locking_mode = EXCLUSIVE` on one side | Header counters differ | As above. |
+| `auto_vacuum = INCREMENTAL` with a load between delete and vacuum | 6 bytes differ | Do not use it. |
+| `last_insert_rowid()` in a statement, load before it | Differs: the value belongs to the connection, not the image | Use `RETURNING`. `changes()` and `total_changes()` are connection values too (not run). |
+| `INSERT` without a rowid once the largest rowid is taken | Two runs differ: SQLite picks a random one | Do not write explicit rowids near the maximum. |
+| `random()`, `randomblob()`, `'now'`, `unixepoch()` | Not run; differ by definition | Never in a networked command. The authorizer can enforce it for functions. |
+| TEMP tables | Not part of the image | Game state never goes into them. |
+| REAL arithmetic | Not measured. The DLL is 32-bit x87 code | Integers only until it is measured in the DLL. |
+
+Measured as safe in 3.55.0, and not in 3.23.1: a one-column `WITHOUT ROWID`
+table, `REINDEX` right after a load, `ANALYZE` followed by
+`INSERT ... SELECT`, and `ALTER TABLE ADD COLUMN` followed by `ANALYZE`.
+
+## What the upgrade changed
+
+The same experiments against the 3.23.1 and 3.51.0 amalgamations from
+sqlite.org and the bundled 3.55.0.
+
+| Behaviour | 3.23.1 | 3.51.0 | 3.55.0 |
+|---|---|---|---|
+| Load while a statement is in mid-step | accepted, then a use after free | accepted, then a use after free | refused, `SQLITE_BUSY` |
+| Load inside an open read or write transaction | accepted | accepted | refused, `SQLITE_BUSY` |
+| Statement prepared before a load, table now at another root page | writes to the wrong table | writes to the wrong table | writes to the right table |
+| Manager's statement cache kept across a load, versus cleared | images differ | images differ | byte-identical |
+| `SQLITE_DESERIALIZE_READONLY` | ignored | honoured | honoured |
+| Buffer after a failed load with `FREEONCLOSE` | left to the caller | freed by SQLite | freed by SQLite |
+| Load on today's UTF-16 connection | works | fails | fails |
+| Read past a string literal in every load | present | gone | gone |
+| SQLite's b-tree code under UBSan, 20,000 inserts | reported | clean | clean |
+
+An earlier version of these experiments ran against 23 releases. From it:
+the read past the literal is fixed in 3.26.0, and the UTF-16 failure begins
+with 3.32. The image bytes of the same workload differ between releases, so
+all players need the same SQLite, as they already need the same DLL.
+
+To repeat the comparison, point the test at a directory that holds another
+version's `sqlite3.c` and `sqlite3.h`:
+
+```bash
+SQLITE_TEST_SOURCE=/path/to/amalgamation python3 tests/test_sqlite_serialize.py
+```
+
+## Rules for the save hook (next round)
+
+1. **UTF-8.** Open the per-game database as UTF-8, or issue
+   `PRAGMA encoding = "UTF-8"` before the first table (E8).
+2. **Page size before the transaction.** `PRAGMA page_size = 1024` (or 512)
+   before `BEGIN IMMEDIATE`.
+3. **Loaded from the start.** After creating the schema, serialize and
+   deserialize once, on every machine.
+4. **Before a save or a load**, require
+   `sqlite3_txn_state(db, "main") == SQLITE_TXN_NONE`. A load at the wrong
+   moment is refused by SQLite as well; a save is not.
+5. **Saving is read-only.** No `VACUUM`, no clean-up as part of saving.
+6. **Never free a buffer that was handed over with `FREEONCLOSE`**, also not
+   after a failed load.
+7. **Check an image from a save before using it**, on a connection of its
+   own, loaded with `SQLITE_DESERIALIZE_READONLY`:
+   - before SQLite sees it: size, magic, page size, page count, and bytes 18
+     and 19 equal to 1 (a WAL-marked image cannot be opened);
+   - the buffer 20 bytes longer than the image, as `sqlite3.h` advises for
+     images of uncertain origin;
+   - `PRAGMA integrity_check`;
+   - `sqlite_schema` and `user_version` against the built-in schema.
+8. **After every load, set again** what a load resets: the size limit.
+9. **Counter and digest** go into the save beside the image, or into a
+   one-row table.
+10. **Command SQL** follows the table in
+    [Where byte equality ends](#where-byte-equality-ends).
+
+With rule 3 in place, `CvGame::calculateSyncChecksum` can take either the
+digest or a hash of the image. The digest is cheaper. The image hash also
+notices writes that did not go through `CvSQLCommand`.
+
+## Still open
+
+- **E2, the Windows half.** `check35x.c` now prints the size and two hashes
+  of eight images of a fixed 2000-statement workload, next to the values GCC
+  produced (`check-image.h`). Whether MSVC 7.1 produces the same bytes, in
+  Release and in Debug, is read from the Buildkite log. The lines are
+  printed, not asserted, so a difference cannot fail the DLL build. No build
+  of this branch has run yet.
+- **Two machines.** Every "two runs" above is two connections in one process.
+- **REAL values** on the DLL's x87 arithmetic.
+- **Only a running game can show:** that a joining player's game state comes
+  through `CvGame::write` and `CvGame::read`; which thread calls them (SQLite
+  is built with `SQLITE_THREADSAFE=0`); the size limit of a net message.
+- **A second, different ending of the same game**: ignored (as in E10) or
+  replacing the first.
+- **The game id**: who creates it. In multiplayer it must be the same on
+  every machine, so it would be among the rows that the host sends.
+
+## Verification
+
+| Evidence | What it establishes |
+|---|---|
+| `python3 tests/test_sqlite_serialize.py` | E1 to E12 against the bundled 3.55.0. Asserted: byte equality (E1, E5, E12), the save and load round trip, the refusal of the hand-made bad images, the cross-game SQL, and the 3.55.0 features of E12. Printed as `RESULT` and `FACT` lines: sizes, timings, probe outcomes, the damaged-image counts and E11. |
+| The same with `SQLITE_TEST_SANITIZE=1` | SQLite built with AddressSanitizer, the test code with ASan and UBSan, and a separate UBSan run of SQLite's own code. Clean, with unmodified sources. |
+| Five deliberate breakages of the test | A reloaded run that skips one statement (E1, E12), a load check without the WAL test or without the schema comparison (E7), an upgrade that differs after a load (E12): each made the test fail at the assertion meant for it. |
+| A changed value in `check-image.h` | The test fails with "the host values in check-image.h are out of date". |
+| The five older host tests | Still pass on this branch. |
+| `SQLITE_TEST_SOURCE` with 3.23.1 and 3.51.0, plain and with `SQLITE_TEST_SANITIZE=1` | The comparison table above. |
+| MSVC 7.1 | Not done. `check-image.h` compiles as C89 under GCC with `-pedantic`; that says nothing about VC++ 2003. |
+| A running game | Not done. |

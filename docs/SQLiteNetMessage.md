@@ -143,6 +143,11 @@ started out different.
   `sqlite3_serialize` and `sqlite3_deserialize`. The native checker exercises
   both functions in memory. The draft still sends individual commands and
   does not include a database image in the savegame.
+  <!-- XANA: 12-15-2026 Pointer to the serialization experiments (Claude) -->
+  What an image in the savegame would take, and which 3.55.0 commands suit
+  the command table, is measured in
+  [SQLiteSerialization.md](SQLiteSerialization.md).
+  <!-- XANA: 12-15-2026 Pointer to the serialization experiments (Claude) -->
 - **A machine can be without a database.** `DB.isValid()` is local. If
   opening the file fails on one machine, that machine executes nothing.
 - **Two game instances on one PC share the file.** Testing multiplayer with
