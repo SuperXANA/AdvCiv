@@ -1,0 +1,715 @@
+{
+  "xana_marker_start": "XANA: 12-15-2026 Record adaptive retention and AI branch coverage (ChatGPT)",
+  "schema_version": 1,
+  "snapshot_date": "2026-12-15",
+  "time_basis": "UTC",
+  "repository": "SuperXANA/AdvCiv",
+  "baseline_sha": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow_source_sha": "4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f",
+  "extends": {
+    "commit": "8c4889c0e2b8b13a5077d4982289fa06f7dc8477",
+    "path": "docs/reviews/coverage-2026-12-08-wonder-personality.json"
+  },
+  "inventory_count": 94,
+  "initial_ref_delta": {
+    "CustomUWAIAspectTypes": {
+      "old": null,
+      "new": "e326d33fd60dc81ab18bdd8092e05b20b9d90a45"
+    },
+    "CustomUWAIAspectTypes-ChatGPT": {
+      "old": null,
+      "new": "33293649ad7651c12849fc960db985ea28739107"
+    },
+    "LeaderAdditionalPersonalityVectors": {
+      "old": "f659fd7d5b0d0fd17e12b9a91498da91cb71eaa7",
+      "new": "df28192ebe5630c0d6bfaecd5210ca074cf89df1"
+    },
+    "LeaderAdditionalPersonalityVectors-ChatGPT": {
+      "old": "62649e1b3397b96f8b69779436a37ea0f9cf4989",
+      "new": "0a746c3112cec63380638aa88995e83aa48ebed8"
+    },
+    "LeaderCivilizationSummoningRandomEvents": {
+      "old": "d237c40d9d5f19e8c1d60f2c8a8ff3e15d3792bc",
+      "new": "367a4af78ad9a0d9c212c7fa871f89a9c8e88c4b"
+    },
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "old": "e5d854b57395112e3b69caed95349f01b42e8584",
+      "new": "eb294d19c3fa6dfeca0c2ddbb86759bc7997226a"
+    },
+    "RealismOnly-ClaudeAI": {
+      "old": null,
+      "new": "2c6067ac69eeb872a34ac6c1a02ddaaa283a6245"
+    },
+    "RealisticAIDecisions-ClaudeAI": {
+      "old": null,
+      "new": "3e2373a418af7019cc169eadc592bd22464e2cf0"
+    },
+    "RememberedConflictScopeLab-ChatGPT": {
+      "old": null,
+      "new": "3406bcd408c9fd6cb9664ee4f80bb43e64de8aba"
+    },
+    "SQLiteNetMessage-ClaudeAI": {
+      "old": null,
+      "new": "c0c5eda31e3d743152dc23c7c7a7b10f0c06c817"
+    },
+    "SummonCatchupDraft-ChatGPT": {
+      "old": "9408469df1c280bc24db9aee750ac972bb77028b",
+      "new": "cc340a57e0a9f21cf532b0cd1b4eb5638c1759b7"
+    },
+    "UWAIRosterImpact-ChatGPT": {
+      "old": null,
+      "new": "4bf9740661d0b1bd7ba8446239b51efce383fb5b"
+    },
+    "dll-build": {
+      "old": "60974194bd02d49e9acd81d31e6d929d921fcb6c",
+      "new": "8704289ebad5fb26f65dc4905b6e79ea2502c23f"
+    }
+  },
+  "branch_updates": {
+    "RealismOnly-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "0afe5b37c0921ad4994ff75935b5f8ce7513b9c5",
+      "dll_tree": "3c2d43c59372bf9b8bed50dd9f75a7701111d59b",
+      "coverage": "Implements adaptive pruning in the second draft. Reviewed the relevant-contact filter, XML lookup and bounds, expiry, tie order, saturation, overflow, slot removal, and the mock profile update.",
+      "status": "Release and Debug verified. No game session or merge.",
+      "feature_sha": "70ce2e9e6c23cb76600f9772eb898eea0b5e4fe3",
+      "native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 27,
+        "branch": "RealismOnly-ChatGPT",
+        "checkout": "969b516e05548bc4fe08f4c7eb670e19a7edf444",
+        "feature": "70ce2e9e6c23cb76600f9772eb898eea0b5e4fe3",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f",
+        "dll_tree": "3c2d43c59372bf9b8bed50dd9f75a7701111d59b",
+        "conclusion": "passed",
+        "url": "https://buildkite.com/xana/advciv/builds/27",
+        "configurations": {
+          "Release": {
+            "job_id": "01a2773f-1fbe-4631-a1e8-b33574fb780b",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/27#01a2773f-1fbe-4631-a1e8-b33574fb780b",
+            "compiler_probe": "Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1).",
+            "log_summary": [
+              "0 Warning(s)",
+              "0 Error(s)",
+              "Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1)."
+            ],
+            "source_manifests_match": true,
+            "empty_error_log": true,
+            "empty_warning_log": true,
+            "artifacts": {
+              "actual-sources.txt": {
+                "id": "01a27743-3e60-485e-aec6-4711b3ea489e",
+                "bytes": 29874,
+                "sha1": "bc777b969234bb039a5bba15e3870302deb803e4"
+              },
+              "build-provenance.txt": {
+                "id": "01a27743-3e60-4805-9d5d-1cf3e14636b7",
+                "bytes": 1205,
+                "sha1": "6c275238b5c40816da26f776cf93e6c12176bf0d"
+              },
+              "expected-sources.txt": {
+                "id": "01a27743-3e61-4957-9c0b-864dfee50077",
+                "bytes": 29874,
+                "sha1": "bc777b969234bb039a5bba15e3870302deb803e4"
+              },
+              "source-hashes.diff": {
+                "id": "01a27743-3e61-44e0-9551-359a9fc1529d",
+                "bytes": 0,
+                "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              },
+              "source-verification.txt": {
+                "id": "01a27743-3e61-4e7a-911a-2f48370f6f4f",
+                "bytes": 76,
+                "sha1": "6fbef4550554d583f5315befc0e57e501712371d"
+              },
+              "Build.log": {
+                "id": "01a27743-4f9e-4d63-bcfd-58adfd630940",
+                "bytes": 3897,
+                "sha1": "628383355fa4fa22171654f6cc15242c9fdf814e"
+              },
+              "BuildTiming.log": {
+                "id": "01a27743-4f9e-40a7-9a00-37e4397cf08c",
+                "bytes": 199,
+                "sha1": "d953314f710eea4e1d4c7f5b72779e548a5ecbab"
+              },
+              "CvGameCoreDLL.dll": {
+                "id": "01a27743-4f9f-4201-bfac-2658cfae8c56",
+                "bytes": 6582272,
+                "sha1": "0dc73001194dfd1a30f6fb1b1a618953825835c9"
+              },
+              "JustErrors.log": {
+                "id": "01a27743-4f9f-4284-b762-d4ed55769e93",
+                "bytes": 0,
+                "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              },
+              "JustWarnings.log": {
+                "id": "01a27743-4f9f-4757-9708-dcb4aba0a701",
+                "bytes": 0,
+                "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              },
+              "output-checksums.txt": {
+                "id": "01a27743-4f9f-4944-831b-f78871fa5f35",
+                "bytes": 406,
+                "sha1": "041ed9b3261721bf84434b5815d99d321bae401a"
+              }
+            }
+          },
+          "Debug": {
+            "job_id": "01a2773f-1fc2-4098-a90d-3af876115912",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/27#01a2773f-1fc2-4098-a90d-3af876115912",
+            "compiler_probe": "Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1).",
+            "log_summary": [
+              "0 Warning(s)",
+              "0 Error(s)",
+              "Verified selected compiler: _MSC_VER == 1310 (MSVC 7.1)."
+            ],
+            "source_manifests_match": true,
+            "empty_error_log": true,
+            "empty_warning_log": true,
+            "artifacts": {
+              "actual-sources.txt": {
+                "id": "01a27742-de1a-42a1-89d3-564e3bda48d1",
+                "bytes": 29874,
+                "sha1": "bc777b969234bb039a5bba15e3870302deb803e4"
+              },
+              "build-provenance.txt": {
+                "id": "01a27742-de1a-420b-ad5d-4b083f710285",
+                "bytes": 1196,
+                "sha1": "8b9ffa089925a0ea31150834e9bb8a7d8ba34404"
+              },
+              "expected-sources.txt": {
+                "id": "01a27742-de1b-456a-be24-e9df54e917db",
+                "bytes": 29874,
+                "sha1": "bc777b969234bb039a5bba15e3870302deb803e4"
+              },
+              "source-hashes.diff": {
+                "id": "01a27742-de1b-4644-ade6-0d9f08287897",
+                "bytes": 0,
+                "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              },
+              "source-verification.txt": {
+                "id": "01a27742-de1b-4ca0-b97f-493a4487158b",
+                "bytes": 76,
+                "sha1": "6fbef4550554d583f5315befc0e57e501712371d"
+              },
+              "Build.log": {
+                "id": "01a27742-ed84-4e3e-9d77-a168cead76c9",
+                "bytes": 3889,
+                "sha1": "9ce8b0d18dec854e4052518cc358582c3a8acdbf"
+              },
+              "BuildTiming.log": {
+                "id": "01a27742-ed84-4f91-85e4-e1d5dd13575f",
+                "bytes": 199,
+                "sha1": "8b30af99d54f53c72ff3ab91951a9325ba92d37e"
+              },
+              "CvGameCoreDLL.dll": {
+                "id": "01a27742-ed85-4b8a-8f15-d1a6fffe4bf5",
+                "bytes": 25264128,
+                "sha1": "98869e30379ee898ec865b597003e1aa10b74c69"
+              },
+              "CvGameCoreDLL.pdb": {
+                "id": "01a27742-ed87-4639-aeda-4053f6ccb8df",
+                "bytes": 70724608,
+                "sha1": "79b0db2d36174e42551ff92f7e32f060c5300d7d"
+              },
+              "JustErrors.log": {
+                "id": "01a27742-ed87-4e6b-9172-5519f2a1d7cf",
+                "bytes": 0,
+                "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              },
+              "JustWarnings.log": {
+                "id": "01a27742-ed88-4f67-a03f-f92329d7df92",
+                "bytes": 0,
+                "sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+              },
+              "output-checksums.txt": {
+                "id": "01a27742-ed88-40e9-981c-3a50ed047376",
+                "bytes": 490,
+                "sha1": "1bc30db73a4ade6f04deaf58aeda82a25e923ca2"
+              }
+            }
+          }
+        },
+        "finished_at": "2026-12-15T01:14:11.894Z",
+        "baseline_dll_paths_retained": 362,
+        "checkout_dll_paths": 364
+      },
+      "same_dll_tree_as_build": true,
+      "reviewed_source_sha": "2c6067ac69eeb872a34ac6c1a02ddaaa283a6245",
+      "defines": {
+        "REALISM_MIN_MEMORIES_PER_PLAYER": 4,
+        "REALISM_MEMORIES_PER_CONTACT": 24,
+        "REALISM_MAX_ADAPTIVE_MEMORIES": 384
+      },
+      "budget": "After fading, clamp rate times relevant contacts to 256 through the configured maximum (256..4096). Limit the protected count to the budget divided by contacts and share unused slots.",
+      "save_scope": "No new fields or save format change from the second draft. No Python exports. Sign weighting and the ten-turn phase are unchanged.",
+      "focused_checks": [
+        "Tools/RealismSim/run.sh passed, including XML default validation and all three simulation modes.",
+        "Recompiled stub and mock locally as C++03 with exceptions disabled and UBSan. Both passed.",
+        "External differential replay against the prior offline fixture using stub arithmetic matched 120 schedule cells, 7200 ordered survivor lists and 76320 subject predictions.",
+        "Local git diff --check passed. The feature changed nine files. The pin commit changed only .buildkite/dll/pins.env."
+      ],
+      "limits": "The memory cap applies at each sweep. Gameplay, real XML loading in Civ4, save migration from the earlier draft and in-game OOS behavior remain untested.",
+      "post_build_delta": "Only docs/realism-build-status.md changed after build #27. The published source, tuning, pins and tests match the checkout.",
+      "mechanics": "https://github.com/SuperXANA/AdvCiv/blob/0afe5b37c0921ad4994ff75935b5f8ce7513b9c5/docs/realism-build-status.md",
+      "xml": "https://github.com/SuperXANA/AdvCiv/blob/0afe5b37c0921ad4994ff75935b5f8ce7513b9c5/Assets/XML/AI_Variables_GlobalDefines.xml#L322-L341"
+    },
+    "RealismOnly-ClaudeAI": {
+      "attribution": "Claude",
+      "published_head": "2c6067ac69eeb872a34ac6c1a02ddaaa283a6245",
+      "dll_tree": "a6afe39a3aae40ca76345f96ad4c83ac73de2165",
+      "coverage": "Standalone Realism draft. The second revision separates trust and bond from attitude. Its ten-turn global pruning is the parent of the adaptive branch.",
+      "status": "Current DLL tree matches Buildkite #25. Earlier standalone draft #24 passed with a different DLL tree.",
+      "feature_sha": "4ed3ff8acd22a0c7bb304ba8fa2dcc60eb4a573e",
+      "native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 25,
+        "branch": "RealismOnly-ClaudeAI",
+        "checkout": "479a9beaa9982976044e093f0746c6988f2dab0e",
+        "feature": "4ed3ff8acd22a0c7bb304ba8fa2dcc60eb4a573e",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f",
+        "dll_tree": "a6afe39a3aae40ca76345f96ad4c83ac73de2165",
+        "conclusion": "passed",
+        "url": "https://buildkite.com/xana/advciv/builds/25",
+        "configurations": {
+          "Release": {
+            "job_id": "01a2737b-3064-4fd9-a379-eddf5485916f",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/25#01a2737b-3064-4fd9-a379-eddf5485916f"
+          },
+          "Debug": {
+            "job_id": "01a2737b-3067-471c-8233-8641c4eb28f2",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/25#01a2737b-3067-471c-8233-8641c4eb28f2"
+          }
+        }
+      },
+      "same_dll_tree_as_build": true,
+      "prior_native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 24,
+        "branch": "RealismOnly-ClaudeAI",
+        "checkout": "f0bd9879b0021236937421f6391de7d143fa2a52",
+        "feature": "cc9c5f3cad49b7bdc49a54f353c0c0c39efefac5",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f",
+        "dll_tree": "b3f2708c26c6232c26ea6648c133057011dce41a",
+        "conclusion": "passed",
+        "url": "https://buildkite.com/xana/advciv/builds/24",
+        "configurations": {
+          "Release": {
+            "job_id": "01a27340-e698-4382-a7f2-ecbd719a3cb1",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/24#01a27340-e698-4382-a7f2-ecbd719a3cb1"
+          },
+          "Debug": {
+            "job_id": "01a27340-e69d-499c-a82d-3ea1722cb308",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/24#01a27340-e69d-499c-a82d-3ea1722cb308"
+          }
+        }
+      }
+    },
+    "RealisticAIDecisions-ClaudeAI": {
+      "attribution": "Claude",
+      "published_head": "3e2373a418af7019cc169eadc592bd22464e2cf0",
+      "dll_tree": "193810737569f25204e155054b3310c402fe420e",
+      "coverage": "Combined reputation, alignment and Realism draft. Reviewed build evidence only.",
+      "status": "Open failure in #23. Both MSVC configurations failed. CvInfo_Civilization.h(248) reports C2146 and C2501 around getReputationEffect and ReputationEffect. The standalone build does not clear this result.",
+      "feature_sha": "59dacfd50fa0d5c17a65a8cbae05178926e658f5",
+      "native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 23,
+        "branch": "RealisticAIDecisions-ClaudeAI",
+        "checkout": "3e2373a418af7019cc169eadc592bd22464e2cf0",
+        "feature": "59dacfd50fa0d5c17a65a8cbae05178926e658f5",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f",
+        "dll_tree": "193810737569f25204e155054b3310c402fe420e",
+        "conclusion": "failed",
+        "url": "https://buildkite.com/xana/advciv/builds/23",
+        "configurations": {
+          "Release": {
+            "job_id": "01a2733a-422d-437e-aba5-2876d88c460e",
+            "state": "failed",
+            "exit_status": 1,
+            "url": "https://buildkite.com/xana/advciv/builds/23#01a2733a-422d-437e-aba5-2876d88c460e"
+          },
+          "Debug": {
+            "job_id": "01a2733a-4231-4363-8b14-188d2dd3e373",
+            "state": "failed",
+            "exit_status": 1,
+            "url": "https://buildkite.com/xana/advciv/builds/23#01a2733a-4231-4363-8b14-188d2dd3e373"
+          }
+        }
+      },
+      "same_dll_tree_as_build": true
+    },
+    "SQLiteNetMessage-ClaudeAI": {
+      "attribution": "Claude",
+      "published_head": "c0c5eda31e3d743152dc23c7c7a7b10f0c06c817",
+      "dll_tree": "1ccd4f8c71e13b3868318ee6f56b16d3656b97c5",
+      "coverage": "SQL command net message draft. Current source tree checked against the pinned build.",
+      "status": "Both compiler jobs passed. No network gameplay or persistence test inferred.",
+      "feature_sha": "04aae9ef025e749aed596a9eed184c5a3321a634",
+      "native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 26,
+        "branch": "SQLiteNetMessage-ClaudeAI",
+        "checkout": "24c3c504ed0984ed946359839376d48d52525f57",
+        "feature": "04aae9ef025e749aed596a9eed184c5a3321a634",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "28e934c0908f14e9a4d6067f80a9002208e8ed53",
+        "dll_tree": "1ccd4f8c71e13b3868318ee6f56b16d3656b97c5",
+        "conclusion": "passed",
+        "url": "https://buildkite.com/xana/advciv/builds/26",
+        "configurations": {
+          "Release": {
+            "job_id": "01a2769f-85c5-4338-a341-a982944e88a4",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/26#01a2769f-85c5-4338-a341-a982944e88a4"
+          },
+          "Debug": {
+            "job_id": "01a2769f-85c8-4f80-a93e-a161b716d2e6",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/26#01a2769f-85c8-4f80-a93e-a161b716d2e6"
+          }
+        }
+      },
+      "same_dll_tree_as_build": true
+    },
+    "CustomUWAIAspectTypes-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "33293649ad7651c12849fc960db985ea28739107",
+      "dll_tree": "9307f7da6288f2a8572ddae7e9626d235064a80a",
+      "coverage": "RememberedConflict and MultiversalConflict. Verified DLL tree equivalence after the later offline identity migration fixtures and documentation.",
+      "status": "Both compiler jobs passed. Offline identity experiments are outside the build.",
+      "feature_sha": "64af3783c28ee282c31646df44b7ce88d1601af6",
+      "native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 11,
+        "branch": "CustomUWAIAspectTypes-ChatGPT",
+        "checkout": "88aa131b4c817e7c5e98d4a7ae799a80f53f58b8",
+        "feature": "64af3783c28ee282c31646df44b7ce88d1601af6",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "1dda58fe5fd9069c1daae040ab476029b05d7218",
+        "dll_tree": "9307f7da6288f2a8572ddae7e9626d235064a80a",
+        "conclusion": "passed",
+        "url": "https://buildkite.com/xana/advciv/builds/11",
+        "configurations": {
+          "Release": {
+            "job_id": "01a2637f-20f2-44d1-aa73-e0a787e3ddfc",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/11#01a2637f-20f2-44d1-aa73-e0a787e3ddfc"
+          },
+          "Debug": {
+            "job_id": "01a2637f-20f5-4fa7-9a1e-c268d9b2130b",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/11#01a2637f-20f5-4fa7-9a1e-c268d9b2130b"
+          }
+        }
+      },
+      "same_dll_tree_as_build": true
+    },
+    "RememberedConflictScopeLab-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "3406bcd408c9fd6cb9664ee4f80bb43e64de8aba",
+      "dll_tree": "cfd51f00fe9f480ca5f3b2c8b04191f168445fb6",
+      "coverage": "Isolated Python history-scope fixtures in tests/uwai-conflict/scope_lab.py.",
+      "status": "Offline-only scope experiment. No new native result claimed."
+    },
+    "UWAIRosterImpact-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "4bf9740661d0b1bd7ba8446239b51efce383fb5b",
+      "dll_tree": "885d4898110813bc9933f34ddffd5ec7a66d49a0",
+      "coverage": "UWAI median and variant-roster analysis scripts, test fixtures and report.",
+      "status": "Offline-only follow-up. Its DLL tree matches LeaderPersonalityVariantSystem-ChatGPT."
+    },
+    "LeaderPersonalityVariantSystem-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "eb294d19c3fa6dfeca0c2ddbb86759bc7997226a",
+      "dll_tree": "885d4898110813bc9933f34ddffd5ec7a66d49a0",
+      "coverage": "Personality XML compatibility tools, inventory and migration checks. No CvGameCoreDLL changes in the delta from the prior ledger.",
+      "status": "Tooling-only delta. Existing native evidence is inherited."
+    },
+    "SummonCatchupDraft-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "cc340a57e0a9f21cf532b0cd1b4eb5638c1759b7",
+      "dll_tree": "b7d9572e1ac163d9afac8388290b62c9511d7dfd",
+      "coverage": "Summoned AI turn guard, including the integrated source snapshot in the pinned head.",
+      "status": "Both compiler jobs passed. No simulated or live turn behavior inferred from compilation.",
+      "feature_sha": "fa8d418f2b23b28c45e892e9cd0c6ef73f349435",
+      "native": {
+        "provider": "Buildkite",
+        "pipeline": "xana/advciv",
+        "run": 21,
+        "branch": "SummonCatchupDraft-ChatGPT",
+        "checkout": "cc340a57e0a9f21cf532b0cd1b4eb5638c1759b7",
+        "feature": "fa8d418f2b23b28c45e892e9cd0c6ef73f349435",
+        "base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+        "workflow": "5e4ae2c6cab72ad2298d21ce1c470df8002836a4",
+        "dll_tree": "b7d9572e1ac163d9afac8388290b62c9511d7dfd",
+        "conclusion": "passed",
+        "url": "https://buildkite.com/xana/advciv/builds/21",
+        "configurations": {
+          "Release": {
+            "job_id": "01a268e9-f99b-41f2-ba56-1f5501b44969",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/21#01a268e9-f99b-41f2-ba56-1f5501b44969"
+          },
+          "Debug": {
+            "job_id": "01a268e9-f9a1-42cd-b4ad-8eee522537ea",
+            "state": "passed",
+            "exit_status": 0,
+            "url": "https://buildkite.com/xana/advciv/builds/21#01a268e9-f9a1-42cd-b4ad-8eee522537ea"
+          }
+        }
+      },
+      "same_dll_tree_as_build": true
+    },
+    "LeaderAdditionalPersonalityVectors-ChatGPT": {
+      "attribution": "ChatGPT",
+      "published_head": "0a746c3112cec63380638aa88995e83aa48ebed8",
+      "dll_tree": "f6baaac35741fb1de59d1c9ddb39a25ac6e6de56",
+      "coverage": "Personality and UWAI changes after the Wonder review. Verified the current commit against the GitHub Actions matrix.",
+      "status": "Buildkite #7 skipped compilation. GitHub Actions built both configurations at this head.",
+      "native": {
+        "provider": "GitHub Actions",
+        "run": 48473457458,
+        "url": "https://github.com/SuperXANA/AdvCiv/actions/runs/48473457458",
+        "checkout": "0a746c3112cec63380638aa88995e83aa48ebed8",
+        "conclusion": "success",
+        "configurations": {
+          "Release": {
+            "job_id": 148906684172,
+            "conclusion": "success"
+          },
+          "Debug": {
+            "job_id": 148906684609,
+            "conclusion": "success"
+          }
+        }
+      }
+    },
+    "LeaderCivilizationSummoningRandomEvents": {
+      "attribution": "User",
+      "published_head": "367a4af78ad9a0d9c212c7fa871f89a9c8e88c4b",
+      "dll_tree": "d8b8407dd50aed6e30468d42146851d5dc25a2a8",
+      "coverage": "Inventory only. The latest change addresses duplicate summon records in the event log.",
+      "status": "No changes made and no new native validation on the user branch."
+    },
+    "LeaderAdditionalPersonalityVectors": {
+      "attribution": "User",
+      "published_head": "df28192ebe5630c0d6bfaecd5210ca074cf89df1",
+      "dll_tree": "69f44700a18cb946d50991444cb966b54c9ca1bb",
+      "coverage": "Inventory only. Additional UWAI personality options.",
+      "status": "No changes made and no new native validation on the user branch."
+    },
+    "CustomUWAIAspectTypes": {
+      "attribution": "User",
+      "published_head": "e326d33fd60dc81ab18bdd8092e05b20b9d90a45",
+      "dll_tree": "cfd51f00fe9f480ca5f3b2c8b04191f168445fb6",
+      "coverage": "Inventory only. The user branch establishes the custom aspect design on 1.14.",
+      "status": "No changes made and no new native validation on the user branch."
+    }
+  },
+  "non_suffix_ai_attribution": {
+    "LeaderPersonalityVariantSystem": {
+      "source": "092fc12eae758bed5cd49c683a00080beeb74c93",
+      "attribution": "Claude",
+      "status": "Unchanged since parent inventory."
+    },
+    "PlotChangeAxisWorldFade": {
+      "source": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+      "attribution": "Claude",
+      "status": "Unchanged since parent inventory."
+    },
+    "mlp-portal-mist": {
+      "source": "c3f39704d411a7f921a091646147cbc3d5eaf382",
+      "attribution": "Claude",
+      "status": "Unchanged since parent inventory."
+    },
+    "dll-build": {
+      "source": "8704289ebad5fb26f65dc4905b6e79ea2502c23f",
+      "attribution": "Claude integration with subsequent workflow edits",
+      "status": "The current template head changed. The Realism build intentionally preserves the matching template pin from #25."
+    },
+    "alert-autofix-1": {
+      "source": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+      "attribution": "Copilot Autofix",
+      "status": "Unchanged since parent inventory."
+    }
+  },
+  "assistant_consolidations": [],
+  "user_ref_mutations": [],
+  "consolidation_audit": "The combined and standalone Claude drafts remain distinct. RealismOnly-ChatGPT descends from the standalone second draft. No branches were consolidated or deleted.",
+  "retained_skips": {
+    "inherited": "941894764fdaddccff90746ac16affa81124f7e2:docs/reviews/coverage-2026-12-08-portal-personality-hated-upgrades.json",
+    "UnitStatusEffects": {
+      "source": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+      "status": "README-only authored source."
+    },
+    "FFHSpellTypes": {
+      "source": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+      "assistant_head": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+      "status": "Unchanged object-size hold from the CvPlot.h:988 MSVC C2027 boost::STATIC_ASSERTION_FAILURE diagnostic.",
+      "historical_failure_commit": "581063899df1123d0a4e45f43ef1e5b346457701",
+      "historical_run": "https://github.com/SuperXANA/AdvCiv/actions/runs/40402742595"
+    }
+  },
+  "mapscript_scope": {
+    "equus_changes": false,
+    "mlpciv_changes": false
+  },
+  "validation_inventory": {
+    "new_buildkite_runs": [
+      27
+    ],
+    "new_actions_runs": [],
+    "historical_buildkite_jobs_reviewed": [
+      7,
+      8,
+      10,
+      11,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26
+    ],
+    "historical_actions_runs_reviewed": [
+      48473457458
+    ],
+    "reconciliation": "Buildkite #7 had no DLL jobs. The selection failures in #8, #19 and #22 are distinct from compiler failures. Later passing #11 supersedes #10 only on the custom UWAI draft. The combined Claude draft remains open. No unchanged failures were rebuilt.",
+    "inventory_note": "Initial delta uses the previous ledger commit as the observer head. Observed heads below precede this ledger-only write. Historical checks establish branch attribution and build status, not a full source review of unrelated features."
+  },
+  "observed_heads_before_ledger_write": {
+    "1.14": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+    "AISurvivorSQLiteBuild-ChatGPT": "16a0b6a81aa9c8b073ca79e6ab9e63c42532677d",
+    "AISurvivorStatTracking": "f2575de4bb94f561d3e1f0df651489487e3742ae",
+    "AdvancedDiplomacy": "e83ce4c7977daf4193b07d0b94a533bb0338fb11",
+    "CityBonusDiplomacyBuild-ChatGPT": "0ce4ea9f0eaeabb4a744f291c70d9be06f9a562b",
+    "CityBonusLeaderDiplomacyModifiers": "084726f21f44dda2f1e8b4e3906da7ae66ce4759",
+    "CityPopulationDraft-ChatGPT": "f159c2c47de9c8a3b2dca31f02e5abf513d20305",
+    "CityPopulationTrait": "dd39c040ee3a25fc8463ad4c484b72bd5f0d8ab3",
+    "CivicScrollDraft-ChatGPT": "8ef2472d04fe2cdf1c94c8eb98e35434e1220cb8",
+    "CodeMacroHelpers": "d9908667cdc5fddef11a49e3864dfad1ecc47e92",
+    "CodeMacroHelpersBuild-ChatGPT": "0389185c12623b8a29e47e693cae72e0d9b48894",
+    "ColonyLeaderBuild-ChatGPT": "6ccec4603e3cf2778f277419a11edb6e2796a204",
+    "CustomAIDiplomacyComments": "ca3531fac64b2e70ea66b98745e45733da1f0c37",
+    "CustomUWAIAspectTypes": "e326d33fd60dc81ab18bdd8092e05b20b9d90a45",
+    "CustomUWAIAspectTypes-ChatGPT": "33293649ad7651c12849fc960db985ea28739107",
+    "CvPartyGroup": "c6b1b14d0263196c497d8dcf85da41982d5ec7af",
+    "DynamicRankDraft-ChatGPT": "52a298c2cf33a41285470385c078cf08d1621d9a",
+    "EquipmentGatesDraft-ChatGPT": "1fc3d59b0807904187fb8e24909e9d6e3b1d920d",
+    "EquipmentTradePersonality-ChatGPT": "0a8d556cefe9622160bf75b70a92e53105722c13",
+    "EquipmentTradesSave-ChatGPT": "73f02bbefe13330baf0e6e7d0093c0cb8c6cf30c",
+    "FFHEquipmentTypes": "d585bfd6a9a3315a0eb351d73d78c84d37cc37f5",
+    "FFHRaceTypes": "a50b62ccd1ec72672c3b8b4814ad03230088ea18",
+    "FFHSpellCreationBuild-ChatGPT": "9c7ff06e4c33ff822f5b112eacba8a1d4da5655a",
+    "FFHSpellTypes": "93557449aa8d3f39ca1fb3cb952bb58e6a21790e",
+    "FSimpleDataStorage": "1b7de3bc31268786c341238ff9ecc2e25640f27e",
+    "FamilyRelationsBuild-ChatGPT": "56880fc085dcaa379df7b9a6d1eed403f6fa657d",
+    "FavoriteUnitCombatDraft-ChatGPT": "c19da3bdfe94540e70caa855ebe092e3e2365e0e",
+    "FirstImpressionDiplomacyModifiers": "cc764ad80e89f751f809998a61a23225254109f2",
+    "FirstImpressionDraft-ChatGPT": "e2b1fa464ddd1df7c5b13375282443db6ab55dea",
+    "FreePromotionLoaderBuild-ChatGPT": "7ae61d10dc8f310523bbc15f25ee2dda49d2b8c4",
+    "GenderCounterDraft-ChatGPT": "644be4122b99d70b62c936e9020d226bd8377e97",
+    "GenderSpecificDiplomacy": "80e6ec595041cf335d5437b7bedea4fcaa61622b",
+    "HatedCivicReligionDiplomacy": "a9c1a754b5e9b64e10ceaa22fd02fa78f3718785",
+    "HatedDiplomacyDraft-ChatGPT": "af4f57b9317e9bf800fbaac3a0d69e45224b5336",
+    "LLMDiplomacyTextBuild-ChatGPT": "0851e2ecf6b1fe9a3c75128a454f2996432fd0cd",
+    "LLMDiplomacyTextGeneration": "5d12da1af2d4e6f9048d02f7e79eccb66c39051e",
+    "LeaderAdditionalPersonalityVectors": "df28192ebe5630c0d6bfaecd5210ca074cf89df1",
+    "LeaderAdditionalPersonalityVectors-ChatGPT": "0a746c3112cec63380638aa88995e83aa48ebed8",
+    "LeaderCivilizationDecisionPreferences": "c245f5c3d205437ca6db26c9b74d5e6f121de1f6",
+    "LeaderCivilizationSummoningRandomEvents": "367a4af78ad9a0d9c212c7fa871f89a9c8e88c4b",
+    "LeaderCivilizationVariantMechanics": "39edf4ca659e806b6fb4bb2de4ab280756829a99",
+    "LeaderFamilyRelations": "ba88a0e713fb21fccff9ae2469164af78544bc2b",
+    "LeaderPersonalityVariantSystem": "092fc12eae758bed5cd49c683a00080beeb74c93",
+    "LeaderPersonalityVariantSystem-ChatGPT": "eb294d19c3fa6dfeca0c2ddbb86759bc7997226a",
+    "LeaderSpecificColonySplitVassal": "c2c8690c4854482f98ea3ceae2974586e5d1503d",
+    "LeaderSpecificDynamicRankBonusDiplomacy": "ff5560a1f2af752be1446e8bbd8d37bcdbe64a1e",
+    "LeaderSpecificFavoriteUnitCombats": "799082c323ea44335c66b9714e1a9bb365c12095",
+    "LeaderSpecificMultilayeredAIDecisionEval": "484412d0de7e42e2d310bb39e75340fc5307f597",
+    "LeaderSpecificRebelliousTeamDiplomaticDecisions": "4b24f235ef0056a6dcab56b0dada3dcd0909798d",
+    "LeaderSpecificTeamSizeAttitude": "9d0004e21a9e9f4df0abc89a4d7fb2e7dad98a58",
+    "LeaderSpecificUWAIAspectWeights": "d38c565a981984a7c34417a9d9529fec2bcd7165",
+    "LeaderSpecificVoteActionDiplomacy": "8fcfdd97329279393120aaab34c00dde84e729df",
+    "LeaderTeamSizeBuild-ChatGPT": "d2b69fe5bb6fa8411a18038fefe4f58d82f1e566",
+    "ObserverMCP": "52bc44bf909a302c00a8a7c3e7f7c54a37c43a99",
+    "ObserverMCP-ParallelValidation-ChatGPT": "8c4889c0e2b8b13a5077d4982289fa06f7dc8477",
+    "PartnerDiplomacyBuild-ChatGPT": "691f85c515d52f5d56959a35d4b0d6ce35a98748",
+    "PartnerLeaderCivSpecificDiplomacyText": "d37d0ca0adcaef748e0c7b32ccd90568dbee05e0",
+    "PartyWrapperDraft-ChatGPT": "85e2d6f28e1c2e92d0cf3715c58d7979f1edf533",
+    "PerUnitCombatFreePromotionTraits": "c122a8c130b6e47760aade7d2d438c798dca8951",
+    "PerUnitCombatUpgradeCostModifers": "3e8418a1b6840192f21af4650dcfce89a8c557d1",
+    "PlotChangeAxisWorldFade": "f6b842eb567bc78a3449f53dbca30d9ed9a4f59d",
+    "PlotChangeAxisWorldFade-ChatGPT": "440889a1d263ab932827ef7a273cc0bb853b2aee",
+    "PortalMist-ChatGPT": "fa3cc0c9fac34cd67aa0fa0346968a6f3be147ca",
+    "PreferenceFrameworkDraft-ChatGPT": "b17ceecbf56fa2b876ceea040a48c80268c85dc3",
+    "PromotionAltersUnitHPValues": "d64fade8bb53d8c4bd92521c6a606b323af91025",
+    "PromotionAltersUnitXPValues": "09741c7206588a8fc42b1e62b90c76ecaea13a55",
+    "PromotionExpiryDraft-ChatGPT": "d1bfbdcf192dff102dc91702643d5dd3af49e8c8",
+    "PromotionHPDraft-ChatGPT": "79315b92536f507041770198cac888b9b5da4bfd",
+    "PromotionTimedExpireTurns": "5f0e1235780e19a81a09aba91234bb0487489fcf",
+    "PromotionXPBuild-ChatGPT": "e92a750af205c1fe352242e625539447ebec02c6",
+    "RaceDemographicsDraft-ChatGPT": "45256362feb2b354410ba7d2f8efa23719c0344e",
+    "RealismOnly-ChatGPT": "0afe5b37c0921ad4994ff75935b5f8ce7513b9c5",
+    "RealismOnly-ClaudeAI": "2c6067ac69eeb872a34ac6c1a02ddaaa283a6245",
+    "RealisticAIDecisions": "372d64549f70884fbc86cec7bfbee0a9778bd948",
+    "RealisticAIDecisions-ClaudeAI": "3e2373a418af7019cc169eadc592bd22464e2cf0",
+    "RememberedConflictScopeLab-ChatGPT": "3406bcd408c9fd6cb9664ee4f80bb43e64de8aba",
+    "RenegadeDiplomacyBuild-ChatGPT": "1b7b5fef0f644b2b1c8921abc8dae0034af98068",
+    "ReputationWindowDraft-ChatGPT": "1ae7ec40153adafffa54d07ca325f059db3dff49",
+    "SQLiteNetMessage-ClaudeAI": "c0c5eda31e3d743152dc23c7c7a7b10f0c06c817",
+    "SerializationHelpers": "2be6010dc6787a717c851cd125e005010cf71450",
+    "SerializationHelpersBuild-ChatGPT": "bea54776ac0ace2dab02000ecd8c7f3e0d85ed66",
+    "SidSaysDiscoveryBuild-ChatGPT": "be355c9ea45072238bd0df8ac0db67c1e7cbbf0b",
+    "SidSaysPatch": "9a554540240cbe5b57a6a58e5b228e0a881b31c7",
+    "SimpleStorageChangeDraft-ChatGPT": "44dcf7037ef439ded643653a868b40869e0c93bd",
+    "SummonCatchupDraft-ChatGPT": "cc340a57e0a9f21cf532b0cd1b4eb5638c1759b7",
+    "UWAIRosterImpact-ChatGPT": "4bf9740661d0b1bd7ba8446239b51efce383fb5b",
+    "UWAIWeightsDraft-ChatGPT": "84da616cd602c2725c454b53e2df86d70ab44256",
+    "UniqueCivicsReligions": "d0fc7c0f93320e112903416c17bb2a2030819d60",
+    "UnitCombatUpgradeXML-ChatGPT": "3899ffab423c0de495fe089dec840c32682bc6af",
+    "UnitStatusEffects": "1dd3fea3cda92dbce247b5bdfda0c93e6ccfd7ed",
+    "VoteCounterDraft-ChatGPT": "9dd020a0a05758635c56fe3c3edadd6ea145cb97",
+    "alert-autofix-1": "f52ced74c31bdbd9696c37b00b73ce12b99f5d1b",
+    "dll-build": "8704289ebad5fb26f65dc4905b6e79ea2502c23f",
+    "mlp-portal-mist": "c3f39704d411a7f921a091646147cbc3d5eaf382"
+  },
+  "publication_ref_delta": {
+    "RealismOnly-ChatGPT": {
+      "old": null,
+      "new": "0afe5b37c0921ad4994ff75935b5f8ce7513b9c5"
+    }
+  },
+  "stop_gate_satisfied": false,
+  "stop_gate_note": "The requested adaptive branch passed verification. The wider inventory still includes the combined draft build failure and prior documented holds.",
+  "xana_marker_end": "XANA: 12-15-2026 Record adaptive retention and AI branch coverage (ChatGPT)"
+}
