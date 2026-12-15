@@ -468,4 +468,7 @@ $(SQLITE_OBJ_DIR)\vtab.obj: $(SOURCE_DIR)\sqlite\vtab.c
 sqlite_check: $(SQLITE_LIB)
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$(SQLITE_OBJ_DIR)\check3231.obj" /c "$(SOURCE_DIR)\BuildSQLite\check3231.c"
 	@$(LD) /nologo /incremental:no /subsystem:console /out:"$(SQLITE_OBJ_DIR)\check3231.exe" "$(SQLITE_OBJ_DIR)\check3231.obj" "$(SQLITE_LIB)" $(GLOBAL_LIBS) kernel32.lib
-	@set "PATH=$(TOOLKIT)\bin;%PATH%" && "$(SQLITE_OBJ_DIR)\check3231.exe"
+	@set PATH=$(TOOLKIT)\bin;$(PATH)
+	"$(SQLITE_OBJ_DIR)\check3231.exe" > "$(SQLITE_OBJ_DIR)\check3231.log"
+	@type "$(SQLITE_OBJ_DIR)\check3231.log"
+	@findstr /L /C:"SQLite 3.23.1 PASS" "$(SQLITE_OBJ_DIR)\check3231.log" >NUL
