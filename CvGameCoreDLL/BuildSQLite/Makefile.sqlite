@@ -1,12 +1,12 @@
 # XANA: 2026-10-27 SQLite C build integration (ChatGPT)
 # Invoke from the existing Project directory. Keep Makefile.user machine-local.
-# Source manifest: SQLite version-3.7.5 Makefile.in LIBOBJS0.
+# Source manifest: SQLite version-3.23.1 Makefile.in LIBOBJS0.
 # https://github.com/sqlite/sqlite/blob/version-3.7.5/Makefile.in
 !include Makefile
 
 SQLITE_OBJ_DIR = $(TEMP_TARGET_FILES)\sqlite
 SQLITE_LIB = $(SQLITE_OBJ_DIR)\sqlite3.lib
-SQLITE_CFLAGS = /nologo /TC /Y- /MD /W3 /DWIN32 /D_WINDOWS /DSQLITE_CORE /DSQLITE_THREADSAFE=1 /DSQLITE_OMIT_LOAD_EXTENSION
+SQLITE_CFLAGS = /nologo /TC /Y- /MD /W3 /wd4056 /DWIN32 /D_WINDOWS /DSQLITE_CORE /DSQLITE_THREADSAFE=0 /DSQLITE_OMIT_LOAD_EXTENSION /DSQLITE_ENABLE_DESERIALIZE
 !IF "$(TARGET)" == "Debug"
 SQLITE_CFLAGS = $(SQLITE_CFLAGS) /Od /Z7 /D_DEBUG
 !ELSE
@@ -45,9 +45,7 @@ SQLITE_OBJS = \
     $(SQLITE_OBJ_DIR)\hash.obj \
     $(SQLITE_OBJ_DIR)\icu.obj \
     $(SQLITE_OBJ_DIR)\insert.obj \
-    $(SQLITE_OBJ_DIR)\journal.obj \
     $(SQLITE_OBJ_DIR)\legacy.obj \
-    $(SQLITE_OBJ_DIR)\loadext.obj \
     $(SQLITE_OBJ_DIR)\main.obj \
     $(SQLITE_OBJ_DIR)\malloc.obj \
     $(SQLITE_OBJ_DIR)\mem0.obj \
@@ -58,13 +56,11 @@ SQLITE_OBJS = \
     $(SQLITE_OBJ_DIR)\memjournal.obj \
     $(SQLITE_OBJ_DIR)\mutex.obj \
     $(SQLITE_OBJ_DIR)\mutex_noop.obj \
-    $(SQLITE_OBJ_DIR)\mutex_os2.obj \
     $(SQLITE_OBJ_DIR)\mutex_unix.obj \
     $(SQLITE_OBJ_DIR)\mutex_w32.obj \
     $(SQLITE_OBJ_DIR)\notify.obj \
     $(SQLITE_OBJ_DIR)\opcodes.obj \
     $(SQLITE_OBJ_DIR)\os.obj \
-    $(SQLITE_OBJ_DIR)\os_os2.obj \
     $(SQLITE_OBJ_DIR)\os_unix.obj \
     $(SQLITE_OBJ_DIR)\os_win.obj \
     $(SQLITE_OBJ_DIR)\pager.obj \

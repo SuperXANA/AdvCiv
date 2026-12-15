@@ -418,4 +418,3 @@ struct sqlite3_api_routines {
 #define SQLITE_EXTENSION_INIT2(v)  sqlite3_api = v;
 
 #endif /* _SQLITE3EXT_H_ */
-
