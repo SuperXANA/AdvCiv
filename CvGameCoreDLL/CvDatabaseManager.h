@@ -55,7 +55,7 @@ private:
 	// XANA: 12-08-2026 Scope the version-zero schema installer to bootstrap (ChatGPT)
 	bool runBootstrapSchema(const CvString& szPath);
 	// XANA: 12-08-2026 Scope the version-zero schema installer to bootstrap (ChatGPT)
-	CvWString getLocationForFile();
+	CvString getLocationForFile();
 	bool init();
 	bool uninit();
 	bool reset()
