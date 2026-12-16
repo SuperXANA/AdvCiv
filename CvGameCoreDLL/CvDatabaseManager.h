@@ -30,7 +30,7 @@ private:
 	bool writeSchemaToDatabase();
 	bool migrateDatabaseSchema();
 	bool runSchemaScript(const CvString& szPath);
-	CvWString getLocationForFile();
+	CvString getLocationForFile();
 	bool init();
 	bool uninit();
 	bool reset()

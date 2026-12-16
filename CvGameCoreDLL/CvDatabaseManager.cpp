@@ -28,7 +28,7 @@ bool CvDatabaseManager::init()
 	if (m_sqlite == NULL)
 	{
 		/* XANA (note): For network games, we must ensure that the sqlite3 database will be kept in sync between the players or there will be out-of-sync errors. */
-		CvWString szDatabasePath(getLocationForFile());
+		CvString szDatabasePath(getLocationForFile());
 		if (!szDatabasePath.empty()) // XANA (note): If we successfully found the user's valid, writable My Documents folder (path not empty)
 		{
 			m_sqlite = new SQLiteConnection(szDatabasePath);
@@ -246,13 +246,13 @@ bool CvDatabaseManager::runSchemaScript(const CvString& szPath)
 	return false;
 }
 
-CvWString CvDatabaseManager::getLocationForFile()
+CvString CvDatabaseManager::getLocationForFile()
 {
 	typedef HRESULT (__stdcall *FN_SHGetFolderPathA)(HWND, int, HANDLE, DWORD, char*);
 	HMODULE hShell = LoadLibraryA("shell32.dll");
 	if (!hShell) return ""; // If we can't load "shell32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
 	FN_SHGetFolderPathA pGetOSFilePath = reinterpret_cast<FN_SHGetFolderPathA>(GetProcAddress(hShell, "SHGetFolderPathA"));
-	CvWString CvFilePath;
+	CvString CvFilePath;
 	if (pGetOSFilePath)
 	{
 		wchar_t szPath[MAX_PATH];
@@ -261,8 +261,8 @@ CvWString CvDatabaseManager::getLocationForFile()
 		// SHGFP_TYPE_CURRENT ensures we get the current path even if redirected (e.g., OneDrive).
 		if (SUCCEEDED(pGetOSFilePath(NULL, /* CSIDL_PERSONAL: 0x0005 */ 0x0005, NULL, /* SHGFP_TYPE_CURRENT: 0 */ 0, szPath)) && szPath[0])
 		{
-			CvFilePath += (CvWString(szPath) + L"\\My Games\\");  // XANA (note): We'll put the game database inside the usual My Games folder to keep it nominally safe from modification or deletion
-			CvFilePath += (CvWString(GC.getModName().getName()) + L"\\"); // XANA (note): We'll use the mod folder's name for simplictiy's sake and to keep everything neat and tidy around here
+			CvFilePath += (CvString(szPath) + "\\My Games\\");  // XANA (note): We'll put the game database inside the usual My Games folder to keep it nominally safe from modification or deletion
+			CvFilePath += (CvString(GC.getModName().getName()) + "\\"); // XANA (note): We'll use the mod folder's name for simplictiy's sake and to keep everything neat and tidy around here
 		}
 	}
 	FreeLibrary(hShell);
@@ -281,8 +281,8 @@ CvWString CvDatabaseManager::getLocationForFile()
 				do
 				{
 					// Find the next slash (handle both \ and / just in case)
-					position = CvFilePath.find_first_of(L"\\/", position + 1);
-					std::wstring directory = CvFilePath.substr(0, position);
+					position = CvFilePath.find_first_of("\\/", position + 1);
+					std::string directory = CvFilePath.substr(0, position);
 					// Skip drive letters like "C:" to avoid access errors
 					if (directory.length() > 0 && directory[directory.length() - 1] != L':')
 					{
@@ -308,7 +308,7 @@ CvWString CvDatabaseManager::getLocationForFile()
 			CvFilePath += "CvGameDatabase"; // XANA (note): If the file somehow gets removed, that's fine for Civ4, it won't affect actual gameplay much since the game doesn't depend on SQL to function
 			if (GC.getGame().isGameMultiPlayer())
 			{
-				CvFilePath += (L"-MP_" + GC.getGame().getName());
+				CvFilePath += ("-MP_" + GC.getGame().getName());
 			}
 			CvFilePath += ".sqlite"
 			return CvFilePath;
