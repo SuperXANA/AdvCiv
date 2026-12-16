@@ -63,10 +63,6 @@ class CvString : public std::string { public:
  const CvString& operator=(const std::string& s) { assign(s.c_str()); return *this; }
  const char* GetCString() const { return c_str(); } int GetLength()const{return static_cast<int>(size());}
 };
-class CvWString { std::basic_string<unsigned short> s; public:
- CvWString() {} CvWString(const char* x) { while(*x) s+=static_cast<unsigned short>(*x++); }
- bool empty()const{return s.empty();} const unsigned short* GetCString()const{return s.c_str();}
-};
 class scaled { int i; public:
  enum { MIN=INT_MIN/2048, MAX=INT_MAX/2048 };
  scaled():i(0){} scaled(int n):i(n*2048){} scaled(unsigned n):i(n*2048){}
@@ -388,7 +384,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
  header=d/'CvDatabaseSchema.h';header.write_text(header.read_text().replace('SQL_SCHEMA_VERSION (0)','SQL_SCHEMA_VERSION (1)'))
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  # As in test_sqlite_wrappers.py: only the Windows path discovery is replaced.
- manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('CvWString CvDatabaseManager::getLocationForFile()')]+'''extern CvString testDatabasePath; CvWString CvDatabaseManager::getLocationForFile() { return CvWString(testDatabasePath.c_str()); }\n''';manager.write_text(s)
+ manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
  # The schema that CvDatabaseManager::init installs in the scratch directory.
  shutil.copy(ROOT/'tests/fixtures/sqlite/net_command_example.sql',d/'.\\Assets\\SQL\\CvGameDatabaseSchema.sql')
  # The message class and the sender, exactly as they are in the DLL sources.

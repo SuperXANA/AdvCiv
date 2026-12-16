@@ -29,10 +29,6 @@ class CvString : public std::string { public:
  const char* GetCString() const { return c_str(); } int GetLength()const{return size();}
  static CvString format(const char* x,...) { char b[2048];va_list a;va_start(a,x);vsnprintf(b,sizeof(b),x,a);va_end(a);return b; }
 };
-class CvWString { std::basic_string<unsigned short> s; public:
- CvWString() {} CvWString(const char* x) { while(*x) s+=static_cast<unsigned short>(*x++); }
- bool empty()const{return s.empty();} const unsigned short* GetCString()const{return s.c_str();}
-};
 // Match the production scaled API: integral ratio constructors, explicit
 // floating conversion, and 1/2048 precision. A double ratio stub hid truncation.
 class scaled { int i; public:
@@ -120,7 +116,7 @@ int main() {
  }
  for (int installedVersion=1; installedVersion<=2; ++installedVersion) {
   const char* path = installedVersion==1 ? "ready-bootstrap.db" : "newer-bootstrap.db";
-  DB.m_sqlite=new SQLiteConnection(CvWString(path));
+  DB.m_sqlite=new SQLiteConnection(CvString(path));
   assert(DB.m_sqlite->open());
   assert(DB.configureConnection());
   int observedVersion=-1;
@@ -146,7 +142,7 @@ int main() {
  // XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
 #endif
  // Tests below explicitly provide a ready in-memory DB; no game schema is invented.
- DB.m_sqlite=new SQLiteConnection(CvWString(":memory:"));assert(DB.m_sqlite->open());
+ DB.m_sqlite=new SQLiteConnection(CvString(":memory:"));assert(DB.m_sqlite->open());
  assert(DB.configureConnection());
  // Bootstrap runs while public gameplay access remains disabled.
  assert(!DB.isValid());
@@ -254,14 +250,14 @@ int main() {
  // Outstanding statement remains usable until returned, close fails safely.
  { SQLiteStatement borrowed("borrowed","SELECT 1");assert(borrowed.isPrepared());assert(!DB.uninit());assert(DB.m_sqlite!=NULL);assert(borrowed.exec());assert(borrowed.getInt(0)==1);borrowed.finalize();assert(DB.uninit()); }
  assert(DB.m_sqlite==NULL);
- { DB.m_sqlite=new SQLiteConnection(CvWString(":memory:"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+ { DB.m_sqlite=new SQLiteConnection(CvString(":memory:"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
    DB.m_bActive=DB.m_bSqlLoaded=DB.m_bDoCache=true;SQLiteTransaction old;
-   assert(DB.uninit());DB.m_sqlite=new SQLiteConnection(CvWString(":memory:"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+   assert(DB.uninit());DB.m_sqlite=new SQLiteConnection(CvString(":memory:"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
    DB.m_bActive=DB.m_bSqlLoaded=DB.m_bDoCache=true;SQLiteTransaction current;
    assert(!old.isActive());assert(!old.commit());assert(!old.rollback());assert(current.rollback());assert(DB.uninit()); }
 
  // SQLITE_BUSY at COMMIT leaves ownership intact so callers can retry.
- { DB.m_sqlite=new SQLiteConnection(CvWString("busy-commit.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+ { DB.m_sqlite=new SQLiteConnection(CvString("busy-commit.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
    DB.m_bActive=DB.m_bSqlLoaded=DB.m_bDoCache=true;
    assert(DB.exec("CREATE TABLE locked(v); INSERT INTO locked VALUES(1)"));
    sqlite3* reader=NULL;assert(sqlite3_open("busy-commit.db",&reader)==SQLITE_OK);
@@ -274,18 +270,42 @@ int main() {
    { SQLiteStatement saved("busy-commit-result", "SELECT v FROM locked");assert(saved.exec());assert(saved.getInt(0)==2); }
    assert(DB.uninit()); }
 
- { SQLiteConnection c(CvWString("/nonexistent/sqlite-test/file.db"));assert(!c.open());assert(c.m_database==NULL);assert(c.close()); }
+ { SQLiteConnection c(CvString("/nonexistent/sqlite-test/file.db"));assert(!c.open());assert(c.m_database==NULL);assert(c.close()); }
  { CvDatabaseQuery q;assert(q.select("'100%' AS text").getSQLString()=="SELECT '100%' AS text"); }
+ // XANA: 12-16-2026 UTF-8 database connection (Claude)
+ // SQLiteConnection takes a UTF-8 file name and creates a UTF-8 database.
+ { // Two-, three- and four-byte sequences. The Python part looks for this file.
+   const char* name="J\xC3\xBCrgen \xD0\x94\xD0\xBE\xD0\xBA \xE6\x96\x87 \xF0\x9F\x8E\xB2.db";std::remove(name);
+   DB.m_sqlite=new SQLiteConnection(CvString(name));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+   DB.m_bActive=DB.m_bSqlLoaded=DB.m_bDoCache=true;
+   assert(DB.exec("CREATE TABLE note(id INTEGER PRIMARY KEY, szNote TEXT)"));
+   { SQLiteStatement s("utf8-encoding","PRAGMA encoding");assert(s.exec());assert(s.getText(0)=="UTF-8"); }
+   // The game's narrow strings are not UTF-8: an accented letter is one byte
+   // above 127. Each byte value must come back as it went in, alone and in a row.
+   std::string all;for(int c=1;c<256;c++) all+=static_cast<char>(c);
+   for(int c=0;c<256;c++)
+   { std::string const in=c==0?all:std::string(1,static_cast<char>(c));
+     { SQLiteStatement s("utf8-in","INSERT OR REPLACE INTO note VALUES(:id,:txt)");assert(s.bind(":id",c));assert(s.bind(":txt",in));assert(s.exec()); }
+     { SQLiteStatement s("utf8-out","SELECT szNote, length(CAST(szNote AS BLOB)) FROM note WHERE id = :id");assert(s.bind(":id",c));assert(s.exec());
+       assert(s.getText(0)==in);assert(s.getInt(1)==static_cast<int>(in.size())); } }
+   // Two notes that differ in one such byte stay different (in a UTF-16 database they came back equal).
+   { SQLiteStatement s("utf8-distinct","SELECT count(DISTINCT szNote) FROM note WHERE id IN (233, 252)");assert(s.exec());assert(s.getInt(0)==2); }
+   assert(DB.uninit());
+   // The file itself: text encoding 1 (UTF-8) at offset 56 of the header.
+   std::ifstream file(name,std::ios::binary);char header[100];assert(file.read(header,100));
+   assert(std::string(header,16)==std::string("SQLite format 3\0",16));
+   assert(header[56]==0&&header[57]==0&&header[58]==0&&header[59]==1); }
+ // XANA: 12-16-2026 UTF-8 database connection (Claude)
 #ifdef SQLITE_TEST_AUTHORIZER_FAULTS
  { std::ofstream script("authorizer_fault.sql");script<<"CREATE TABLE partial(v); PRAGMA user_version=1;"; }
  for (int i=1;i<=2;i++) {
-  DB.m_sqlite=new SQLiteConnection(CvWString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+  DB.m_sqlite=new SQLiteConnection(CvString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
   authorizerFault=i;
   // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
   assert(!DB.runBootstrapSchema("authorizer_fault.sql"));assert(authorizerFault==0);
   // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
   assert(DB.m_sqlite==NULL);assert(!DB.isValid());
-  DB.m_sqlite=new SQLiteConnection(CvWString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
+  DB.m_sqlite=new SQLiteConnection(CvString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
   assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
   int untouchedVersion=-1;assert(!DB.testSchemaVersion(untouchedVersion));assert(untouchedVersion==0);
   assert(DB.m_sqlite->exec("BEGIN; ROLLBACK;"));assert(DB.uninit());
@@ -303,7 +323,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
  if os.environ.get('SQLITE_TEST_SCHEMA_FIXTURE'):
   header=d/'CvDatabaseSchema.h';header.write_text(header.read_text().replace('SQL_SCHEMA_VERSION (0)','SQL_SCHEMA_VERSION (1)'))
  (d/'sqlite').mkdir();shutil.copy(ROOT/'CvGameCoreDLL/sqlite/sqlite3.h',d/'sqlite')
- manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('CvWString CvDatabaseManager::getLocationForFile()')]+'''extern CvString testDatabasePath; CvWString CvDatabaseManager::getLocationForFile() { return CvWString(testDatabasePath.c_str()); }\n''';manager.write_text(s)
+ manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(STUB);(d/'CvGame.h').write_text('');(d/'test.cpp').write_text(TEST)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
@@ -321,3 +341,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
  if os.environ.get('SQLITE_TEST_AUTHORIZER_FAULTS'):cmd[1:1]=['-DSQLITE_TEST_AUTHORIZER_FAULTS','-Wl,--wrap=sqlite3_set_authorizer']
  if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
  subprocess.run(cmd,check=True);subprocess.run([str(d/'test')],check=True,cwd=d)
+ # XANA: 12-16-2026 UTF-8 database connection (Claude)
+ # SQLite created the file under the name that the UTF-8 bytes spell.
+ assert (d/'J\u00fcrgen \u0414\u043e\u043a \u6587 \U0001F3B2.db').is_file(),sorted(x.name for x in d.glob('*.db'))
+ # XANA: 12-16-2026 UTF-8 database connection (Claude)

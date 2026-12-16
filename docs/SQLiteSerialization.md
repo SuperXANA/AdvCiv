@@ -12,6 +12,14 @@ comparison (E2) also ran under MSVC 7.1, in
 [Buildkite #34](#e2-on-windows-buildkite-34). **Nothing here has run in a game
 yet**; see [Still open](#still-open).
 
+<!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
+Update of 2026-12-16: the connection now creates UTF-8 databases, which was
+the one condition of this round. See
+[UTF-8 connection](#utf-8-connection-december-16-2026). The findings below
+are worded for that state; "UTF-16 database" is what the connection created
+before.
+<!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
+
 ## Summary
 
 - **The same statements give the same bytes**, with any number of saves and
@@ -26,9 +34,10 @@ yet**; see [Still open](#still-open).
   while a statement is in mid-step or a transaction is open, and statements
   kept in the manager's cache are safe across a load. 3.51.0 still accepted
   the first and then used freed memory.
-- **One condition: the database must be UTF-8.** On a connection opened the
-  way `SQLiteConnection::open` opens it today (`sqlite3_open16`), the first
-  statement after a load fails.
+- **One condition: the database must be UTF-8. Met since 2026-12-16.**
+  `SQLiteConnection::open` uses `sqlite3_open_v2`, and the database it
+  creates is UTF-8. On a UTF-16 database, which `sqlite3_open16` created
+  until then, the first statement after a load fails.
 - **The commands that arrived since 3.7.5 fit the design**: UPSERT,
   `RETURNING`, `STRICT` tables, generated columns and schema changes all give
   byte-identical images with a save and load in the middle (E12).
@@ -116,7 +125,7 @@ design therefore makes every database loaded from its first statement.
 | E3 | Size, filled | 53 to 56 bytes per short row including its index entry. Deleting 900 of 1000 rows does not shrink the image. | A save grows by tens of KB per thousand rows. |
 | E4 | Time (host, indicative) | 188 KB image: copy 4.5 us, load 49 us, FNV-1a hash 0.2 ms, `quick_check` 0.3 ms, `integrity_check` 1.0 ms. 2.9 MB image: 0.2 ms, 0.4 ms, 3.1 ms, 4.8 ms, 21 ms. | Saving costs nothing noticeable. A hash per turn is affordable; per statement is not for large images. |
 | E5 | Save at 300 statements, quit, load, continue to 600; and a run that only loads that save | Same rows, digest and image (every byte) as the run without a save. UTF-8 database, loaded from the start. | The save hook can be this simple. |
-| E5 | The same on today's UTF-16 connection | Fails: "attached databases must use the same text encoding as main database". | The per-game database must be UTF-8. |
+| E5 | The same on a UTF-16 database, which the connection created until 2026-12-16 | Fails: "attached databases must use the same text encoding as main database". | The per-game database must be UTF-8. |
 | E5 | What the image does not carry | The command counter and digest of `CvDatabaseManager`. | Save them beside the image, or keep them in a table (E9). |
 | E5 | After a load | `foreign_keys` still on, transaction tracking works, statement cache refills. | No extra work for those. |
 | E6 | Serialize inside an open transaction | Plain: the image contains the uncommitted row. Loaded: it does not; with a transaction that updates 60,000 rows the image is a damaged database. | Never save inside a transaction. |
@@ -125,7 +134,8 @@ design therefore makes every database loaded from its first statement.
 | E7 | Each page of a 21-page image wiped in turn | `integrity_check` refuses 14 of 20. One passes with all rows intact (a free page). Five pass with changed rows, for instance the last page of a long text. | A structural check is not a content check. |
 | E7 | 1,055 distinct randomly damaged images | 1% refused by the size and header checks, 58% by `integrity_check` (`quick_check` would miss 12 of those 617), 2% by the schema comparison. 39% pass, and all of them took 200 more statements and a final `integrity_check` without error. No crash, also not in the instrumented build. | Use `integrity_check`. To notice accidental damage, store a hash of the image in the save. |
 | E8 | Text bytes | UTF-8 database: all 255 non-NUL byte values come back unchanged, also through an image. UTF-16 database: 255 bytes in, 447 out. | With UTF-8 the ASCII-only rule for command text can go. |
-| E8 | Can the schema file choose encoding and page size? | `PRAGMA encoding` takes effect. `PRAGMA page_size` does not: the manager has already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`. |
+| E8 | The connection itself, schema file without a `PRAGMA` (since 2026-12-16) | Encoding UTF-8; all 255 non-NUL byte values come back unchanged, also through an image. | No `PRAGMA encoding` is needed in the schema. |
+| E8 | Can the schema file choose encoding and page size? | `PRAGMA encoding` takes effect (asked for UTF-16, got it). `PRAGMA page_size` does not: the manager has already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`. The schema file must not name another encoding. |
 | E9 | Counter and digest in a one-row table | Travels with the image; same bytes after a reload. One page more; 9.0 instead of 7.6 us per statement. | An alternative to saving the two numbers separately. |
 | E10 | Host's rows on three databases with different cross-game files | Per-game images byte-identical. Attaching, the end-of-game copy and detaching do not touch the per-game image. A load keeps the file attached. | The two-database design holds. |
 | E10 | The same game ends twice | The second ending adds nothing. | Whether a later ending should replace the first is open. |
@@ -165,7 +175,7 @@ sqlite.org and the bundled 3.55.0.
 | Manager's statement cache kept across a load, versus cleared | images differ | images differ | byte-identical |
 | `SQLITE_DESERIALIZE_READONLY` | ignored | honoured | honoured |
 | Buffer after a failed load with `FREEONCLOSE` | left to the caller | freed by SQLite | freed by SQLite |
-| Load on today's UTF-16 connection | works | fails | fails |
+| Load on a UTF-16 database | works | fails | fails |
 | Read past a string literal in every load | present | gone | gone |
 | SQLite's b-tree code under UBSan, 20,000 inserts | reported | clean | clean |
 
@@ -217,10 +227,81 @@ warning, error and source-difference logs. The provenance check passed: the
 checked-out `CvGameCoreDLL` tree equals base plus feature
 (`f0e2a0bbe37343e00f8d01eb0d97ef1210f33f9b`).
 
+## UTF-8 connection: December 16, 2026
+
+<!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
+XANA's commit
+[`67e670e`](https://github.com/SuperXANA/AdvCiv/commit/67e670ecd7234fefc0232bd459013ea7d5db3c66)
+on `AISurvivorStatTracking` moves the connection from UTF-16 to UTF-8. It is
+imported here unchanged as `2068b04`, and the commit after it completes it.
+
+| | Before | Now |
+|---|---|---|
+| File name held by `SQLiteConnection` | `CvWString`, UTF-16 | `CvString`, UTF-8 |
+| Open call | `sqlite3_open16` | `sqlite3_open_v2`, read and write, create if missing |
+| Encoding of a new database | UTF-16le | UTF-8 |
+| `CvDatabaseManager::getLocationForFile` returns | `CvWString` | `CvString`, UTF-8 |
+
+### What the import needed
+
+The 13 changed lines did not compile as imported. The first three rows are
+errors in any C++ compiler; the host type check reports them with the
+constructors and operators of `CvString.h`.
+
+| As imported | Why it fails | Completed as |
+|---|---|---|
+| `sqlite3_open_v2(name, &db)` | The function takes four arguments. | Flags `SQLITE_OPEN_READWRITE \| SQLITE_OPEN_CREATE` and a `NULL` VFS name, which is what `sqlite3_open` passes. |
+| A `std::string` folder handed to `CreateDirectoryW` | That function takes UTF-16. | The path stays UTF-16 inside `getLocationForFile`. |
+| `"-MP_" + GC.getGame().getName()` | The game name is a `CvWString`; there is no narrow-plus-wide operator. | As above. |
+| `CvString(szPath)` from the `wchar_t` buffer | Compiles, but narrows through `%S`, which is not UTF-8 and loses characters beyond ASCII (see the advc note at that constructor). | One conversion at the `return`: `WideCharToMultiByte(CP_UTF8, ...)`. |
+
+On `AISurvivorStatTracking` itself three more lines stop the compiler, all
+fixed on this branch since the October review: `SHGetFolderPathA` declared
+with `char*` and called with a `wchar_t` buffer, `FreeLibrary(hKernel)`
+outside the block that declares `hKernel`, and a missing semicolon after
+`".sqlite"`.
+
+Why the path is not built with the narrow Windows functions: they use the
+ANSI code page, which is UTF-8 only for ASCII. SQLite converts the name it is
+given from UTF-8 to UTF-16 before it opens the file (`os_win.c`). With a
+Documents folder such as `C:\Users\Jürgen\Documents`, the ANSI bytes are not
+valid UTF-8, SQLite would look for another folder, and that machine would be
+without a database. So Windows is asked in UTF-16, and the path becomes UTF-8
+at the point where SQLite takes over.
+
+### Evidence
+
+| Evidence | What it establishes |
+|---|---|
+| `python3 tests/test_sqlite_windows_path.py` | The path function and the conversion type-check as C++03 against the constructors, conversions and operators that `CvString.h` declares. Run against imitations of its five Windows calls: folders are requested in UTF-16, outermost first; the returned name is the UTF-8 spelling, with two-, three- and four-byte sequences (the last from a surrogate pair); seven failures each give an empty path, and every library is released. The real `WideCharToMultiByte` is not called. |
+| `python3 tests/test_sqlite_wrappers.py` | `SQLiteConnection` opened on a UTF-8 name beyond ASCII creates a file of that name (on Linux). `PRAGMA encoding` is UTF-8, and so is the encoding field of the file header. Each of the 255 non-NUL byte values comes back unchanged through `SQLiteStatement`, alone and in one text. Two notes that differ in one byte above 127 stay different. |
+| Two deliberate breakages | With the connection forced to UTF-16, the wrappers test fails at the encoding assertion; without that assertion, at the first byte that comes back changed. |
+| `python3 tests/test_sqlite_serialize.py` | E5 (save, quit, load, join through `CvDatabaseManager` and `CvSQLCommand`) holds on the database as the connection creates it, with no `PRAGMA` in the schema file. The UTF-16 control still fails. Apart from the reworded lines, the new E8 line and timings, the output equals that of the run before the change. |
+| The wrappers, net-command and serialization tests with `SQLITE_TEST_SANITIZE=1`; the wrappers also with the schema fixture and injected authorizer faults | Clean under AddressSanitizer and UBSan. The path test always runs that way. |
+| MSVC 7.1 | Pending: the Buildkite build of this change. |
+| Windows itself: a profile folder beyond ASCII, and a running game | Not done. |
+
+### Still open for the connection
+
+- **A file from an older DLL stays UTF-16.** The encoding is fixed when the
+  first table is created, so opening such a file with the new call does not
+  change it. The game creates no files while `SQL_SCHEMA_VERSION` is 0. A
+  check of `PRAGMA encoding` could go into
+  `CvDatabaseManager::configureConnection` when persistence is enabled.
+- **The game name in the file name.** In multiplayer the file is called
+  `CvGameDatabase-MP_<game name>.sqlite`. What happens with characters that
+  Windows does not allow in a file name (`?`, `:`, `"` and others) was not
+  examined. This predates the import.
+- **The ASCII rule for command text** is unchanged; see
+  [Text and the database encoding](SQLiteNetMessage.md#text-and-the-database-encoding).
+<!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
+
 ## Rules for the save hook (next round)
 
-1. **UTF-8.** Open the per-game database as UTF-8, or issue
-   `PRAGMA encoding = "UTF-8"` before the first table (E8).
+1. **UTF-8.** Open the per-game database as UTF-8. Done on 2026-12-16:
+   `SQLiteConnection::open` uses `sqlite3_open_v2` (E8). The schema file
+   must not ask for another encoding, and an image from a save should be
+   checked for it (bytes 56 to 59 of the header hold 1 for UTF-8).
 2. **Page size before the transaction.** `PRAGMA page_size = 1024` (or 512)
    before `BEGIN IMMEDIATE`.
 3. **Loaded from the start.** After creating the schema, serialize and

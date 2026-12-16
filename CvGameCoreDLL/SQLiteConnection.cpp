@@ -16,13 +16,17 @@ bool SQLiteConnection::open()
 	{
 		return true;
 	}
-	if (sqlite3_open_v2(m_szFilename.GetCString(), &m_database) == SQLITE_OK)
+	/*	XANA: 12-16-2026 UTF-8 database connection (Claude)
+		m_szFilename is UTF-8, and a database created by this call stores its
+		text as UTF-8 (sqlite3_open16 made it UTF-16). The flags are those of
+		sqlite3_open: read and write, create the file if it is missing. */
+	if (sqlite3_open_v2(m_szFilename.GetCString(), &m_database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK)
 	{
 		return true;
 	}
 	else
 	{
-		// sqlite3_open16 can return a handle even on failure.
+		// sqlite3_open_v2 can return a handle even on failure.
 		if (m_database != NULL)
 			sqlite3_close(m_database);
 		m_database = NULL;

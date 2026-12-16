@@ -10,3 +10,8 @@ builds, and the artifact hashes.
 
 The library uses `SQLITE_THREADSAFE=0`. Production persistence is still
 disabled by [`SQL_SCHEMA_VERSION (0)`](CvGameCoreDLL/CvDatabaseSchema.h).
+
+`SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
+(`sqlite3_open_v2`). Windows paths stay UTF-16 until
+[`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns. See
+[UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).

@@ -108,7 +108,7 @@ documented, so the limits are deliberately small. The largest message is
 
 Text must be 7-bit ASCII for now; anything else is refused on the sender's
 side (`sendSQLCommand` returns false). See "Text and the database encoding"
-below for the reason and for two ways to lift the limit.
+below for the reason and for what is left to do before the limit can go.
 
 ## What the draft checks on receipt
 
@@ -159,26 +159,40 @@ started out different.
 ### Text and the database encoding
 
 This concerns every text bind of the wrappers, not only commands.
-`SQLiteConnection::open` uses `sqlite3_open16`, and a database created that
-way stores text as UTF-16. `SQLiteStatement` binds and reads text as UTF-8.
-SQLite converts between the two, and on the way in it replaces every byte
-sequence that is not valid UTF-8. The game's narrow strings are not UTF-8:
-an accented character is a single byte above 127. In the original
-3.7.5 test, the eight bytes `caf\xE9 \xFC x` come back as twelve different bytes,
-and two notes that differ only in such a byte come back identical. The
-result is the same on every machine, so it is not a desync, but it is not
-what was stored. Hence the ASCII rule for command text.
 
-Two ways to lift it, neither done here:
+<!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
+**Since December 16, 2026, `SQLiteConnection::open` uses `sqlite3_open_v2`,
+and a database that it creates stores text as UTF-8.** `SQLiteStatement`
+binds and reads text as UTF-8 as well, so SQLite stores the bytes it is
+given: each of the 255 non-NUL byte values comes back unchanged
+(`tests/test_sqlite_wrappers.py`, and E8 in
+[SQLiteSerialization.md](SQLiteSerialization.md#utf-8-connection-december-16-2026)).
 
-- Put `PRAGMA encoding = "UTF-8";` first in the schema, before the first
-  table. SQLite then stores the bytes it is given; the same eight bytes come
-  back unchanged. The encoding of a database is fixed when its first table
-  is created.
-- Or convert text to UTF-8 before binding and back after reading, and have
-  `CvSQLCommand::isValid` accept exactly the UTF-8 that SQLite keeps
-  (no overlong forms, no surrogates, not U+FFFE or U+FFFF, nothing above
-  U+10FFFF).
+Until then the connection used `sqlite3_open16`, and a database created that
+way stores text as UTF-16. SQLite then converts on the way in and replaces
+every byte sequence that is not valid UTF-8. The game's narrow strings are
+not UTF-8: an accented character is a single byte above 127. In the original
+3.7.5 test, the eight bytes `caf\xE9 \xFC x` came back as twelve different
+bytes, and two notes that differ only in such a byte came back identical.
+The result was the same on every machine, so it was not a desync, but it was
+not what was stored. Hence the ASCII rule for command text.
+
+What is left before the rule can go:
+
+- `CvSQLCommand::isValid` still refuses non-ASCII text, and
+  `tests/test_sqlite_net_command.py` asserts that it does. Both change
+  together.
+- The encoding of a database is fixed when its first table is created. A
+  file that an older DLL created stays UTF-16 when the new connection opens
+  it. The game creates no such files while `SQL_SCHEMA_VERSION` is 0.
+- The bytes are stored as they are, without a meaning. A text in the game's
+  ANSI code page is not valid UTF-8: a database browser will not show an
+  accented letter as that letter, and `length`, `upper` and `LIKE` do not
+  treat it as one. To store real
+  UTF-8, convert before binding and back after reading, and have `isValid`
+  accept exactly the UTF-8 that SQLite keeps (no overlong forms, no
+  surrogates, not U+FFFE or U+FFFF, nothing above U+10FFFF).
+<!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
 
 ### Detecting a divergence
 

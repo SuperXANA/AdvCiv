@@ -373,13 +373,34 @@ bool CvDatabaseManager::runBootstrapSchema(const CvString& szPath)
 	return false;
 }
 
+// XANA: 12-16-2026 UTF-8 database connection (Claude)
+/*	SQLite takes the name of the database file as UTF-8. Windows takes and
+	returns paths as UTF-16; its narrow functions use the ANSI code page, which
+	agrees with UTF-8 only for ASCII. getLocationForFile therefore puts the path
+	together as UTF-16 and converts it once, at the end. SQLite converts it back
+	with the reverse call before it opens the file.
+	Empty if the conversion fails. */
+static CvString toUTF8(CvWString const& szWide)
+{
+	CvString szUTF8;
+	int iSize = WideCharToMultiByte(CP_UTF8, 0, szWide.c_str(), -1, NULL, 0, NULL, NULL);
+	if (iSize > 1) // includes the terminating NUL
+	{
+		std::vector<char> aBuffer(static_cast<size_t>(iSize));
+		if (WideCharToMultiByte(CP_UTF8, 0, szWide.c_str(), -1, &aBuffer[0], iSize, NULL, NULL) == iSize)
+			szUTF8 = &aBuffer[0];
+	}
+	return szUTF8;
+}
+// XANA: 12-16-2026 UTF-8 database connection (Claude)
+
 CvString CvDatabaseManager::getLocationForFile()
 {
 	typedef HRESULT (__stdcall *FN_SHGetFolderPathW)(HWND, int, HANDLE, DWORD, wchar_t*);
 	HMODULE hShell = LoadLibraryA("shell32.dll");
-	if (!hShell) return CvWString(); // If we can't load "shell32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
+	if (!hShell) return CvString(); // If we can't load "shell32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
 	FN_SHGetFolderPathW pGetOSFilePath = reinterpret_cast<FN_SHGetFolderPathW>(GetProcAddress(hShell, "SHGetFolderPathW"));
-	CvString CvFilePath;
+	CvWString CvFilePath; // XANA: 12-16-2026 UTF-16 until the return (Claude)
 	if (pGetOSFilePath)
 	{
 		wchar_t szPath[MAX_PATH];
@@ -388,8 +409,8 @@ CvString CvDatabaseManager::getLocationForFile()
 		// SHGFP_TYPE_CURRENT ensures we get the current path even if redirected (e.g., OneDrive).
 		if (SUCCEEDED(pGetOSFilePath(NULL, /* CSIDL_PERSONAL: 0x0005 */ 0x0005, NULL, /* SHGFP_TYPE_CURRENT: 0 */ 0, szPath)) && szPath[0])
 		{
-			CvFilePath += (CvString(szPath) + "\\My Games\\");  // XANA (note): We'll put the game database inside the usual My Games folder to keep it nominally safe from modification or deletion
-			CvFilePath += (CvString(GC.getModName().getName()) + "\\"); // XANA (note): We'll use the mod folder's name for simplictiy's sake and to keep everything neat and tidy around here
+			CvFilePath += (CvWString(szPath) + L"\\My Games\\");  // XANA (note): We'll put the game database inside the usual My Games folder to keep it nominally safe from modification or deletion
+			CvFilePath += (CvWString(GC.getModName().getName()) + L"\\"); // XANA (note): We'll use the mod folder's name for simplictiy's sake and to keep everything neat and tidy around here
 		}
 	}
 	FreeLibrary(hShell);
@@ -399,7 +420,7 @@ CvString CvDatabaseManager::getLocationForFile()
 		{
 			typedef BOOL (WINAPI *PFN_CreateDirectoryW)(LPCWSTR, LPSECURITY_ATTRIBUTES);
 			HMODULE hKernel = LoadLibraryA("kernel32.dll");
-			if (!hKernel) return CvWString(); // If we can't load "kernel32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
+			if (!hKernel) return CvString(); // If we can't load "kernel32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
 			PFN_CreateDirectoryW pCreateOSDir = reinterpret_cast<PFN_CreateDirectoryW>(GetProcAddress(hKernel, "CreateDirectoryW"));
 			if (pCreateOSDir)
 			{
@@ -408,8 +429,8 @@ CvString CvDatabaseManager::getLocationForFile()
 				do
 				{
 					// Find the next slash (handle both \ and / just in case)
-					position = CvFilePath.find_first_of("\\/", position + 1);
-					std::string directory = CvFilePath.substr(0, position);
+					position = CvFilePath.find_first_of(L"\\/", position + 1);
+					std::wstring directory = CvFilePath.substr(0, position);
 					// Skip drive letters like "C:" to avoid access errors
 					if (directory.length() > 0 && directory[directory.length() - 1] != L':')
 					{
@@ -435,11 +456,11 @@ CvString CvDatabaseManager::getLocationForFile()
 			CvFilePath += L"CvGameDatabase"; // XANA (note): If the file somehow gets removed, that's fine for Civ4, it won't affect actual gameplay much since the game doesn't depend on SQL to function
 			if (GC.getGame().isGameMultiPlayer())
 			{
-				CvFilePath += ("-MP_" + GC.getGame().getName());
+				CvFilePath += (L"-MP_" + GC.getGame().getName());
 			}
 			CvFilePath += L".sqlite";
-			return CvFilePath;
+			return toUTF8(CvFilePath); // XANA: 12-16-2026 UTF-8 database connection (Claude)
 		}
 	}
-	return CvWString(); // If we reach this that means something has gone wrong with attempting sqlite database initialization, we shouldn't be trying to load any databases if we can't ensure the directory structure is okay to use
+	return CvString(); // If we reach this that means something has gone wrong with attempting sqlite database initialization, we shouldn't be trying to load any databases if we can't ensure the directory structure is okay to use
 }

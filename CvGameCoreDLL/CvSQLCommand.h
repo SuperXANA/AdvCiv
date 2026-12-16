@@ -55,11 +55,16 @@ enum SQLCommandTypes
 /*	Integers and text only. A floating point number can be transmitted
 	exactly, but computing one is where machines disagree; store such values
 	as integers (e.g. the percent or per-mille value that the game uses).
-	Text is limited to 7-bit ASCII for now. The database is opened with
-	sqlite3_open16 and is therefore UTF-16 inside, while SQLiteStatement
-	binds text as UTF-8: SQLite replaces every byte sequence that is not
-	valid UTF-8 (any accented Latin-1 character, for one) when it converts.
-	ASCII is the part that comes back as it went in. */
+	Text is limited to 7-bit ASCII for now. The rule dates from the time when
+	the database was opened with sqlite3_open16 and was therefore UTF-16
+	inside, while SQLiteStatement binds text as UTF-8: SQLite replaces every
+	byte sequence that is not valid UTF-8 (any accented Latin-1 character,
+	for one) when it converts, and ASCII is the part that comes back as it
+	went in.
+	XANA: 12-16-2026 (Claude) A database that SQLiteConnection creates is
+	UTF-8 now and returns every byte as it went in. The rule stays until
+	isValid and its tests are changed together; a file from before that date
+	is still UTF-16. */
 enum SQLParamTypes
 {
 	SQLPARAM_INT,
