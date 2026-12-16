@@ -278,8 +278,30 @@ at the point where SQLite takes over.
 | Two deliberate breakages | With the connection forced to UTF-16, the wrappers test fails at the encoding assertion; without that assertion, at the first byte that comes back changed. |
 | `python3 tests/test_sqlite_serialize.py` | E5 (save, quit, load, join through `CvDatabaseManager` and `CvSQLCommand`) holds on the database as the connection creates it, with no `PRAGMA` in the schema file. The UTF-16 control still fails. Apart from the reworded lines, the new E8 line and timings, the output equals that of the run before the change. |
 | The wrappers, net-command and serialization tests with `SQLITE_TEST_SANITIZE=1`; the wrappers also with the schema fixture and injected authorizer faults | Clean under AddressSanitizer and UBSan. The path test always runs that way. |
-| MSVC 7.1 | Pending: the Buildkite build of this change. |
+| MSVC 7.1: [Buildkite #36](#msvc-71-buildkite-36), Release and Debug | The connection and the path function compile and link with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. This says nothing about behaviour on Windows. |
 | Windows itself: a profile folder beyond ASCII, and a running game | Not done. |
+
+### MSVC 7.1: Buildkite #36
+
+[Buildkite #36](https://buildkite.com/xana/advciv/builds/36) · December 16,
+2026 · checkout `3861841`, feature `de51134` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/36#01a27dc1-f32a-4c3f-a963-1ee4ad012304) | `CIV4-BUILD-SYS2` | 00:04:23.26 | 0 | 0 | 7,262,208 | `91ec0898e5a5a03919c41ba353d2a4d54bbcac3bf17d62990460cf12878a188f` |
+| [Debug](https://buildkite.com/xana/advciv/builds/36#01a27dc1-f330-4ad0-90d8-6f12d51d1a5a) | `CIV4-BUILD-SYS` | 00:03:57.70 | 0 | 0 | 26,476,544 | `a84548fc211ad7a6f5124682396da0403183b844a4977cbe58281b57817d810c` |
+
+Both jobs verified `_MSC_VER == 1310`, compiled `CvDatabaseManager.cpp`,
+`SQLiteConnection.cpp` and `CvSQLCommand.cpp`, printed the
+`SQLite static check PASS` line, and uploaded empty warning, error and
+source-difference logs. The provenance check passed: the checked-out
+`CvGameCoreDLL` tree equals base plus feature
+(`77c8a1c0aa4aa0fc9c8816c788f61ef45d0c7055`). The eight image lines of E2
+again read `SAME-AS-HOST` in the Release log.
+
+The commit as imported (`2068b04`) was not sent to the builders. The host
+type check rejects it at eight places, among them the call of
+`sqlite3_open_v2` with two arguments.
 
 ### Still open for the connection
 
