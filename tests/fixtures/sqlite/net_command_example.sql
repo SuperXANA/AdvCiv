@@ -1,8 +1,11 @@
 -- XANA: 12-14-2026 Example tables for the SQL command net message draft (Claude)
--- Test fixture only. Nothing installs this file in the game: production keeps
--- SQL_SCHEMA_VERSION at 0 and has no Assets/SQL/CvGameDatabaseSchema.sql.
--- The statements of the command table in CvGameCoreDLL/CvSQLCommand.cpp and
--- the two readers in CvSQLStructs.cpp are written against these tables.
+-- Test fixture only. Nothing installs this file in the game.
+-- XANA: 12-16-2026 (Claude) The same two tables are in
+-- CvGameCoreDLL/CvGameDatabaseSchema.h under SQL_EXAMPLE_COMMANDS, which only
+-- the host tests define; tests/test_sqlite_net_command.py checks that the two
+-- agree. The example rows of the command table in CvSQLCommand.cpp and the
+-- two example readers in CvSQLStructs.cpp are written against them. The
+-- game's own rows use the tables Game and Participant.
 
 -- A note that a player has attached to a leader. One note per player and leader.
 CREATE TABLE LeaderNotes (

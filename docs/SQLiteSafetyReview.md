@@ -3,6 +3,15 @@
 > This document records the SQLite 3.7.5 work. For the NetMessage branch's
 > SQLite 3.55.0 build, see [Buildkite #33](SQLite-3.55.0-Buildkite-33.md)
 > and the [build guide](SQLiteBuildIntegration.md).
+>
+> XANA: 2026-12-16 (Claude). Since then, single-player games have a database
+> in memory and in the savegame, with a schema compiled into the DLL
+> ([SQLiteGameDatabase.md](SQLiteGameDatabase.md)). What this review says
+> about `SQL_SCHEMA_VERSION (0)`, the schema file
+> `Assets/SQL/CvGameDatabaseSchema.sql`, its bootstrap installer, and the
+> test switches `SQLITE_TEST_SCHEMA_FIXTURE` and
+> `SQLITE_TEST_AUTHORIZER_FAULTS` describes the code of that time; the switches
+> and the installer no longer exist.
 
 Reviewed branch: `AISurvivorStatTracking` at
 `f2575de4bb94f561d3e1f0df651489487e3742ae`.

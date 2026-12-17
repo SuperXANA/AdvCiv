@@ -11,7 +11,9 @@ namespace
 		spelled out. A row lists the named parameters in the order in which
 		callers add the values and in which they are written to a net message.
 
-		The three rows below are examples for the draft. They assume
+		XANA: 12-16-2026 (Claude) The first three rows are the game's own.
+		The three rows after them are examples, compiled only where
+		SQL_EXAMPLE_COMMANDS is defined (the host tests). They assume
 
 			CREATE TABLE LeaderNotes (
 				iPlayerID INTEGER NOT NULL,
@@ -25,10 +27,69 @@ namespace
 				iAggressorLeaderID INTEGER NOT NULL,
 				iTargetLeaderID INTEGER NOT NULL);
 
-		(tests/fixtures/sqlite/net_command_example.sql). No schema is installed
-		while SQL_SCHEMA_VERSION is 0, so execute() returns false for now. */
+		(tests/fixtures/sqlite/net_command_example.sql, and the same in
+		CvGameDatabaseSchema.h under SQL_EXAMPLE_COMMANDS). */
 	const SQLCommandInfo g_aSQLCommands[] =
 	{
+		// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+		/*	Tables Game and Participant (CvGameDatabaseSchema.h). None of
+			the three may arrive from the network: every machine reaches the
+			calling code by itself. */
+		// SQLCOMMAND_GAME_REGISTER
+		{
+			"GameRegister",
+			"INSERT INTO Game (iSingleton, szGameID, szRulesetKey, iStartTurn) "
+			"VALUES (1, :szGameID, :szRulesetKey, :iStartTurn);",
+			false,
+			3,
+			{
+				{ ":szGameID", SQLPARAM_TEXT },
+				{ ":szRulesetKey", SQLPARAM_TEXT },
+				{ ":iStartTurn", SQLPARAM_INT }
+			}
+		},
+		// SQLCOMMAND_PARTICIPANT_ADD
+		/*	Rows are never deleted, so the number of rows is the next ID:
+			0, 1, 2, ... in the order of joining, the same on every machine. */
+		{
+			"ParticipantAdd",
+			"INSERT INTO Participant (iParticipantID, iPlayerID, szLeaderKey, "
+			"szCivKey, bHumanAtJoin, iGeneration, iTurnJoined) "
+			"VALUES ((SELECT count(*) FROM Participant), :iPlayerID, :szLeaderKey, "
+			":szCivKey, :bHumanAtJoin, 0, :iTurnJoined);",
+			false,
+			5,
+			{
+				{ ":iPlayerID", SQLPARAM_INT },
+				{ ":szLeaderKey", SQLPARAM_TEXT },
+				{ ":szCivKey", SQLPARAM_TEXT },
+				{ ":bHumanAtJoin", SQLPARAM_INT },
+				{ ":iTurnJoined", SQLPARAM_INT }
+			}
+		},
+		// SQLCOMMAND_PARTICIPANT_SET_PARENT
+		/*	Both players are given as slots; the participant in a slot is the
+			one with the highest ID. Without a participant in the parent's
+			slot, iGeneration would become NULL and the statement fails. */
+		{
+			"ParticipantSetParent",
+			"UPDATE Participant SET "
+			"iParentParticipantID = (SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iParentPlayerID), "
+			"iGeneration = 1 + (SELECT iGeneration FROM Participant "
+			"WHERE iPlayerID = :iParentPlayerID ORDER BY iParticipantID DESC LIMIT 1) "
+			"WHERE iParticipantID = (SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iPlayerID);",
+			false,
+			2,
+			{
+				{ ":iPlayerID", SQLPARAM_INT },
+				{ ":iParentPlayerID", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+#ifdef SQL_EXAMPLE_COMMANDS
+		,
 		// SQLCOMMAND_LEADER_NOTE_SET
 		{
 			"LeaderNoteSet",
@@ -68,6 +129,7 @@ namespace
 				{ ":iTargetLeaderID", SQLPARAM_INT }
 			}
 		}
+#endif // SQL_EXAMPLE_COMMANDS
 	};
 	// A new enumerator without a table row (or vice versa) fails to compile
 	BOOST_STATIC_ASSERT(sizeof(g_aSQLCommands) / sizeof(g_aSQLCommands[0]) ==

@@ -2,9 +2,20 @@
 
 XANA: 2026-12-14. A code draft that shows how a SQLite write can be sent
 through `CvMessageData` / `CvMessageControl` so that every player's database
-receives the same write. Production persistence stays disabled
-(`SQL_SCHEMA_VERSION` is still 0), so in a game the new message travels and is
-executed, but nothing is written yet.
+receives the same write.
+
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+Update of 2026-12-16: single-player games now have a database, in memory and
+in the savegame ([SQLiteGameDatabase.md](SQLiteGameDatabase.md)). Its three
+commands are issued by the game itself and may not travel. The three example
+commands, their two tables and their Python entry points are compiled only
+where `SQL_EXAMPLE_COMMANDS` is defined, which the host tests do and the DLL
+does not. So in the DLL nothing sends a `CvNetSQLCommand` at present, and
+one that arrived anyway would be refused by `CvNetSQLCommand::Execute` with an
+assertion, since none of the DLL's commands is a network command. The message
+class and `sendSQLCommand` stay in place for a later round, and only
+`tests/test_sqlite_net_command.py` exercises the round trip.
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 
 ## The idea in one paragraph
 
@@ -12,7 +23,7 @@ No SQL text is sent, and no Base64. A write is described by a `CvSQLCommand`:
 an **opcode** (`SQLCommandTypes`) plus the **values** of its named parameters.
 The opcode is an index into a table in `CvSQLCommand.cpp`. A table row holds
 the statement-cache key, the SQL text and the list of named parameters. Every
-player runs the same DLL, hence the same table, so "opcode 0 with values
+player runs the same DLL, hence the same table, so "opcode N with values
 2, 47, 131, 'text'" is the same `INSERT` everywhere. On the receiving machine
 the opcode selects key and SQL, a `SQLiteStatement` is taken from the cache in
 `CvDatabaseManager` as usual, and the values are bound by name
@@ -51,8 +62,8 @@ build queue only in its `Execute`.
 | `GAMEMESSAGE_SQL_COMMAND` | `CvEnums.h` | Message type id, appended at the end of the enum as AdvCiv did for its own messages |
 | `CvNetSQLCommand` | `CvMessageData.h/.cpp` | The message: sender + command. `createMessage` knows the new id |
 | `sendSQLCommand` | `CvMessageControl.h/.cpp` | The only place that sends the message |
-| `SQLLeaderNoteData`, `SQLWarHistoryData` | `CvSQLStructs.h/.cpp` | Example structs: one sends, one writes directly |
-| `sendSQLLeaderNote`, `sendSQLLeaderNoteClear` | `CyMessageControl*` | Example entry points for Python screens |
+| `SQLLeaderNoteData`, `SQLWarHistoryData` | `CvSQLStructs.h/.cpp` | Example structs: one sends, one writes directly (host tests only, `SQL_EXAMPLE_COMMANDS`) |
+| `sendSQLLeaderNote`, `sendSQLLeaderNoteClear` | `CyMessageControl*` | Example entry points for Python screens (host tests only, `SQL_EXAMPLE_COMMANDS`) |
 | `getNumCommandsExecuted`, `getCommandDigest` | `CvDatabaseManager.h/.cpp` | Counter and running hash of the executed commands |
 
 ## The rule that keeps the databases identical
@@ -97,9 +108,14 @@ several rows needs an `ORDER BY`.
    compile.
 3. Add a function to a struct in `CvSQLStructs` that builds the command and
    either sends or executes it (see the rule above).
-4. Add the tables to `tests/fixtures/sqlite/net_command_example.sql` and run
-   `python3 tests/test_sqlite_net_command.py`. The test prepares every row
-   of the table against the fixture and compares the parameter names.
+4. Add the tables to
+   [`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h), with
+   a new `SQL_SCHEMA_VERSION`, and run `python3 tests/test_sqlite_savegame.py`.
+   The test prepares every row of the command table against the schema of
+   the DLL and compares the parameter names. (For the example commands, the
+   tables are in the same header under `SQL_EXAMPLE_COMMANDS` and in
+   `tests/fixtures/sqlite/net_command_example.sql`;
+   `tests/test_sqlite_net_command.py` checks that the two agree.)
 
 Values are integers and text. Text is limited to 127 bytes per value and 255
 per command (`MAX_SQLCOMMAND_*`); the size of the EXE's message buffer is not
@@ -116,8 +132,9 @@ Data from another machine is not trusted. `CvSQLCommand::read` bounds every
 count and length before using it. `CvNetSQLCommand::Execute` then runs the
 command only if the opcode exists, the number and types of the values are
 those of the table row, every text is ASCII and within the size limits, and
-the row is marked as a network command. `SQLCOMMAND_WAR_DECLARED` is not, so a modified
-client cannot make the other machines record wars. Because only opcodes
+the row is marked as a network command. `SQLCOMMAND_WAR_DECLARED` (an example
+of the host tests) is not, and neither is any of the game's own commands, so a
+modified client cannot make the other machines record wars or participants. Because only opcodes
 travel, a client cannot make the others run SQL of its own choosing
 (`ATTACH`, `DROP`, a `PRAGMA`). The player id in the message is stated by the
 sender, as in every Civ4 message; it is range-checked but not proof of who
@@ -125,36 +142,29 @@ sent it.
 
 ## What this does not solve
 
-These are the reasons why production stays disabled. The message keeps the
-*writes of a session* identical. It cannot make databases identical that
-started out different.
+The message keeps the *writes of a session* identical. It cannot make
+databases identical that started out different.
 
-- **Each machine has its own file with its own past.**
-  `CvDatabaseManager::getLocationForFile` opens
-  `My Games\<mod>\CvGameDatabase[-MP_<game name>].sqlite` on each machine,
-  and the file outlives the game. Rows from earlier games differ between
-  players. Anything the game reads must come from tables that are known to be
-  equal on all machines: emptied at game start, or filled from one authority
-  (for example the host sending its rows as commands).
-- **The database is not in the savegame.** Reloading an older save leaves
-  later rows in the file. A player who joins a running game, and the next
-  player in a PBEM game, get the game from a savegame and none of the rows.
-- **Save integration remains open.** The bundled SQLite 3.55.0 supports
-  `sqlite3_serialize` and `sqlite3_deserialize`. The native checker exercises
-  both functions in memory. The draft still sends individual commands and
-  does not include a database image in the savegame.
-  <!-- XANA: 12-15-2026 Pointer to the serialization experiments (Claude) -->
-  What an image in the savegame would take, and which 3.55.0 commands suit
-  the command table, is measured in
-  [SQLiteSerialization.md](SQLiteSerialization.md).
-  <!-- XANA: 12-15-2026 Pointer to the serialization experiments (Claude) -->
-- **A machine can be without a database.** `DB.isValid()` is local. If
-  opening the file fails on one machine, that machine executes nothing.
-- **Two game instances on one PC share the file.** Testing multiplayer with
-  two instances and the same game name makes both processes write every row
-  into the same database.
-- **Game identity and authority are undecided.** See "Multiplayer and
-  migration gates" in `docs/SQLitePersistencePrototype.md`.
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+Three of the points that stood here are settled for single player by
+[SQLiteGameDatabase.md](SQLiteGameDatabase.md): every game starts with an
+empty database in memory instead of a file with a past, the database is in
+the savegame, and two game instances on one PC no longer share a file.
+What remains before network games can have a database:
+
+- **Delivery in a real game.** That the EXE hands a `CvNetSQLCommand` to all
+  machines, in the same order, and how large it may be, is untested.
+- **Game identity.** The game ID is made on the local machine today. In a
+  network game the host has to make it and send it.
+- **History from earlier games.** Rows from the cross-save file differ
+  between players. They have to come from one authority: the host sends its
+  rows as commands at the start of the game.
+- **A machine can be without a database.** `DB.isValid()` is local. A
+  machine whose image was refused when loading executes nothing.
+- **Joining players.** Whether a player who joins a running game receives
+  the game through `CvGame::write` and `CvGame::read`, and with it the
+  image, has not been observed.
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 
 ### Text and the database encoding
 
@@ -184,7 +194,8 @@ What is left before the rule can go:
   together.
 - The encoding of a database is fixed when its first table is created. A
   file that an older DLL created stays UTF-16 when the new connection opens
-  it. The game creates no such files while `SQL_SCHEMA_VERSION` is 0.
+  it. Since the second update of 2026-12-16 the game opens no file at all,
+  and refuses an image whose header does not say UTF-8.
 - The bytes are stored as they are, without a meaning. A text in the game's
   ANSI code page is not valid UTF-8: a database browser will not show an
   accented letter as that letter, and `length`, `upper` and `LIKE` do not
@@ -209,6 +220,13 @@ iValue += static_cast<int>(DB.getCommandDigest());
 but the two numbers must be written to and read from the savegame first.
 Otherwise a player who joins mid-game starts at zero while the others do not,
 and the game reports out-of-sync for as long as it runs.
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+Since 2026-12-16 `CvDatabaseManager::saveImage` writes them beside the image,
+and `loadImage` puts them back. That happens only together with an image,
+which only single-player games have: the section of a network game carries
+none, so the sentence above about joining players still applies until network
+games save an image (Round 3 of [SQLiteGameDatabase.md](SQLiteGameDatabase.md)).
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 
 ## Message delivery: what is known and from where
 
@@ -238,8 +256,8 @@ The separate Linux tests passed with the 87-file SQLite build. Run
 [`python3 tests/test_sqlite_net_command.py`](../tests/test_sqlite_net_command.py)
 from the repository root to exercise the message round trip with a stand-in for
 the Civ4 executable. The [persistence tests](../tests/test_sqlite_persistence.py)
-use a fixture. Production `SQL_SCHEMA_VERSION` remains zero. Loading the DLL
-in Civ4 and checking actual delivery between two game clients remain open.
+use a fixture. Loading the DLL in Civ4 and checking actual delivery between
+two game clients remain open.
 
 ### Historical SQLite 3.7.5 draft results
 

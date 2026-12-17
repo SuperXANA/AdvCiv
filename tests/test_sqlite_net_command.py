@@ -73,8 +73,21 @@ class scaled { int i; public:
 // (The extra enumerators give the stub enums the full range of int.)
 enum PlayerTypes { NO_PLAYER=-1, TEST_PLAYER_MIN=INT_MIN, TEST_PLAYER_MAX=INT_MAX };
 enum LeaderHeadTypes { NO_LEADER=-1, TEST_LEADER_MIN=INT_MIN, TEST_LEADER_MAX=INT_MAX };
+// XANA: 12-16-2026 What CvGame::registerInDatabase needs (Claude); used by tests/test_sqlite_savegame.py
+enum CivilizationTypes { NO_CIVILIZATION=-1, TEST_CIVILIZATION_MIN=INT_MIN, TEST_CIVILIZATION_MAX=INT_MAX };
+typedef unsigned int uint;
+struct TestInfo { const char* m_szType; const char* getType()const{return m_szType;} };
+struct FILETIME { unsigned long dwLowDateTime; unsigned long dwHighDateTime; };
+void GetSystemTimeAsFileTime(FILETIME* pTime);
+// XANA: 12-16-2026 What CvGame::registerInDatabase needs (Claude)
 enum GameMessageTypes { GAMEMESSAGE_PING, GAMEMESSAGE_SQL_COMMAND };
 enum { MAX_PLAYERS=19 };
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+typedef unsigned char byte;
+// One thread in these tests, unless a test says otherwise
+extern unsigned long g_ulTestThread;
+inline unsigned long GetCurrentThreadId() { return g_ulTestThread; }
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 // The few stream functions that the draft uses, over a byte string. A read
 // past the end is counted and leaves the destination as it was, so that the
 // tests see what the production code makes of a message that is too short.
@@ -87,6 +100,12 @@ class FDataStreamBase { std::string m_s; size_t m_pos; public:
  void Write(int n,const char* p) { m_s.append(p,static_cast<size_t>(n)); }
  void Read(int n,char* p) { for(int i=0;i<n;i++) { if(m_pos<m_s.size()) p[i]=m_s[m_pos++]; else m_iOverruns++; } }
  void Read(int* v) { Read(static_cast<int>(sizeof(int)),reinterpret_cast<char*>(v)); }
+ // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+ void Write(unsigned int v) { m_s.append(reinterpret_cast<const char*>(&v),sizeof(v)); }
+ void Write(int n,const byte* p) { m_s.append(reinterpret_cast<const char*>(p),static_cast<size_t>(n)); }
+ void Read(int n,byte* p) { Read(n,reinterpret_cast<char*>(p)); }
+ void Read(unsigned int* v) { Read(static_cast<int>(sizeof(int)),reinterpret_cast<char*>(v)); }
+ // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 };
 class CvDatabaseManager; extern CvDatabaseManager g_database;
 #define DB g_database
@@ -94,17 +113,43 @@ class CvDatabaseManager; extern CvDatabaseManager g_database;
 #define PROFILE_FUNC() ((void)0)
 #include "CvDatabaseSchema.h"
 class CvGame; class CvMessageData;
-struct TestMod { CvString getFullPath()const{return ".";} };
-struct TestGlobals { TestMod getModName()const{return TestMod();} CvGame& getGame()const; }; extern TestGlobals GC;
-struct FakeDLL { void sendMessageData(CvMessageData* pData); }; extern FakeDLL* gDLL;
+struct TestMod { CvString getFullPath()const{return ".";} const char* getName()const{return "Test Mod";} };
+// XANA: 12-16-2026 The game type that CvDatabaseManager asks for (Claude)
+enum GameType { GAME_NONE=-1, GAME_SP_NEW, GAME_SP_SCENARIO, GAME_SP_LOAD, GAME_MP_NEW, GAME_MP_SCENARIO, GAME_MP_LOAD,
+ GAME_HOTSEAT_NEW, GAME_HOTSEAT_SCENARIO, GAME_HOTSEAT_LOAD, GAME_PBEM_NEW, GAME_PBEM_SCENARIO, GAME_PBEM_LOAD, GAME_REPLAY, NUM_GAMETYPES };
+struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;} };
+struct TestGlobals { TestMod getModName()const{return TestMod();} CvGame& getGame()const;
+ TestInitCore& getInitCore()const { static TestInitCore kInitCore; return kInitCore; }
+ TestInfo getInfo(LeaderHeadTypes eLeader)const; TestInfo getInfo(CivilizationTypes eCiv)const; }; extern TestGlobals GC;
+struct FakeDLL { void sendMessageData(CvMessageData* pData);
+ // XANA: 12-16-2026 The lines that CvDatabaseManager writes to sqlite.log (Claude)
+ std::vector<std::string> m_log;
+ void logMsg(const char* file,const char* line,bool=false,bool=true) { m_log.push_back(std::string(file)+": "+line); } };
+extern FakeDLL* gDLL;
 #include "CvSQLStructs.h" // part of the production precompiled header
 #endif
 '''
 GAME_H=r'''
 #ifndef TEST_GAME_H
 #define TEST_GAME_H
-class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1) {}
- PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;} };
+// XANA: 12-16-2026 (Claude) Players, and the iterator over those alive, for the
+// two CvGame functions that tests/test_sqlite_savegame.py takes from CvGame.cpp.
+class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; CivilizationTypes m_eCiv; bool m_bAlive,m_bHuman,m_bHumanDisabled,m_bMajor;
+ CvPlayer(int id,int leader,int civ,bool alive,bool human,bool disabled,bool major=true):m_eID(static_cast<PlayerTypes>(id)),m_eLeader(static_cast<LeaderHeadTypes>(leader)),
+  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major) {}
+ PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
+ bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} };
+extern std::vector<CvPlayer> g_testPlayers;
+// MAJOR_CIV: alive, not the barbarians, not a minor civ (AgentPredicates.h)
+enum TestAgentStatus { MAJOR_CIV };
+template<TestAgentStatus eStatus> class PlayerIter { size_t m_i; void skip() { while(m_i<g_testPlayers.size()&&!(g_testPlayers[m_i].m_bAlive&&g_testPlayers[m_i].m_bMajor)) m_i++; } public:
+ PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];} };
+class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22) {}
+ PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;}
+ // XANA: 12-16-2026 (Claude) Declared as in CvGame.h; the bodies come from CvGame.cpp
+ int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
+ int getStartTurn()const{return m_iStartTurn;} std::pair<uint,uint> getInitialRandSeed()const{return std::make_pair(m_uiMapSeed,m_uiSyncSeed);}
+ void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer); };
 #endif
 '''
 CONTROL_H=r'''
@@ -146,7 +191,7 @@ TEST=r'''
 #include <cassert>
 #include <iostream>
 #include <set>
-CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
+CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:"); unsigned long g_ulTestThread=1;
 int g_iFailedAsserts=0; CvGame g_game; CvGame& TestGlobals::getGame()const{return g_game;}
 CvMessageControl& CvMessageControl::getInstance() { static CvMessageControl c; return c; }
 CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { return eType==GAMEMESSAGE_SQL_COMMAND ? new CvNetSQLCommand() : NULL; }
@@ -380,13 +425,16 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h']: shutil.copy(DLL/n,d)
- header=d/'CvDatabaseSchema.h';header.write_text(header.read_text().replace('SQL_SCHEMA_VERSION (0)','SQL_SCHEMA_VERSION (1)'))
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  # As in test_sqlite_wrappers.py: only the Windows path discovery is replaced.
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
- # The schema that CvDatabaseManager::init installs in the scratch directory.
- shutil.copy(ROOT/'tests/fixtures/sqlite/net_command_example.sql',d/'.\\Assets\\SQL\\CvGameDatabaseSchema.sql')
+ # XANA: 12-16-2026 (Claude) The schema is compiled in. SQL_EXAMPLE_COMMANDS adds the
+ # example commands and their two tables, which must be those of the fixture.
+ fixture=re.sub(r'--[^\n]*','',(ROOT/'tests/fixtures/sqlite/net_command_example.sql').read_text())
+ compiled=''.join(re.findall(r'"((?:[^"\\]|\\.)*)"',(DLL/'CvGameDatabaseSchema.h').read_text().split('#ifdef SQL_EXAMPLE_COMMANDS',1)[1].split('#endif',1)[0]))
+ squeeze=lambda t: re.sub(r'\s+','',t)
+ assert squeeze(fixture.split('PRAGMA user_version')[0])==squeeze(compiled),'the example tables in CvGameDatabaseSchema.h differ from the fixture'
  # The message class and the sender, exactly as they are in the DLL sources.
  data_h=(DLL/'CvMessageData.h').read_text();data_cpp=(DLL/'CvMessageData.cpp').read_text();control_cpp=(DLL/'CvMessageControl.cpp').read_text()
  assert 'case GAMEMESSAGE_SQL_COMMAND:\n\t\treturn new CvNetSQLCommand();' in data_cpp
@@ -408,6 +456,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
    subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=0','-DSQLITE_ENABLE_DESERIALIZE','-DSQLITE_OMIT_LOAD_EXTENSION',
                    '-DSQLITE_DISABLE_INTRINSIC=1','-DSQLITE_HAVE_C99_MATH_FUNCS=0','-I',str(DLL/'sqlite'),'-c',str(DLL/'sqlite'/(name+'.c')),'-o',str(obj)],check=True)
   lib=str(d/'libsqlite3_3550.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
- cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'net_message.cpp'),str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
- if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
+ cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-DSQL_EXAMPLE_COMMANDS','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'net_message.cpp'),str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
+ # XANA: 12-16-2026 (Claude) Any report of UBSan ends the run
+ if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-sanitize-recover=undefined','-fno-omit-frame-pointer']
  subprocess.run(cmd,check=True);subprocess.run([str(d/'test')],check=True,cwd=d)

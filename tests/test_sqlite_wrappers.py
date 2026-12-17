@@ -3,6 +3,10 @@
 Builds the bundled 3.55.0 engine by default; SQLITE_TEST_LIBRARY can override
 the link library. This is not a Civ4 DLL/in-game test. The generated
 manager replaces only its Windows path-discovery function with a test path.
+
+XANA: 12-16-2026 (Claude) The manager now creates its database in memory from
+the schema in CvGameDatabaseSchema.h. The tests of the schema file, of its
+bootstrap installer and of the authorizer that guarded it went with that code.
 """
 import os, pathlib, shutil, subprocess, tempfile, re
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -38,13 +42,38 @@ class scaled { int i; public:
  static scaled fromDouble(double d) { scaled r;r.i=static_cast<int>(std::floor(d*2048+0.5));return r; }
  double getDouble()const{return i/2048.0;}
 };
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+#include <cassert>
+#define FAssert(expr) assert(expr)
+#define FAssertMsg(expr,msg) assert(expr)
+#define FErrorMsg(msg) assert(!msg)
+typedef unsigned char byte;
+inline unsigned long GetCurrentThreadId() { return 1; }
+// The stream functions that CvDatabaseManager::saveImage and loadImage use
+class FDataStreamBase { std::string m_s; size_t m_pos; public:
+ FDataStreamBase():m_pos(0) {}
+ void Write(int v) { m_s.append(reinterpret_cast<const char*>(&v),sizeof(v)); }
+ void Write(unsigned int v) { m_s.append(reinterpret_cast<const char*>(&v),sizeof(v)); }
+ void Write(int n,const byte* p) { m_s.append(reinterpret_cast<const char*>(p),static_cast<size_t>(n)); }
+ void Read(int n,byte* p) { for(int i=0;i<n;i++) { assert(m_pos<m_s.size());p[i]=static_cast<byte>(m_s[m_pos++]); } }
+ void Read(int* v) { Read(static_cast<int>(sizeof(int)),reinterpret_cast<byte*>(v)); }
+ void Read(unsigned int* v) { Read(static_cast<int>(sizeof(int)),reinterpret_cast<byte*>(v)); }
+};
+// The game type that the manager asks for, and the log that it writes
+enum GameType { GAME_NONE=-1, GAME_SP_NEW, GAME_SP_SCENARIO, GAME_SP_LOAD, GAME_MP_NEW, GAME_MP_SCENARIO, GAME_MP_LOAD,
+ GAME_HOTSEAT_NEW, GAME_HOTSEAT_SCENARIO, GAME_HOTSEAT_LOAD, GAME_PBEM_NEW, GAME_PBEM_SCENARIO, GAME_PBEM_LOAD, GAME_REPLAY, NUM_GAMETYPES };
+struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;} };
+struct TestDLL { std::vector<std::string> m_log;
+ void logMsg(const char* file,const char* line,bool=false,bool=true) { m_log.push_back(std::string(file)+": "+line); } };
+extern TestDLL* gDLL;
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 class CvDatabaseManager; extern CvDatabaseManager g_database;
 #define DB g_database
 #define SAFE_DELETE(x) do { delete (x); (x)=NULL; } while(0)
 #define PROFILE_FUNC() ((void)0)
 #include "CvDatabaseSchema.h"
 struct TestMod { CvString getFullPath()const{return ".";} };
-struct TestGlobals { TestMod getModName()const{return TestMod();} }; extern TestGlobals GC;
+struct TestGlobals { TestMod getModName()const{return TestMod();} TestInitCore& getInitCore()const; }; extern TestGlobals GC;
 #endif
 '''
 TEST=r'''
@@ -61,122 +90,64 @@ TEST=r'''
 #include <cassert>
 #include <iostream>
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
+static TestInitCore g_initCore; TestInitCore& TestGlobals::getInitCore()const { return g_initCore; }
+static TestDLL g_dll; TestDLL* gDLL=&g_dll;
 static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"); assert(s.exec());return s.getInt("n"); }
-#ifdef SQLITE_TEST_AUTHORIZER_FAULTS
-// The 3.55.0 implementation returns OK on a valid connection. Inject failure
-// at each call site to exercise cleanup paths without changing vendor code.
-typedef int (*TestAuthorizer)(void*,int,const char*,const char*,const char*,const char*);
-static int authorizerFault=0;
-extern "C" int __real_sqlite3_set_authorizer(sqlite3*,TestAuthorizer,void*);
-extern "C" int __wrap_sqlite3_set_authorizer(sqlite3* db,TestAuthorizer callback,void* context)
-{
- if (authorizerFault == (callback != NULL ? 1 : 2))
- { authorizerFault=0; return SQLITE_ERROR; }
- return __real_sqlite3_set_authorizer(db,callback,context);
-}
-#endif
 int main() {
- // Missing schema/version zero remains disabled, and init failure is retryable.
- assert(!DB.init());assert(!DB.isValid());assert(DB.m_sqlite==NULL);assert(!DB.init());
-#if SQL_SCHEMA_VERSION > 0
- sqlite3* disk=NULL;assert(sqlite3_open("newer.db",&disk)==SQLITE_OK);
- assert(sqlite3_exec(disk,"CREATE TABLE sentinel(v); INSERT INTO sentinel VALUES(73); PRAGMA user_version=2",NULL,NULL,NULL)==SQLITE_OK);sqlite3_close(disk);
- testDatabasePath="newer.db";assert(!DB.init());assert(DB.m_sqlite==NULL);
- assert(sqlite3_open("newer.db",&disk)==SQLITE_OK);sqlite3_stmt* saved=NULL;
- assert(sqlite3_prepare_v2(disk,"SELECT v FROM sentinel",-1,&saved,NULL)==SQLITE_OK);assert(sqlite3_step(saved)==SQLITE_ROW);assert(sqlite3_column_int(saved,0)==73);sqlite3_finalize(saved);
- assert(sqlite3_prepare_v2(disk,"PRAGMA user_version",-1,&saved,NULL)==SQLITE_OK);assert(sqlite3_step(saved)==SQLITE_ROW);assert(sqlite3_column_int(saved,0)==2);sqlite3_finalize(saved);sqlite3_close(disk);testDatabasePath=":memory:";
- // XANA: 12-06-2026 Reject NUL-containing schema files before bootstrap.
- const char* schemaFile=".\\Assets\\SQL\\CvGameDatabaseSchema.sql";
- const char* nulSuffixes[]={" CREATE TABLE intended(v);", " THIS IS INVALID;", ""};
- testDatabasePath="nul-schema.db";
- for (int i=0;i<3;i++) {
-  { std::ofstream script(schemaFile,std::ios::binary);
-    script<<"CREATE TABLE partial(v); PRAGMA user_version=1;";
-    script.put('\0');
-    script<<nulSuffixes[i]; }
-  assert(!DB.init());assert(!DB.isValid());assert(DB.m_sqlite==NULL);
-  assert(sqlite3_open("nul-schema.db",&disk)==SQLITE_OK);
-  assert(sqlite3_prepare_v2(disk,"SELECT * FROM partial",-1,&saved,NULL)!=SQLITE_OK);assert(saved==NULL);
-  assert(sqlite3_prepare_v2(disk,"PRAGMA user_version",-1,&saved,NULL)==SQLITE_OK);
-  assert(sqlite3_step(saved)==SQLITE_ROW);assert(sqlite3_column_int(saved,0)==0);
-  sqlite3_finalize(saved);sqlite3_close(disk);
- }
- { std::ofstream script(schemaFile,std::ios::binary);
-   script<<"CREATE TABLE intended(v); INSERT INTO intended VALUES(73); PRAGMA user_version=1;"; }
- assert(DB.init());assert(DB.isValid());
- { SQLiteStatement complete("after-nul-schema","SELECT v FROM intended");
-   assert(complete.exec());assert(complete.getInt(0)==73); }
- assert(DB.uninit());
- assert(std::remove(schemaFile)==0);testDatabasePath=":memory:";
- // XANA: END verification for NUL-containing schema files.
- // XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
- {
-  std::ofstream script("stale-bootstrap.sql");
-  script<<"DELETE FROM sentinel; INSERT INTO sentinel VALUES(0); PRAGMA user_version=1;";
- }
- for (int installedVersion=1; installedVersion<=2; ++installedVersion) {
-  const char* path = installedVersion==1 ? "ready-bootstrap.db" : "newer-bootstrap.db";
-  DB.m_sqlite=new SQLiteConnection(CvString(path));
-  assert(DB.m_sqlite->open());
-  assert(DB.configureConnection());
-  int observedVersion=-1;
-  assert(!DB.testSchemaVersion(observedVersion) && observedVersion==0);
-
-  // Another process initializes this file after the initial version probe.
-  assert(sqlite3_open(path,&disk)==SQLITE_OK);
-  std::ostringstream schema;
-  schema<<"BEGIN IMMEDIATE; CREATE TABLE sentinel(v); INSERT INTO sentinel VALUES(73); "
-        <<"PRAGMA user_version="<<installedVersion<<"; COMMIT;";
-  assert(sqlite3_exec(disk,schema.str().c_str(),NULL,NULL,NULL)==SQLITE_OK);
-  assert(sqlite3_close(disk)==SQLITE_OK);
-
-  const bool supported=installedVersion==1;
-  assert(DB.runBootstrapSchema("stale-bootstrap.sql")==supported);
-  assert(DB.testSchemaVersion(observedVersion)==supported && observedVersion==installedVersion);
-  assert(DB.m_sqlite->prepare(saved,"SELECT v FROM sentinel"));
-  assert(sqlite3_step(saved)==SQLITE_ROW && sqlite3_column_int(saved,0)==73);
-  sqlite3_finalize(saved);
-  assert(DB.m_sqlite->exec("BEGIN IMMEDIATE; ROLLBACK;"));
-  assert(DB.uninit());
- }
- // XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
-#endif
+ // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+ // A new game gets a database in memory with the schema that is compiled in.
+ assert(SQL_SCHEMA_VERSION==1);
+ assert(DB.init());assert(DB.isValid());assert(DB.init());
+ { SQLiteStatement s("version","PRAGMA user_version");assert(s.exec());assert(s.getInt(0)==SQL_SCHEMA_VERSION); }
+ { SQLiteStatement s("page","PRAGMA page_size");assert(s.exec());assert(s.getInt(0)==1024); }
+ { SQLiteStatement s("encoding","PRAGMA encoding");assert(s.exec());assert(s.getText(0)=="UTF-8"); }
+ { SQLiteStatement s("keys","PRAGMA foreign_keys");assert(s.exec());assert(s.getInt(0)==1); }
+ { SQLiteStatement s("objects","SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_schema ORDER BY name)");
+   assert(s.exec());assert(s.getText(0)=="Game,Participant,ParticipantSlot"); }
+ // It is of the kind that sqlite3_deserialize produces: one buffer, handed out
+ // without a copy. The buffer passes for a file of whole pages.
+ { sqlite3_int64 n=0;unsigned char* image=sqlite3_serialize(DB.m_sqlite->m_database,"main",&n,SQLITE_SERIALIZE_NOCOPY);
+   assert(image!=NULL);assert(n>=3*1024&&n%1024==0);assert(std::memcmp(image,"SQLite format 3",16)==0); }
+ // The size limit is in place (a negative value only asks for it).
+ { sqlite3_int64 limit=-1;assert(sqlite3_file_control(DB.m_sqlite->m_database,"main",SQLITE_FCNTL_SIZE_LIMIT,&limit)==SQLITE_OK);
+   assert(limit==16*1024*1024); }
+ // STRICT tables: a text is not accepted for an INTEGER column; one game row only.
+ assert(!DB.exec("INSERT INTO Game VALUES (1, '0123456789abcdef', 'mod', 'zero')"));
+ assert(!DB.exec("INSERT INTO Game VALUES (1, '0123456789abcde', 'mod', 0)"));                 // the ID has 16 digits
+ assert(!DB.exec("INSERT INTO Game VALUES (1, '0123456789abcdef', '', 0)"));
+ assert(DB.exec("INSERT INTO Game VALUES (1, '0123456789abcdef', 'mod', 0)"));
+ assert(!DB.exec("INSERT INTO Game VALUES (2, 'fedcba9876543210', 'mod', 0)"));
+ assert(!DB.exec("INSERT INTO Participant VALUES (0, 0, 'LEADER_A', 'CIVILIZATION_A', 2, NULL, 0, 0)"));   // bHumanAtJoin is 0 or 1
+ assert(!DB.exec("INSERT INTO Participant VALUES (0, -1, 'LEADER_A', 'CIVILIZATION_A', 1, NULL, 0, 0)"));  // no such slot
+ assert(!DB.exec("INSERT INTO Participant VALUES (0, 0, 'LEADER_A', 'CIVILIZATION_A', 1, 7, 1, 0)"));      // no such parent
+ assert(DB.exec("INSERT INTO Participant VALUES (0, 0, 'LEADER_A', 'CIVILIZATION_A', 1, NULL, 0, 0)"));
+ assert(DB.exec("INSERT INTO Participant VALUES (1, 3, 'LEADER_B', 'CIVILIZATION_B', 0, 0, 1, 40)"));
+ // The next game starts empty.
+ assert(DB.reset());assert(DB.isValid());
+ { SQLiteStatement s("rows","SELECT (SELECT count(*) FROM Game) + (SELECT count(*) FROM Participant)");assert(s.exec());assert(s.getInt(0)==0); }
+ // A database in the three single-player game types only: not in the opening
+ // menu, a network, hotseat or PBEM game, or a replay.
+ for(int type=GAME_NONE;type<NUM_GAMETYPES;type++)
+ { g_initCore.m_eType=static_cast<GameType>(type);
+   bool const single=(type==GAME_SP_NEW||type==GAME_SP_SCENARIO||type==GAME_SP_LOAD);
+   assert(DB.reset()==single);assert(DB.isValid()==single);assert((DB.m_sqlite!=NULL)==single);assert(DB.init()==single);
+   { SQLiteStatement s("mode","SELECT 1");assert(s.isPrepared()==single); } }
+ // A game that turns out not to be single player (the EXE says so only after
+ // a savegame has been read): the database is there, and out of use.
+ g_initCore.m_eType=GAME_SP_LOAD;assert(DB.reset());assert(DB.isValid());
+ g_initCore.m_eType=GAME_MP_LOAD;assert(!DB.isValid());assert(!DB.exec("SELECT 1"));
+ { SQLiteStatement s("mode","SELECT 1");assert(!s.isPrepared()); }
+ g_initCore.m_eType=GAME_SP_NEW;assert(DB.isValid());
+ // One log line per new database.
+ assert(g_dll.m_log.size()==2+3+1);assert(g_dll.m_log[0].find("sqlite.log: new database: thread 1 (database opened by 1), game type 0,")==0);
+ assert(g_dll.m_log[0].find("rows Game|Participant 0|0")!=std::string::npos);
+ assert(DB.uninit());assert(DB.m_sqlite==NULL);
+ // XANA: 12-16-2026 Per-game database in the savegame (Claude)
  // Tests below explicitly provide a ready in-memory DB; no game schema is invented.
  DB.m_sqlite=new SQLiteConnection(CvString(":memory:"));assert(DB.m_sqlite->open());
  assert(DB.configureConnection());
- // Bootstrap runs while public gameplay access remains disabled.
+ // Public access stays off until the manager says that the database is ready.
  assert(!DB.isValid());
- { std::ofstream script("bad.sql");script<<"CREATE TABLE partial(v); THIS IS INVALID;"; }
- // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
- assert(!DB.runBootstrapSchema("bad.sql"));
- // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
- sqlite3_stmt* probe=NULL;assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
- // Manager rollback must still work after denial, including transaction aliases
- // and savepoints, and a rejected version marker must not become visible.
- const char* atomicityCases[]={
-  "CREATE TABLE partial(v); INSERT INTO partial VALUES(73); PRAGMA user_version=1; END TRANSACTION; THIS IS INVALID;",
-  "CREATE TABLE partial(v); PRAGMA user_version=1; sAvEpOiNt imported_schema; RELEASE imported_schema;"
- };
- for (int i=0;i<2;i++) {
-  { std::ofstream script("self_owned.sql");script<<atomicityCases[i]; }
-  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
-  assert(!DB.runBootstrapSchema("self_owned.sql"));
-  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
-  assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
-  int untouchedVersion=-1;assert(!DB.testSchemaVersion(untouchedVersion));assert(untouchedVersion==0);
-  assert(DB.m_sqlite->exec("BEGIN; ROLLBACK;"));
- }
-#if SQL_SCHEMA_VERSION > 0
- { std::ofstream script("schema.sql");script<<"CREATE TABLE fixture(v); CREATE TABLE fixture_log(v); "
-  "CREATE TRIGGER fixture_copy AFTER INSERT ON fixture BEGIN INSERT INTO fixture_log VALUES(NEW.v); END; "
-  "INSERT INTO fixture VALUES(73); PRAGMA user_version=1;"; }
- // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
- assert(DB.runBootstrapSchema("schema.sql"));int version=-1;assert(DB.testSchemaVersion(version));assert(version==1);
- // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
- assert(DB.m_sqlite->exec("PRAGMA user_version=2"));assert(!DB.testSchemaVersion(version));assert(version==2);
- assert(DB.m_sqlite->prepare(probe,"SELECT v FROM fixture_log"));assert(sqlite3_step(probe)==SQLITE_ROW);
- assert(sqlite3_column_int(probe,0)==73);sqlite3_finalize(probe);
-#endif
  DB.m_bActive=DB.m_bSqlLoaded=DB.m_bDoCache=true;
  assert(DB.exec("CREATE TABLE t(v INTEGER UNIQUE, txt TEXT)"));
  // Declared relationships must reject orphans and apply cascades.
@@ -296,21 +267,6 @@ int main() {
    assert(std::string(header,16)==std::string("SQLite format 3\0",16));
    assert(header[56]==0&&header[57]==0&&header[58]==0&&header[59]==1); }
  // XANA: 12-16-2026 UTF-8 database connection (Claude)
-#ifdef SQLITE_TEST_AUTHORIZER_FAULTS
- { std::ofstream script("authorizer_fault.sql");script<<"CREATE TABLE partial(v); PRAGMA user_version=1;"; }
- for (int i=1;i<=2;i++) {
-  DB.m_sqlite=new SQLiteConnection(CvString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
-  authorizerFault=i;
-  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
-  assert(!DB.runBootstrapSchema("authorizer_fault.sql"));assert(authorizerFault==0);
-  // XANA: 12-08-2026 Exercise the bootstrap-only schema installer (ChatGPT)
-  assert(DB.m_sqlite==NULL);assert(!DB.isValid());
-  DB.m_sqlite=new SQLiteConnection(CvString("authorizer-fault.db"));assert(DB.m_sqlite->open());assert(DB.configureConnection());
-  assert(!DB.m_sqlite->prepare(probe,"SELECT * FROM partial"));
-  int untouchedVersion=-1;assert(!DB.testSchemaVersion(untouchedVersion));assert(untouchedVersion==0);
-  assert(DB.m_sqlite->exec("BEGIN; ROLLBACK;"));assert(DB.uninit());
- }
-#endif
  std::cout<<"SQLite wrapper regressions passed; runtime "<<sqlite3_libversion()<<"\n";
 }
 '''
@@ -319,9 +275,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseQuery','CvDatabaseManager']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(ROOT/'CvGameCoreDLL'/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','SQLiteValue.h']:shutil.copy(ROOT/'CvGameCoreDLL'/n,d)
- if os.environ.get('SQLITE_TEST_SCHEMA_FIXTURE'):
-  header=d/'CvDatabaseSchema.h';header.write_text(header.read_text().replace('SQL_SCHEMA_VERSION (0)','SQL_SCHEMA_VERSION (1)'))
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h']:shutil.copy(ROOT/'CvGameCoreDLL'/n,d)
  (d/'sqlite').mkdir();shutil.copy(ROOT/'CvGameCoreDLL/sqlite/sqlite3.h',d/'sqlite')
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(STUB);(d/'CvGame.h').write_text('');(d/'test.cpp').write_text(TEST)
@@ -338,8 +292,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
                    '-DSQLITE_DISABLE_INTRINSIC=1','-DSQLITE_HAVE_C99_MATH_FUNCS=0','-I',str(ROOT/'CvGameCoreDLL/sqlite'),'-c',str(ROOT/'CvGameCoreDLL/sqlite'/(name+'.c')),'-o',str(obj)],check=True)
   lib=str(d/'libsqlite3_3550.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
  cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
- if os.environ.get('SQLITE_TEST_AUTHORIZER_FAULTS'):cmd[1:1]=['-DSQLITE_TEST_AUTHORIZER_FAULTS','-Wl,--wrap=sqlite3_set_authorizer']
- if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
+ # XANA: 12-16-2026 (Claude) Any report of UBSan ends the run
+ if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-sanitize-recover=undefined','-fno-omit-frame-pointer']
  subprocess.run(cmd,check=True);subprocess.run([str(d/'test')],check=True,cwd=d)
  # XANA: 12-16-2026 UTF-8 database connection (Claude)
  # SQLite created the file under the name that the UTF-8 bytes spell.

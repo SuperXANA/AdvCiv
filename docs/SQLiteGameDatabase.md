@@ -1,0 +1,329 @@
+# The game database: in the savegame, with a cross-save archive beside it
+
+XANA: 2026-12-16 (Claude). Design for the database that records games, and
+the first round of its implementation. Round 1 is in the DLL sources of this
+branch. **It has been tested on the host; its MSVC 7.1 build is recorded under
+[Verification](#verification); it has not run in a game yet.** [What to check in the game](#what-to-check-in-the-game)
+lists what only a running game can show.
+
+Background: [SQLiteSerialization.md](SQLiteSerialization.md) (experiments E1
+to E12 and the rules for a save hook) and
+[SQLiteNetMessage.md](SQLiteNetMessage.md) (commands and their opcodes).
+
+## Summary
+
+- **Each game has its own database, in memory, and its image is part of the
+  savegame.** Loading a save brings back the database as it was at that
+  save. There is no per-game file, and no `-MP_<name>` file.
+- **Round 1 is single player only.** Network, hotseat and PBEM games have no
+  database yet. A savegame from before this change loads as before and gets
+  none.
+- **The schema is compiled into the DLL**
+  ([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h)); no
+  `.sql` file is read. Two tables so far: the game, and who takes part in it,
+  colonies with their parent and generation. The schema is a list of
+  versioned steps, so that a later DLL can load an older save and upgrade
+  it.
+- **A bad or missing image never fails a load.** The game continues without
+  a database.
+- **The cross-save file is designed here and not built yet.** Nothing is
+  written outside the savegame in Round 1.
+- **The savegame format is now `uiFlag` 29**, on top of the flag-28 base of
+  AdvCiv 1.14. A branch that is still at flag 27 needs the flag-28 change
+  before this one.
+
+## The design
+
+One manager (`DB`), one connection, two databases with different jobs:
+
+| | Per-game database | Cross-save archive (Round 2) |
+|---|---|---|
+| Where | In memory (`main`); its image is in the savegame | One file, `My Games\<mod>\CvGameDatabase.sqlite` |
+| Who reads it | Game rules and AI, at any time | Screens at any time; the game only at the two moments below |
+| When written | During play, by `CvSQLCommand` opcodes | Once per game, at its first ending |
+| Same on all machines | Yes, by construction | No, and it does not need to be |
+
+The archive touches a game exactly twice, attached to the connection as
+schema `archive` and detached again (E10 measured that this leaves the
+per-game image untouched):
+
+1. **Game start, seed.** Rows about this game's leaders are copied from the
+   archive into the per-game database. From then on the AI reads only the
+   per-game database. Memories are fixed when the world is created:
+   finishing another game in between does not change a running one.
+2. **First ending, merge.** The game's records are copied into the archive
+   in one transaction. The game ID is the primary key and a conflict does
+   nothing, so a later ending of the same game (reload and win, extended
+   play) adds nothing.
+
+Why it is built this way:
+
+| Idea | Decision |
+|---|---|
+| A file per multiplayer game, named by game name or by seed | No per-game file at all. Seeds are not an identity: advc.027b reuses them to reproduce a game. The game ID is made once and stored in the per-game database, so it is in every save. |
+| `m_iNumSessions` as part of row keys | Not a key. A reload restores the database of that save, so the rows of an abandoned branch vanish with it, as units do; no timeline or occurrence IDs are needed. Two branches from one save also have the same count. Round 2 stores it once, at the ending, as `iSessions` for scoring. |
+| A second `CvDatabaseManager` in `CvGame` | One manager. `SQLiteStatement` and `SQLiteTransaction` are bound to `DB`, and the merge is one `INSERT ... SELECT` across an attached schema. |
+| An unsaved read-only copy of the archive for AI queries | For screens only. It would differ between machines and change under a running game. The AI gets its history from the seed. |
+| One `.sqlite` file per finished game | One archive. Aggregating over N files needs N attaches and breaks when a file is moved. `VACUUM INTO` (E12) can export a single game for a database browser. |
+| Player slot as the identity of a participant | A human-founded colony can reuse a dead player's slot (`CvPlayer::getSplitEmpirePlayer`). Participants have their own IDs, and each row has its parent and generation. |
+
+This replaces the protocol of
+[SQLitePersistencePrototype.md](SQLitePersistencePrototype.md), which was
+written for a file that outlives reloads.
+
+### Suggestions from the review by Google's AI mode
+
+| Suggestion | Taken as |
+|---|---|
+| Schema compiled into the DLL as C string literals | Yes, as an array of statements. MSVC 7.1 limits a quoted piece to about 2000 characters; the test checks it. |
+| `PRAGMA user_version` at the top of the schema text | No. The manager sets it from `SQL_SCHEMA_VERSION` after the last step, inside its transaction: one source for the number. |
+| `CREATE TABLE IF NOT EXISTS` | No. It would accept an existing table of another shape. |
+| A header of parameter-name constants | No. Each row of the command table ties the names to its SQL, and the tests check them. |
+| Integers and text only; `STRICT` tables | Yes. |
+| `ORDER BY` a unique key on every read of several rows | Yes, as a rule with a test. |
+| `sqlite3_malloc64`, `FREEONCLOSE`, `RESIZEABLE`, spare bytes, image hash, read-only validation, size limit | Yes; rules 4 to 9 of the serialization document. |
+| The host sends its seed rows as `CvNetSQLCommand`s | Round 3. Not as one large message: the EXE's size limit is unknown. |
+| Digest or image hash in `calculateSyncChecksum` | Round 3. |
+| Lift the ASCII rule for command text | Round 4. Round 1 stores XML type keys and a hexadecimal ID, which are ASCII. |
+| Natural keys: game ID plus XML type keys | Yes, in the archive. Inside one game, integer participant IDs. |
+| `ATTACH` and UPSERT for the merge; `VACUUM` only outside play | Round 2. |
+
+## Round 1: what the code does
+
+### Tables
+
+[`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h),
+`SQL_SCHEMA_VERSION` 1. Both tables are `STRICT`.
+
+| Table | Rows | Columns |
+|---|---|---|
+| `Game` | Exactly one | `szGameID` (16 hexadecimal digits), `szRulesetKey` (`SQL_RULESET_KEY`), `iStartTurn` |
+| `Participant` | One per major civ alive when the game has been set up, one per player that joins later | `iParticipantID` (0, 1, 2, ... in the order of joining), `iPlayerID` (slot), `szLeaderKey`, `szCivKey` (XML type keys), `bHumanAtJoin`, `iParentParticipantID` (colonies), `iGeneration` (0, or the parent's plus 1), `iTurnJoined` |
+
+- **Which players.** The major civs alive at the end of setup, in slot
+  order (`PlayerIter<MAJOR_CIV>`): not the barbarians and not minor civs.
+  They take no part in diplomacy, and a barbarian row would match every game
+  in the archive. A player that joins later always gets a row.
+- **Slots and participants.** A human-founded colony can take the slot of a
+  dead player, so `iPlayerID` is not unique. The participant that holds a
+  slot now is the row with the highest `iParticipantID` for it.
+- **`bHumanAtJoin`** is `isHuman() || isHumanDisabled()` when the row is
+  written: in AI Auto Play it is still 1 for the human's player. It is not a
+  record of who controlled the participant later (Rise and Fall, the debug
+  player switch, a human who retires). A later round can add a table of
+  control changes, written from `CvPlayer::setIsHuman`.
+- **`szRulesetKey`** is the constant `SQL_RULESET_KEY` in
+  `CvDatabaseSchema.h`, `AdvCiv.types.1` for now. Raise it by hand when a
+  leader or civilization type key is renamed or reused for something else.
+  It is not the mod folder's name, which differs between players and need
+  not be ASCII.
+
+#### Versions and older savegames
+
+The schema is a list of steps, each one statement tagged with the version
+that introduced it. A new database runs all of them.
+
+| Image from a savegame | What `loadImage` does |
+|---|---|
+| Same version as the DLL | Checks it against the schema that the steps of that version produce. |
+| An older version v | Checks it against the schema of version v, loads it, then runs the steps of the later versions and sets the new version. Every machine that loads the same save runs the same steps, so the images stay equal. |
+| A newer version, or none | Refused: this DLL does not know its tables. |
+
+Rules that follow, written into the header:
+
+- **A shipped step is never edited**, not even a blank. A savegame holds its
+  exact text, and the schema comparison would refuse every older save.
+  `tests/test_sqlite_savegame.py` holds a hash of the steps of version 1 and
+  fails if they change.
+- **A change is a new step with a new version**: `CREATE TABLE`,
+  `CREATE INDEX`, or `ALTER TABLE ... ADD COLUMN` with a `DEFAULT` or
+  allowing `NULL`, because rows of older games have no value for it. For
+  example, an `iSeason` stamped at game start does not exist for games begun
+  under version 1.
+- The root pages of the tables are not compared: an upgraded image can have
+  its new table elsewhere than a new database has it.
+
+The test builds a second binary with an invented version 2 (a column and a
+table) and checks both directions: a version-1 save loads into it, is
+upgraded and can be played on, and the version-1 binary refuses the
+version-2 save and reads the rest of the savegame correctly.
+
+### When things happen
+
+| Moment | Code | What happens |
+|---|---|---|
+| A game is set up or a save is about to be read | `CvGame::reset` → `DB.reset()` | A new, empty database with the schema, if the game is single player (`CvInitCore::getType` is `GAME_SP_NEW`, `GAME_SP_SCENARIO` or `GAME_SP_LOAD`). Page size 1024, UTF-8, foreign keys on, size limit 16 MiB. It is serialized and deserialized once, so that it is of the "loaded" kind from its first statement (rule 3). |
+| Setup of a new game is complete | `CvGame::setFinalInitialized(true)` → `registerInDatabase` | The `Game` row, then a `Participant` row for each major civ alive, in slot order. Not earlier: players are initialized after `CvGame::init`, and True Starts and advc.250c can still change leaders, civilizations and the start turn in `setInitialItems`. |
+| Regenerate Map | `CvGame::regenerateMap` | The database is reset; the game is registered again at the end, under a new ID. |
+| A player joins a running game (a colony, or one added by Python) | `CvPlayer::initInGame` → `CvGame::recordParticipant` | A `Participant` row. |
+| A colony gets its parent | `CvPlayer::setParent` | The row gets `iParentParticipantID` and `iGeneration`. |
+| Save | `CvGame::write` → `DB.saveImage` | The section below, as the last thing that `CvGame` writes. |
+| Load | `CvGame::read` → `DB.loadImage` | The image replaces the empty database, if it passes the checks. A save with `uiFlag` below 29 has no section: no database for that game. |
+
+All writes are `CvSQLCommand`s run with `execute()` from code that every
+machine runs (`SQLCOMMAND_GAME_REGISTER`, `PARTICIPANT_ADD`,
+`PARTICIPANT_SET_PARENT`). None of the three may arrive from the network.
+
+**If a participant's row cannot be written** after the game has been
+registered (the database is full, or a type key is not ASCII), the game gives
+up its database for the rest of the game. A slot could otherwise name its
+dead former holder, as a colony or as the parent of a later one, and wrong
+history would reach the archive. `CvGame::recordParticipant` does this, on
+every machine at the same point. `SQLParticipantData::setParent` also
+requires that the colony's row is the newest one and joined on the current
+turn.
+
+Known gaps: a player that Python adds gets a row but no parent. A player
+revived by `CvPlayer::verifyAlive` (WorldBuilder) passes neither hook and
+keeps its old row. Changing a living player's civilization or leader (the
+debug screen `Assets/Python/Contrib/ChangePlayer.py`) leaves the old keys
+in its row.
+
+### The section in the savegame
+
+Written by `CvDatabaseManager::saveImage`, read by `loadImage`:
+
+| Field | Type | |
+|---|---|---|
+| Size | `int` | Bytes of the image; 0 if the game has no database. Nothing follows a 0. |
+| Hash | `unsigned int` | 32-bit FNV-1a of the image |
+| Counter | `int` | `DB.getNumCommandsExecuted()` |
+| Digest | `unsigned int` | `DB.getCommandDigest()` |
+| Image | bytes | As `sqlite3_serialize` returns it |
+
+`loadImage` always consumes the section, so that what follows in the
+savegame is read from the right position. It uses the image only if all of
+this holds, and otherwise leaves the game without a database:
+
+1. The stored hash equals the hash of the bytes.
+2. The header, before SQLite sees anything: size a multiple of 1024 and at
+   most 16 MiB, magic string, page size 1024, not marked as WAL, page count
+   equal to the size, text encoding UTF-8.
+3. On a second connection that cannot write: `user_version` is between 1
+   and `SQL_SCHEMA_VERSION`; `sqlite_schema` (without root pages) equals
+   what the steps of that version produce; `PRAGMA integrity_check` says
+   `ok`; `PRAGMA foreign_key_check` returns nothing. In this order:
+   `integrity_check` evaluates the `CHECK` constraints of every row, and only
+   after the schema comparison are those the DLL's own.
+4. The game's connection accepts the image and can read from it.
+5. An older version is upgraded (see above). If that fails, the game has no
+   database.
+
+The one case in which the section cannot be consumed is a size that
+`saveImage` never writes (negative, or above 16 MiB). Such a savegame is
+damaged, and what follows the size in it cannot be located.
+
+These checks stop accidental damage and images that do not fit this DLL.
+They cannot tell changed rows from real ones: of the 341 distinct damaged
+images with a recomputed hash in the test, 223 were accepted, and then used
+without an error. Most of those have damage in bytes that SQLite does not
+read: free space inside pages, and on page 1 stale copies of the schema rows
+that SQLite moved to later pages once they had grown. See E7.
+
+### Single player only, and how that is decided
+
+`CvDatabaseManager::isGameModeSupported` names the three single-player game
+types. `isValid()` asks it every time, because of one case: when a
+single-player save is loaded into a hotseat or network game, the type that
+`CvGame::read` sees is still the one stored in the save (`CvInitCore::write`
+turns it into `GAME_SP_LOAD`); the EXE sets the session's type afterwards.
+The image is then loaded, the database goes out of use as soon as the type
+changes, and the next save is written without one.
+
+### sqlite.log
+
+One line for each new database, registration, save and load, written with
+`gDLL->logMsg`. Example:
+
+```text
+saved: thread 4242 (database opened by 4242), game type 0, image 5120 bytes, hash 1f2e3d4c, commands 9, digest 89abcdef, rows Game|Participant 1|8
+```
+
+A refused image says why: `refused: hash`, `header`, `version`, `content`,
+`deserialize`, `upgrade failed`, `size`, `out of memory`, `probe failed`,
+`no database in this game mode` or `no database (it could not be created)`.
+An upgraded one says `loaded and upgraded from version N`. A database that
+could not be made says so too (`no database: ...`), and so does a game that
+gives up its database (`given up: ...`, see below). After a load,
+`savegame read` gives the game type at the end of reading.
+
+## Rules for code that uses the database
+
+1. **Writes that the game depends on go through a `CvSQLCommand`**, with
+   `execute()` from code that every machine runs at the same point, or with
+   `sendSQLCommand` from code that one player's input starts. See
+   [SQLiteNetMessage.md](SQLiteNetMessage.md).
+2. **A read that can return several rows has an `ORDER BY` on a unique key**
+   before the game may depend on the order. A read of one row by construction
+   (an aggregate without `GROUP BY`, a lookup by the whole primary key, the
+   `Game` table) needs none. `tests/test_sqlite_savegame.py` checks
+   `CvSQLStructs.cpp` for this.
+3. **Integers and text only.** No floating point columns, no `random()`, no
+   `'now'`, no `last_insert_rowid()`: see "Where byte equality ends" in the
+   serialization document.
+4. **Never keep a transaction or a statement at a row across the end of a
+   function that the EXE can interrupt with a save.** `saveImage` refuses to
+   save inside a transaction and writes the game without a database rather
+   than with a wrong one.
+5. **XML type keys, not enum numbers**, for anything that will reach the
+   archive: the numbers change with the order of the XML.
+
+## Later rounds
+
+Each is planned when it is reached.
+
+- **Round 2, archive, single player.** Archive schema and version. Merge at
+  the first ending, hooked in `CvGame::setWinner`, because AI Auto Play goes
+  straight to `GAMESTATE_EXTENDED` and never passes `GAMESTATE_OVER`; also
+  where a game ends without a winner. Seed at game start with every archive
+  row that involves at least one starting leader, so that the founders know
+  a colony's leader. Tables and opcodes for wars and diplomacy between
+  participants. `iSeason` stamped on the game from the archive.
+  `getLocationForFile` loses the `-MP_` suffix.
+- **Round 3, multiplayer.** First, two machines in a real game:
+  `CvNetSQLCommand` delivery, order and size. Then the host makes the game ID
+  and sends its seed rows as opcodes (`registerInDatabase` makes the ID on
+  the local machine today, which is right only for single player); the
+  digest goes into `calculateSyncChecksum`; hotseat and PBEM.
+- **Round 4, consumers.** AI recollection, Mastery Victory, season scoring,
+  screens. Real UTF-8 for player names, and the end of the ASCII rule.
+
+## Verification
+
+| Evidence | What it establishes |
+|---|---|
+| `python3 tests/test_sqlite_savegame.py` | The DLL's manager, commands and record functions, compiled as C++03 without the example commands. Game row, participants, colonies over three generations, a reused slot, refused parents. Save, quit, load and continue at four points gives the same rows, digest and image as the game that was never saved. 33 kinds of image that must not be used are refused with the expected reason (out of memory and a larger image than this DLL takes among them), the game then has no database, and the stream is read to the right position. 400 damaged images with a matching hash are refused or usable. A second binary with an invented schema version 2 upgrades a version-1 save, and the version-1 binary refuses the version-2 save; a third, whose version-2 step fails on the rows of that save, ends without a database. The values in the `saved` and `loaded` log lines equal the image size, hash, counter and digest. A participant that cannot be recorded makes the game give up its database. The production files also pass a strict compile that imitates a Release build (assertions compiled away; sign comparisons, unused variables and functions as errors). `CvGame::registerInDatabase` and `recordParticipant`, cut out of `CvGame.cpp`, run against stand-ins for players, infos and the clock. Static rules for the schema, the commands and the reads. |
+| The same with `SQLITE_TEST_SANITIZE=1` | Clean under AddressSanitizer and UBSan, including every refusal path but `probe failed` (which needs a failing `sqlite3_open_v2` without a memory shortage). Any UBSan report ends the run (`-fno-sanitize-recover=undefined`, now also in the wrappers and net-command tests). |
+| `tests/test_sqlite_wrappers.py`, `test_sqlite_net_command.py`, `test_sqlite_serialize.py` | Adapted to the in-memory manager. E5 of the serialization experiments now runs through `saveImage` and `loadImage`. The tests of the schema file, its bootstrap installer and its authorizer went with that code. |
+| Deliberate breakages | 34, each in a copy of the code, and each made a test fail at the assertion meant for it: the hash, the encoding and page-count fields of the header, the schema and version comparisons, the upgrade of an older save, the version it starts from and a failed upgrade, `integrity_check`, `foreign_key_check`, consuming a refused image (also when there is no memory for it, and when it is larger than this DLL takes), the size limit after a load, counter and digest, the numbers in the log line, saving inside a transaction, the one-time reload, the page size, the game type (twice), the parent rules, registration order and repetition, giving up the database, the Auto Play human, the start turn, minor civs and barbarians, the generation, a command naming a missing table, and the example code outside its `#ifdef`. |
+| MSVC 7.1 | Pending: the Buildkite build of this change. |
+| A running game | Not done. See below. |
+
+### What to check in the game
+
+Set `LoggingEnabled = 1` in `CivilizationIV.ini` and read `Logs\sqlite.log`.
+
+1. **New single-player game.** A `new database` line, then `game registered`
+   with `rows Game|Participant 1|N` for N players. If the second line is
+   missing, the EXE does not call `setFinalInitialized` where the code
+   expects it.
+2. **Save, then load that save.** The `loaded` line has the same image size
+   and hash as the `saved` line, and the same row counts.
+3. **The thread.** Every line names the thread that runs the call and the
+   thread that opened the database. If `saved` lines name another thread, an
+   assertion also fires once in a debug build. SQLite is built with
+   `SQLITE_THREADSAFE=0`; whether that is safe then depends on whether the
+   game keeps running while the EXE writes a save.
+4. **A colony.** After `splitEmpire`, the next `saved` line has one more
+   participant.
+5. **Regenerate Map** on turn 0: `new database` and `game registered` again.
+6. **A savegame from before this change:** it loads, with a
+   `new database` line and no `loaded` line, and the next `saved` line says
+   `saved without a database`.
+7. **A network or hotseat game:** `saved without a database` and, after a
+   load, `loaded without a database`; never `new database`.
+8. **A single-player save loaded through Hot Seat or Direct IP:** `loaded`,
+   then `saved without a database` with another game type.
+9. **AI Auto Play from turn 0** (an AI Survivor game): the human's row still
+   has `bHumanAtJoin` 1. This needs a look at the image with a database browser
+   after cutting it out of a save; Round 2's export will make that easier.

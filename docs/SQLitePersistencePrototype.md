@@ -6,6 +6,16 @@
 
 XANA: 2026-10-30 — schema and replay design fixture; production persistence remains disabled.
 
+> XANA: 2026-12-16 (Claude). The identity and replay protocol below was
+> written for a database file that outlives reloads. The game database now
+> lives in the savegame, where a reload restores it together with the game,
+> so games need no timeline or occurrence identities; see
+> [SQLiteGameDatabase.md](SQLiteGameDatabase.md). The fixture and its tests
+> are kept as they are. What this document says about the event and memory
+> interfaces of the game still applies to the later rounds. Its statements
+> about `SQL_SCHEMA_VERSION (0)` and the schema file describe the code of
+> October 2026.
+
 This prototype supplies a version-one schema fixture and focused tests for
 cross-save event records and directional AI memory observations. It does not
 activate the database manager, install a game schema, assign game identities,

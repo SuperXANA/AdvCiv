@@ -10,7 +10,7 @@
 	The opcode is an index into a table in CvSQLCommand.cpp. Each row of that
 	table holds the statement-cache key, the SQL text and the parameters that
 	the statement expects. Every machine has the same DLL and therefore the
-	same table, so "opcode 0 with values (2, 47, 131, 'text')" means exactly
+	same table, so "opcode N with values (2, 47, 131, 'text')" means exactly
 	the same INSERT on every machine. Neither the SQL nor the cache key ever
 	has to be sent anywhere.
 
@@ -38,17 +38,32 @@
 
 class FDataStreamBase;
 
-/*	Append new commands just before NUM_SQLCOMMAND_TYPES and add the matching
-	row at the same position of the table in CvSQLCommand.cpp. All players in
+/*	Append new commands after the game's own (before the example block) and
+	add the matching row at the same position of the table in
+	CvSQLCommand.cpp. The examples come last so that the game's commands have
+	the same numbers in the DLL and in the host tests. All players in
 	a network game run the same DLL, so the numbers only have to agree within
 	one build. */
 enum SQLCommandTypes
 {
 	NO_SQLCOMMAND = -1,
-	// Example commands. See the table in CvSQLCommand.cpp for the SQL.
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	/*	The game and who takes part in it (tables Game and Participant in
+		CvGameDatabaseSchema.h). All three come from simulation code. */
+	SQLCOMMAND_GAME_REGISTER,
+	SQLCOMMAND_PARTICIPANT_ADD,
+	SQLCOMMAND_PARTICIPANT_SET_PARENT,
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+#ifdef SQL_EXAMPLE_COMMANDS
+	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
+		XANA: 12-16-2026 (Claude) Only the host tests define
+		SQL_EXAMPLE_COMMANDS; the DLL has neither these commands nor their
+		tables. They show a write that a player causes, which the game does
+		not have yet. */
 	SQLCOMMAND_LEADER_NOTE_SET,		// from the UI, through CvNetSQLCommand
 	SQLCOMMAND_LEADER_NOTE_CLEAR,	// from the UI, through CvNetSQLCommand
 	SQLCOMMAND_WAR_DECLARED,		// from simulation code; never on the network
+#endif // SQL_EXAMPLE_COMMANDS
 	NUM_SQLCOMMAND_TYPES
 };
 

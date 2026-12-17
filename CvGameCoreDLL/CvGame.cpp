@@ -295,6 +295,16 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 	} // </advc.004j>
 
 	setFinalInitialized(false);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	/*	The game is set up anew: True Starts may hand out other civilizations
+		and leaders, and the start turn is worked out again. Start the records
+		over; the game is registered again, under a new ID, when final
+		initialization comes: below, or, for the automated regeneration during
+		setup (AUTO_REGEN_MAP), when the EXE ends the setup. (A game that has
+		no database does not get one here.) */
+	if (DB.isValid())
+		DB.reset();
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	setDawnOfManShown(false); // advc.004x
 
 	for (PlayerIter<> it; it.hasNext(); ++it)
@@ -5235,7 +5245,79 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	} // </advc.158>
 	for (TeamAIIter<ALIVE> itTeam; itTeam.hasNext(); ++itTeam)
 		itTeam->AI_updateAreaStrategies();
+	registerInDatabase(); // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 }
+
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+/*	Writes the game's row and a row for each major civ that is alive, once
+	the game has been set up. Not earlier: the players are initialized after
+	CvGame::init, True Starts can change civilizations and leaders until
+	setInitialItems is through, and so can the start turn (advc.250c).
+	setFinalInitialized calls this when its flag turns true, which happens at
+	the end of the setup of a new game and at the end of regenerateMap, but
+	not when a savegame is loaded (the flag is read as true).
+	Does nothing if the game has no database or has its row already.
+	The ID is made on this machine. That will not do for a network game,
+	where all machines need the same one; see docs/SQLiteGameDatabase.md. */
+void CvGame::registerInDatabase()
+{
+	if (!DB.isValid())
+		return;
+	SQLGameData kGameData;
+	if (kGameData.isRegistered())
+		return;
+	FILETIME kNow;
+	GetSystemTimeAsFileTime(&kNow);
+	std::pair<uint,uint> const kSeeds = getInitialRandSeed(); // (map, sync)
+	if (!kGameData.registerGame(
+		SQLGameData::makeGameID(kNow.dwHighDateTime, kNow.dwLowDateTime,
+		kSeeds.first, kSeeds.second),
+		SQL_RULESET_KEY, getStartTurn()))
+	{
+		FErrorMsg("The game could not be registered in its database");
+		DB.logEvent("no database: the game could not be registered", 0, 0);
+		DB.uninit();
+		return;
+	}
+	/*	The major civs, in the order of their slots, which is the same on every
+		machine. Not the barbarians and not minor civs: they take no part in
+		diplomacy, and a barbarian row would match every game in the archive. */
+	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
+		recordParticipant(*itPlayer);
+	if (DB.isValid())
+		DB.logEvent("game registered", 0, 0);
+}
+
+/*	A row for kPlayer in table Participant. For a player that joins a running
+	game (CvPlayer::initInGame: a colony, or a player that Python adds), and
+	for each player in registerInDatabase. Before the game is registered,
+	nothing is written (SQLParticipantData::add); registerInDatabase then
+	covers every major civ that is alive.
+	"Human" means human when the row is written. AI Auto Play clears
+	isHuman for the human's own player, hence the second test. */
+void CvGame::recordParticipant(CvPlayer const& kPlayer)
+{
+	if (!DB.isValid())
+		return;
+	if (SQLParticipantData().add(kPlayer.getID(),
+		GC.getInfo(kPlayer.getLeaderType()).getType(),
+		GC.getInfo(kPlayer.getCivilizationType()).getType(),
+		kPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()) ||
+		!SQLGameData().isRegistered())
+	{
+		return;
+	}
+	/*	The game is registered and a player that takes part has no row (the
+		database is full, or a type key is not ASCII). From now on, a slot
+		could name the wrong participant: its dead former holder, as the
+		colony or as the parent of a later one. The game gives up its
+		database rather than record wrong history. Every machine reaches
+		this point together. */
+	FErrorMsg("A participant could not be recorded; the game gives up its database");
+	DB.logEvent("given up: a participant's row could not be written", 0, 0);
+	DB.uninit();
+}
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
 
 bool CvGame::getPbemTurnSent() const
@@ -9158,6 +9240,15 @@ void CvGame::read(FDataStreamBase* pStream)
 	// <advc.052>
 	if (uiFlag >= 3)
 		pStream->Read(&m_bScenario); // </advc.052>
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	/*	reset() above has given the manager a new, empty database (single
+		player only). The image from the savegame replaces it. A savegame
+		from before the database existed leaves the game without one: its
+		records would begin in the middle of the game. */
+	if (uiFlag >= 29)
+		DB.loadImage(pStream);
+	else DB.uninit();
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	m_iTurnLoadedFromSave = m_iElapsedGameTurns; // advc.044
 	GAMETEXT.setAlwaysShowPlotCulture(uiFlag >= 10); // advc.099f
 	applyOptionEffects(); // advc.310
@@ -9198,7 +9289,8 @@ void CvGame::write(FDataStreamBase* pStream)
 	//uiFlag = 25; // advc.130n (bugfix)
 	//uiFlag = 26; // advc.130w: Cache for expansionist hate
 	//uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
-	uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
+	//uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
+	uiFlag = 29; // XANA: 12-16-2026 Image of the per-game database (Claude)
 	pStream->Write(uiFlag);
 	REPRO_TEST_BEGIN_WRITE("Game pt1");
 	pStream->Write(m_iElapsedGameTurns);
@@ -9337,6 +9429,12 @@ void CvGame::write(FDataStreamBase* pStream)
 	pStream->Write(m_eCultureVictoryCultureLevel);
 	pStream->Write(m_bScenario); // advc.052
 	REPRO_TEST_END_WRITE();
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	/*	Always the last thing that CvGame writes, also when the game has no
+		database (the section then says so). Outside of the reproducibility
+		test: the image holds an ID that differs from game to game. */
+	DB.saveImage(pStream);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 }
 
 void CvGame::writeReplay(FDataStreamBase& stream, PlayerTypes ePlayer)
@@ -9366,6 +9464,10 @@ void CvGame::onAllGameDataRead()
 		m_iCivTeamsEverAlive = countCivTeamsEverAlive();
 	// </advc.opt>
 	GC.getAgents().gameStart(true); // advc.agent
+	/*	XANA: 12-16-2026 (Claude) The game type at this point, in sqlite.log:
+		whether the EXE has already set the type of the session (see
+		CvDatabaseManager::isGameModeSupported). */
+	DB.logEvent("savegame read", 0, 0);
 	// <advc.250a> Cf. CvInitCore::read
 	if (m_uiSaveFlag <= 1)
 	{

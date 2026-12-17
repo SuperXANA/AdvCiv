@@ -3,9 +3,132 @@
 #include "CvGame.h"
 #include "SQLiteConnection.h"
 #include "CvDatabaseFwd.h"
-#include <fstream>
+#include "CvGameDatabaseSchema.h" // XANA: 12-16-2026 Schema compiled into the DLL (Claude)
 
-CvDatabaseManager::CvDatabaseManager() : m_sqlite(NULL), m_bDoCache(false), m_bSqlLoaded(false), m_bActive(false), m_iTransactionGeneration(0), m_bTransactionOpen(false)
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+namespace
+{
+	/*	A new database gets this page size (docs/SQLiteSerialization.md, E3),
+		and an image from a savegame must have it. */
+	const int DATABASE_PAGE_SIZE = 1024;
+	/*	Upper bound of an image, enforced by SQLite while the game writes
+		(applySizeLimit) and checked when loading. A later DLL may raise it up
+		to MAX_SECTION_IMAGE_BYTES without a new savegame flag: this DLL then
+		skips a larger image and reads the rest of the savegame on. */
+	const int MAX_DATABASE_IMAGE_BYTES = 16 * 1024 * 1024;
+	/*	The largest block that FDataStreamBase writes: it refuses 32 MiB and
+		more (SANITIZE_WRITE_COUNT). A larger size cannot have been written,
+		so the savegame is damaged. */
+	const int MAX_SECTION_IMAGE_BYTES = 32 * 1024 * 1024 - 1;
+	/*	sqlite3.h advises a buffer some 20 bytes longer than an image of
+		uncertain origin: a malformed image can make SQLite read that far
+		beyond its end. */
+	const int IMAGE_SPARE_BYTES = 20;
+
+	// 32-bit FNV-1a, as in CvSQLCommand.cpp
+	unsigned int hashBytes(const unsigned char* pBytes, int iSize)
+	{
+		unsigned int uiHash = 2166136261u;
+		for (int i = 0; i < iSize; i++)
+			uiHash = (uiHash ^ pBytes[i]) * 16777619u;
+		return uiHash;
+	}
+
+	unsigned int bigEndian(const unsigned char* pBytes, int iBytes)
+	{
+		unsigned int uiValue = 0;
+		for (int i = 0; i < iBytes; i++)
+			uiValue = (uiValue << 8) | pBytes[i];
+		return uiValue;
+	}
+
+	/*	What the first 100 bytes say, before SQLite sees any of them. An
+		image that sqlite3_serialize has made of a database of this manager
+		passes, so the comparisons are exact. */
+	bool isImageHeaderPlausible(const unsigned char* pImage, int iSize)
+	{
+		if (iSize < DATABASE_PAGE_SIZE || iSize > MAX_DATABASE_IMAGE_BYTES ||
+			iSize % DATABASE_PAGE_SIZE != 0)
+		{
+			return false;
+		}
+		if (std::memcmp(pImage, "SQLite format 3\0", 16) != 0)
+			return false;
+		if (bigEndian(pImage + 16, 2) != static_cast<unsigned int>(DATABASE_PAGE_SIZE))
+			return false;
+		// Write and read version 1 (rollback journal). An image marked as WAL cannot be opened.
+		if (pImage[18] != 1 || pImage[19] != 1)
+			return false;
+		if (bigEndian(pImage + 28, 4) != static_cast<unsigned int>(iSize / DATABASE_PAGE_SIZE))
+			return false;
+		return (bigEndian(pImage + 56, 4) == 1); // Text encoding: UTF-8
+	}
+
+	/*	All rows of a query as one string: a line per row, the columns
+		separated by '|'. False if SQLite reports an error. */
+	bool queryText(sqlite3* pDatabase, const char* szSQL, std::string& szOut)
+	{
+		szOut.clear();
+		sqlite3_stmt* pStatement = NULL;
+		if (sqlite3_prepare_v2(pDatabase, szSQL, -1, &pStatement, NULL) != SQLITE_OK)
+			return false;
+		int iResult = sqlite3_step(pStatement);
+		for (; iResult == SQLITE_ROW; iResult = sqlite3_step(pStatement))
+		{
+			int const iColumns = sqlite3_column_count(pStatement);
+			for (int i = 0; i < iColumns; i++)
+			{
+				const unsigned char* szText = sqlite3_column_text(pStatement, i);
+				if (i > 0)
+					szOut += '|';
+				if (szText != NULL)
+					szOut += reinterpret_cast<const char*>(szText);
+			}
+			szOut += '\n';
+		}
+		sqlite3_finalize(pStatement);
+		return (iResult == SQLITE_DONE);
+	}
+
+	// Without the root pages: where a table starts is not part of its definition
+	const char* const SCHEMA_QUERY =
+			"SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name;";
+
+	/*	Runs the steps of CvGameDatabaseSchema.h that belong to the versions
+		after iFromVersion, up to iToVersion. No transaction of its own. */
+	bool runSchemaSteps(sqlite3* pDatabase, int iFromVersion, int iToVersion)
+	{
+		for (int i = 0; i < GameDatabaseSchema::iNumSteps; i++)
+		{
+			GameDatabaseSchema::Step const& kStep = GameDatabaseSchema::aSteps[i];
+			if (kStep.iVersion > iFromVersion && kStep.iVersion <= iToVersion &&
+				sqlite3_exec(pDatabase, kStep.szSQL, NULL, NULL, NULL) != SQLITE_OK)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/*	The tables of schema version iVersion, as SCHEMA_QUERY lists them:
+		built from the steps on a database of its own. An image of that
+		version has to have exactly these. */
+	bool schemaOfVersion(int iVersion, std::string& szSchema)
+	{
+		sqlite3* pDatabase = NULL;
+		bool const bBuilt = (sqlite3_open_v2(":memory:", &pDatabase,
+				SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK &&
+				runSchemaSteps(pDatabase, 0, iVersion) &&
+				queryText(pDatabase, SCHEMA_QUERY, szSchema));
+		// (sqlite3_open_v2 can return a handle even on failure)
+		if (pDatabase != NULL && sqlite3_close(pDatabase) != SQLITE_OK)
+			return false;
+		return bBuilt;
+	}
+}
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+
+CvDatabaseManager::CvDatabaseManager() : m_sqlite(NULL), m_bDoCache(false), m_bSqlLoaded(false), m_bActive(false), m_iTransactionGeneration(0), m_bTransactionOpen(false), m_uiOwnerThread(0)
 {
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	resetCommandDigest();
@@ -34,6 +157,13 @@ bool CvDatabaseManager::configureConnection()
 	if (m_sqlite == NULL || !m_sqlite->isValid())
 		return false;
 	installTransactionTracking();
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	// Takes effect only before the first table exists (E8)
+	char szPageSize[48];
+	sprintf(szPageSize, "PRAGMA page_size = %d;", DATABASE_PAGE_SIZE);
+	if (!m_sqlite->exec(szPageSize))
+		return false;
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	if (!m_sqlite->exec("PRAGMA foreign_keys = ON;"))
 		return false;
 	sqlite3_stmt* pStatement = NULL;
@@ -87,7 +217,11 @@ bool CvDatabaseManager::isTransactionCurrent(unsigned long iGeneration)
 
 bool CvDatabaseManager::isValid() const
 {
-	return ((m_sqlite && m_bActive && m_bSqlLoaded) ? m_sqlite->isValid() : false);
+	/*	XANA: 12-16-2026 (Claude) Also asks for the game mode: when a
+		single-player savegame is loaded into another kind of game, the EXE
+		announces that kind only after the game has been read. */
+	return ((m_sqlite && m_bActive && m_bSqlLoaded && isGameModeSupported()) ?
+			m_sqlite->isValid() : false);
 }
 
 bool CvDatabaseManager::init()
@@ -96,21 +230,25 @@ bool CvDatabaseManager::init()
 		return true;
 	if (!uninit())
 		return false;
-	// No schema has been supplied for this feature branch yet.
-	if (SQL_SCHEMA_VERSION <= 0)
+	if (SQL_SCHEMA_VERSION <= 0) // (no schema; not the case since 12-16-2026)
 		return false;
-	CvString szDatabasePath(getLocationForFile());
-	if (szDatabasePath.empty())
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	if (!isGameModeSupported())
 		return false;
-	m_sqlite = new SQLiteConnection(szDatabasePath);
+	/*	Always a new, empty database in memory. A savegame replaces it with
+		its image (loadImage); nothing is read from a file. */
+	m_sqlite = new SQLiteConnection(":memory:");
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	if (!m_sqlite->open())
 	{
 		uninit();
+		logEvent("no database: the connection did not open", 0, 0); // XANA: 12-16-2026 (Claude)
 		return false;
 	}
 	if (!configureConnection())
 	{
 		uninit();
+		logEvent("no database: the connection could not be configured", 0, 0); // XANA: 12-16-2026 (Claude)
 		return false;
 	}
 
@@ -119,20 +257,26 @@ bool CvDatabaseManager::init()
 	int iVersion = -1;
 	bool bReady = testSchemaVersion(iVersion);
 	if (!bReady && iVersion == 0)
-		bReady = writeSchemaToDatabase();
-	else if (!bReady && iVersion > 0 && iVersion < SQL_SCHEMA_VERSION)
-		bReady = migrateDatabaseSchema();
+		bReady = writeSchemaToDatabase(0); // XANA: 12-16-2026 All steps (Claude)
 	if (bReady)
 		bReady = testSchemaVersion(iVersion);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	if (bReady)
+		bReady = (makeLoaded() && applySizeLimit());
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	if (!bReady)
 	{
-		// Unknown/newer versions and failed reads must never erase user data.
 		uninit();
+		logEvent("no database: the schema could not be installed", 0, 0); // XANA: 12-16-2026 (Claude)
 		return false;
 	}
 	m_bActive = true;
 	m_bSqlLoaded = true;
 	m_bDoCache = true;
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	m_uiOwnerThread = GetCurrentThreadId();
+	logEvent("new database", 0, 0);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	return true;
 }
 
@@ -140,9 +284,10 @@ bool CvDatabaseManager::uninit()
 {
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	/*	CvGame resets the database whenever a game is started or loaded, so
-		the digest starts over there. Machines that start or load together
-		start over together; a player who joins a running game loads alone
-		and starts at zero while the others do not (docs/SQLiteNetMessage.md). */
+		the digest starts over there.
+		XANA: 12-16-2026 (Claude) loadImage then puts back the counter and
+		digest that were saved with the image, so a loaded game continues
+		with the numbers of its save. */
 	resetCommandDigest();
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	++m_iTransactionGeneration;
@@ -271,107 +416,339 @@ bool CvDatabaseManager::testSchemaVersion(int& iVersion)
 	return SQL_SCHEMA_VERSION > 0 && iVersion == SQL_SCHEMA_VERSION;
 }
 
-bool CvDatabaseManager::writeSchemaToDatabase()
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+/*	Runs the schema steps of the versions after iFromVersion: all of them
+	for a new database, the later ones for an image from an older DLL. Then
+	stamps the database with SQL_SCHEMA_VERSION. All or nothing. */
+bool CvDatabaseManager::writeSchemaToDatabase(int iFromVersion)
 {
-	CvString szFile(GC.getModName().getFullPath()); // XANA (note): This should resolve to "Mods\MLP Civilization is Magic" according to code comments surrounding the getFullPath function.
-	if (!szFile.empty())
+	if (m_sqlite == NULL || !m_sqlite->isValid() ||
+		!m_sqlite->exec("BEGIN IMMEDIATE;"))
 	{
-		szFile += "\\Assets\\SQL\\CvGameDatabaseSchema.sql"; // XANA (note): The full path for a correct resolution is "Mods\MLP Civilization is Magic\Assets\SQL\CvGameDatabaseSchema.sql"
-		// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
-		return runBootstrapSchema(szFile);
-		// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
+		return false;
 	}
+	bool bInstalled = runSchemaSteps(m_sqlite->m_database, iFromVersion,
+			SQL_SCHEMA_VERSION);
+	if (bInstalled)
+	{
+		// user_version is transactional: it is set only if all of the above succeeded
+		char szVersion[48];
+		sprintf(szVersion, "PRAGMA user_version = %d;", SQL_SCHEMA_VERSION);
+		bInstalled = m_sqlite->exec(szVersion);
+	}
+	int iVersion = -1;
+	if (bInstalled && testSchemaVersion(iVersion) && m_sqlite->exec("COMMIT;"))
+		return true;
+	m_sqlite->exec("ROLLBACK;");
 	return false;
 }
 
-bool CvDatabaseManager::migrateDatabaseSchema()
+/*	Single player only, for now. In a network game every machine would need
+	the same rows from the first statement on, and PBEM and hotseat have not
+	been looked at. The three single-player types are named one by one: the
+	opening menu (GAME_NONE) and a replay are not games, and
+	CvGame::isGameMultiPlayer can be told to feign single player (advc.135c).
+	While a savegame is read, the type is the one that the save was made in
+	(CvInitCore::write); the EXE sets the type of the session afterwards.
+	isValid asks again for that reason. */
+bool CvDatabaseManager::isGameModeSupported()
 {
-	// XANA: 10-27-2026 No version-indexed migration manifest is supplied yet.
-	// Replaying every script can corrupt an already-partially-upgraded database.
-	// Keep the existing file intact until explicit migration steps are defined.
-	return false;
+	GameType const eType = GC.getInitCore().getType();
+	return (eType == GAME_SP_NEW || eType == GAME_SP_SCENARIO || eType == GAME_SP_LOAD);
 }
 
-namespace
+/*	Turns the new database into one that lives in a single buffer, which is
+	what sqlite3_deserialize produces. Only two databases of that kind can be
+	compared byte for byte, and only such a database hands out its image
+	without a copy (docs/SQLiteSerialization.md, rule 3). */
+bool CvDatabaseManager::makeLoaded()
 {
-	int authorizeSchemaBody(void*, int iOperation, const char*, const char*,
-			const char*, const char*)
+	sqlite3* pDatabase = m_sqlite->m_database;
+	sqlite3_int64 iBytes = 0;
+	unsigned char* pImage = sqlite3_serialize(pDatabase, "main", &iBytes, 0);
+	if (pImage == NULL)
+		return false;
+	// The new database has to pass the checks that loadImage applies to a save
+	if (iBytes > MAX_DATABASE_IMAGE_BYTES ||
+		!isImageHeaderPlausible(pImage, static_cast<int>(iBytes)))
 	{
-		// The manager, not the schema file, owns this transaction.
-		return (iOperation == SQLITE_TRANSACTION || iOperation == SQLITE_SAVEPOINT) ?
-				SQLITE_DENY : SQLITE_OK;
+		sqlite3_free(pImage);
+		return false;
 	}
+	/*	pImage is from sqlite3_malloc64. With FREEONCLOSE, SQLite owns it from
+		this call on and releases it, also when the call fails. */
+	return (sqlite3_deserialize(pDatabase, "main", pImage, iBytes, iBytes,
+			SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE) == SQLITE_OK);
 }
 
-// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
-bool CvDatabaseManager::runBootstrapSchema(const CvString& szPath)
-// XANA: 12-08-2026 Use the bootstrap-only schema installer (ChatGPT)
+/*	A write that would make the image larger fails with SQLITE_FULL, at the
+	same statement on every machine. sqlite3_deserialize resets the limit to
+	SQLite's default, so this follows every load. */
+bool CvDatabaseManager::applySizeLimit()
 {
-	if (!szPath.empty())
+	sqlite3_int64 iLimit = MAX_DATABASE_IMAGE_BYTES;
+	return (sqlite3_file_control(m_sqlite->m_database, "main",
+			SQLITE_FCNTL_SIZE_LIMIT, &iLimit) == SQLITE_OK);
+}
+
+/*	The savegame section, written at the end of CvGame::write:
+		int   size of the image in bytes; 0 if the game has no database
+	and, only if the size is not 0,
+		uint  FNV-1a hash of the image
+		int   number of commands executed (getNumCommandsExecuted)
+		uint  command digest (getCommandDigest)
+		byte  the image, as sqlite3_serialize returns it
+	The two command numbers live in this object, not in the database. */
+void CvDatabaseManager::saveImage(FDataStreamBase* pStream)
+{
+	int iSize = 0;
+	const unsigned char* pImage = NULL;
+	unsigned char* pCopy = NULL;
+	if (isValid())
 	{
-		CvString szFileData;
+		/*	Not known yet: whether the EXE writes savegames from the thread
+			that runs the game. SQLite is built without mutexes
+			(SQLITE_THREADSAFE=0), which is safe as long as the two never run
+			at the same time. Every line of sqlite.log names both threads;
+			the assertion speaks up once. */
+		static bool bThreadReported = false;
+		if (GetCurrentThreadId() != m_uiOwnerThread && !bThreadReported)
 		{
-			std::ifstream kFile(szPath.GetCString(), std::ios::binary | std::ios::ate);
-			if (kFile.is_open())
-			{
-				std::streamsize size = kFile.tellg();
-				if (size > 0)
-				{
-					kFile.seekg(0, std::ios::beg);
-					std::vector<char> kBuffer(static_cast<size_t>(size));
-					if (kFile.read(&kBuffer[0], size))
-					{
-						// XANA: 12-06-2026 Reject truncated schema scripts before bootstrap (ChatGPT)
-						// sqlite3_exec consumes a C string. A NUL can hide the tail
-						// after the prefix has already set the expected user_version.
-						if (std::find(kBuffer.begin(), kBuffer.end(), '\0') != kBuffer.end())
-							return false;
-						// XANA: END reject truncated schema scripts before bootstrap.
-						szFileData = CvString(std::string(kBuffer.begin(), kBuffer.end()).c_str());
-					}
-				}
-				kFile.close();
-			}
+			bThreadReported = true;
+			FErrorMsg("The database is saved by another thread than the one that opened it");
 		}
-		if (!szFileData.empty())
+		sqlite3* pDatabase = m_sqlite->m_database;
+		/*	Inside a transaction, the image would lack the uncommitted rows
+			or be a damaged database (E6). */
+		bool const bIdle = (sqlite3_txn_state(pDatabase, "main") == SQLITE_TXN_NONE);
+		FAssertMsg(bIdle, "The game is being saved inside a database transaction");
+		if (bIdle)
 		{
-			if (m_sqlite == NULL || !m_sqlite->isValid() ||
-					!m_sqlite->exec("BEGIN IMMEDIATE;"))
-				return false;
-			// XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
-			// A different process may have installed the schema since init checked.
-			int iVersion = -1;
-			bool const bAlreadyInstalled = testSchemaVersion(iVersion);
-			if (iVersion != 0)
+			sqlite3_int64 iBytes = 0;
+			// The live buffer; nothing to release
+			pImage = sqlite3_serialize(pDatabase, "main", &iBytes, SQLITE_SERIALIZE_NOCOPY);
+			if (pImage == NULL)
 			{
-				bool const bReleased = m_sqlite->exec("ROLLBACK;");
-				return bReleased && bAlreadyInstalled;
+				pCopy = sqlite3_serialize(pDatabase, "main", &iBytes, 0);
+				pImage = pCopy;
 			}
-			// XANA: 12-08-2026 Recheck SQLite bootstrap version under the write lock (ChatGPT)
-			sqlite3* pDatabase = m_sqlite->m_database;
-			if (sqlite3_set_authorizer(pDatabase, authorizeSchemaBody, NULL) != SQLITE_OK)
-			{
-				// Do not keep a bootstrap connection with unknown authorization state.
-				uninit();
-				return false;
-			}
-			bool const bExecuted = m_sqlite->exec(szFileData);
-			if (sqlite3_set_authorizer(pDatabase, NULL, NULL) != SQLITE_OK)
-			{
-				// Closing the private connection also rolls back the uncommitted schema.
-				uninit();
-				return false;
-			}
-			// XANA: 12-08-2026 Reuse the schema version output for verification (ChatGPT)
-			if (bExecuted && testSchemaVersion(iVersion) && m_sqlite->exec("COMMIT;"))
-				return true;
-			// XANA: 12-08-2026 Reuse the schema version output for verification (ChatGPT)
-			m_sqlite->exec("ROLLBACK;");
-			return false;
+			if (pImage != NULL && iBytes > 0 && iBytes <= MAX_DATABASE_IMAGE_BYTES)
+				iSize = static_cast<int>(iBytes);
 		}
 	}
-	return false;
+	pStream->Write(iSize);
+	unsigned int uiHash = 0;
+	if (iSize > 0)
+	{
+		uiHash = hashBytes(pImage, iSize);
+		pStream->Write(uiHash);
+		pStream->Write(m_iCommandsExecuted);
+		pStream->Write(m_uiCommandDigest);
+		pStream->Write(iSize, pImage);
+	}
+	if (pCopy != NULL)
+		sqlite3_free(pCopy);
+	logEvent(iSize > 0 ? "saved" : "saved without a database", iSize, uiHash);
 }
+
+/*	Reads the section that saveImage wrote. Whatever happens, the bytes of
+	the section are consumed (unless its size is impossible, see below) and
+	the game goes on: a missing or refused
+	image leaves the game without a database, not without a savegame.
+	CvGame::read has reset the manager before, so a valid manager holds a
+	new, empty database with the schema of this DLL. */
+bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
+{
+	int iSize = 0;
+	pStream->Read(&iSize);
+	if (iSize == 0)
+	{
+		// The game was saved without a database and does not get one now
+		uninit();
+		logEvent("loaded without a database", 0, 0);
+		return false;
+	}
+	unsigned int uiHash = 0;
+	int iCommands = 0;
+	unsigned int uiDigest = 0;
+	pStream->Read(&uiHash);
+	pStream->Read(&iCommands);
+	pStream->Read(&uiDigest);
+	if (iSize < 0 || iSize > MAX_SECTION_IMAGE_BYTES)
+	{
+		/*	A size that no savegame can hold: the savegame is damaged, and
+			how many bytes belong to the section is unknown. */
+		FErrorMsg("Impossible size of the database image in the savegame");
+		uninit();
+		logEvent("refused: size", iSize, uiHash);
+		return false;
+	}
+	unsigned char* pBuffer = NULL;
+	if (iSize <= MAX_DATABASE_IMAGE_BYTES)
+	{
+		pBuffer = static_cast<unsigned char*>(sqlite3_malloc64(
+				static_cast<sqlite3_uint64>(iSize) + IMAGE_SPARE_BYTES));
+	}
+	if (pBuffer == NULL)
+	{
+		/*	Larger than this DLL allows (a later DLL's), or no memory for it:
+			skip the image in small pieces and read the savegame on. */
+		int const iPiece = 1024;
+		unsigned char aSkipped[iPiece];
+		for (int iLeft = iSize; iLeft > 0; iLeft -= iPiece)
+			pStream->Read(std::min(iLeft, iPiece), aSkipped);
+		uninit();
+		logEvent(iSize > MAX_DATABASE_IMAGE_BYTES ? "refused: size" :
+				"refused: out of memory", iSize, uiHash);
+		return false;
+	}
+	std::memset(pBuffer, 0, static_cast<size_t>(iSize) + IMAGE_SPARE_BYTES);
+	pStream->Read(iSize, pBuffer);
+
+	const char* szRefused = NULL;
+	int iVersion = -1;
+	if (!isGameModeSupported())
+		szRefused = "refused: no database in this game mode";
+	else if (!isValid())
+		szRefused = "refused: no database (it could not be created)";
+	else if (hashBytes(pBuffer, iSize) != uiHash)
+		szRefused = "refused: hash";
+	else if (!isImageHeaderPlausible(pBuffer, iSize))
+		szRefused = "refused: header";
+	else isImageAcceptable(pBuffer, iSize, iVersion, szRefused);
+	if (szRefused != NULL)
+	{
+		sqlite3_free(pBuffer);
+		uninit();
+		logEvent(szRefused, iSize, uiHash);
+		return false;
+	}
+	// Statements of the empty database must not outlive it
+	clearStatementPool();
+	/*	SQLite owns pBuffer from this call on, also when the call fails.
+		It refuses (SQLITE_BUSY) inside a transaction or a running statement. */
+	std::string szRows;
+	if (sqlite3_deserialize(m_sqlite->m_database, "main", pBuffer, iSize,
+		static_cast<sqlite3_int64>(iSize) + IMAGE_SPARE_BYTES,
+		SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE) != SQLITE_OK ||
+		!applySizeLimit() ||
+		// The return code alone does not say that the game's connection can use the image
+		!queryText(m_sqlite->m_database, "SELECT count(*) FROM Game;", szRows))
+	{
+		uninit();
+		logEvent("refused: deserialize", iSize, uiHash);
+		return false;
+	}
+	/*	A savegame of an older DLL: run the steps of the later versions. The
+		same steps on every machine that loads the same save, so the images
+		stay equal. */
+	if (iVersion < SQL_SCHEMA_VERSION && !writeSchemaToDatabase(iVersion))
+	{
+		uninit();
+		logEvent("refused: upgrade failed", iSize, uiHash);
+		return false;
+	}
+	m_iCommandsExecuted = iCommands;
+	m_uiCommandDigest = uiDigest;
+	refreshTransactionState();
+	char szLoaded[48];
+	if (iVersion < SQL_SCHEMA_VERSION)
+		sprintf(szLoaded, "loaded and upgraded from version %d", iVersion);
+	else sprintf(szLoaded, "loaded");
+	logEvent(szLoaded, iSize, uiHash);
+	return true;
+}
+
+/*	The checks that need SQLite, on a connection of its own that cannot
+	write, so that a refused image never touches the game's connection.
+	pBuffer has IMAGE_SPARE_BYTES more than iSize and stays the caller's.
+	Sets iVersion to the schema version of the image, and szRefused to the
+	reason if the image cannot be used. */
+bool CvDatabaseManager::isImageAcceptable(unsigned char* pBuffer, int iSize,
+	int& iVersion, const char*& szRefused)
+{
+	szRefused = "refused: probe failed"; // until the image has been opened and read
+	bool bOutOfMemory = false;
+	sqlite3* pProbe = NULL;
+	int iResult = sqlite3_open_v2(":memory:", &pProbe,
+			SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+	if (iResult == SQLITE_OK)
+	{
+		// Without FREEONCLOSE: the buffer is still needed after the probe is closed
+		iResult = sqlite3_deserialize(pProbe, "main", pBuffer, iSize,
+				static_cast<sqlite3_int64>(iSize) + IMAGE_SPARE_BYTES,
+				SQLITE_DESERIALIZE_READONLY);
+	}
+	bOutOfMemory = (iResult == SQLITE_NOMEM);
+	if (iResult == SQLITE_OK)
+	{
+		sqlite3_stmt* pStatement = NULL;
+		if (sqlite3_prepare_v2(pProbe, "PRAGMA user_version;", -1, &pStatement, NULL) == SQLITE_OK &&
+			sqlite3_step(pStatement) == SQLITE_ROW)
+		{
+			iVersion = sqlite3_column_int(pStatement, 0);
+		}
+		sqlite3_finalize(pStatement);
+		std::string szFound;
+		szRefused = "refused: content";
+		std::string szExpectedSchema;
+		if (iVersion < 1 || iVersion > SQL_SCHEMA_VERSION)
+		{
+			/*	0: not a game database. Above: a savegame of a newer DLL, whose
+				tables this one does not know. */
+			szRefused = "refused: version";
+		}
+		/*	The schema first. integrity_check evaluates the CHECK constraints
+			of every row, and only once the schema is known to be the DLL's own
+			are those constraints the DLL's own. integrity_check does not look
+			at foreign keys; the last step does. */
+		else if (!schemaOfVersion(iVersion, szExpectedSchema))
+			bOutOfMemory = true; // (the steps themselves cannot fail)
+		else if (queryText(pProbe, SCHEMA_QUERY, szFound) &&
+			szFound == szExpectedSchema &&
+			queryText(pProbe, "PRAGMA integrity_check;", szFound) &&
+			szFound == "ok\n" &&
+			queryText(pProbe, "PRAGMA foreign_key_check;", szFound) &&
+			szFound.empty())
+		{
+			szRefused = NULL;
+		}
+		/*	A query that failed for want of memory says nothing about the
+			image. (A damaged image makes them fail with SQLITE_CORRUPT.) */
+		if (szRefused != NULL && sqlite3_errcode(pProbe) == SQLITE_NOMEM)
+			bOutOfMemory = true;
+	}
+	// (sqlite3_open_v2 can return a handle even on failure)
+	if (pProbe != NULL && sqlite3_close(pProbe) != SQLITE_OK && szRefused == NULL)
+		szRefused = "refused: content";
+	if (bOutOfMemory)
+		szRefused = "refused: out of memory";
+	return (szRefused == NULL);
+}
+
+/*	One line per event in sqlite.log, for the first runs in the game: which
+	thread, how large the image, its hash, and how many rows the game has. */
+void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash)
+{
+	std::string szRows("-");
+	if (isValid())
+	{
+		queryText(m_sqlite->m_database, "SELECT (SELECT count(*) FROM Game), "
+				"(SELECT count(*) FROM Participant);", szRows);
+		if (!szRows.empty()) // drop the line break
+			szRows.erase(szRows.length() - 1);
+	}
+	char szLine[400];
+	sprintf(szLine, "%.60s: thread %lu (database opened by %lu), game type %d, "
+			"image %d bytes, hash %08x, commands %d, digest %08x, "
+			"rows Game|Participant %.40s\n",
+			szEvent, static_cast<unsigned long>(GetCurrentThreadId()), m_uiOwnerThread,
+			static_cast<int>(GC.getInitCore().getType()),
+			iImageBytes, uiImageHash, m_iCommandsExecuted, m_uiCommandDigest,
+			szRows.c_str());
+	gDLL->logMsg("sqlite.log", szLine, false, false);
+}
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
 // XANA: 12-16-2026 UTF-8 database connection (Claude)
 /*	SQLite takes the name of the database file as UTF-8. Windows takes and

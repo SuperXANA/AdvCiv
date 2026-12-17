@@ -19,11 +19,13 @@ public:
 	void sendModNetMessage(int iData1, int iData2, int iData3, int iData4, int iData5);
 	void sendConvert(int /*ReligionTypes*/ iReligion);
 	void sendEmpireSplit(int /*PlayerTypes*/ ePlayer, int iAreaId);
+#ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Not in the DLL; see CvSQLCommand.h (Claude)
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	// Example entry points for Python screens; see SQLLeaderNoteData
 	bool sendSQLLeaderNote(int /*LeaderHeadTypes*/ eLeader, std::string szNote);
 	bool sendSQLLeaderNoteClear(int /*LeaderHeadTypes*/ eLeader);
 	// XANA: 12-14-2026 SQL command net message (Claude)
+#endif // SQL_EXAMPLE_COMMANDS
 
 	//	Helper function to determine the first bad connection...
 	int GetFirstBadConnection();

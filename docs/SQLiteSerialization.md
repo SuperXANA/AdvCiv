@@ -20,6 +20,15 @@ are worded for that state; "UTF-16 database" is what the connection created
 before.
 <!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
 
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+Second update of 2026-12-16: the save hook is in the DLL for single-player
+games. [SQLiteGameDatabase.md](SQLiteGameDatabase.md) has the design and what
+is implemented; [the rules below](#rules-for-the-save-hook) say where each is
+carried out. The manager now creates its database in memory from a schema
+that is compiled in, so the experiments that rewrote the schema file ended;
+their results are kept in the table and marked.
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+
 ## Summary
 
 - **The same statements give the same bytes**, with any number of saves and
@@ -124,8 +133,8 @@ design therefore makes every database loaded from its first statement.
 | E3 | Size, empty | Example schema: 3.5 KB at page size 512, 5 KB at 1024, 20 KB at 4096. Ten tables and six indexes: 10.5 KB, 19 KB, 68 KB. | Page size 1024 or 512. |
 | E3 | Size, filled | 53 to 56 bytes per short row including its index entry. Deleting 900 of 1000 rows does not shrink the image. | A save grows by tens of KB per thousand rows. |
 | E4 | Time (host, indicative) | 188 KB image: copy 4.5 us, load 49 us, FNV-1a hash 0.2 ms, `quick_check` 0.3 ms, `integrity_check` 1.0 ms. 2.9 MB image: 0.2 ms, 0.4 ms, 3.1 ms, 4.8 ms, 21 ms. | Saving costs nothing noticeable. A hash per turn is affordable; per statement is not for large images. |
-| E5 | Save at 300 statements, quit, load, continue to 600; and a run that only loads that save | Same rows, digest and image (every byte) as the run without a save. UTF-8 database, loaded from the start. | The save hook can be this simple. |
-| E5 | The same on a UTF-16 database, which the connection created until 2026-12-16 | Fails: "attached databases must use the same text encoding as main database". | The per-game database must be UTF-8. |
+| E5 | Save at 300 statements, quit, load, continue to 600; and a run that only loads that save | Same rows, digest and image (every byte) as the run without a save. UTF-8 database, loaded from the start. Since 2026-12-16 through the DLL's own `saveImage` and `loadImage`. | The save hook can be this simple. |
+| E5 | A load on a UTF-16 database, which the connection created until 2026-12-16 (now on a connection of the test's own) | The next statement fails: "attached databases must use the same text encoding as main database". | The per-game database must be UTF-8. The DLL's loader refuses a UTF-16 image by its header. |
 | E5 | What the image does not carry | The command counter and digest of `CvDatabaseManager`. | Save them beside the image, or keep them in a table (E9). |
 | E5 | After a load | `foreign_keys` still on, transaction tracking works, statement cache refills. | No extra work for those. |
 | E6 | Serialize inside an open transaction | Plain: the image contains the uncommitted row. Loaded: it does not; with a transaction that updates 60,000 rows the image is a damaged database. | Never save inside a transaction. |
@@ -134,8 +143,8 @@ design therefore makes every database loaded from its first statement.
 | E7 | Each page of a 21-page image wiped in turn | `integrity_check` refuses 14 of 20. One passes with all rows intact (a free page). Five pass with changed rows, for instance the last page of a long text. | A structural check is not a content check. |
 | E7 | 1,055 distinct randomly damaged images | 1% refused by the size and header checks, 58% by `integrity_check` (`quick_check` would miss 12 of those 617), 2% by the schema comparison. 39% pass, and all of them took 200 more statements and a final `integrity_check` without error. No crash, also not in the instrumented build. | Use `integrity_check`. To notice accidental damage, store a hash of the image in the save. |
 | E8 | Text bytes | UTF-8 database: all 255 non-NUL byte values come back unchanged, also through an image. UTF-16 database: 255 bytes in, 447 out. | With UTF-8 the ASCII-only rule for command text can go. |
-| E8 | The connection itself, schema file without a `PRAGMA` (since 2026-12-16) | Encoding UTF-8; all 255 non-NUL byte values come back unchanged, also through an image. | No `PRAGMA encoding` is needed in the schema. |
-| E8 | Can the schema file choose encoding and page size? | `PRAGMA encoding` takes effect (asked for UTF-16, got it). `PRAGMA page_size` does not: the manager has already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`. The schema file must not name another encoding. |
+| E8 | The database that the manager creates (since 2026-12-16) | Encoding UTF-8, page size 1024; all 255 non-NUL byte values come back unchanged, also through an image. | No `PRAGMA` is needed in the schema. |
+| E8 | Could the schema file choose encoding and page size? (Measured while the schema was a file; no longer run.) | `PRAGMA encoding` took effect (asked for UTF-16, got it). `PRAGMA page_size` did not: the manager had already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`, and the compiled-in schema must not contain a `PRAGMA`. |
 | E9 | Counter and digest in a one-row table | Travels with the image; same bytes after a reload. One page more; 9.0 instead of 7.6 us per statement. | An alternative to saving the two numbers separately. |
 | E10 | Host's rows on three databases with different cross-game files | Per-game images byte-identical. Attaching, the end-of-game copy and detaching do not touch the per-game image. A load keeps the file attached. | The two-database design holds. |
 | E10 | The same game ends twice | The second ending adds nothing. | Whether a later ending should replace the first is open. |
@@ -150,6 +159,7 @@ different bytes. The game has to stay clear of them.
 |---|---|---|
 | One side changes `cache_size`, `secure_delete` or `reverse_unordered_selects`, or calls `sqlite3_db_cacheflush` | Images differ (417 to 134,173 bytes) | Connection settings are the same on every machine and never set from Python or a config file. |
 | `PRAGMA secure_delete = ON` across a load | The load resets it to 0; images differ | Leave it at its default. |
+| `PRAGMA foreign_keys` on one side only | Images differ: with it on, an update of a self-referencing column is carried out as delete plus insert (19,456 against 16,384 bytes for the same rows; measured in the review of the save-hook plan, not by the test) | The manager turns it on for every database, before the first statement. |
 | `locking_mode = EXCLUSIVE` on one side | Header counters differ | As above. |
 | `auto_vacuum = INCREMENTAL` with a load between delete and vacuum | 6 bytes differ | Do not use it. |
 | `last_insert_rowid()` in a statement, load before it | Differs: the value belongs to the connection, not the image | Use `RETURNING`. `changes()` and `total_changes()` are connection values too (not run). |
@@ -190,6 +200,12 @@ version's `sqlite3.c` and `sqlite3.h`:
 ```bash
 SQLITE_TEST_SOURCE=/path/to/amalgamation python3 tests/test_sqlite_serialize.py
 ```
+
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+Since the save hook, the experiments compile the DLL's manager, which needs
+SQLite 3.37 or later (`STRICT` tables, `sqlite3_txn_state`). For 3.23.1 and
+3.51.0, run the test of commit `4f66aa1` instead.
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 
 ## E2 on Windows: Buildkite #34
 
@@ -307,9 +323,9 @@ type check rejects it at eight places, among them the call of
 
 - **A file from an older DLL stays UTF-16.** The encoding is fixed when the
   first table is created, so opening such a file with the new call does not
-  change it. The game creates no files while `SQL_SCHEMA_VERSION` is 0. A
-  check of `PRAGMA encoding` could go into
-  `CvDatabaseManager::configureConnection` when persistence is enabled.
+  change it. Since the second update of 2026-12-16 the per-game database is
+  in memory and no file is opened, and an image is refused unless its header
+  says UTF-8. The point returns with the cross-save file.
 - **The game name in the file name.** In multiplayer the file is called
   `CvGameDatabase-MP_<game name>.sqlite`. What happens with characters that
   Windows does not allow in a file name (`?`, `:`, `"` and others) was not
@@ -318,7 +334,19 @@ type check rejects it at eight places, among them the call of
   [Text and the database encoding](SQLiteNetMessage.md#text-and-the-database-encoding).
 <!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
 
-## Rules for the save hook (next round)
+## Rules for the save hook
+
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
+Carried out since 2026-12-16 in `CvDatabaseManager` for single-player games:
+rule 1 by `SQLiteConnection::open` and the header check of `loadImage`;
+rule 2 in `configureConnection`; rule 3 in `makeLoaded`; rule 4 in
+`saveImage` (a load inside a transaction is refused by SQLite itself);
+rules 5 and 6 in `saveImage` and `loadImage`; rule 7 in
+`isImageHeaderPlausible` and `isImageAcceptable`, with the exact page size,
+the schema comparison before `integrity_check`, and `foreign_key_check`
+added; rule 8 in `applySizeLimit`; rule 9 beside the image. Rule 10 is for
+whoever adds a command. See [SQLiteGameDatabase.md](SQLiteGameDatabase.md).
+<!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 
 1. **UTF-8.** Open the per-game database as UTF-8. Done on 2026-12-16:
    `SQLiteConnection::open` uses `sqlite3_open_v2` (E8). The schema file
@@ -361,10 +389,12 @@ notices writes that did not go through `CvSQLCommand`.
 - **Only a running game can show:** that a joining player's game state comes
   through `CvGame::write` and `CvGame::read`; which thread calls them (SQLite
   is built with `SQLITE_THREADSAFE=0`); the size limit of a net message.
-- **A second, different ending of the same game**: ignored (as in E10) or
-  replacing the first.
-- **The game id**: who creates it. In multiplayer it must be the same on
-  every machine, so it would be among the rows that the host sends.
+- **A second, different ending of the same game**: decided on 2026-12-16:
+  ignored, as in E10. The first ending is final.
+- **The game id**: in single player the local machine makes it when the
+  game has been set up (`CvGame::registerInDatabase`). In multiplayer it must
+  be the same on every machine, so it would be among the rows that the host
+  sends.
 
 ## Verification
 

@@ -79,6 +79,7 @@ int CyMessageControl::GetConnState(int iPlayer)
 	return gDLL->getConnState((PlayerTypes)iPlayer);
 }
 
+#ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Not in the DLL; see CvSQLCommand.h (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 bool CyMessageControl::sendSQLLeaderNote(int /*LeaderHeadTypes*/ eLeader, std::string szNote)
 {
@@ -90,3 +91,4 @@ bool CyMessageControl::sendSQLLeaderNoteClear(int /*LeaderHeadTypes*/ eLeader)
 	return SQLLeaderNoteData().sendClear((LeaderHeadTypes)eLeader);
 }
 // XANA: 12-14-2026 SQL command net message (Claude)
+#endif // SQL_EXAMPLE_COMMANDS

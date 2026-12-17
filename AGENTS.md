@@ -8,10 +8,17 @@ builds, and the artifact hashes.
 - [Build guide](docs/SQLiteBuildIntegration.md) covers the 87 C files, VC7.1 compatibility headers, native checker and Buildkite pins.
 - [NetMessage verification](docs/SQLiteNetMessage.md#verification) distinguishes the simulated round trip from in-game testing.
 
-The library uses `SQLITE_THREADSAFE=0`. Production persistence is still
-disabled by [`SQL_SCHEMA_VERSION (0)`](CvGameCoreDLL/CvDatabaseSchema.h).
+The library uses `SQLITE_THREADSAFE=0`.
+
+Single-player games have a database since December 16, 2026
+([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
+the savegame (`uiFlag` 29), its schema in
+[`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
+`SQL_SCHEMA_VERSION` 1. Network, hotseat and PBEM games have none. No file
+is opened and no `.sql` file is read. It has not run in a game yet.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
-[`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns. See
+[`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns; that
+function is kept for the cross-save file and not called at present. See
 [UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).

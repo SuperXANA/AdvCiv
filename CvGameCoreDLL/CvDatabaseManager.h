@@ -9,6 +9,7 @@ struct sqlite3;
 struct sqlite3_stmt;
 class SQLiteConnection;
 class CvSQLCommand; // XANA: 12-14-2026 SQL command net message (Claude)
+class FDataStreamBase; // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
 class CvDatabaseManager : private boost::noncopyable
 {
@@ -26,6 +27,8 @@ public:
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	/*	How many CvSQLCommands this machine has executed since the database
 		was last (re)initialized, and a running hash of them and their results.
+		(XANA: 12-16-2026 (Claude) A loaded image brings back the two numbers
+		of its savegame.)
 		Two machines that have executed the same commands in the same order,
 		with the same outcomes, report the same two numbers. */
 	int getNumCommandsExecuted() const { return m_iCommandsExecuted; }
@@ -50,12 +53,26 @@ private:
 	void clearStatementPool();
 	bool prepare(sqlite3_stmt*& kStatement, const CvString& szSQL);
 	bool testSchemaVersion(int& iVersion);
-	bool writeSchemaToDatabase();
-	bool migrateDatabaseSchema();
-	// XANA: 12-08-2026 Scope the version-zero schema installer to bootstrap (ChatGPT)
-	bool runBootstrapSchema(const CvString& szPath);
-	// XANA: 12-08-2026 Scope the version-zero schema installer to bootstrap (ChatGPT)
-	CvString getLocationForFile();
+	/*	XANA: 12-16-2026 (Claude) Runs the schema steps of the versions after
+		iFromVersion (0: all of them) and sets SQL_SCHEMA_VERSION. */
+	bool writeSchemaToDatabase(int iFromVersion);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	/*	The database of a game lives in memory, and CvGame::write and read put
+		its image into the savegame. See docs/SQLiteGameDatabase.md. */
+	static bool isGameModeSupported();
+	bool makeLoaded();
+	bool applySizeLimit();
+	bool isImageAcceptable(unsigned char* pBuffer, int iSize, int& iVersion,
+			const char*& szRefused);
+	/*	saveImage always writes its section and loadImage consumes it, with or
+		without a database (all but an impossible size, which only a damaged
+		savegame has). loadImage returns whether the game has
+		a database afterwards. */
+	void saveImage(FDataStreamBase* pStream);
+	bool loadImage(FDataStreamBase* pStream);
+	void logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	CvString getLocationForFile(); // (not called at present; the cross-save file will use it)
 	bool init();
 	bool uninit();
 	bool reset()
@@ -85,5 +102,6 @@ private:
 	int m_iCommandsExecuted;
 	unsigned int m_uiCommandDigest;
 	// XANA: 12-14-2026 SQL command net message (Claude)
+	unsigned long m_uiOwnerThread; // XANA: 12-16-2026 The thread that opened the database (Claude)
 };
 #endif

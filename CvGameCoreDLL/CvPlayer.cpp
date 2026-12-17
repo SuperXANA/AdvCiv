@@ -168,6 +168,8 @@ void CvPlayer::initInGame(PlayerTypes eID)
 	// End of BBAI team effects
 	if (!initOtherData()) // New subroutine to avoid code duplication
 		return;
+	// XANA: 12-16-2026 A player that joins the running game gets its row (Claude)
+	GC.getGame().recordParticipant(*this);
 	/*	BETTER_BTS_AI_MOD 12/30/08 jdog5000
 		(Cut from CvTeam::init b/c player initialization should be done first) */
 	for (int i = 0; i < MAX_TEAMS; i++)
@@ -9483,6 +9485,9 @@ void CvPlayer::setParent(PlayerTypes eParent)
 	FAssert(GET_TEAM(getTeam()).getNumMembers() == 1);
 	GC.getGame().changeCivTeamsEverAlive(-1);
 	// </advc.opt>
+	/*	XANA: 12-16-2026 (Claude) The colony's row gets its parent and its
+		generation. (Nothing happens if the game has no database.) */
+	SQLParticipantData().setParent(getID(), eParent, GC.getGame().getGameTurn());
 }
 
 // <advc> More convenient access to CvTeam::getMasterTeam

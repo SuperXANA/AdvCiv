@@ -37,6 +37,141 @@ bool SQLSchemaData::update(const CvString& szSQL)
 	return false;
 }
 
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+bool SQLGameData::isRegistered()
+{
+	SQLiteStatement kStatement("GameIsRegistered", "SELECT count(*) FROM Game;");
+	return (kStatement.next() && kStatement.getInt(0) > 0);
+}
+
+bool SQLGameData::registerGame(const CvString& szGameID, const CvString& szRulesetKey,
+	int iStartTurn)
+{
+	if (!DB.isValid() || isRegistered())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_GAME_REGISTER);
+	// Same order as the parameters in the command table
+	kCommand.addText(szGameID); // :szGameID
+	kCommand.addText(szRulesetKey); // :szRulesetKey
+	kCommand.addInt(iStartTurn); // :iStartTurn
+	return kCommand.execute();
+}
+
+CvString SQLGameData::queryGameID()
+{
+	SQLiteStatement kStatement("GameIDQuery", "SELECT szGameID FROM Game;");
+	if (kStatement.next())
+		return kStatement.getText(0);
+	return CvString();
+}
+
+CvString SQLGameData::makeGameID(unsigned int uiClockHigh, unsigned int uiClockLow,
+	unsigned int uiMapSeed, unsigned int uiSyncSeed)
+{
+	/*	Two 32-bit FNV-1a hashes over the four numbers, in two different
+		orders, so that each number reaches all 64 bits. */
+	unsigned int const aauiInput[2][4] =
+	{
+		{ uiClockHigh, uiClockLow, uiMapSeed, uiSyncSeed },
+		{ uiSyncSeed, uiMapSeed, uiClockLow, uiClockHigh }
+	};
+	unsigned int auiHash[2];
+	for (int i = 0; i < 2; i++)
+	{
+		auiHash[i] = 2166136261u + static_cast<unsigned int>(i);
+		for (int j = 0; j < 4; j++)
+		{
+			for (int k = 0; k < 4; k++)
+			{
+				auiHash[i] = (auiHash[i] ^ ((aauiInput[i][j] >> (8 * k)) & 0xFFu)) *
+						16777619u;
+			}
+		}
+	}
+	char szID[17];
+	sprintf(szID, "%08x%08x", auiHash[0], auiHash[1]);
+	return CvString(szID);
+}
+
+bool SQLParticipantData::add(PlayerTypes ePlayer, const char* szLeaderKey,
+	const char* szCivKey, bool bHumanAtJoin, int iTurn)
+{
+	if (!SQLGameData().isRegistered())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_ADD);
+	kCommand.addInt(ePlayer); // :iPlayerID
+	kCommand.addText(szLeaderKey); // :szLeaderKey
+	kCommand.addText(szCivKey); // :szCivKey
+	kCommand.addInt(bHumanAtJoin ? 1 : 0); // :bHumanAtJoin
+	kCommand.addInt(iTurn); // :iTurnJoined
+	return kCommand.execute();
+}
+
+bool SQLParticipantData::setParent(PlayerTypes ePlayer, PlayerTypes eParent, int iTurn)
+{
+	/*	Reads before the write. They give the same answers on every machine,
+		so every machine issues the command or none does. (Before the game
+		is registered, nobody has a row.) */
+	int const iChild = query(ePlayer);
+	int const iParent = query(eParent);
+	if (iChild < 0 || iParent < 0 || iParent >= iChild || queryParent(iChild) >= 0 ||
+		iChild != queryNewest() || queryTurnJoined(iChild) != iTurn)
+	{
+		return false;
+	}
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_SET_PARENT);
+	kCommand.addInt(ePlayer); // :iPlayerID
+	kCommand.addInt(eParent); // :iParentPlayerID
+	return kCommand.execute();
+}
+
+/*	A single row or none: an aggregate without GROUP BY. A read that can
+	return several rows needs an ORDER BY on a unique key before the game may
+	depend on the order of the rows. */
+int SQLParticipantData::query(PlayerTypes ePlayer)
+{
+	SQLiteStatement kStatement("ParticipantOfSlot",
+			"SELECT ifnull(max(iParticipantID), -1) FROM Participant "
+			"WHERE iPlayerID = :iPlayerID;");
+	if (kStatement.bind(":iPlayerID", static_cast<int>(ePlayer)) && kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+// At most one row: the participant ID is the primary key
+int SQLParticipantData::queryTurnJoined(int iParticipantID)
+{
+	SQLiteStatement kStatement("ParticipantTurnJoined",
+			"SELECT iTurnJoined FROM Participant "
+			"WHERE iParticipantID = :iParticipantID;");
+	if (kStatement.bind(":iParticipantID", iParticipantID) && kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+// One row: an aggregate without GROUP BY
+int SQLParticipantData::queryNewest()
+{
+	SQLiteStatement kStatement("ParticipantNewest",
+			"SELECT ifnull(max(iParticipantID), -1) FROM Participant;");
+	if (kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+// At most one row: the participant ID is the primary key
+int SQLParticipantData::queryParent(int iParticipantID)
+{
+	SQLiteStatement kStatement("ParticipantParent",
+			"SELECT ifnull(iParentParticipantID, -1) FROM Participant "
+			"WHERE iParticipantID = :iParticipantID;");
+	if (kStatement.bind(":iParticipantID", iParticipantID) && kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+
+#ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	UI side of the example. Builds the command from the player's input and
 	hands it to the net message system. Nothing is written here: the active
@@ -110,3 +245,4 @@ int SQLWarHistoryData::count(LeaderHeadTypes eAggressor, LeaderHeadTypes eTarget
 	return 0;
 }
 // XANA: 12-14-2026 SQL command net message (Claude)
+#endif // SQL_EXAMPLE_COMMANDS

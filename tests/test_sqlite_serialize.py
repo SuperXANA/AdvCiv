@@ -36,6 +36,7 @@ SANITIZE=bool(os.environ.get('SQLITE_TEST_SANITIZE'))
 FUZZ=int(os.environ.get('SQLITE_TEST_FUZZ','400'))
 TEST=r'''
 #include "CvGameCoreDLL.h"
+#include "CvGame.h"
 #define private public
 #include "CvDatabaseManager.h"
 #include "SQLiteConnection.h"
@@ -56,7 +57,9 @@ TEST=r'''
 extern "C" {
 #include "check-image.h"
 }
-CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
+CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:"); unsigned long g_ulTestThread=1;
+static CvGame g_game; CvGame& TestGlobals::getGame()const { return g_game; }
+FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
 typedef std::string Bytes;
 static const unsigned OWNED=SQLITE_DESERIALIZE_FREEONCLOSE|SQLITE_DESERIALIZE_RESIZEABLE;
@@ -266,95 +269,67 @@ static std::string g_why;
 static bool commands(int from,int to)
 { for(int i=from;i<to;i++) if(!commandFor(i).execute()) { g_why=sqlite3_errmsg(raw());return false; }
   return true; }
-// XANA: 12-16-2026 UTF-8 database connection (Claude)
-// The manager opens its database with sqlite3_open_v2, so a new database is
-// UTF-8. Until 2026-12-16 it used sqlite3_open16, which made it UTF-16. The
-// schema file can still ask for UTF-16 before its first table (see E8), which
-// is how these experiments keep a UTF-16 database as the control.
-static const char* const SCHEMA_FILE=".\\Assets\\SQL\\CvGameDatabaseSchema.sql";
-static std::string g_schemaFile;
-static void schemaAsksForUtf16(bool utf16)
-{ if(g_schemaFile.empty()) { std::ifstream in(SCHEMA_FILE,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();g_schemaFile=ss.str(); } assert(!g_schemaFile.empty());
-  std::ofstream out(SCHEMA_FILE,std::ios::binary);out<<(utf16?"PRAGMA encoding = \"UTF-16le\";\n":"")<<g_schemaFile; }
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+// The manager creates its database in memory, UTF-8, with the schema that is
+// compiled into it (here with the two example tables, SQL_EXAMPLE_COMMANDS),
+// and makes it of the loaded kind before the first statement. The save and
+// load hooks that this file used to sketch are CvDatabaseManager::saveImage
+// and loadImage now; the experiments call those.
 static void newGame() { bool ok=DB.reset()&&DB.isValid();assert(ok); }
-// What a save hook has to write: the image, and the two numbers that live
-// in CvDatabaseManager and not in the database.
 static void saveGame(FDataStreamBase& out)
 { assert(sqlite3_get_autocommit(raw())!=0);                       // never in the middle of a transaction
-  Bytes const image=imageOf(raw());
-  out.Write(DB.getNumCommandsExecuted());out.Write(static_cast<int>(DB.getCommandDigest()));
-  out.Write(static_cast<int>(image.size()));out.Write(static_cast<int>(image.size()),image.data()); }
-// What a load hook has to do, in this order.
+  DB.saveImage(&out); }
 static bool loadGame(FDataStreamBase& in)
 { newGame();                                                       // CvGame::read begins with reset()
-  int count=0,digest=0,size=0;in.Read(&count);in.Read(&digest);in.Read(&size);
-  Bytes image(static_cast<size_t>(size),'\0');in.Read(size,&image[0]);
-  DB.clearStatementPool();                                         // statements of the old database
-  if(loadInto(raw(),image)!=SQLITE_OK) { g_why=sqlite3_errmsg(raw());return false; }
-  DB.m_iCommandsExecuted=count;DB.m_uiCommandDigest=static_cast<unsigned>(digest);
-  DB.refreshTransactionState();return true; }
+  if(DB.loadImage(&in)) return true;
+  g_why=gDLL->m_log.empty()?std::string("loadImage refused the image"):gDLL->m_log.back();return false; }
+// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 static std::string dump()
 { std::string a,b;bool ok=textOf(raw(),"SELECT iPlayerID || ',' || iLeaderID || ',' || iTurn || ',' || szNote FROM LeaderNotes ORDER BY iPlayerID, iLeaderID;",a)
     &&textOf(raw(),"SELECT iWarID || ',' || iTurn || ',' || iAggressorLeaderID || ',' || iTargetLeaderID FROM WarHistory ORDER BY iWarID;",b);
   return ok?a+"\n--\n"+b:std::string("(unreadable: ")+sqlite3_errmsg(raw())+")"; }
-// A new game whose database is of the loaded kind from its first statement.
-static bool newGameLoaded()
-{ newGame();DB.clearStatementPool(); if(loadInto(raw(),imageOf(raw()))!=SQLITE_OK) { g_why=sqlite3_errmsg(raw());return false; } DB.refreshTransactionState();return true; }
 #define STEP(x) do { if(!(x)) { if(g_why.empty()) g_why=#x; return false; } } while(0)
 // Save, quit, load and join through CvDatabaseManager and CvSQLCommand.
 // False, with g_why set, at the first step that does not hold.
-static bool saveLoad(bool utf8,bool& headerDiffers,bool& bodySame,bool& lateBodySame)
+static bool saveLoad()
 {
- int const N=600,K=300;g_why.clear();schemaAsksForUtf16(!utf8);
- // The game without any save or load, on the kind of database that the manager creates.
+ int const N=600,K=300;g_why.clear();
+ // The game without any save or load.
  newGame();
- { std::string enc;STEP(textOf(raw(),"PRAGMA encoding;",enc));STEP(enc==(utf8?"UTF-8":"UTF-16le")); }
+ { std::string enc;STEP(textOf(raw(),"PRAGMA encoding;",enc));STEP(enc=="UTF-8"); }
+ STEP(intOf(raw(),"PRAGMA page_size;")==1024);
  STEP(commands(0,N));
- std::string const rows=dump();Bytes const plain=imageOf(raw());unsigned const digest=DB.getCommandDigest();
- // The same game on a database that is of the loaded kind from the start.
- STEP(newGameLoaded());STEP(commands(0,N));
- Bytes const loaded=imageOf(raw());
- STEP(dump()==rows&&DB.getCommandDigest()==digest);
- headerDiffers=loaded!=plain;bodySame=bodyOf(loaded)==bodyOf(plain);
+ std::string const rows=dump();Bytes const whole=imageOf(raw());unsigned const digest=DB.getCommandDigest();
  // A machine that saves at K, quits, loads and plays on.
- STEP(newGameLoaded());STEP(commands(0,K));FDataStreamBase save;saveGame(save);STEP(DB.uninit());
+ newGame();STEP(commands(0,K));FDataStreamBase save;saveGame(save);STEP(DB.uninit());
  { FDataStreamBase in(save.bytes());STEP(loadGame(in));STEP(in.left()==0&&in.m_iOverruns==0); }
  STEP(DB.isValid()&&DB.getNumCommandsExecuted()==K);
  STEP(intOf(raw(),"PRAGMA foreign_keys;")==1&&intOf(raw(),"PRAGMA user_version;")==SQL_SCHEMA_VERSION);
  { SQLiteTransaction t;STEP(t.isValid());STEP(t.commit()); }           // transaction tracking survived the load
  STEP(commands(K,N));
- STEP(imageOf(raw())==loaded&&dump()==rows&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==N);
+ STEP(imageOf(raw())==whole&&dump()==rows&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==N);
  STEP(DB.m_statementPool["LeaderNoteSet"].size()==1);
  // A machine that joins: it only ever sees the save.
  { FDataStreamBase in(save.bytes());STEP(loadGame(in)); } STEP(commands(K,N));
- STEP(imageOf(raw())==loaded&&dump()==rows&&DB.getCommandDigest()==digest);
- // A database that is plain until its first load.
- newGame();STEP(commands(0,K));FDataStreamBase mixed;saveGame(mixed);
- { FDataStreamBase in(mixed.bytes());STEP(loadGame(in)); } STEP(commands(K,N));
- STEP(dump()==rows&&DB.getCommandDigest()==digest);
- lateBodySame=bodyOf(imageOf(raw()))==bodyOf(plain);
+ STEP(imageOf(raw())==whole&&dump()==rows&&DB.getCommandDigest()==digest);
  return DB.uninit();
 }
 static void e5()
 {
- bool headerDiffers=false,bodySame=false,lateBodySame=false;
- // The control: a UTF-16 database, which is what SQLiteConnection::open made
- // through sqlite3_open16 until 2026-12-16. Here the schema file asks for it.
- // The database is ":memory:"; the real manager opens a file, which this
- // experiment does not cover.
- bool const utf16=saveLoad(false,headerDiffers,bodySame,lateBodySame);std::string const why=g_why;DB.uninit();
- FACT("save, load and join through CvDatabaseManager, UTF-16 database (as sqlite3_open16 made it until 2026-12-16)",(utf16?std::string("works"):"fails: "+why));
- // The database that SQLiteConnection::open creates now, with the schema
- // file as it is. This is the one that has to work.
- bool const ok=saveLoad(true,headerDiffers,bodySame,lateBodySame);
- if(!ok) std::cerr<<"E5 with the connection's UTF-8 database failed at: "<<g_why<<"\n";
+ bool const ok=saveLoad();
+ if(!ok) std::cerr<<"E5 failed at: "<<g_why<<"\n";
  assert(ok);
- RESULT("E5 through CvDatabaseManager and CvSQLCommand, the UTF-8 database that SQLiteConnection::open creates, loaded from the start: save at 300, quit, load, continue to 600 gives the same rows, digest and image (every byte) as the run without a save; so does a run that only loads that save");
- RESULT("E5 database plain until its first load: rows and digest agree; image agrees outside the header counters="<<yn(lateBodySame)
-   <<"; never-loaded versus loaded-from-the-start: all bytes differ="<<yn(headerDiffers)<<", same outside the header counters="<<yn(bodySame));
- RESULT("E5 after a load: foreign_keys still on, transaction tracking works, statement cache refills; counter and digest are not in the image and must be saved beside it");
- FACT("save, load and join through CvDatabaseManager, UTF-8 database as SQLiteConnection::open creates it","works, byte-identical images");
- schemaAsksForUtf16(false);
+ RESULT("E5 through CvDatabaseManager (saveImage, loadImage) and CvSQLCommand: save at 300, quit, load, continue to 600 gives the same rows, digest and image (every byte) as the run without a save; so does a run that only loads that save");
+ RESULT("E5 after a load: foreign_keys still on, transaction tracking works, statement cache refills; counter and digest are not in the image and are saved beside it");
+ FACT("save, load and join through CvDatabaseManager","works, byte-identical images");
+ // The control: a UTF-16 database, which SQLiteConnection::open made through
+ // sqlite3_open16 until 2026-12-16. The manager cannot have one any more (it
+ // refuses such an image by its header), so this is a connection of its own.
+ { sqlite3* db=openDb(true);run(db,IMAGE_SCHEMA);std::string why("works");
+   if(loadInto(db,imageOf(db))!=SQLITE_OK) why=std::string("the load fails: ")+sqlite3_errmsg(db);
+   else { char* err=NULL;if(sqlite3_exec(db,"INSERT INTO WarHistory (iTurn, iAggressorLeaderID, iTargetLeaderID) VALUES (1, 2, 3);",NULL,NULL,&err)!=SQLITE_OK) why=std::string("fails: ")+(err?err:"?");sqlite3_free(err); }
+   sqlite3_close(db);
+   FACT("load on a UTF-16 database, as sqlite3_open16 made it until 2026-12-16",why); }
 }
 
 // --- E6: what deserialize and serialize expect --------------------------------
@@ -532,23 +507,13 @@ static void e8()
    RESULT("E8 sqlite3_open16 (what SQLiteConnection::open did until 2026-12-16): encoding "<<enc<<"; 255 bytes in, "<<out.size()<<" bytes out, unchanged="<<yn(out==all)); }
  { sqlite3* db=openDb(true);run(db,"PRAGMA encoding = \"UTF-8\";");assert(roundTrip(db,all,false)==all);closeDb(db);
    RESULT("E8 sqlite3_open16 followed by PRAGMA encoding = \"UTF-8\" before the first table: unchanged"); }
- // XANA: 12-16-2026 UTF-8 database connection (Claude)
- // The manager's own connection, with the schema file as it is.
- { schemaAsksForUtf16(false);newGame();std::string enc;textOf(raw(),"PRAGMA encoding;",enc);
-   assert(enc=="UTF-8");assert(roundTrip(raw(),all,false)==all&&roundTrip(raw(),all,true)==all);
+ // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+ // The manager's own database.
+ { newGame();std::string enc,page;textOf(raw(),"PRAGMA encoding;",enc);textOf(raw(),"PRAGMA page_size;",page);
+   assert(enc=="UTF-8"&&page=="1024");assert(roundTrip(raw(),all,false)==all&&roundTrip(raw(),all,true)==all);
    bool ok=DB.uninit();assert(ok);
-   RESULT("E8 SQLiteConnection::open (sqlite3_open_v2), schema file without a PRAGMA: encoding "<<enc<<"; all 255 non-NUL byte values come back unchanged, also through an image"); }
- // XANA: 12-16-2026 UTF-8 database connection (Claude)
- // Can the schema file choose encoding and page size, or must the manager?
- // It asks for UTF-16 here, because UTF-8 is what it would get anyway.
- { schemaAsksForUtf16(false);
-   { std::ofstream out(SCHEMA_FILE,std::ios::binary);out<<"PRAGMA encoding = \"UTF-16le\";\nPRAGMA page_size = 1024;\n"<<g_schemaFile; }
-   newGame();std::string enc,page,usual;textOf(raw(),"PRAGMA encoding;",enc);textOf(raw(),"PRAGMA page_size;",page);
-   bool ok=DB.uninit();assert(ok);schemaAsksForUtf16(false);
-   newGame();textOf(raw(),"PRAGMA page_size;",usual);ok=DB.uninit();assert(ok);    // what it is without the PRAGMA
-   RESULT("E8 both PRAGMAs at the top of the schema file that CvDatabaseManager installs: encoding="<<enc<<", page_size="<<page<<" (asked for UTF-16le and 1024)");
-   FACT("PRAGMA encoding inside the manager's schema file",(enc=="UTF-16le"?"takes effect":"ignored"));
-   FACT("PRAGMA page_size inside the manager's schema file",(page=="1024"&&usual!="1024"?"takes effect":page==usual?"ignored (stays "+usual+"), the transaction has already fixed it":"unclear: "+page+" with, "+usual+" without")); }
+   RESULT("E8 the database that CvDatabaseManager creates: encoding "<<enc<<", page_size "<<page<<" (set before its transaction); all 255 non-NUL byte values come back unchanged, also through an image"); }
+ // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 }
 
 // --- E9: counter and digest inside the database -----------------------------------
@@ -928,7 +893,7 @@ static int probe(const std::string& which)
  } else if(which=="manager-statement-cache") {
   // The same game twice: statement cache cleared before the load, and kept.
   Bytes img[2];int failed=0,rcLoad=0;
-  for(int keep=0;keep<2;keep++) { schemaAsksForUtf16(false);newGame();commands(0,100);Bytes const save=imageOf(raw());commands(100,200);
+  for(int keep=0;keep<2;keep++) { newGame();commands(0,100);Bytes const save=imageOf(raw());commands(100,200);
     if(!keep) DB.clearStatementPool();
     rcLoad=loadInto(raw(),save); for(int i=100;i<200;i++) failed+=!commandFor(i).execute();
     img[keep]=imageOf(raw());DB.uninit(); }
@@ -1008,16 +973,16 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  d=pathlib.Path(td);include=units()[1]
  # The Civ stubs of the net message test, so that there is one copy of them.
  stub=re.search(r"^STUB=r'''(.*?)^'''",(ROOT/'tests/test_sqlite_net_command.py').read_text(),re.S|re.M)
+ game=re.search(r"^GAME_H=r'''(.*?)^'''",(ROOT/'tests/test_sqlite_net_command.py').read_text(),re.S|re.M)
  need(stub and 'class FDataStreamBase' in stub.group(1) and 'class CvString' in stub.group(1),'the Civ stubs of tests/test_sqlite_net_command.py were not found')
+ need(game and 'class CvGame' in game.group(1) and 'struct TestInitCore' in stub.group(1),'the CvGame and CvInitCore stubs of tests/test_sqlite_net_command.py were not found')
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h']: shutil.copy(DLL/n,d)
- header=d/'CvDatabaseSchema.h';header.write_text(header.read_text().replace('SQL_SCHEMA_VERSION (0)','SQL_SCHEMA_VERSION (1)'))
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(include/'sqlite3.h',d/'sqlite')
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
- shutil.copy(ROOT/'tests/fixtures/sqlite/net_command_example.sql',d/'.\\Assets\\SQL\\CvGameDatabaseSchema.sql')
- (d/'CvGameCoreDLL.h').write_text(stub.group(1));(d/'CvGame.h').write_text('');(d/'experiments.cpp').write_text(TEST)
+ (d/'CvGameCoreDLL.h').write_text(stub.group(1));(d/'CvGame.h').write_text(game.group(1));(d/'experiments.cpp').write_text(TEST)
  # The image experiment alone, for a SQLite version that check35x.c does not accept.
  (d/'images.c').write_text('#include "check-image.h"\nint main(void) { printf("SQLite runtime %s\\n", sqlite3_libversion()); image_experiment(); puts("SQLite images PASS"); return 0; }\n')
  env=dict(os.environ);env['ASAN_OPTIONS']='detect_leaks=1:abort_on_error=0';env['UBSAN_OPTIONS']='print_stacktrace=0:halt_on_error=1'
@@ -1027,9 +992,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  libsan=['-g','-fsanitize=address','-fno-omit-frame-pointer'] if SANITIZE else []
  recorded=int(re.search(r'#define IMAGE_HOST_VERSION (\d+)',(d/'check-image.h').read_text()).group(1))
  actual=int(re.search(r'#define SQLITE_VERSION_NUMBER\s+(\d+)',(include/'sqlite3.h').read_text(errors='replace')).group(1))
+ # XANA: 12-16-2026 (Claude) The experiments compile the DLL's manager, which needs STRICT and sqlite3_txn_state.
+ need(actual>=3037000,'SQLite %d is older than 3.37, which the manager needs; run the test of commit 4f66aa1 for older versions'%actual)
  def build(lib):
   subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(d/('images.c' if SOURCE else 'check35x.c')),lib,'-lm','-ldl','-o',str(d/'check35x')],check=True)
-  subprocess.run(['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-Wno-unused-function','-O1','-g']+cflags()+san+['-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),lib,'-ldl','-lpthread','-o',str(d/'experiments')],check=True)
+  subprocess.run(['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-Wno-unused-function','-O1','-g','-DSQL_EXAMPLE_COMMANDS']+cflags()+san+['-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),lib,'-ldl','-lpthread','-o',str(d/'experiments')],check=True)
  lib=os.environ.get('SQLITE_TEST_LIBRARY') if not SANITIZE and not SOURCE else None
  if not lib: lib=library(d,'sqlite3',libsan)
  build(lib)
@@ -1084,7 +1051,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  # 4. Is SQLite's own code clean under UBSan in ordinary use (20,000 rows, deletes, VACUUM, a reload)?
  if SANITIZE:
   ub=library(d,'sqlite3ubsan',['-g','-fsanitize=undefined'],True)
-  subprocess.run(['g++','-std=c++03','-w','-g']+cflags()+['-fsanitize=undefined','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),ub,'-ldl','-lpthread','-o',str(d/'experimentsubsan')],check=True)
+  subprocess.run(['g++','-std=c++03','-w','-g','-DSQL_EXAMPLE_COMMANDS']+cflags()+['-fsanitize=undefined','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),ub,'-ldl','-lpthread','-o',str(d/'experimentsubsan')],check=True)
   quiet=dict(env);quiet['UBSAN_OPTIONS']='print_stacktrace=0:halt_on_error=0'
   rc,out,err=child([str(d/'experimentsubsan'),'probe','bulk'],d,quiet)
   places=sorted(set(re.sub(r'^.*?sqlite3ubsan-([\w.]+\.c:\d+):\d+: runtime error: (.*)$',r'\1 (\2)',l)[:120] for l in err.splitlines() if 'runtime error' in l and 'sqlite3ubsan-' in l))

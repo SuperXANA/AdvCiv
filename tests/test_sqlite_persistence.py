@@ -387,9 +387,17 @@ class PersistenceRegressions(unittest.TestCase):
         return (store.db.query("SELECT * FROM event_record ORDER BY game_id,timeline_id,sequence_no"),
                 store.db.query("SELECT * FROM memory_fact ORDER BY game_id,timeline_id,occurrence_id,observer_id,subject_id,memory_key"))
 
-    def test_production_is_still_disabled(self):
-        header = (ROOT / "CvGameCoreDLL/CvDatabaseSchema.h").read_text()
-        self.assertRegex(header, r"#define\s+SQL_SCHEMA_VERSION\s+\(0\)")
+    # XANA: 12-16-2026 (Claude) Production persistence is on since Round 1 of
+    # docs/SQLiteGameDatabase.md, with a schema of its own that is compiled
+    # into the DLL. What this test guards is unchanged: this fixture is not
+    # what the game installs, and no schema file is read from the mod folder.
+    def test_production_does_not_install_this_fixture(self):
+        schema = (ROOT / "CvGameCoreDLL/CvGameDatabaseSchema.h").read_text()
+        for table in ("fixture_metadata", "game_record", "timeline_record",
+                      "participant_record", "event_record", "memory_fact"):
+            self.assertNotIn(table, schema)
+        manager = (ROOT / "CvGameCoreDLL/CvDatabaseManager.cpp").read_text()
+        self.assertNotIn("CvGameDatabaseSchema.sql", manager)
         self.assertFalse((ROOT / "Assets/SQL/CvGameDatabaseSchema.sql").exists())
         self.assertEqual(FIXTURE.relative_to(ROOT).parts[0], "tests")
 

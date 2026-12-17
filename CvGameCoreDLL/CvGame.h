@@ -5,6 +5,7 @@
 
 class CvPlot;
 class CvCity;
+class CvPlayer; // XANA: 12-16-2026 (Claude) For recordParticipant
 class CvReplayMessage;
 class CvReplayInfo;
 class CvArtInfoBuilding;
@@ -517,6 +518,10 @@ public:
 		return m_bFinalInitialized;
 	}
 	DllExport void setFinalInitialized(bool bNewValue);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	void registerInDatabase();
+	void recordParticipant(CvPlayer const& kPlayer);
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	// <advc.004x>
 	void setDawnOfManShown(bool b);
 	bool isAboutToShowDawnOfMan() const; // </advc.004x>
