@@ -2,6 +2,28 @@
 
 ## Last verified build
 
+[Buildkite #41](https://buildkite.com/xana/advciv/builds/41) passed on
+December 17, 2026. Release and Debug both compiled and linked the diplomatic
+hover with MSVC 7.1 (`_MSC_VER` 1310). Both source manifests matched the
+pinned sources. Both configurations produced empty source diffs, warning
+logs and error logs.
+
+| Revision | SHA |
+| --- | --- |
+| Assembly on `RealismOnly-ChatGPT` | `336a8f82e35a6b18ce3c0c18b1a5b551fd63a269` |
+| AdvCiv 1.14 | `5970334b64a875b5cdb370c94fc9a98db4eacda6` |
+| Feature | `0f3cf126c384d84e97b15da425680338526f71f7` |
+| Workflow | `4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f` |
+
+Deploy the [hover text](../Assets/XML/Text/CIV4GameText_Realism.xml) and
+[Python diplomacy screen](../Assets/Python/CvDiplomacy.py) with this DLL.
+The [offline hover tests](../Tools/RealismHover/README.md) passed 1,403
+renders and caught eight deliberately introduced defects. The XML contains
+51 keys in five languages. Civ4 text loading, in-game rendering, translations
+and the live diplomacy screen still need gameplay verification.
+
+## Python diplomacy verification
+
 [Buildkite #39](https://buildkite.com/xana/advciv/builds/39) passed on
 December 17, 2026. Both Release and Debug compiled and linked with MSVC 7.1
 (`_MSC_VER` 1310). The compiled source manifests matched the pinned tree,
@@ -114,10 +136,12 @@ use the 12-15-2026 XANA markers.
 - Trust and bond can shift the attitude that a decision acts upon by one level
   (`CvPlayerAI::AI_getEffectiveAttitude`), with hysteresis. Used in
   `AI_bonusTrade`, `AI_stopTradingTrade`, `AI_civicTrade`, `AI_religionTrade`,
-  the help/tribute branch of `AI_considerOffer` and `AI_refuseToTalkTurns`.
+  and the help/tribute branch of `AI_considerOffer`. Current trust also scales
+  eligible aid limits and the fallback wait in `AI_refuseToTalkTurns`.
 - Every rise of a memory count enters through `CvPlayerAI::AI_setMemoryCount`.
-- The attitude hover shows a "Trust: level - deed" line; debug mode adds the
-  values.
+- The hover separates current trust, the long-term bond, the predicted
+  direction and its strongest supporting deed. It compares actual categories
+  after clamping and distinguishes numerical effects. Debug adds the values.
 - `REALISM_DIPLO_MODE` (optional GlobalDefines entry): 0 off, 1 record only,
   2 active (default when absent).
 - Saved with `CvPlayerAI` (save flag 23). `CvGame` and `CvGlobals` are as in 1.14.
@@ -136,7 +160,6 @@ use the 12-15-2026 XANA markers.
 - War and peace planning (UWAI) does not consult trust.
 - The trust reason cannot name a third party ("your friend Alexander"); the
   memory event does not carry it.
-- The frame of the trust line and five reasons are hardcoded English.
 - Saves made with the build #24 DLL do not load (same save flag, new layout).
 
 ## Relation to the other branches
