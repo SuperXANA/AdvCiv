@@ -2229,6 +2229,30 @@ AttitudeTypes CyPlayer::AI_getAttitude(int /*PlayerTypes*/ ePlayer)
 	return (m_pPlayer == NULL ? NO_ATTITUDE :m_pPlayer->AI_getAttitude((PlayerTypes)ePlayer));
 }
 
+// XANA: 12-17-2026 Realism diplomacy options (ChatGPT)
+AttitudeTypes CyPlayer::AI_getEffectiveAttitude(int /*PlayerTypes*/ ePlayer)
+{
+	if (m_pPlayer == NULL || ePlayer < 0 || ePlayer >= MAX_PLAYERS ||
+		ePlayer == m_pPlayer->getID())
+	{
+		return NO_ATTITUDE;
+	}
+	// Use the same diplomatic overrides as AI_considerOffer's initial classification.
+	return m_pPlayer->AI_getEffectiveAttitude((PlayerTypes)ePlayer);
+}
+
+AttitudeTypes CyPlayer::AI_getHelpRequestAttitudeThreshold()
+{
+	if (m_pPlayer == NULL)
+		return NO_ATTITUDE;
+	// Keep the original Pleased-or-better button rule in off and record-only modes.
+	if (CvPlayerAI::AI_getRealismMode() < 2 || m_pPlayer->getPersonalityType() == NO_LEADER)
+		return ATTITUDE_CAUTIOUS;
+	return (AttitudeTypes)GC.getInfo(m_pPlayer->getPersonalityType()).
+			getNoGiveHelpAttitudeThreshold();
+}
+// XANA: 12-17-2026 Realism diplomacy options (ChatGPT)
+
 int CyPlayer::AI_unitValue(int /*UnitTypes*/ eUnit, int /*UnitAITypes*/ eUnitAI, CyArea* pArea)
 {
 	return m_pPlayer ? m_pPlayer->AI_unitValue((UnitTypes)eUnit, (UnitAITypes)eUnitAI, &pArea->getArea()) : -1;

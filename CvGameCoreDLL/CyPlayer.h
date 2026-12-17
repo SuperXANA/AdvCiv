@@ -499,6 +499,10 @@ public:
 	bool AI_isWillingToTalk(int /*PlayerTypes*/ ePlayer); // K-Mod
 	bool AI_demandRebukedWar(int /*PlayerTypes*/ ePlayer);
 	AttitudeTypes AI_getAttitude(int /*PlayerTypes*/ ePlayer);
+	// XANA: 12-17-2026 Realism diplomacy options (ChatGPT)
+	AttitudeTypes AI_getEffectiveAttitude(int /*PlayerTypes*/ ePlayer);
+	AttitudeTypes AI_getHelpRequestAttitudeThreshold();
+	// XANA: 12-17-2026 Realism diplomacy options (ChatGPT)
 	int AI_unitValue(int /*UnitTypes*/ eUnit, int /*UnitAITypes*/ eUnitAI, CyArea* pArea);
 	int AI_civicValue(int /*CivicTypes*/ eCivic);
 	int AI_totalUnitAIs(int /*UnitAITypes*/ eUnitAI);

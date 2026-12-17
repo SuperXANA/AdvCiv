@@ -219,15 +219,22 @@ class CvDiplomacy:
 						# Otherwise (during peacetime) ask what they want for our item or demand they give it to us
 						else: # <advc.155> Rearranged so that OFFER always appears
 							self.addUserComment("USER_DIPLOCOMMENT_OFFER", -1, -1)
-							if (gc.getGame().getActiveTeam() == gc.getPlayer(self.diploScreen.getWhoTradingWith()).getTeam()):
+							# XANA: 12-17-2026 Realism diplomacy options (ChatGPT)
+							theirPlayer = gc.getPlayer(self.diploScreen.getWhoTradingWith())
+							theirTeam = theirPlayer.getTeam()
+							ourTeam = gc.getGame().getActiveTeam()
+							if ourTeam == theirTeam:
 								self.addUserComment("USER_DIPLOCOMMENT_DEMAND_TEAM", -1, -1)
 							else: # </advc.155>
-								if (gc.getTeam(gc.getPlayer(self.diploScreen.getWhoTradingWith()).getTeam()).isVassal(gc.getGame().getActiveTeam()) and self.diploScreen.theirVassalTribute()):
+								bOurVassal = gc.getTeam(theirTeam).isVassal(ourTeam)
+								if bOurVassal and self.diploScreen.theirVassalTribute():
 									self.addUserComment("USER_DIPLOCOMMENT_VASSAL_TRIBUTE", -1, -1)
-								elif (gc.getPlayer(self.diploScreen.getWhoTradingWith()).AI_getAttitude(gc.getGame().getActivePlayer()) >= AttitudeTypes.ATTITUDE_PLEASED):
+								elif (theirPlayer.AI_getEffectiveAttitude(gc.getGame().getActivePlayer()) >
+										theirPlayer.AI_getHelpRequestAttitudeThreshold()):
 									self.addUserComment("USER_DIPLOCOMMENT_ASK", -1, -1)
-								elif (gc.getTeam(gc.getPlayer(self.diploScreen.getWhoTradingWith()).getTeam()).isVassal(gc.getGame().getActiveTeam()) or gc.getTeam(gc.getGame().getActiveTeam()).canDeclareWar(gc.getPlayer(self.diploScreen.getWhoTradingWith()).getTeam())):
+								elif bOurVassal or gc.getTeam(ourTeam).canDeclareWar(theirTeam):
 									self.addUserComment("USER_DIPLOCOMMENT_DEMAND", -1, -1)
+							# XANA: 12-17-2026 Realism diplomacy options (ChatGPT)
 	
 					# Otherwise we have something on the table and they dont
 					else:
