@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstddef>
 #include <cstdio>
+#include <cmath>
 typedef unsigned int uint;
 typedef char TCHAR;
 typedef wchar_t wchar;
@@ -71,6 +72,10 @@ private:
 	unsigned long m_ulSeed;
 };
 
+#ifdef REALISM_OFFER_TEST
+// The offer fixture supplies deterministic values for the two different hashes.
+extern int turnHash, pleaHash, turnCalls, pleaCalls;
+#endif
 // Mirrors the subset of ScaledNum<2048,int> that the realism code uses.
 // Only operations that the real class also offers may be added here.
 class scaled
@@ -88,6 +93,23 @@ public:
 	scaled(int iNum, int iDen) : m_i(nearest((long long)iNum * 2048, iDen)) {}
 	static scaled epsilon() { return scaled(1, 2048); }
 	static scaled fromDouble(double d) { scaled r; r.m_i = (int)(d * 2048 + (d > 0 ? 0.5 : -0.5)); return r; }
+#ifdef REALISM_OFFER_TEST
+	static scaled hash(int turn, PlayerTypes player)
+	{
+		FAssert(turn == 100 && player == 0);
+		++turnCalls;
+		return scaled(turnHash, 2048);
+	}
+	static scaled hash(std::vector<int> const& x, PlayerTypes player)
+	{
+		FAssert(x.size() == 2 && x[0] == 100 && x[1] > 0 && player == 0);
+		++pleaCalls;
+		return scaled(pleaHash, 2048);
+	}
+	void exponentiate(scaled r) { *this = fromDouble(std::pow(getDouble(), r.getDouble())); }
+	bool operator<=(scaled r) const { return m_i <= r.m_i; }
+	bool operator>=(scaled r) const { return m_i >= r.m_i; }
+#else
 	static scaled hash(std::vector<int> const& x, PlayerTypes ePlayer = NO_PLAYER)
 	{
 		// CvGameCoreUtils::intHash with no capital plot in the mock world.
@@ -96,6 +118,7 @@ public:
 		for (size_t i = 0; i < x.size(); i++) ul = (ul + (uint)x[i]) * 31u;
 		CvRandom rng; rng.init(ul); scaled r; r.m_i = rng.get(2048); return r;
 	}
+#endif
 	int round() const { return (m_i >= 0 ? (m_i + 1024) / 2048 : -((-m_i + 1024) / 2048)); }
 	int uround() const { return round(); }
 	scaled abs() const { scaled r; r.m_i = (m_i < 0 ? -m_i : m_i); return r; }
@@ -137,6 +160,9 @@ inline scaled operator-(int i, scaled b) { return scaled(i) - b; }
 #define fixp(dConstExpr) scaled::fromDouble(dConstExpr)
 inline scaled per100(int i) { return scaled(i, 100); }
 
+#ifdef REALISM_OFFER_TEST
+#include "OfferWorld.h"
+#else
 // ---- The fake world: one team per player, all state in plain public arrays
 #define MOCK_PLAYERS MAX_CIV_PLAYERS
 struct MockWorld
@@ -322,4 +348,5 @@ public:
 private:
 	int m_i;
 };
+#endif
 #endif

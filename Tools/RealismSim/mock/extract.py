@@ -12,9 +12,9 @@ a=cpp.index("/*\tHow AI players perceive what others do"); a=cpp.rindex(TAG,0,a)
 b=cpp.index(TAG, cpp.index("AttitudeTypes CvPlayerAI::AI_getEffectiveAttitude", a))
 # Include native cache updates and the entire count path, including coupled
 # requests. The mock supplies storage and player/team queries only.
-def function(signature):
-    start = cpp.index(signature)
-    return cpp[start:cpp.index("\n}", start) + 2] + "\n"
+def function(signature, source=cpp):
+    start = source.index(signature)
+    return source[start:source.index("\n}", start) + 2] + "\n"
 
 hooks = ["void AI_changeCachedAttitude", "int AI_getMemoryAttitude",
          "int AI_getMemoryCount", "void AI_changeMemoryCount",
@@ -50,3 +50,54 @@ for name, default in [('REALISM_MIN_MEMORIES_PER_PLAYER', 4),
               if d.findtext('x:DefineName', namespaces=ns) == name]
     if values != [str(default)]:
         sys.exit('Expected one %s = %d, got %r' % (name, default, values))
+
+# Compile through the return of the one-sided branch, including all earlier vetoes.
+# Do not silently fall through to a mock result if a case misses that branch.
+def one_sided(source):
+    start = source.index('bool CvPlayerAI::AI_considerOffer(')
+    end = source.index('if (!AI_checkResourceLimits(', start)
+    result = source[start:end]
+    if 'return bAccept; // </advc.130o>' not in result:
+        sys.exit('One-sided offer exit changed, review the fixture')
+    return result + '(void)iPessimisticVal; FErrorMsg("Not a one-sided offer"); return false;\n}\n'
+
+
+uwai = open(SRC + 'UWAIAgent.cpp', encoding='latin-1').read()
+current = one_sided(cpp)
+gate = 'AI_getEffectiveAttitude(ePlayer, false) <= eNoHelpThresh'
+if current.count(gate) != 1:
+    sys.exit('Expected one unforced effective plea check')
+# Without a second checkout, undo the single edited condition for the old policy.
+# To check historical sources directly, provide paths to the two CvPlayerAI.cpp files.
+old = current.replace(gate, 'AI_getAttitude(ePlayer, false) <= eNoHelpThresh')
+vanilla = old.replace('AI_getEffectiveAttitude(ePlayer)', 'AI_getAttitude(ePlayer)')
+start = vanilla.index('if (AI_getRealismMode() >= 2')
+vanilla = vanilla[:start] + vanilla[vanilla.index('iThreshold -= kPlayer.', start):]
+if 'REALISM_PREVIOUS_CPP' in os.environ:
+    old = one_sided(open(os.environ['REALISM_PREVIOUS_CPP'], encoding='latin-1').read())
+if 'REALISM_BASE_CPP' in os.environ:
+    vanilla = one_sided(open(os.environ['REALISM_BASE_CPP'], encoding='latin-1').read())
+
+# Use the native rapport signature, including any default argument.
+with open('OfferRapport.gen.h', 'w') as out:
+    out.write(next(line for line in h.splitlines() if 'int AI_getRapportValue(' in line) + '\n')
+
+with open('OfferImpl.gen.h', 'w', encoding='utf-8') as out:
+    for line in cpp.splitlines():
+        if 'int const iREALISM_SHIFT_' in line or 'int const iREALISM_UNSHIFT_' in line:
+            out.write(line + '\n')
+    for sig in ('int CvPlayerAI::AI_getRealismMode(', 'bool CvPlayerAI::AI_isRealismRelevant(',
+                'DiplomacyProfile const* CvPlayerAI::AI_profile(', 'int CvPlayerAI::AI_getRapportValue(',
+                'void CvPlayerAI::AI_updateAttitudeShift(', 'int CvPlayerAI::AI_getTrustValue(',
+                'int CvPlayerAI::AI_getAttitudeShift(', 'int CvPlayerAI::AI_getAttitudeVal(',
+                'AttitudeTypes CvPlayerAI::AI_getAttitudeFromValue(',
+                'AttitudeTypes CvPlayerAI::AI_getEffectiveAttitude(', 'scaled CvPlayerAI::AI_prDenyHelp('):
+        out.write(function(sig))
+    out.write(next(line for line in uwai.splitlines() if 'int const iMaxReparationUtility =' in line) + '\n')
+    out.write(function('scaled UWAI::Team::reparationsToHuman(', uwai))
+    for name in ('Demand', 'Plea'):
+        body = function('bool UWAI::Player::consider' + name + '(', uwai)
+        out.write(body.replace('\n{', '\n{\n    ++o.' + name.lower() + 'Calls;', 1))
+    out.write(current)
+    out.write(old.replace('CvPlayerAI::AI_considerOffer(', 'CvPlayerAI::beforeFix(', 1))
+    out.write(vanilla.replace('CvPlayerAI::AI_considerOffer(', 'CvPlayerAI::vanilla(', 1))

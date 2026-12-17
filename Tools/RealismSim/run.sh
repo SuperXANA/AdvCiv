@@ -3,6 +3,7 @@
 #  1. stub/: syntax check and unit test of CvAIVectorMemory.cpp
 #  2. mock/: extracts the realism code from CvPlayerAI.cpp/.h and CvEnums.h, compiles it
 #     against a tiny fake game world and plays through diplomatic stories (all modes).
+#  3. mock/offers: exercises one-sided offers, including UWAI, in all three modes.
 # Exit code 0 means that every check passed.
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -23,3 +24,9 @@ g++ $FLAGS -I"$HERE/mock" -I"$SRC" "$HERE/mock/sim.cpp" "$HERE/mock/CvAIVectorMe
 "$HERE/mock/sim" 0 | tail -1
 "$HERE/mock/sim" 1 | tail -1
 python3 "$HERE/mock/check_timing.py"
+
+# A separate process per mode keeps the production static mode cache intact.
+g++ $FLAGS -I"$HERE/mock" -I"$SRC" "$HERE/mock/offers.cpp" -o "$HERE/mock/offers"
+for mode in 0 1 2; do
+    "$HERE/mock/offers" "$mode"
+done

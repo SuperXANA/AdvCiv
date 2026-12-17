@@ -22,6 +22,18 @@ Nerath and Rusa Imperio. The new cases use selected MLPCiv XML fields,
 the extracted memory setter and an in-memory save stream. Civ4 gameplay,
 live XML loading and native save round trips remain unverified.
 
+## Help and tribute verification
+
+[Buildkite #37](https://buildkite.com/xana/advciv/builds/37) passed on
+December 16, 2026 Eastern time at `1431ac418bc4808d0de25282bbfb630819f818a4`.
+Its feature pin was `c8f16bdb9607bc9999c35c2495798eebc2baa912`, with the same
+base and workflow as #38. Both configurations used MSVC 7.1, matched the
+pinned source manifest and had empty warning and error logs.
+
+The [offer audit and decision matrix](realism-offers.md) explain the change
+to the genuine-attitude check. The offline fixture passed against both DLL
+source revisions. Modes 0 and 1 matched 1.14 on all 16,500 cases per mode.
+
 ## Adaptive memory verification
 
 | | |

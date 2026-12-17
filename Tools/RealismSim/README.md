@@ -65,3 +65,47 @@ save and retention tests. To inspect individual measurements, run
   two ticks are 29 turns apart, with 28 intervening updates run silently.
 - The [timing review](../../docs/realism-surprise-timing.md) describes
   native call order, policy choices, controlled inputs and limitations.
+
+## One-sided offers
+
+From the repository root, run `bash Tools/RealismSim/run.sh` with Python 3 and
+g++. This includes the memory tests and the offer fixture. The runner launches
+`mock/offers` in a separate process for each mode because the DLL caches the
+first mode read. No game installation or network access is needed.
+
+[The decision matrix](../../docs/realism-offers.md) explains which refusals
+should change. [offers.cpp](mock/offers.cpp) exercises the extracted
+`AI_considerOffer` from entry through the one-sided return, the actual attitude
+and shift helpers, `AI_prDenyHelp`, both UWAI decision functions and the
+reparations formula. It fails on an unexpected fall-through to barter.
+[OfferWorld.h](mock/OfferWorld.h) supplies single-item lists, a mock world,
+controlled war utilities and a fixed conversion of ten trade units per utility.
+The two hashes are inputs in units of 1/2048. The mock uses its own fixed-point
+math and power approximation. The fixture observes calls and memory writes
+inside the offer. The game UI, event dispatch and XML loader are outside it.
+
+The sweep uses six relationship cases plus five possible inherited attitudes
+for a requester capitulated to a third party. Each is crossed with five
+ordinary attitudes, five thresholds, five trust values, UWAI on/off, two
+item types and three values. Expect 16,500 cases in each mode, zero check
+failures and zero asserts. Fixed scenarios also check strict and inclusive
+cutoffs, the two hashes, forced peace, war plans, power, grants, cooldowns,
+hypothetical offers, missing profiles and vassal resource tribute.
+
+By default the extractor reconstructs the previous gate and the 1.14 offer
+branch from the current code. To repeat the comparison against the actual
+historical sources in a clone that contains both commits, run the following
+from the repository root. The paths must be absolute because extraction runs
+in the mock directory.
+
+```bash
+(
+  set -e
+  refs="$(mktemp -d)"
+  refs="$(cd "$refs" && pwd)"
+  trap 'rm -f "$refs/base.cpp" "$refs/previous.cpp" && rmdir "$refs"' EXIT
+  git show 5970334b64a875b5cdb370c94fc9a98db4eacda6:CvGameCoreDLL/CvPlayerAI.cpp > "$refs/base.cpp"
+  git show 0afe5b37c0921ad4994ff75935b5f8ce7513b9c5:CvGameCoreDLL/CvPlayerAI.cpp > "$refs/previous.cpp"
+  REALISM_BASE_CPP="$refs/base.cpp" REALISM_PREVIOUS_CPP="$refs/previous.cpp" bash Tools/RealismSim/run.sh
+)
+```
