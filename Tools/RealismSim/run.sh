@@ -4,7 +4,7 @@
 #  2. mock/: extracts the realism code from CvPlayerAI.cpp/.h and CvEnums.h, compiles it
 #     against a tiny fake game world and plays through diplomatic stories (all modes).
 # Exit code 0 means that every check passed.
-set -e
+set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/../../CvGameCoreDLL"
 FLAGS="-std=c++98 -Wall -Wextra -Wno-unused-parameter"
@@ -22,3 +22,4 @@ g++ $FLAGS -I"$HERE/mock" -I"$SRC" "$HERE/mock/sim.cpp" "$HERE/mock/CvAIVectorMe
 "$HERE/mock/sim"
 "$HERE/mock/sim" 0 | tail -1
 "$HERE/mock/sim" 1 | tail -1
+python3 "$HERE/mock/check_timing.py"

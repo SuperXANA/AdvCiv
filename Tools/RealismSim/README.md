@@ -13,7 +13,7 @@ Run `./run.sh` (needs g++ and python3). No MSVC or Civ4 SDK required.
   leader acts upon. `sim 0` / `sim 1` test the modes.
 
 Limits: the `scaled` class here only mirrors the parts of ScaledNum that the
-code uses, and the mock leaders use made-up BtS-like numbers. Passing means the
+code uses, and the original stories use synthetic BtS-like numbers. Passing means the
 logic is consistent and C++98-clean, not that the DLL builds. When the realism
 code starts using a new game function, add it to `mock/CvGameCoreDLL.h`.
 
@@ -40,3 +40,28 @@ ties, expiration, slot reset, save/load and large trust totals. The mock runs th
 extracted player turn hook with omitted and overridden defines. The extraction
 script checks the three shipped default values. This check is for the stock test
 checkout and will report edits to those defaults. It does not run the game loader.
+
+## Diplomatic surprise timing
+
+Run `bash Tools/RealismSim/run.sh` from the repository root. The runner
+checks 24 timing cases per observer, alongside the earlier stories, modes,
+save and retention tests. To inspect individual measurements, run
+`Tools/RealismSim/mock/sim --timing > timing.csv` after compilation.
+
+- The added cases use [MLPLeaders.h](mock/MLPLeaders.h), a pinned subset of
+  MLPCiv leader fields after inheritance. The original stories keep their
+  synthetic leaders. The observer uses mock slot and personality index zero,
+  map seed 123456, no capital plot, Normal speed and no vassals.
+- The extractor now includes the native memory-count dispatcher, setter,
+  cache update and attitude contribution. A read-only probe captures the
+  event locals after immediate shock and before target recalculation.
+  The mock approximates signed Win32 MulDiv with nearest rounding for
+  in-range operands and uses the no-capital hash and random draw sequence.
+- Each CSV row covers one call. A tick runs the observer update. Immediate
+  and convergence columns are signed components of delta. Added counts new
+  records and records counts the whole pool. With multiple derived deeds,
+  deed columns show the last one and immediate covers the whole call.
+  Deed fields are zero when there was no new deed. In war_raze the last
+  two ticks are 29 turns apart, with 28 intervening updates run silently.
+- The [timing review](../../docs/realism-surprise-timing.md) describes
+  native call order, policy choices, controlled inputs and limitations.

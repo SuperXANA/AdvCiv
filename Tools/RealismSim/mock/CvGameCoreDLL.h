@@ -65,7 +65,7 @@ public:
 	unsigned short get(int iNum, TCHAR const* szMsg = NULL)
 	{
 		m_ulSeed = (m_ulSeed * 1103515245ul + 12345ul) & 0xFFFFFFFFul;
-		return (unsigned short)(((m_ulSeed >> 16) & 0x7fff) % (unsigned long)iNum);
+		return (unsigned short)(((m_ulSeed >> 16) * (unsigned long)iNum) / 65536ul);
 	}
 private:
 	unsigned long m_ulSeed;
@@ -75,15 +75,25 @@ private:
 // Only operations that the real class also offers may be added here.
 class scaled
 {
+	// ScaledNum<2048,int> uses signed Win32 MulDiv, rounding to nearest.
+	// The inputs here are in range, so no platform overflow sentinel is needed.
+	static int nearest(long long n, long long d)
+	{
+		if (d < 0) { n = -n; d = -d; }
+		return (int)((n + (n < 0 ? -d : d) / 2) / d);
+	}
 public:
 	scaled() : m_i(0) {}
 	scaled(int i) : m_i(i * 2048) {}
-	scaled(int iNum, int iDen) : m_i((int)(((long long)iNum * 2048) / iDen)) {}
+	scaled(int iNum, int iDen) : m_i(nearest((long long)iNum * 2048, iDen)) {}
+	static scaled epsilon() { return scaled(1, 2048); }
 	static scaled fromDouble(double d) { scaled r; r.m_i = (int)(d * 2048 + (d > 0 ? 0.5 : -0.5)); return r; }
 	static scaled hash(std::vector<int> const& x, PlayerTypes ePlayer = NO_PLAYER)
 	{
-		unsigned long ul = 2166136261ul + (unsigned long)(ePlayer + 7);
-		for (size_t i = 0; i < x.size(); i++) ul = ((ul ^ (unsigned long)x[i]) * 16777619ul) & 0xFFFFFFFFul;
+		// CvGameCoreUtils::intHash with no capital plot in the mock world.
+		// Use unsigned arithmetic to specify 32-bit wraparound.
+		uint ul = 0;
+		for (size_t i = 0; i < x.size(); i++) ul = (ul + (uint)x[i]) * 31u;
 		CvRandom rng; rng.init(ul); scaled r; r.m_i = rng.get(2048); return r;
 	}
 	int round() const { return (m_i >= 0 ? (m_i + 1024) / 2048 : -((-m_i + 1024) / 2048)); }
@@ -101,12 +111,12 @@ public:
 	bool operator==(int i) const { return m_i == i * 2048; }
 	scaled& operator+=(scaled r) { m_i += r.m_i; return *this; }
 	scaled& operator-=(scaled r) { m_i -= r.m_i; return *this; }
-	scaled& operator*=(scaled r) { m_i = (int)(((long long)m_i * r.m_i) / 2048); return *this; }
-	scaled& operator/=(scaled r) { m_i = (int)(((long long)m_i * 2048) / r.m_i); return *this; }
+	scaled& operator*=(scaled r) { m_i = nearest((long long)m_i * r.m_i, 2048); return *this; }
+	scaled& operator/=(scaled r) { m_i = nearest((long long)m_i * 2048, r.m_i); return *this; }
 	scaled& operator+=(int i) { m_i += i * 2048; return *this; }
 	scaled& operator-=(int i) { m_i -= i * 2048; return *this; }
 	scaled& operator*=(int i) { m_i *= i; return *this; }
-	scaled& operator/=(int i) { m_i /= i; return *this; }
+	scaled& operator/=(int i) { m_i = nearest(m_i, i); return *this; }
 	scaled operator-() const { scaled r; r.m_i = -m_i; return r; }
 	scaled operator+(int i) const { scaled r(*this); r += i; return r; }
 	scaled operator-(int i) const { scaled r(*this); r -= i; return r; }
@@ -156,19 +166,30 @@ extern MockWorld g_world;
 class CvLeaderHeadInfo
 {
 public:
+	CvLeaderHeadInfo()
+	: iSameReligionAttitudeChangeLimit(4),
+	  iFavoriteCivicAttitudeChangeLimit(4),
+	  iShareWarAttitudeChangeLimit(3),
+	  iAtWarAttitudeChangeLimit(-2),
+	  iAtPeaceAttitudeChangeLimit(2) {}
+	int iSameReligionAttitudeChangeLimit;
+	int iFavoriteCivicAttitudeChangeLimit;
+	int iShareWarAttitudeChangeLimit;
+	int iAtWarAttitudeChangeLimit;
+	int iAtPeaceAttitudeChangeLimit;
 	int aiDecayRand[NUM_MEMORY_TYPES];
 	int aiAttitudePercent[NUM_MEMORY_TYPES];
 	int getMemoryDecayRand(int i) const { return aiDecayRand[i]; }
 	int getMemoryAttitudePercent(int i) const { return aiAttitudePercent[i]; }
-	int getSameReligionAttitudeChangeLimit() const { return 4; }
-	int getFavoriteCivicAttitudeChangeLimit() const { return 4; }
-	int getShareWarAttitudeChangeLimit() const { return 3; }
+	int getSameReligionAttitudeChangeLimit() const { return iSameReligionAttitudeChangeLimit; }
+	int getFavoriteCivicAttitudeChangeLimit() const { return iFavoriteCivicAttitudeChangeLimit; }
+	int getShareWarAttitudeChangeLimit() const { return iShareWarAttitudeChangeLimit; }
 	int iWarmongerRespect, iBaseAttitude, iBasePeaceWeight;
 	int getWarmongerRespect() const { return iWarmongerRespect; }
 	int getBaseAttitude() const { return iBaseAttitude; }
 	int getBasePeaceWeight() const { return iBasePeaceWeight; }
-	int getAtWarAttitudeChangeLimit() const { return -2; }
-	int getAtPeaceAttitudeChangeLimit() const { return 2; }
+	int getAtWarAttitudeChangeLimit() const { return iAtWarAttitudeChangeLimit; }
+	int getAtPeaceAttitudeChangeLimit() const { return iAtPeaceAttitudeChangeLimit; }
 	int getOpenBordersAttitudeChangeLimit() const { return 2; }
 	int getDefensivePactAttitudeChangeLimit() const { return 2; }
 	int getBonusTradeAttitudeChangeLimit() const { return 2; }
@@ -198,6 +219,7 @@ class CvGlobals
 {
 public:
 	static CvGlobals& getInstance();
+	bool getDefineBOOL(char const* name) const { return std::string(name) == "ENABLE_130L"; }
 	CvGame& getGame() { return m_game; }
 	CvInitCore& getInitCore() { return m_initCore; }
 	CvLeaderHeadInfo& getInfo(LeaderHeadTypes e) { return m_aLeaders[e]; }
@@ -223,6 +245,7 @@ public:
 	int AI_getWarSuccessRating() const { return g_world.aiWarSuccessRating[m_eID]; }
 	TeamTypes AI_getWorstEnemy() const { return g_world.aeWorstEnemy[m_eID]; }
 	bool isHasMet(TeamTypes e) const { return m_eID < g_world.iKnownPlayers && e < g_world.iKnownPlayers; }
+	bool isAVassal() const { return false; }
 	bool isVassal(TeamTypes) const { return false; }
 };
 typedef CvTeamAI CvTeam;
@@ -236,6 +259,16 @@ public:
 	~CvPlayerAI();
 	PlayerTypes getID() const { return m_eID; }
 	TeamTypes getTeam() const { return (TeamTypes)m_eID; }
+	bool isBarbarian() const { return false; }
+	bool isAVassal() const { return false; }
+	int m_aaiMemoryCount[MOCK_PLAYERS][NUM_MEMORY_TYPES];
+	int* m_aiAttitude; // points into the mock world's attitude matrix
+	int AI_getMemoryCount(PlayerTypes, MemoryTypes) const;
+	int AI_getMemoryAttitude(PlayerTypes, MemoryTypes) const;
+	void AI_changeCachedAttitude(PlayerTypes, int);
+	void AI_changeMemoryCount(PlayerTypes, MemoryTypes, int);
+	void AI_setMemoryCount(PlayerTypes, MemoryTypes, int);
+	void AI_rememberEvent(PlayerTypes, MemoryTypes);
 	bool isHuman() const { return g_world.abHuman[m_eID]; }
 	bool isAlive() const { return true; }
 	bool isMajorCiv() const { return true; }
@@ -270,6 +303,7 @@ public:
 typedef CvPlayerAI CvPlayer;
 CvPlayerAI& mockPlayer(PlayerTypes e);
 CvTeamAI& mockTeam(TeamTypes e);
+inline CvTeamAI& mockTeam(PlayerTypes e) { return mockTeam(mockPlayer(e).getTeam()); }
 #define GET_PLAYER(x) mockPlayer(x)
 #define GET_TEAM(x) mockTeam(x)
 #define TEAMID(ePlayer) (mockPlayer(ePlayer).getTeam())

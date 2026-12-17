@@ -16,6 +16,27 @@ CvTeamAI& mockTeam(TeamTypes e) { return g_aTeams[e]; }
 CvPlayerAI::CvPlayerAI() : m_eID(NO_PLAYER), m_bWasFinancialTrouble(false) { m_pMemory = new CvAIVectorMemory(); }
 CvPlayerAI::~CvPlayerAI() { delete m_pMemory; }
 
+// Read-only probe in the extracted event handler, after any immediate
+// shock and before convergence. A tick can deliver several derived deeds.
+struct EventTrace
+{
+	PlayerTypes subject;
+	scaled base, surprise, stakes, outcome, trustAfterShock;
+	EventTrace(PlayerTypes e = NO_PLAYER, scaled trust = 0)
+		: subject(e), trustAfterShock(trust) {}
+	void observe(PlayerTypes e, scaled weight, scaled factor, scaled cost,
+			scaled result, scaled trust)
+	{
+		if (e != subject) return;
+		base = weight;
+		surprise = factor;
+		stakes = cost;
+		outcome = result;
+		trustAfterShock = trust;
+	}
+};
+static EventTrace trace;
+
 #include "RealismImpl.gen.h" // the code under test
 
 static int iFail = 0;
@@ -55,6 +76,8 @@ static void resetWorld()
 		g_aTeams[i].m_eID = (TeamTypes)i;
 		g_apPlayers[i] = new CvPlayerAI();
 		g_apPlayers[i]->m_eID = (PlayerTypes)i;
+		g_apPlayers[i]->m_aiAttitude = g_world.aaiAttitude[i];
+		memset(g_apPlayers[i]->m_aaiMemoryCount, 0, sizeof(g_apPlayers[i]->m_aaiMemoryCount));
 	}
 	// Leader A: roughly BtS-like numbers. Leader B: holds grudges (slow decay), cares more.
 	for (int l = 0; l < MOCK_NUM_LEADERS; l++)
@@ -186,7 +209,11 @@ static int testMode(int iMode)
 	resetWorld();
 	g_world.aaiAttitude[eAI][eYou] = 9; setTies(eAI, eYou, true);
 	run(30, eAI, eYou, 100);
-	mockPlayer(eAI).AI_perceiveMemoryChange(eYou, MEMORY_DECLARED_WAR, 3);
+	mockPlayer(eAI).AI_rememberEvent(eYou, MEMORY_DECLARED_WAR);
+	int const iAfterFirst = mockPlayer(eAI).AI_getTrustValue(eYou);
+	mockPlayer(eAI).AI_rememberEvent(eYou, MEMORY_DECLARED_WAR);
+	CHECK(mockPlayer(eAI).AI_getTrustValue(eYou) == iAfterFirst);
+	CHECK(mockPlayer(eAI).AI_getMemoryCount(eYou, MEMORY_DECLARED_WAR) == 6);
 	run(10, eAI, eYou, 100);
 	CvPlayerAI const& k = mockPlayer(eAI);
 	CHECK(CvPlayerAI::AI_getRealismMode() == iMode);
@@ -199,8 +226,12 @@ static int testMode(int iMode)
 	return iFail + g_iMockAsserts;
 }
 
+#include "timing.h"
+
 int main(int argc, char** argv)
 {
+	if (argc > 1 && strcmp(argv[1], "--timing") == 0)
+		return timingTests();
 	if (argc > 1)
 		return testMode(atoi(argv[1]));
 
