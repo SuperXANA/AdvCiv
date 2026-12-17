@@ -30,3 +30,4 @@ g++ $FLAGS -I"$HERE/mock" -I"$SRC" "$HERE/mock/offers.cpp" -o "$HERE/mock/offers
 for mode in 0 1 2; do
     "$HERE/mock/offers" "$mode"
 done
+python3 "$HERE/mock/check_diplomacy.py"

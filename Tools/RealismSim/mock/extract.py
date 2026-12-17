@@ -101,3 +101,18 @@ with open('OfferImpl.gen.h', 'w', encoding='utf-8') as out:
     out.write(current)
     out.write(old.replace('CvPlayerAI::AI_considerOffer(', 'CvPlayerAI::beforeFix(', 1))
     out.write(vanilla.replace('CvPlayerAI::AI_considerOffer(', 'CvPlayerAI::vanilla(', 1))
+
+# Exercise the actual CyPlayer forwarding code without linking the game or Boost.Python.
+cy_h = open(SRC + 'CyPlayer.h', encoding='latin-1').read()
+cy_cpp = open(SRC + 'CyPlayer.cpp', encoding='latin-1').read()
+binding = open(SRC + 'CyPlayerInterface2.cpp', encoding='latin-1').read()
+methods = ('AI_getAttitude', 'AI_getEffectiveAttitude', 'AI_getHelpRequestAttitudeThreshold')
+with open('CyPlayer.gen.h', 'w') as out:
+    out.write('struct CyPlayer { CvPlayerAI* m_pPlayer;\n')
+    for name in methods:
+        if binding.count('.def("%s", &CyPlayer::%s,' % (name, name)) != 1:
+            sys.exit('Missing or ambiguous CyPlayer export: ' + name)
+        out.write(next(line for line in cy_h.splitlines() if 'AttitudeTypes ' + name + '(' in line) + '\n')
+    out.write('};\n')
+    for name in methods:
+        out.write(function('AttitudeTypes CyPlayer::' + name + '(', cy_cpp))

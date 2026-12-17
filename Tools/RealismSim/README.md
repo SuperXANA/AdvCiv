@@ -109,3 +109,20 @@ in the mock directory.
   REALISM_BASE_CPP="$refs/base.cpp" REALISM_PREVIOUS_CPP="$refs/previous.cpp" bash Tools/RealismSim/run.sh
 )
 ```
+
+## Diplomacy options
+
+The same runner calls [check_diplomacy.py](mock/check_diplomacy.py). It checks
+the two new CyPlayer exports and the original attitude export during extraction,
+then compiles their method bodies against the offer fixture. The Python test
+feeds those results to the actual `CvDiplomacy` class with mocked game objects.
+Only Python 2 debug print syntax is adapted in memory for Python 3.
+
+Each mode covers four relationships, five attitudes, three trust levels, six
+thresholds (including NONE) and both outcomes of the war eligibility check.
+In active mode a one-unit request at equal power with UWAI off makes every
+demand affordable. Its memory write identifies the DLL route even if a plea
+would fail the unforced veto. Modes 0 and 1 are compared with the original
+Pleased cutoff. The test also checks the click event, acceptance or rejection
+reply, and separate team, vassal tribute and wartime paths. It does not load
+Boost.Python into Civ4. See [the binding and screen rules](../../docs/realism-offers.md#how-python-chooses-ask-or-demand).

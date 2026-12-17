@@ -5,8 +5,9 @@ the donor's genuine opinion on the second check. A reliable partner who earns
 Pleased from Cautious can now reach the generosity calculation. A treaty that
 merely makes the donor appear Pleased cannot do that on its own.
 
-[Source change](https://github.com/SuperXANA/AdvCiv/commit/c8f16bdb9607bc9999c35c2495798eebc2baa912)
-· [Native build #37](https://buildkite.com/xana/advciv/builds/37)
+[Plea correction](https://github.com/SuperXANA/AdvCiv/commit/c8f16bdb9607bc9999c35c2495798eebc2baa912)
+· [Python binding and buttons](https://github.com/SuperXANA/AdvCiv/commit/5aa1d3c4e20ccb1a42355548c57e6cc1357c43a3)
+· [Native builds](realism-build-status.md)
 · [Run the offline comparison](../Tools/RealismSim/README.md#one-sided-offers)
 
 ## What changed
@@ -23,7 +24,7 @@ stored shift to x once and clamping to Furious through Friendly.
 | Allow a plea past the attitude checks | E(F) > H and A > H | E(F) > H and E(A) > H |
 | Refuse a plea for insufficient genuine goodwill | A ≤ H | E(A) ≤ H |
 
-The sole executable edit replaces `AI_getAttitude(ePlayer, false)` with
+The edit in `AI_considerOffer` replaces `AI_getAttitude(ePlayer, false)` with
 `AI_getEffectiveAttitude(ePlayer, false)`. Both calls start from the ordinary
 attitude for their respective context. The second never adds another level to
 the result of the first. Failure of the second check ends the offer. It gives
@@ -70,16 +71,49 @@ For every real attitude category in modes 0 and 1, E(x) equals x. The
 trust multiplier is also disabled. This reproduces 1.14's decision, hash
 calls and offer-side memory behavior. Mode 1 still records Realism history.
 
+## How Python chooses Ask or Demand
+
+Use [CvDiplomacy.py](../Assets/Python/CvDiplomacy.py#L219-L237) with the DLL
+from [build #39](https://buildkite.com/xana/advciv/builds/39) or a later
+build containing these bindings. Older DLLs lack the new methods.
+
+```python
+theirPlayer = gc.getPlayer(self.diploScreen.getWhoTradingWith())
+attitude = theirPlayer.AI_getEffectiveAttitude(gc.getGame().getActivePlayer())
+showAsk = attitude > theirPlayer.AI_getHelpRequestAttitudeThreshold()
+```
+
+`gc` is a `CyGlobalContext`. Its [getPlayer binding](../CvGameCoreDLL/CyGlobalContextInterface1.cpp#L22)
+returns the [CyPlayer for the trading partner](../CvGameCoreDLL/CyGlobalContext.cpp#L52-L70).
+That partner evaluates the active human. Both new [read-only methods](../CvGameCoreDLL/CyPlayer.cpp#L2232-L2254)
+are [registered beside AI_getAttitude](../CvGameCoreDLL/CyPlayerInterface2.cpp#L31-L35).
+The effective getter uses the default diplomatic overrides, like the initial
+offer classification. The unforced goodwill veto belongs to the subsequent
+acceptance decision. Displaying Ask makes no offer and records no memory.
+
+| Mode | Effective getter | Show Ask when |
+| --- | --- | --- |
+| 0 or 1 | Ordinary attitude including overrides | Pleased or Friendly, preserving 1.14 even with custom thresholds |
+| 2 | The same attitude with the existing shift and clamp | Strictly above the donor's current personality threshold |
+
+For a Cautious threshold, Cautious shifted up to Pleased shows Ask. Pleased
+shifted down to Cautious follows the demand rules. With a custom threshold,
+even an unshifted rating can show a different option in active mode. The
+[MLPCiv records examined](https://github.com/SuperXANA/MLPCiv/blob/88b5f5873016bded54011abb09ee8744b043d99e/Assets/XML/Civilizations/CIV4LeaderHeadInfos.xml)
+include 12 explicit Annoyed, five Furious and four Pleased overrides. For
+example, effective Cautious clears Sweet Dreams' Annoyed threshold. Effective
+Pleased equals Screwball's Pleased threshold and therefore fails to clear it.
+The war-target option, dialogue filters and third-party opinion replies
+continue to read ordinary attitude.
+
 ## From the trade screen to the decision
 
-1. **Button and submission.** The [1.14 Python screen](https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/Assets/Python/CvDiplomacy.py#L213-L230)
-   handles teammates and vassal tribute first. It offers Ask at ordinary
-   Pleased or better. Below Pleased, Demand requires that the AI is the
-   human's vassal or that the human can declare war. The
+1. **Button and submission.** The screen handles teammates and vassal tribute
+   first. If the Ask test fails, Demand requires that the AI is the human's
+   vassal or that the human can declare war. Otherwise the player still has
+   the ordinary Offer option. Wartime negotiations use Propose. The
    [EXE wrapper](../CvGameCoreDLL/CvVirtualWrappers.cpp#L102-L105) passes
-   trade lists to the DLL. It passes no button identity. A Cautious partner
-   may still see Demand, or no demand button during peace, even though the
-   DLL would evaluate a submitted request as a plea.
+   trade lists to the DLL. It passes no button identity.
 2. **Entry checks.** [Offer setup](../CvGameCoreDLL/CvPlayerAI.cpp#L9714-L9888)
    handles two-way gold, item denials on new offers, applicable gold limits,
    wartime peace requirements, vassal or surrender proposals, incoming gifts,
@@ -120,7 +154,7 @@ calls and offer-side memory behavior. Mode 1 still records Realism history.
 7. **Memory and consequences.** A real accepted demand records
    `MEMORY_MADE_DEMAND` on the donor. A real accepted same-team non-demand
    increments recent memory by one. Hypothetical checks skip those writes.
-   Separately, [Python dispatches the button's event](https://github.com/SuperXANA/AdvCiv/blob/5970334b64a875b5cdb370c94fc9a98db4eacda6/Assets/Python/CvDiplomacy.py#L591-L615).
+   Separately, [Python dispatches the button's event](../Assets/Python/CvDiplomacy.py#L596-L622).
    [CvPlayer](../CvGameCoreDLL/CvPlayer.cpp#L3720-L3746) updates off-team recent
    memory for either Ask or Demand, even on refusal. On acceptance the
    requester's proxy remembers help or tribute according to the UI event.
@@ -226,6 +260,8 @@ The sweep deliberately crosses all five inherited and genuine ratings for
 foreign subjects. These counts describe the test grid only. A
 negative shift can leave the inherited rating high enough for a plea while
 dropping genuine goodwill to the threshold. That explains every new refusal.
-[Build #37](realism-build-status.md) verifies DLL compilation and source identity.
+The [screen regression](../Tools/RealismSim/mock/check_diplomacy.py) also
+checks 720 button cases in each mode, plus team, tribute and wartime priority.
+The [build records](realism-build-status.md) cover DLL compilation and source identity.
 The screen, event dispatch, game valuation, AI war forecasts and save-game
 behavior have yet to be exercised in a running Civ4 game.

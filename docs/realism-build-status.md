@@ -2,6 +2,27 @@
 
 ## Last verified build
 
+[Buildkite #39](https://buildkite.com/xana/advciv/builds/39) passed on
+December 17, 2026. Both Release and Debug compiled and linked with MSVC 7.1
+(`_MSC_VER` 1310). The compiled source manifests matched the pinned tree,
+including all three CyPlayer files. Both configurations produced empty
+source diffs, error logs and warning logs.
+
+| Revision | SHA |
+| --- | --- |
+| Assembly on `RealismOnly-ChatGPT` | `fb396004c895075d0567b9a24e2a7df2ea94d11b` |
+| AdvCiv 1.14 | `5970334b64a875b5cdb370c94fc9a98db4eacda6` |
+| Feature | `5aa1d3c4e20ccb1a42355548c57e6cc1357c43a3` |
+| Workflow | `4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f` |
+
+Deploy the [updated Python screen](../Assets/Python/CvDiplomacy.py) with
+the matching DLL. The [diplomacy regression](../Tools/RealismSim/README.md#diplomacy-options)
+passed 720 button cases per mode plus wartime, team and vassal tribute checks.
+The offline fixture uses mock game objects. Loading the bindings and operating
+the screen inside Civ4 remain unverified.
+
+## Diplomatic surprise verification
+
 [Buildkite #38](https://buildkite.com/xana/advciv/builds/38) passed on
 December 16, 2026 Eastern time (04:37 UTC on December 17). Both Release and
 Debug compiled and linked with MSVC 7.1 (`_MSC_VER` 1310). The two provenance

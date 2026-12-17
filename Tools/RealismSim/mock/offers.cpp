@@ -4,6 +4,7 @@
 int g_iMockAsserts = 0;
 int turnHash, pleaHash, turnCalls, pleaCalls;
 #include "OfferImpl.gen.h"
+#include "CyPlayer.gen.h"
 
 static int failures;
 #define CHECK(expr) do { if (!(expr)) { if (++failures <= 10) \
@@ -301,12 +302,48 @@ static void regressions()
 	CHECK(run(199).demands == 2 && !run(200).accepted);
 }
 
+// Feed the Python screen the values returned by the real wrapper methods.
+// At cost 1 with equal powers and UWAI off, every demand succeeds and writes
+// demand memory. A failed unforced goodwill check still counts as a plea.
+static void buttons()
+{
+	CyPlayer donor = { &ai }, empty = { NULL };
+	CHECK(empty.AI_getEffectiveAttitude(human) == NO_ATTITUDE);
+	CHECK(empty.AI_getHelpRequestAttitudeThreshold() == NO_ATTITUDE);
+	CHECK(donor.AI_getEffectiveAttitude(-1) == NO_ATTITUDE);
+	CHECK(donor.AI_getEffectiveAttitude(MAX_PLAYERS) == NO_ATTITUDE);
+	CHECK(donor.AI_getEffectiveAttitude(0) == NO_ATTITUDE);
+	Relation const relations[] = { PEER, OUR_MASTER, OUR_SUBJECT, FOREIGN_SUBJECT };
+	for (int i = 0; i < 4; ++i)
+	for (int a = 0; a < NUM_ATTITUDE_TYPES; ++a)
+	for (int t = -50; t <= 50; t += 50)
+	for (int h = NO_ATTITUDE; h < NUM_ATTITUDE_TYPES; ++h)
+	{
+		reset(a, t, relations[i]);
+		o.helpThreshold = h;
+		int ordinary = donor.AI_getAttitude(human);
+		int effective = donor.AI_getEffectiveAttitude(human);
+		int threshold = donor.AI_getHelpRequestAttitudeThreshold();
+		CHECK(threshold == (GC.mode == 2 ? h : ATTITUDE_CAUTIOUS));
+		CHECK(effective == ai.AI_getEffectiveAttitude(human));
+		Result r = run(1);
+		printf("%d %d %d %d %d %d\n", relations[i] == OUR_MASTER, ordinary,
+				effective, threshold, r.demands > 0, r.accepted);
+	}
+}
+
 int main(int argc, char** argv)
 {
-	if (argc != 2) return 2;
+	bool const showButtons = (argc == 3 && std::string(argv[2]) == "--buttons");
+	if (argc != 2 && !showButtons) return 2;
 	GC.mode = atoi(argv[1]); // AI_getRealismMode caches its first read.
 	ai.m_pMemory = &memory;
 	memory.init((PlayerTypes)0, 1, vector<scaled>(NUM_MEMORY_FEATURE_TYPES, scaled(1)));
+	if (showButtons)
+	{
+		buttons();
+		return failures || g_iMockAsserts ? 1 : 0;
+	}
 	matrix();
 	regressions();
 	printf("Offer mode %d: %d failures, %d asserts\n", GC.mode, failures, g_iMockAsserts);
