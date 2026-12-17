@@ -63,13 +63,15 @@ struct DiplomacyProfile
 	AIMemoryContextTypes eReasonContext; // NO_AI_MEMORY_CONTEXT if none
 	MemoryTypes eReasonMemory;
 	int iReasonOutcome;
-	/*	Remembers on/off conditions of the previous turn so that
-		changes can be recorded as deeds */
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	/*	Low byte: last observed conditions. Higher bits: peak immediate
+		betrayal shock since then (CvPlayerAI::AI_perceiveEvent).
+		Saved together so a reload cannot charge the same surprise twice. */
 	unsigned int uiStateFlags;
-	/*	How things stood between us at the start of our turn. Deeds done
-		during the turn are remembered along with this snapshot, i.e. with the
-		situation before the deed changed it. */
+	/*	Opening context. Further harm after a shock can use pre-count
+		rapport in its own copy, without changing this snapshot. */
 	scaled arSnapshot[NUM_MEMORY_FEATURE_TYPES];
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 
 	DiplomacyProfile() { reset(); }
 	void reset();

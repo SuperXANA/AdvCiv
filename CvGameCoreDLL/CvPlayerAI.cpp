@@ -19028,6 +19028,33 @@ namespace
 		DIPLO_STATE_WAR_ON_ENEMY = (1 << 4)
 	};
 
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	/*	One peak per ordered relationship, through the last condition change
+		detected at the next profile update. Keep the low byte for state flags.
+		A shock of 0..100 takes 18 bits in scaled's 1/2048 units. Using the
+		unused high bits of the saved word keeps flag-23 saves readable
+		(old saves start at zero) and preserves fractions across a reload. */
+	int const iSHOCK_SHIFT = 8;
+	uint const uiSTATE_MASK = (1u << iSHOCK_SHIFT) - 1;
+	scaled betrayalPeak(DiplomacyProfile const& kProfile)
+	{
+		return scaled::epsilon() * static_cast<int>(kProfile.uiStateFlags >> iSHOCK_SHIFT);
+	}
+
+	void applyBetrayalShock(DiplomacyProfile& kProfile, scaled rShock)
+	{
+		scaled const rPrevious = betrayalPeak(kProfile);
+		if (rShock > rPrevious)
+		{
+			kProfile.rTrust -= rShock - rPrevious;
+			kProfile.rTrust.clamp(-REALISM_SCALE, REALISM_SCALE);
+			uint const uiUnits = static_cast<uint>((rShock / scaled::epsilon()).round());
+			kProfile.uiStateFlags = (kProfile.uiStateFlags & uiSTATE_MASK) |
+					(uiUnits << iSHOCK_SHIFT);
+		}
+	}
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+
 	// Tuning knobs. Weights are on the scale from 0 to REALISM_SCALE.
 	// Weight of a deed that changes our attitude by one point
 	int const iREALISM_WEIGHT_PER_ATTITUDE_POINT = 25;
@@ -19362,8 +19389,10 @@ int CvPlayerAI::AI_trustInertia() const
 }
 
 
+// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 void CvPlayerAI::AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes eMemoryType,
-	int iChange)
+	int iChange, int iAttitudeChange)
+// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 {
 	if (AI_getRealismMode() <= 0 || iChange <= 0)
 		return;
@@ -19379,14 +19408,18 @@ void CvPlayerAI::AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes e
 	int iAttitudePercent = GC.getInfo(getPersonalityType()).getMemoryAttitudePercent(eMemoryType);
 	if (iAttitudePercent > 0 && eMemoryType == MEMORY_TRADED_TECH_TO_US)
 		iAttitudePercent = 4 + (iAttitudePercent * 4) / 5;
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 	AI_perceiveEvent(eAboutPlayer, eContext,
 			scaled(iChange * iAttitudePercent * iREALISM_WEIGHT_PER_ATTITUDE_POINT, iDiv),
-			AI_memoryHalfLife(eMemoryType), eMemoryType);
+			AI_memoryHalfLife(eMemoryType), eMemoryType, iAttitudeChange);
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 }
 
 
+// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 void CvPlayerAI::AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eContext,
-	scaled rBaseWeight, int iHalfLife, MemoryTypes eMemory)
+	scaled rBaseWeight, int iHalfLife, MemoryTypes eMemory, int iAttitudeChange)
+// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 {
 	if (AI_getRealismMode() <= 0 || rBaseWeight == 0 || !AI_isRealismRelevant(eSubject))
 		return;
@@ -19401,7 +19434,20 @@ void CvPlayerAI::AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eCo
 	std::vector<scaled> arObservations;
 	AI_getSnapshot(eSubject, arObservations);
 	bool const bGood = rBaseWeight.isPositive();
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	/*	Keep the opening context for a genuine reversal. Deal teardown can
+		already have removed ties by the time a declaration is reported.
+		After a shock, judge further harm by the rapport immediately before
+		its count changed. With no snapshot, correct the fresh observation
+		for this deed's own attitude change, whatever its sign. */
+	if (!(kProfile.uiStateFlags & DIPLO_STATE_KNOWN) ||
+		(!bGood && betrayalPeak(kProfile).isPositive()))
+	{
+		arObservations[MEMORY_FEATURE_RAPPORT] = scaled(
+				AI_getRapportValue(eSubject, iAttitudeChange), REALISM_SCALE);
+	}
 	scaled const rRapport = arObservations[MEMORY_FEATURE_RAPPORT];
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 	scaled const rEntanglement = arObservations[MEMORY_FEATURE_ENTANGLEMENT];
 	scaled const rDistress = arObservations[MEMORY_FEATURE_OUR_DISTRESS];
 	/*	Surprise: Harm from someone we liked hurts more, help from someone we
@@ -19427,13 +19473,13 @@ void CvPlayerAI::AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eCo
 		return;
 	m_pMemory->recordMemory(eSubject, eContext, eMemory, arObservations, iOutcome,
 			kGame.getGameTurn(), iHalfLife);
-	/*	Betrayal: Harm that we didn't see coming costs trust right away,
-		no matter how slow we normally are to change our mind. */
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	/*	Every qualifying deed still counts toward the target. Only the
+		increase in the strongest surprise costs additional trust now.
+		A minor notice must not shield a larger betrayal. */
 	if (!bGood && rSurprise > 1)
-	{
-		kProfile.rTrust += rOutcome * (rSurprise - 1) * 2;
-		kProfile.rTrust.clamp(-REALISM_SCALE, REALISM_SCALE);
-	}
+		applyBetrayalShock(kProfile, -rOutcome * (rSurprise - 1) * 2);
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 	// So that our decisions reflect this right away, not just from our next turn.
 	AI_updateTrustTarget(eSubject, kProfile, arObservations);
 	AI_updateAttitudeShift(eSubject, kProfile);
@@ -19537,7 +19583,9 @@ void CvPlayerAI::AI_updateDiploProfiles()
 			still in place at this point. */
 		{
 			uint const uiNewFlags = AI_diploStateFlags(ePlayer);
-			uint const uiOldFlags = kProfile.uiStateFlags;
+			// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+			uint const uiOldFlags = kProfile.uiStateFlags & uiSTATE_MASK;
+			// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 			if (uiOldFlags & DIPLO_STATE_KNOWN)
 			{
 				uint const uiChanged = (uiOldFlags ^ uiNewFlags);
@@ -19597,7 +19645,11 @@ void CvPlayerAI::AI_updateDiploProfiles()
 			/*	Just met: Our first impression is all that there is to the
 				bond so far. */
 			else kProfile.rBond = AI_getRapportValue(ePlayer);
+			// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+			// Close the old surprise interval only after all its derived deeds.
+			FAssert((uiNewFlags & ~uiSTATE_MASK) == 0);
 			kProfile.uiStateFlags = uiNewFlags;
+			// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 		}
 		// 2) Fresh snapshot of how things stand between us
 		AI_observe(ePlayer, arObservations);
@@ -19654,14 +19706,16 @@ void CvPlayerAI::AI_updateDiploProfiles()
 }
 
 
-int CvPlayerAI::AI_getRapportValue(PlayerTypes ePlayer) const
+// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+int CvPlayerAI::AI_getRapportValue(PlayerTypes ePlayer, int iExcludeChange) const
 {
-	/*	Our attitude counts in single digits most of the time; 20 or more in
-		either direction is about as good or bad as it gets. bForced=false:
-		what we feel, not what our vassal agreements tell us to say. */
-	return range(AI_getAttitudeVal(ePlayer, false) * (REALISM_SCALE / 20),
+	/*	AI_changeCachedAttitude adds the rounded delta without clamping.
+		Undo it before normalizing to recover even a saturated first impression.
+		Use unforced attitude, independent of vassal agreements. */
+	return range((AI_getAttitudeVal(ePlayer, false) - iExcludeChange) * (REALISM_SCALE / 20),
 			-REALISM_SCALE, REALISM_SCALE);
 }
+// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 
 
 int CvPlayerAI::AI_getBondValue(PlayerTypes ePlayer) const
@@ -19856,15 +19910,13 @@ void CvPlayerAI::AI_setMemoryCount(PlayerTypes eAboutPlayer, MemoryTypes eMemory
 	int const iOldValue = m_aaiMemoryCount[eAboutPlayer][eMemoryType];
 	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
 	m_aaiMemoryCount[eAboutPlayer][eMemoryType] = iValue;
-	// <K-Mod>
-	AI_changeCachedAttitude(eAboutPlayer,
-			AI_getMemoryAttitude(eAboutPlayer, eMemoryType) - iAttitude); // </K-Mod>
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	/*	All increases of memory counts pass through here. This is where the
-		event behind the number enters our vector memory. */
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	// Keep the decision shift on the new attitude, but exclude this delta from surprise.
+	int const iAttitudeChange = AI_getMemoryAttitude(eAboutPlayer, eMemoryType) - iAttitude;
+	AI_changeCachedAttitude(eAboutPlayer, iAttitudeChange);
 	if (iValue > iOldValue)
-		AI_perceiveMemoryChange(eAboutPlayer, eMemoryType, iValue - iOldValue);
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+		AI_perceiveMemoryChange(eAboutPlayer, eMemoryType, iValue - iOldValue, iAttitudeChange);
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 }
 
 // advc.130j:

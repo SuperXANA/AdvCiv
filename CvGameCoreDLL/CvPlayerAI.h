@@ -745,10 +745,14 @@ public:
 		before taking into account how things stood between us; on a scale from
 		-REALISM_SCALE to REALISM_SCALE. iHalfLife: see GameStateMemory.
 		eMemory: the memory count that the deed has raised, if any. */
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	// The setter passes its just-applied ordinary attitude change.
 	void AI_perceiveEvent(PlayerTypes eSubject, AIMemoryContextTypes eContext,
-			scaled rBaseWeight, int iHalfLife, MemoryTypes eMemory = NO_MEMORY);
-	// Our (true) attitude on the scale from -REALISM_SCALE to REALISM_SCALE
-	int AI_getRapportValue(PlayerTypes ePlayer) const;
+			scaled rBaseWeight, int iHalfLife, MemoryTypes eMemory = NO_MEMORY,
+			int iAttitudeChange = 0);
+	// Our unforced attitude on the scale from -REALISM_SCALE to REALISM_SCALE
+	int AI_getRapportValue(PlayerTypes ePlayer, int iExcludeChange = 0) const;
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 	// Long-term bond; see DiplomacyProfile.
 	int AI_getBondValue(PlayerTypes ePlayer) const;
 	AmityTypes AI_getBond(PlayerTypes ePlayer) const;
@@ -926,7 +930,10 @@ protected:
 	// Once per turn: records changed conditions as deeds, updates bond and trust.
 	void AI_updateDiploProfiles();
 	// Called whenever a memory count goes up
-	void AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes eMemoryType, int iChange);
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
+	void AI_perceiveMemoryChange(PlayerTypes eAboutPlayer, MemoryTypes eMemoryType,
+			int iChange, int iAttitudeChange = 0);
+	// XANA: 12-16-2026 Diplomatic surprise timing (ChatGPT)
 	void AI_updateTrustTarget(PlayerTypes ePlayer, DiplomacyProfile& kProfile,
 			std::vector<scaled> const& arObservations) const;
 	void AI_updateAttitudeShift(PlayerTypes ePlayer, DiplomacyProfile& kProfile) const;
