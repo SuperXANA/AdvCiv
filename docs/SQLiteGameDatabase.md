@@ -2,8 +2,8 @@
 
 XANA: 2026-12-16 (Claude). Design for the database that records games, and
 the first round of its implementation. Round 1 is in the DLL sources of this
-branch. **It has been tested on the host; its MSVC 7.1 build is recorded under
-[Verification](#verification); it has not run in a game yet.** [What to check in the game](#what-to-check-in-the-game)
+branch. **It has been tested on the host and compiled with MSVC 7.1
+([Buildkite #40](#msvc-71-buildkite-40)); it has not run in a game yet.** [What to check in the game](#what-to-check-in-the-game)
 lists what only a running game can show.
 
 Background: [SQLiteSerialization.md](SQLiteSerialization.md) (experiments E1
@@ -296,8 +296,27 @@ Each is planned when it is reached.
 | The same with `SQLITE_TEST_SANITIZE=1` | Clean under AddressSanitizer and UBSan, including every refusal path but `probe failed` (which needs a failing `sqlite3_open_v2` without a memory shortage). Any UBSan report ends the run (`-fno-sanitize-recover=undefined`, now also in the wrappers and net-command tests). |
 | `tests/test_sqlite_wrappers.py`, `test_sqlite_net_command.py`, `test_sqlite_serialize.py` | Adapted to the in-memory manager. E5 of the serialization experiments now runs through `saveImage` and `loadImage`. The tests of the schema file, its bootstrap installer and its authorizer went with that code. |
 | Deliberate breakages | 34, each in a copy of the code, and each made a test fail at the assertion meant for it: the hash, the encoding and page-count fields of the header, the schema and version comparisons, the upgrade of an older save, the version it starts from and a failed upgrade, `integrity_check`, `foreign_key_check`, consuming a refused image (also when there is no memory for it, and when it is larger than this DLL takes), the size limit after a load, counter and digest, the numbers in the log line, saving inside a transaction, the one-time reload, the page size, the game type (twice), the parent rules, registration order and repetition, giving up the database, the Auto Play human, the start turn, minor civs and barbarians, the generation, a command naming a missing table, and the example code outside its `#ifdef`. |
-| MSVC 7.1 | Pending: the Buildkite build of this change. |
+| MSVC 7.1: [Buildkite #40](#msvc-71-buildkite-40), Release and Debug | Every changed file compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`, without `SQL_EXAMPLE_COMMANDS`. This says nothing about behaviour in the game. |
 | A running game | Not done. See below. |
+
+### MSVC 7.1: Buildkite #40
+
+[Buildkite #40](https://buildkite.com/xana/advciv/builds/40) · December 17,
+2026 · checkout `3d88e9e`, feature `e187026` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/40#01a282ec-a540-415f-8737-b7d794d7a8e5) | `CIV4-BUILD-SYS2` | 00:04:32.15 | 0 | 0 | 7,274,496 | `b6360b222bc149b62f4a674a5f0134a0d1c1de5897f7ccfbc263fee7d6873c1a` |
+| [Debug](https://buildkite.com/xana/advciv/builds/40#01a282ec-a546-44b7-85ef-49f326a554d4) | `CIV4-BUILD-SYS` | 00:03:57.18 | 0 | 0 | 26,476,544 | `5abeff8943b837b2229efa0351b11438c28b5120dcb080e536ead5a86c9f9e5b` |
+
+Both jobs verified `_MSC_VER == 1310`, printed the
+`SQLite static check PASS 3.55.0` line, and compiled `CvDatabaseManager.cpp`,
+`CvGame.cpp`, `CvPlayer.cpp`, `CvSQLCommand.cpp`, `CvSQLStructs.cpp`,
+`CyMessageControl.cpp` and `CyMessageControlInterface.cpp`: the files that
+no host test compiles among them. The warning, error and source-difference
+logs are empty in both. The provenance check passed: the checked-out
+`CvGameCoreDLL` tree equals base plus feature
+(`511edf118a847299800c9462966dad559c883a39`).
 
 ### What to check in the game
 

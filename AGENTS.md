@@ -15,7 +15,9 @@ Single-player games have a database since December 16, 2026
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
 `SQL_SCHEMA_VERSION` 1. Network, hotseat and PBEM games have none. No file
-is opened and no `.sql` file is read. It has not run in a game yet.
+is opened and no `.sql` file is read. It compiles with MSVC 7.1
+([Buildkite #40](docs/SQLiteGameDatabase.md#msvc-71-buildkite-40)) and has
+not run in a game yet.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
