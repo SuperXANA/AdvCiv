@@ -16172,6 +16172,228 @@ void CvGameTextMgr::appendToAttitudeBreakdown(CvWStringBuffer& szBreakdown, int 
 }
 
 
+// XANA: 12-16-2026 Realism diplomatic hover (ChatGPT)
+namespace
+{
+	/*  Use the cached reason for the prediction. AI_getTrustReason filters
+		against today's trust, which can still have the opposite sign.
+		A tiny residual can select a deed but round to a zero target. */
+	CvWString realismForecastDeed(DiplomacyProfile const& kProfile)
+	{
+		int const iTarget = kProfile.iTrustTarget;
+		bool const bGood = (kProfile.iReasonOutcome > 0);
+		if (iTarget == 0 || kProfile.iReasonOutcome == 0 ||
+			(iTarget > 0) != bGood ||
+			kProfile.eReasonContext == NO_AI_MEMORY_CONTEXT)
+		{
+			return CvWString();
+		}
+		MemoryTypes const eMemory = kProfile.eReasonMemory;
+		if (eMemory != NO_MEMORY)
+		{
+			if (eMemory >= 0 && eMemory < NUM_MEMORY_TYPES)
+			{
+				// Keep the original language, quotation marks and speaker.
+				CvWString const szText = GC.getInfo(eMemory).getDescription();
+				if (!szText.empty() && szText.compare(0, 8, L"TXT_KEY_") != 0)
+					return szText;
+			}
+			// A request about a civic or religion needn't mean it changed.
+			return CvWString();
+		}
+		// These observations establish changes in ties, not who caused them.
+		switch (kProfile.eReasonContext)
+		{
+		case AI_MEMORY_CONTEXT_KEPT_AGREEMENTS:
+			if (bGood)
+				return gDLL->getText("TXT_KEY_REALISM_COOPERATION");
+			break;
+		case AI_MEMORY_CONTEXT_RELIGION_CHANGE:
+			return gDLL->getText(bGood ? "TXT_KEY_REALISM_FAITH_SHARED" :
+					"TXT_KEY_REALISM_FAITH_LOST");
+		case AI_MEMORY_CONTEXT_CIVIC_CHANGE:
+			return gDLL->getText(bGood ? "TXT_KEY_REALISM_CIVIC_SHARED" :
+					"TXT_KEY_REALISM_CIVIC_LOST");
+		case AI_MEMORY_CONTEXT_TRADED_WITH_ENEMY:
+			return gDLL->getText(bGood ? "TXT_KEY_REALISM_TRADE_EASED" :
+					"TXT_KEY_REALISM_TRADE_STRAINED");
+		case AI_MEMORY_CONTEXT_WAR_ON_ENEMY:
+			return gDLL->getText(bGood ? "TXT_KEY_REALISM_WAR_SHARED" :
+					"TXT_KEY_REALISM_WAR_ENDED");
+		default: break;
+		}
+		return CvWString();
+	}
+
+	void appendRealismLine(CvWStringBuffer& szBuffer, CvWString const& szLine)
+	{
+		szBuffer.append(NEWLINE);
+		szBuffer.append(szLine);
+	}
+
+	// Only the level is colored. A favorable outlook can coexist with distrust.
+	void appendRealismHistory(CvWStringBuffer& szBuffer, CvPlayerAI const& kPlayer,
+			PlayerTypes eTargetPlayer, int iTrust, int iTarget)
+	{
+		static char const* const aszTrust[] =
+		{
+			"TXT_KEY_REALISM_TRUST_ABSOLUTE_DISTRUST",
+			"TXT_KEY_REALISM_TRUST_PARANOID",
+			"TXT_KEY_REALISM_TRUST_DISTRUSTFUL",
+			"TXT_KEY_REALISM_TRUST_SUSPICIOUS",
+			"TXT_KEY_REALISM_TRUST_WARY",
+			"TXT_KEY_REALISM_TRUST_GUARDED",
+			"TXT_KEY_REALISM_TRUST_UNWARY",
+			"TXT_KEY_REALISM_TRUST_RELIABLE",
+			"TXT_KEY_REALISM_TRUST_CONFIDENT",
+			"TXT_KEY_REALISM_TRUST_CREDIBLE",
+			"TXT_KEY_REALISM_TRUST_ABSOLUTE_TRUST"
+		};
+		static char const* const aszBond[] =
+		{
+			"TXT_KEY_REALISM_BOND_HATED",
+			"TXT_KEY_REALISM_BOND_RESENTED",
+			"TXT_KEY_REALISM_BOND_FRACTURED",
+			"TXT_KEY_REALISM_BOND_COLD",
+			"TXT_KEY_REALISM_BOND_DISTANT",
+			"TXT_KEY_REALISM_BOND_NEUTRAL",
+			"TXT_KEY_REALISM_BOND_LIKED",
+			"TXT_KEY_REALISM_BOND_WARM",
+			"TXT_KEY_REALISM_BOND_BEFRIENDED",
+			"TXT_KEY_REALISM_BOND_LOVED",
+			"TXT_KEY_REALISM_BOND_DEVOTED"
+		};
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszTrust) == (int)NUM_TRUSTLEVEL_TYPES);
+		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszBond) == (int)NUM_AMITY_TYPES);
+		TrustLevelTypes const eLevel = kPlayer.AI_getTrustLevel(eTargetPlayer);
+		CvWString const szTrust = CvWString::format(SETCOLR L"%s" ENDCOLR,
+				TEXT_COLOR(eLevel > TRUSTLEVEL_GUARDED ? "COLOR_POSITIVE_TEXT" :
+				(eLevel < TRUSTLEVEL_GUARDED ? "COLOR_NEGATIVE_TEXT" :
+				"COLOR_HIGHLIGHT_TEXT")), gDLL->getText(aszTrust[eLevel]).GetCString());
+		CvWString const szBond = gDLL->getText(aszBond[kPlayer.AI_getBond(eTargetPlayer)]);
+		appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_STATUS",
+				szTrust.GetCString(), szBond.GetCString()));
+
+		// Compare the rounded values, even within one label such as Guarded.
+		if (iTarget == 0 && iTrust == 0)
+			return;
+		if (iTarget == 0)
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_NEUTRAL"));
+		else if (iTrust < iTarget && iTarget < 0)
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_LESS_DISTRUST"));
+		else if (iTrust > iTarget && iTarget > 0)
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_LESS_TRUST"));
+		else if (iTarget > iTrust)
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_HIGHER"));
+		else if (iTarget < iTrust)
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_LOWER"));
+		else appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_STEADY"));
+
+		CvWString const szDeed = realismForecastDeed(kPlayer.memory().profile(eTargetPlayer));
+		if (!szDeed.empty())
+		{
+			appendRealismLine(szBuffer, gDLL->getText(iTarget > 0 ?
+					"TXT_KEY_REALISM_FAVORABLE" : "TXT_KEY_REALISM_ADVERSE",
+					szDeed.GetCString()));
+		}
+	}
+
+	void appendRealismEffects(CvWStringBuffer& szBuffer, CvPlayerAI const& kPlayer,
+			PlayerTypes eTargetPlayer, int iTrust)
+	{
+		// Respect scenario locks and permanent war. Passing false skips
+		// willingness and UWAI evaluation, which don't belong in a hover.
+		if (!kPlayer.canContact(eTargetPlayer, false))
+			return;
+		CvTeamAI const& kUs = GET_TEAM(kPlayer.getTeam());
+		CvTeamAI const& kThem = GET_TEAM(TEAMID(eTargetPlayer));
+		// Trade checks bypass these thresholds at war. The fallback timer
+		// has separate gates and can be bypassed by other diplomacy logic.
+		if (kUs.isAtWar(kThem.getID()))
+		{
+			if (iTrust != 0 && !kUs.isHuman())
+			{
+				appendRealismLine(szBuffer, gDLL->getText(iTrust > 0 ?
+						"TXT_KEY_REALISM_TALKS_SHORTER" : "TXT_KEY_REALISM_TALKS_LONGER"));
+			}
+			return;
+		}
+
+		// Match the forced attitude in the heading and the actual decision
+		// getters. The visible sum of attitude modifiers is not this value.
+		AttitudeTypes const eBase = kPlayer.AI_getAttitude(eTargetPlayer);
+		AttitudeTypes const eEffective = kPlayer.AI_getEffectiveAttitude(eTargetPlayer);
+		int const iShift = kPlayer.AI_getAttitudeShift(eTargetPlayer);
+		if (kUs.isVassal(kThem.getID()) || kThem.isVassal(kUs.getID()))
+		{
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_VASSAL"));
+		}
+		else if (eEffective != eBase)
+		{
+			appendRealismLine(szBuffer, gDLL->getText(iTrust == 0 ?
+					"TXT_KEY_REALISM_BOND_SHIFT" : "TXT_KEY_REALISM_SHIFT",
+					GC.getInfo(eBase).getTextKeyWide(), GC.getInfo(eEffective).getTextKeyWide()));
+		}
+		else if (iShift != 0)
+		{
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_AT_LIMIT",
+					GC.getInfo(eBase).getTextKeyWide()));
+		}
+
+		// AI_stopTradingTrade clamps a TEAM attitude. Only call it out when
+		// the starting category differs and the team category really moves.
+		if (iShift != 0)
+		{
+			AttitudeTypes const eTeamBase = kUs.AI_getAttitude(kThem.getID());
+			AttitudeTypes const eTeamEffective = static_cast<AttitudeTypes>(range(
+					eTeamBase + iShift, ATTITUDE_FURIOUS, ATTITUDE_FRIENDLY));
+			if (eTeamBase != eBase && eTeamEffective != eTeamBase)
+			{
+				appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_EMBARGO",
+						GC.getInfo(eTeamBase).getTextKeyWide(),
+						GC.getInfo(eTeamEffective).getTextKeyWide()));
+			}
+		}
+
+		/*  AI_considerOffer: vassals skip the multiplier for their master
+			and cannot give to others. A master can still use it. Describe
+			the calculation conditionally; never reveal private war plans. */
+		if (iTrust != 0 && !kUs.isAVassal())
+		{
+			appendRealismLine(szBuffer, gDLL->getText(iTrust > 0 ?
+					"TXT_KEY_REALISM_AID_HIGHER" : "TXT_KEY_REALISM_AID_LOWER"));
+		}
+	}
+
+	void appendRealismHover(CvWStringBuffer& szBuffer, CvPlayerAI const& kPlayer,
+			PlayerTypes eTargetPlayer, bool bDebug)
+	{
+		int const iMode = CvPlayerAI::AI_getRealismMode();
+		if (iMode <= 0 || !kPlayer.AI_isRealismRelevant(eTargetPlayer) ||
+			!kPlayer.memory().isInitialized())
+		{
+			return;
+		}
+		int const iTrust = kPlayer.AI_getTrustValue(eTargetPlayer);
+		int const iTarget = kPlayer.AI_getTrustTarget(eTargetPlayer);
+		appendRealismHistory(szBuffer, kPlayer, eTargetPlayer, iTrust, iTarget);
+		if (iMode == 1)
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_RECORD_ONLY"));
+		else appendRealismEffects(szBuffer, kPlayer, eTargetPlayer, iTrust);
+
+		if (bDebug)
+		{
+			appendRealismLine(szBuffer, gDLL->getText("TXT_KEY_REALISM_DEBUG",
+					iTrust, iTarget, kPlayer.AI_getBondValue(eTargetPlayer),
+					kPlayer.AI_getRapportValue(eTargetPlayer),
+					kPlayer.AI_getAttitudeShift(eTargetPlayer),
+					kPlayer.memory().getNumMemories()));
+		}
+	}
+}
+// XANA: 12-16-2026 Realism diplomatic hover (ChatGPT)
+
+
 void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePlayer,
 	PlayerTypes eTargetPlayer, /* advc.sha: */ bool bConstCache)
 {
@@ -16373,94 +16595,9 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 
 	szBuffer.append(szBreakdown);
 	// </advc.004q>
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
-	/*	Trust isn't a number in the attitude breakdown; it's a line of its own
-		that says how far the leader trusts the player and names the deed that
-		weighs heaviest in that. (No text keys yet; the frame is hardcoded in
-		English. The deed is the game's own, translated memory description
-		where there is one.) */
-	if (CvPlayerAI::AI_getRealismMode() > 0 && kPlayer.AI_isRealismRelevant(eTargetPlayer))
-	{
-		static wchar const* const aszTrust[] =
-		{
-			L"Absolute Distrust", L"Paranoid", L"Distrustful", L"Suspicious", L"Wary",
-			L"Guarded",
-			L"Unwary", L"Reliable", L"Confident", L"Credible", L"Absolute Trust"
-		};
-		BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszTrust) == (int)NUM_TRUSTLEVEL_TYPES);
-		TrustLevelTypes const eTrust = kPlayer.AI_getTrustLevel(eTargetPlayer);
-		int const iShift = kPlayer.AI_getAttitudeShift(eTargetPlayer);
-		if (eTrust != TRUSTLEVEL_GUARDED || iShift != 0)
-		{
-			CvWString szReason;
-			AIMemoryContextTypes eContext = NO_AI_MEMORY_CONTEXT;
-			MemoryTypes eMemory = NO_MEMORY;
-			bool bGoodDeed = false;
-			if (kPlayer.AI_getTrustReason(eTargetPlayer, eContext, eMemory, bGoodDeed))
-			{
-				if (eMemory != NO_MEMORY)
-					szReason = GC.getInfo(eMemory).getDescription();
-				else switch (eContext)
-				{
-				case AI_MEMORY_CONTEXT_KEPT_AGREEMENTS:
-					szReason = L"You have honored our agreements"; break;
-				case AI_MEMORY_CONTEXT_RELIGION_CHANGE:
-					szReason = (bGoodDeed ? L"You embraced our faith" :
-							L"You abandoned our faith"); break;
-				case AI_MEMORY_CONTEXT_CIVIC_CHANGE:
-					szReason = (bGoodDeed ? L"You adopted our favorite civic" :
-							L"You abandoned our favorite civic"); break;
-				case AI_MEMORY_CONTEXT_TRADED_WITH_ENEMY:
-					szReason = (bGoodDeed ? L"You stopped dealing with our worst enemy" :
-							L"You deal with our worst enemy"); break;
-				case AI_MEMORY_CONTEXT_WAR_ON_ENEMY:
-					szReason = (bGoodDeed ? L"You went to war against our enemy" :
-							L"You left us alone in our war"); break;
-				default: break;
-				}
-			}
-			CvWString szLine;
-			szLine.Format(L"Trust: %s", aszTrust[eTrust]);
-			if (!szReason.empty())
-			{
-				szLine += L" - ";
-				szLine += szReason;
-			}
-			if (iShift != 0)
-			{
-				szLine += (iShift > 0 ? L" (treats you better than the attitude suggests)" :
-						L" (treats you worse than the attitude suggests)");
-			}
-			szTempBuffer.Format(SETCOLR L"%s" ENDCOLR, TEXT_COLOR(
-					eTrust > TRUSTLEVEL_GUARDED ? "COLOR_POSITIVE_TEXT" :
-					(eTrust < TRUSTLEVEL_GUARDED ? "COLOR_NEGATIVE_TEXT" :
-					"COLOR_HIGHLIGHT_TEXT")), szLine.GetCString());
-			szBuffer.append(NEWLINE);
-			szBuffer.append(szTempBuffer);
-		}
-		if (kGame.isDebugMode()) // The numbers behind it
-		{
-			static wchar const* const aszBond[] =
-			{
-				L"Hated", L"Resented", L"Fractured", L"Cold", L"Distant",
-				L"Neutral",
-				L"Liked", L"Warm", L"Befriended", L"Loved", L"Devoted"
-			};
-			BOOST_STATIC_ASSERT((int)ARRAYSIZE(aszBond) == (int)NUM_AMITY_TYPES);
-			szTempBuffer.Format(L"[Realism%s] Trust %d (heading for %d), Bond: %s (%d), "
-					L"Attitude on that scale: %d, Memories: %d",
-					CvPlayerAI::AI_getRealismMode() < 2 ? L", shadow mode" : L"",
-					kPlayer.AI_getTrustValue(eTargetPlayer),
-					kPlayer.AI_getTrustTarget(eTargetPlayer),
-					aszBond[kPlayer.AI_getBond(eTargetPlayer)],
-					kPlayer.AI_getBondValue(eTargetPlayer),
-					kPlayer.AI_getRapportValue(eTargetPlayer),
-					kPlayer.memory().getNumMemories());
-			szBuffer.append(NEWLINE);
-			szBuffer.append(szTempBuffer);
-		}
-	}
-	// XANA: 05-02-2026 Realism System for Civ4 Game Artificial Intelligence
+	// XANA: 12-16-2026 Realism diplomatic hover (ChatGPT)
+	appendRealismHover(szBuffer, kPlayer, eTargetPlayer, kGame.isDebugMode());
+	// XANA: 12-16-2026 Realism diplomatic hover (ChatGPT)
 	/*if (NO_PLAYER != eTargetPlayer) {
 		int iWarWeariness = GET_PLAYER(eTargetPlayer).getModifiedWarWearinessPercentAnger(GET_TEAM(GET_PLAYER(eTargetPlayer).getTeam()).getWarWeariness(eTeam) * std::max(0, 100 + kTeam.getEnemyWarWearinessModifier()));
 		if (iWarWeariness / 10000 > 0) {

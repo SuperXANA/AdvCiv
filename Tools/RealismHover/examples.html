@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Realism • Diplomatic hover examples</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#f9f7f0;--midnight:#102735;--ink:#172f3c;--accent:#8c5316;--teal:#21665e;--rule:#d7d8cc}
+body{background:var(--paper);color:var(--ink);margin:0;font:16px/1.55 system-ui,sans-serif}
+main,header>div,footer{max-width:1080px;padding:0 36px;margin:0 auto}
+header{background:var(--midnight);color:#f8eedb;border-top:5px solid #c69857}
+header>div{padding-top:36px;padding-bottom:33px}header p{color:#d4e3e7;max-width:710px;margin:12px 0 20px;line-height:1.58}
+h1,h2{font:normal clamp(34px,5vw,58px)/1.09 Georgia,serif;letter-spacing:-.03em;margin:14px 0}
+h2{font-size:32px;margin:7px 0 10px;line-height:1.12}
+.tag,small{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--accent)}
+header .tag{color:#edc78b}
+nav{display:flex;gap:8px 23px;flex-wrap:wrap}
+a{font-weight:650;text-decoration-thickness:1px;text-underline-offset:4px;font-size:14px;color:#f3cea0}
+a:hover,a:focus{color:white}
+.reading{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;padding:24px 0;font-size:14px;color:#475862}
+.reading b{display:block;color:var(--teal);margin-bottom:2px;font-size:15px}
+article{display:grid;grid-template-columns:36fr 60fr;gap:42px;align-items:center;padding:32px 0;border-top:1px solid #bbc4bf;break-inside:avoid}
+article:target h2{color:var(--teal)}
+.copy p{font-size:15px;line-height:1.5;color:#40535c;margin:0}
+.actor{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px;font-size:15px}
+.actor span{color:#57666b;font-size:13px}
+.actor em{font-weight:400;font-style:normal;color:#53656e}
+.tip{background:linear-gradient(120deg,#122939,#1c3949);color:#fffaf1;border-radius:5px;
+border:1px solid #806645;box-shadow:inset 0 0 0 3px #0e2231,inset 0 0 0 4px #b59961,0 3px 6px #182f3c12;
+padding:18px 21px;font-size:15px;line-height:1.55}
+.status{font-weight:500;display:flex;gap:0 11px;flex-wrap:wrap;border-bottom:1px solid #ffffff34;padding-bottom:8px;margin-bottom:8px;color:#f8f2dc}
+.status b{color:#f1cc82}.status .pos{color:#97e4b2}.status .neg{color:#ffa998}
+.line+.line{margin-top:2px}
+.inputs{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:#52616a;font-variant-numeric:tabular-nums;margin-top:10px}
+.inputs b{color:var(--ink)}
+footer{font-size:13px;color:#52616a;padding-top:22px;padding-bottom:40px;border-top:1px solid #bbc4bf}
+footer a{color:var(--teal)}footer a:hover,footer a:focus{color:var(--ink)}
+@media(max-width:800px){article{grid-template-columns:1fr;gap:16px}main,header>div,footer{padding-left:20px;padding-right:20px}.reading{gap:10px;grid-template-columns:1fr}.reading b{display:inline;margin-right:6px}.tip{font-size:14px;padding:15px 17px}h2{font-size:28px}.actor{font-size:14px}.status span{display:block}nav{gap:9px 15px}.bar{display:none}}
+@media print{body{background:white}header{background:white;color:var(--ink)}header p,header .tag{color:var(--ink)}nav,footer a{display:none}.tip{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+article{grid-template-columns:34fr 60fr;gap:20px}.reading{grid-template-columns:repeat(3,1fr)}}
+</style>
+<header id="top"><div>
+<div class="tag">Civilization is Magic &nbsp; / &nbsp; Realism &nbsp; / &nbsp; Offline examples</div>
+<h1>Reading the attitude hover</h1>
+<p>These nine simulated relationships show the new lines below the ordinary attitude breakdown. The names identify the observer and the other leader. The values are test inputs, independent of their personality XML.</p>
+<nav aria-label="Jump to examples"><a href="#case1">Attitude limits</a><a href="#case3">Bond</a><a href="#case4">Changing trust</a><a href="#case6">Vassals</a><a href="#case8">Record only</a><a href="#case9">Team trades</a></nav>
+</div></header>
+<main>
+<div class="reading">
+<div><b>Trust now</b>The current value affects eligible decisions. Guarded includes small positive and negative values.</div>
+<div><b>Outlook</b>The highlighted deed supports the latest prediction. Current trust can take several turns to follow.</div>
+<div><b>Long-term bond</b>A gap between the bond and current rapport can change the category used for a request.</div>
+</div>
+<article id="case1">
+<div class="copy"><small>Case 01 &nbsp; / &nbsp; At peace</small>
+<h2>Already Friendly</h2><p>A stored +1 runs into Friendly. A qualifying aid calculation can still use 128% of its starting limit.</p></div>
+<div class="example"><div class="actor"><strong>Aqasha <em>on</em> Nerath</strong><span>Attitude &nbsp; Friendly</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="pos">Confident</b></span><i class="bar">|</i><span>Long-term bond  ·  Loved</span></div>
+<div class="line">Memories support the current level of trust.</div>
+<div class="line">Strongest positive memory  ·  &quot;You agreed to come to our aid in wartime.&quot;</div>
+<div class="line">For resource trades, attitude stays Friendly.</div>
+<div class="line">Trust can raise the limit for aid or tribute.</div>
+</div><div class="inputs"><span>Trust <b>+56</b></span><span>Target <b>+56</b></span><span>Bond <b>+70</b></span><span>Rapport <b>+60</b></span><span>Shift before limits <b>+1</b></span></div></div></article>
+<article id="case2">
+<div class="copy"><small>Case 02 &nbsp; / &nbsp; At peace</small>
+<h2>Already Furious</h2><p>A stored -1 cannot go below Furious. If the request reaches the limit calculation, it starts from 72.5% before integer truncation.</p></div>
+<div class="example"><div class="actor"><strong>Nerath <em>on</em> Aqasha</strong><span>Attitude &nbsp; Furious</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="neg">Distrustful</b></span><i class="bar">|</i><span>Long-term bond  ·  Fractured</span></div>
+<div class="line">Memories suggest lower trust.</div>
+<div class="line">Strongest negative memory  ·  &quot;You declared war on our friends!&quot;</div>
+<div class="line">For resource trades, attitude stays Furious.</div>
+<div class="line">Distrust can lower the limit for aid or tribute.</div>
+</div><div class="inputs"><span>Trust <b>−55</b></span><span>Target <b>−60</b></span><span>Bond <b>−60</b></span><span>Rapport <b>−60</b></span><span>Shift before limits <b>−1</b></span></div></div></article>
+<article id="case3">
+<div class="copy"><small>Case 03 &nbsp; / &nbsp; At peace</small>
+<h2>An old friendship</h2><p>The bond is 70 above present rapport. Its contribution of 28 clears the shift threshold. Zero trust leaves the aid multiplier at 1.</p></div>
+<div class="example"><div class="actor"><strong>Rusa Imperio <em>on</em> Aqasha</strong><span>Attitude &nbsp; Cautious</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="flat">Guarded</b></span><i class="bar">|</i><span>Long-term bond  ·  Loved</span></div>
+<div class="line">The bond shifts some trade checks from Cautious to Pleased.</div>
+</div><div class="inputs"><span>Trust <b>0</b></span><span>Target <b>0</b></span><span>Bond <b>+70</b></span><span>Rapport <b>0</b></span><span>Shift before limits <b>+1</b></span></div></div></article>
+<article id="case4">
+<div class="copy"><small>Case 04 &nbsp; / &nbsp; At peace</small>
+<h2>Trust lags behind a setback</h2><p>A good deed worth 20 and harm worth 30 give a net of -40 when fresh and equally relevant. The target rounds to -29. Current trust is still +38.</p></div>
+<div class="example"><div class="actor"><strong>Aqasha <em>on</em> Rusa Imperio</strong><span>Attitude &nbsp; Pleased</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="pos">Reliable</b></span><i class="bar">|</i><span>Long-term bond  ·  Warm</span></div>
+<div class="line">Memories suggest lower trust.</div>
+<div class="line">Strongest negative memory  ·  &quot;You declared war on our friends!&quot;</div>
+<div class="line">For some trades and requests, Pleased becomes Friendly.</div>
+<div class="line">Trust can raise the limit for aid or tribute.</div>
+</div><div class="inputs"><span>Trust <b>+38</b></span><span>Target <b>−29</b></span><span>Bond <b>+30</b></span><span>Rapport <b>+25</b></span><span>Shift before limits <b>+1</b></span></div></div></article>
+<article id="case5">
+<div class="copy"><small>Case 05 &nbsp; / &nbsp; At war</small>
+<h2>A favor remembered during war</h2><p>The favorable deed shapes the outlook. The wartime delay still uses negative trust if that calculation runs. Trade and aid lines stay hidden during war.</p></div>
+<div class="example"><div class="actor"><strong>Nerath <em>on</em> Rusa Imperio</strong><span>Attitude &nbsp; Annoyed</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="neg">Suspicious</b></span><i class="bar">|</i><span>Long-term bond  ·  Cold</span></div>
+<div class="line">Memories suggest higher trust.</div>
+<div class="line">Strongest positive memory  ·  &quot;You agreed to come to our aid in wartime.&quot;</div>
+<div class="line">Distrust can lengthen the wait for peace talks.</div>
+</div><div class="inputs"><span>Trust <b>−36</b></span><span>Target <b>+29</b></span><span>Bond <b>−35</b></span><span>Rapport <b>−25</b></span><span>Shift before limits <b>−1</b></span></div></div></article>
+<article id="case6">
+<div class="copy"><small>Case 06 &nbsp; / &nbsp; At peace</small>
+<h2>A vassal considering her master</h2><p>A negative target can still be higher than current trust. The treaty forces the displayed attitude to Friendly. Neither the personal shift nor the aid multiplier applies.</p></div>
+<div class="example"><div class="actor"><strong>Rusa Imperio <em>on</em> Nerath</strong><span>Attitude &nbsp; Friendly</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="neg">Distrustful</b></span><i class="bar">|</i><span>Long-term bond  ·  Distant</span></div>
+<div class="line">Memories suggest milder distrust.</div>
+<div class="line">Strongest negative memory  ·  Trade with our enemies strained relations.</div>
+<div class="line">Vassal ties prevent a shift in attitude for decisions.</div>
+</div><div class="inputs"><span>Trust <b>−60</b></span><span>Target <b>−20</b></span><span>Bond <b>−25</b></span><span>Rapport <b>−35</b></span><span>Shift before limits <b>0</b></span></div></div></article>
+<article id="case7">
+<div class="copy"><small>Case 07 &nbsp; / &nbsp; At peace</small>
+<h2>A master considering her vassal</h2><p>The treaty also blocks the reverse attitude shift. A free master can still apply the aid multiplier. The memory describes past ties without asserting a live deal.</p></div>
+<div class="example"><div class="actor"><strong>Nerath <em>on</em> Rusa Imperio</strong><span>Attitude &nbsp; Pleased</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="pos">Reliable</b></span><i class="bar">|</i><span>Long-term bond  ·  Warm</span></div>
+<div class="line">Memories still support trust, but less strongly.</div>
+<div class="line">Strongest positive memory  ·  We cooperated in peacetime.</div>
+<div class="line">Vassal ties prevent a shift in attitude for decisions.</div>
+<div class="line">Trust can raise the limit for aid or tribute.</div>
+</div><div class="inputs"><span>Trust <b>+42</b></span><span>Target <b>+31</b></span><span>Bond <b>+45</b></span><span>Rapport <b>+25</b></span><span>Shift before limits <b>0</b></span></div></div></article>
+<article id="case8">
+<div class="copy"><small>Case 08 &nbsp; / &nbsp; Record only</small>
+<h2>Record only</h2><p>Mode 1 shows the relationship and its outlook. The hover makes no prediction about the outcome of a request.</p></div>
+<div class="example"><div class="actor"><strong>Aqasha <em>on</em> Nerath</strong><span>Attitude &nbsp; Annoyed</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="pos">Confident</b></span><i class="bar">|</i><span>Long-term bond  ·  Befriended</span></div>
+<div class="line">Memories still support trust, but less strongly.</div>
+<div class="line">Strongest positive memory  ·  We fought a common enemy.</div>
+<div class="line">Record only. Trust and bond have no effect on decisions.</div>
+</div><div class="inputs"><span>Trust <b>+48</b></span><span>Target <b>+15</b></span><span>Bond <b>+55</b></span><span>Rapport <b>−15</b></span><span>Shift before limits <b>0</b></span></div></div></article>
+<article id="case9">
+<div class="copy"><small>Case 09 &nbsp; / &nbsp; At peace</small>
+<h2>The team sees things differently</h2><p>The leader is at the upper limit. The team&#x27;s separate starting attitude is Cautious, so its embargo check can still move to Pleased.</p></div>
+<div class="example"><div class="actor"><strong>Rusa Imperio <em>on</em> Nerath</strong><span>Attitude &nbsp; Friendly</span></div>
+<div class="tip"><div class="status"><span>Trust now &nbsp;·&nbsp; <b class="pos">Confident</b></span><i class="bar">|</i><span>Long-term bond  ·  Befriended</span></div>
+<div class="line">Trust is drifting back toward neutral.</div>
+<div class="line">For resource trades, attitude stays Friendly.</div>
+<div class="line">For embargo requests, team attitude shifts from Cautious to Pleased.</div>
+<div class="line">Trust can raise the limit for aid or tribute.</div>
+</div><div class="inputs"><span>Trust <b>+50</b></span><span>Target <b>0</b></span><span>Bond <b>+50</b></span><span>Rapport <b>+50</b></span><span>Shift before limits <b>+1</b></span></div></div></article>
+</main>
+<footer>The panels reproduce English text from the offline cases. Colors and line breaks are illustrative. The numbers below each panel are test inputs and the permitted shift before category limits. The game shows numerical diagnostics only in debug mode. &nbsp; <a href="#top">Back to top</a></footer></html>

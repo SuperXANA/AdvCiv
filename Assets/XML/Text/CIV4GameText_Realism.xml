@@ -1,0 +1,424 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<Civ4GameText>
+	<!-- XANA 12-16-2026. Realism attitude hover. Civ4 supplies attitude and MemoryTypes text. -->
+
+	<!-- TrustLevelTypes in enum order. -->
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_ABSOLUTE_DISTRUST</Tag>
+		<English>Absolute Distrust</English>
+		<French>D&#233;fiance absolue</French>
+		<German>Absolutes Misstrauen</German>
+		<Italian>Sfiducia assoluta</Italian>
+		<Spanish>Desconfianza absoluta</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_PARANOID</Tag>
+		<English>Paranoid</English>
+		<French>Parano&#239;a</French>
+		<German>Paranoia</German>
+		<Italian>Paranoia</Italian>
+		<Spanish>Paranoia</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_DISTRUSTFUL</Tag>
+		<English>Distrustful</English>
+		<French>M&#233;fiance</French>
+		<German>Misstrauen</German>
+		<Italian>Diffidenza</Italian>
+		<Spanish>Desconfianza</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_SUSPICIOUS</Tag>
+		<English>Suspicious</English>
+		<French>Soup&#231;ons</French>
+		<German>Argwohn</German>
+		<Italian>Sospetto</Italian>
+		<Spanish>Sospecha</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_WARY</Tag>
+		<English>Wary</English>
+		<French>Vigilance</French>
+		<German>Wachsamkeit</German>
+		<Italian>Cautela</Italian>
+		<Spanish>Cautela</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_GUARDED</Tag>
+		<English>Guarded</English>
+		<French>R&#233;serve</French>
+		<German>Zur&#252;ckhaltung</German>
+		<Italian>Riserbo</Italian>
+		<Spanish>Reserva</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_UNWARY</Tag>
+		<English>Unwary</English>
+		<French>Ouverture</French>
+		<German>Offenheit</German>
+		<Italian>Apertura</Italian>
+		<Spanish>Apertura</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_RELIABLE</Tag>
+		<English>Reliable</English>
+		<French>Fiabilit&#233;</French>
+		<German>Zuverl&#228;ssigkeit</German>
+		<Italian>Affidabilit&#224;</Italian>
+		<Spanish>Fiabilidad</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_CONFIDENT</Tag>
+		<English>Confident</English>
+		<French>Confiance</French>
+		<German>Zuversicht</German>
+		<Italian>Fiducia</Italian>
+		<Spanish>Confianza</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_CREDIBLE</Tag>
+		<English>Credible</English>
+		<French>Grande cr&#233;dibilit&#233;</French>
+		<German>Hohe Glaubw&#252;rdigkeit</German>
+		<Italian>Grande credibilit&#224;</Italian>
+		<Spanish>Gran credibilidad</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRUST_ABSOLUTE_TRUST</Tag>
+		<English>Absolute Trust</English>
+		<French>Confiance absolue</French>
+		<German>Absolutes Vertrauen</German>
+		<Italian>Fiducia assoluta</Italian>
+		<Spanish>Confianza absoluta</Spanish>
+	</TEXT>
+
+	<!-- AmityTypes in enum order. -->
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_HATED</Tag>
+		<English>Hated</English>
+		<French>Haine</French>
+		<German>Hass</German>
+		<Italian>Odio</Italian>
+		<Spanish>Odio</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_RESENTED</Tag>
+		<English>Resented</English>
+		<French>Rancune</French>
+		<German>Groll</German>
+		<Italian>Rancore</Italian>
+		<Spanish>Rencor</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_FRACTURED</Tag>
+		<English>Fractured</English>
+		<French>Rupture</French>
+		<German>Zerw&#252;rfnis</German>
+		<Italian>Frattura</Italian>
+		<Spanish>Ruptura</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_COLD</Tag>
+		<English>Cold</English>
+		<French>Froideur</French>
+		<German>K&#228;lte</German>
+		<Italian>Freddezza</Italian>
+		<Spanish>Frialdad</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_DISTANT</Tag>
+		<English>Distant</English>
+		<French>Distance</French>
+		<German>Distanz</German>
+		<Italian>Distanza</Italian>
+		<Spanish>Distancia</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_NEUTRAL</Tag>
+		<English>Neutral</English>
+		<French>Neutralit&#233;</French>
+		<German>Neutralit&#228;t</German>
+		<Italian>Neutralit&#224;</Italian>
+		<Spanish>Neutralidad</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_LIKED</Tag>
+		<English>Liked</English>
+		<French>Sympathie</French>
+		<German>Sympathie</German>
+		<Italian>Simpatia</Italian>
+		<Spanish>Simpat&#237;a</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_WARM</Tag>
+		<English>Warm</English>
+		<French>Cordialit&#233;</French>
+		<German>Herzlichkeit</German>
+		<Italian>Cordialit&#224;</Italian>
+		<Spanish>Cordialidad</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_BEFRIENDED</Tag>
+		<English>Befriended</English>
+		<French>Amiti&#233;</French>
+		<German>Freundschaft</German>
+		<Italian>Amicizia</Italian>
+		<Spanish>Amistad</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_LOVED</Tag>
+		<English>Loved</English>
+		<French>Amour</French>
+		<German>Liebe</German>
+		<Italian>Amore</Italian>
+		<Spanish>Amor</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_DEVOTED</Tag>
+		<English>Devoted</English>
+		<French>D&#233;vouement</French>
+		<German>Hingabe</German>
+		<Italian>Dedizione</Italian>
+		<Spanish>Devoci&#243;n</Spanish>
+	</TEXT>
+
+	<!-- The outlook compares the cached target with rounded current trust. -->
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_STATUS</Tag>
+		<English>Trust now  &#183;  %s1_Trust    |    Long-term bond  &#183;  %s2_Bond</English>
+		<French>Confiance actuelle  &#183;  %s1_Trust    |    Lien durable  &#183;  %s2_Bond</French>
+		<German>Vertrauen jetzt  &#183;  %s1_Trust    |    Langfristige Bindung  &#183;  %s2_Bond</German>
+		<Italian>Fiducia attuale  &#183;  %s1_Trust    |    Legame duraturo  &#183;  %s2_Bond</Italian>
+		<Spanish>Confianza actual  &#183;  %s1_Trust    |    V&#237;nculo duradero  &#183;  %s2_Bond</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_HIGHER</Tag>
+		<English>Memories suggest higher trust.</English>
+		<French>Les souvenirs incitent &#224; plus de confiance.</French>
+		<German>Die Erinnerungen sprechen f&#252;r mehr Vertrauen.</German>
+		<Italian>I ricordi suggeriscono maggiore fiducia.</Italian>
+		<Spanish>Los recuerdos sugieren m&#225;s confianza.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_LOWER</Tag>
+		<English>Memories suggest lower trust.</English>
+		<French>Les souvenirs incitent &#224; moins de confiance.</French>
+		<German>Die Erinnerungen sprechen f&#252;r weniger Vertrauen.</German>
+		<Italian>I ricordi suggeriscono minore fiducia.</Italian>
+		<Spanish>Los recuerdos sugieren menos confianza.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_LESS_DISTRUST</Tag>
+		<English>Memories suggest milder distrust.</English>
+		<French>Les souvenirs att&#233;nuent la m&#233;fiance.</French>
+		<German>Die Erinnerungen sprechen f&#252;r weniger Misstrauen.</German>
+		<Italian>I ricordi suggeriscono meno diffidenza.</Italian>
+		<Spanish>Los recuerdos sugieren menos desconfianza.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_LESS_TRUST</Tag>
+		<English>Memories still support trust, but less strongly.</English>
+		<French>Les souvenirs incitent toujours &#224; la confiance, mais dans une moindre mesure.</French>
+		<German>Die Erinnerungen sprechen f&#252;r ein geringeres Ma&#223; an Vertrauen.</German>
+		<Italian>I ricordi giustificano ancora la fiducia, ma in misura minore.</Italian>
+		<Spanish>Los recuerdos a&#250;n justifican la confianza, aunque en menor medida.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_STEADY</Tag>
+		<English>Memories support the current level of trust.</English>
+		<French>Les souvenirs confirment le niveau de confiance actuel.</French>
+		<German>Die Erinnerungen best&#228;tigen das aktuelle Vertrauen.</German>
+		<Italian>I ricordi confermano la fiducia attuale.</Italian>
+		<Spanish>Los recuerdos respaldan el nivel de confianza actual.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_NEUTRAL</Tag>
+		<English>Trust is drifting back toward neutral.</English>
+		<French>La confiance tend &#224; revenir &#224; la neutralit&#233;.</French>
+		<German>Das Vertrauen n&#228;hert sich dem neutralen Wert.</German>
+		<Italian>La fiducia tende a tornare neutrale.</Italian>
+		<Spanish>La confianza tiende a volver a un nivel neutral.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_FAVORABLE</Tag>
+		<English>Strongest positive memory  &#183;  %s1_Deed</English>
+		<French>Souvenir positif dominant  &#183;  %s1_Deed</French>
+		<German>St&#228;rkste positive Erinnerung  &#183;  %s1_Deed</German>
+		<Italian>Ricordo positivo pi&#249; forte  &#183;  %s1_Deed</Italian>
+		<Spanish>Recuerdo positivo m&#225;s fuerte  &#183;  %s1_Deed</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_ADVERSE</Tag>
+		<English>Strongest negative memory  &#183;  %s1_Deed</English>
+		<French>Souvenir n&#233;gatif dominant  &#183;  %s1_Deed</French>
+		<German>St&#228;rkste negative Erinnerung  &#183;  %s1_Deed</German>
+		<Italian>Ricordo negativo pi&#249; forte  &#183;  %s1_Deed</Italian>
+		<Spanish>Recuerdo negativo m&#225;s fuerte  &#183;  %s1_Deed</Spanish>
+	</TEXT>
+
+	<!-- Observations without a MemoryTypes description. -->
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_COOPERATION</Tag>
+		<English>We cooperated in peacetime.</English>
+		<French>Nous avons coop&#233;r&#233; en temps de paix.</French>
+		<German>Wir haben in Friedenszeiten zusammengearbeitet.</German>
+		<Italian>Abbiamo collaborato in tempo di pace.</Italian>
+		<Spanish>Cooperamos en tiempos de paz.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_FAITH_SHARED</Tag>
+		<English>We came to share a faith.</English>
+		<French>Nous avons fini par partager la m&#234;me foi.</French>
+		<German>Wir fanden zu einem gemeinsamen Glauben.</German>
+		<Italian>Abbiamo iniziato a condividere la stessa fede.</Italian>
+		<Spanish>Llegamos a compartir una misma fe.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_FAITH_LOST</Tag>
+		<English>We ceased to share a faith.</English>
+		<French>Nous avons cess&#233; de partager la m&#234;me foi.</French>
+		<German>Wir teilten nicht l&#228;nger denselben Glauben.</German>
+		<Italian>Abbiamo smesso di condividere la stessa fede.</Italian>
+		<Spanish>Dejamos de compartir una misma fe.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_CIVIC_SHARED</Tag>
+		<English>We both used our favorite civic.</English>
+		<French>Nous avons partag&#233; notre doctrine favorite.</French>
+		<German>Wir nutzten beide unsere bevorzugte Staatsform.</German>
+		<Italian>Abbiamo condiviso la nostra forma di governo preferita.</Italian>
+		<Spanish>Ambos adoptamos nuestra opci&#243;n de gobierno favorita.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_CIVIC_LOST</Tag>
+		<English>We stopped sharing our favorite civic.</English>
+		<French>Nous avons cess&#233; de partager notre doctrine favorite.</French>
+		<German>Wir nutzten unsere bevorzugte Staatsform nicht mehr gemeinsam.</German>
+		<Italian>Abbiamo smesso di condividere la nostra forma di governo preferita.</Italian>
+		<Spanish>Dejamos de compartir nuestra opci&#243;n de gobierno favorita.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRADE_EASED</Tag>
+		<English>Tensions over trade with our enemies eased.</English>
+		<French>Les tensions li&#233;es au commerce avec nos ennemis se sont apais&#233;es.</French>
+		<German>Der Streit um den Handel mit unseren Feinden lie&#223; nach.</German>
+		<Italian>Le tensioni per i commerci con i nostri nemici si sono attenuate.</Italian>
+		<Spanish>Las tensiones por el comercio con nuestros enemigos disminuyeron.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TRADE_STRAINED</Tag>
+		<English>Trade with our enemies strained relations.</English>
+		<French>Le commerce avec nos ennemis a tendu nos relations.</French>
+		<German>Der Handel mit unseren Feinden belastete unsere Beziehungen.</German>
+		<Italian>I commerci con i nostri nemici hanno incrinato i rapporti.</Italian>
+		<Spanish>El comercio con nuestros enemigos tens&#243; las relaciones.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_WAR_SHARED</Tag>
+		<English>We fought a common enemy.</English>
+		<French>Nous avons combattu un ennemi commun.</French>
+		<German>Wir k&#228;mpften gegen einen gemeinsamen Feind.</German>
+		<Italian>Abbiamo combattuto un nemico comune.</Italian>
+		<Spanish>Luchamos contra un enemigo com&#250;n.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_WAR_ENDED</Tag>
+		<English>We stopped fighting a common enemy together.</English>
+		<French>Nous avons cess&#233; de combattre ensemble un ennemi commun.</French>
+		<German>Wir k&#228;mpften nicht l&#228;nger Seite an Seite.</German>
+		<Italian>Abbiamo smesso di combattere insieme un nemico comune.</Italian>
+		<Spanish>Dejamos de luchar juntos contra un enemigo com&#250;n.</Spanish>
+	</TEXT>
+
+	<!-- Only active play can change a decision. -->
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_SHIFT</Tag>
+		<English>For some trades and requests, %s1_From becomes %s2_To.</English>
+		<French>Pour certains &#233;changes et demandes, l'attitude passe de %s1_From &#224; %s2_To.</French>
+		<German>Bei manchen Gesch&#228;ften und Bitten wird aus %s1_From %s2_To.</German>
+		<Italian>Per alcuni scambi e richieste si passa da %s1_From a %s2_To.</Italian>
+		<Spanish>En algunos intercambios y peticiones se pasa de %s1_From a %s2_To.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_BOND_SHIFT</Tag>
+		<English>The bond shifts some trade checks from %s1_From to %s2_To.</English>
+		<French>Pour certains &#233;changes, le lien fait passer l'attitude de %s1_From &#224; %s2_To.</French>
+		<German>Bei manchen Gesch&#228;ften &#228;ndert die Bindung die Haltung von %s1_From zu %s2_To.</German>
+		<Italian>Per alcuni scambi il legame cambia l'atteggiamento da %s1_From a %s2_To.</Italian>
+		<Spanish>En algunos intercambios el v&#237;nculo cambia la actitud de %s1_From a %s2_To.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_AT_LIMIT</Tag>
+		<English>For resource trades, attitude stays %s1_Attitude.</English>
+		<French>Pour les &#233;changes de ressources, l'attitude reste %s1_Attitude.</French>
+		<German>Beim Ressourcenhandel bleibt die Haltung %s1_Attitude.</German>
+		<Italian>Per gli scambi di risorse l'atteggiamento resta %s1_Attitude.</Italian>
+		<Spanish>En los intercambios de recursos la actitud sigue siendo %s1_Attitude.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_EMBARGO</Tag>
+		<English>For embargo requests, team attitude shifts from %s1_From to %s2_To.</English>
+		<French>Pour les embargos, l'attitude de l'&#233;quipe passe de %s1_From &#224; %s2_To.</French>
+		<German>Bei Embargos wechselt die Teamhaltung von %s1_From zu %s2_To.</German>
+		<Italian>Per gli embarghi l'atteggiamento della squadra passa da %s1_From a %s2_To.</Italian>
+		<Spanish>Para los embargos, la actitud del equipo pasa de %s1_From a %s2_To.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_VASSAL</Tag>
+		<English>Vassal ties prevent a shift in attitude for decisions.</English>
+		<French>La vassalit&#233; emp&#234;che tout ajustement d'attitude dans les d&#233;cisions.</French>
+		<German>Das Vasallenverh&#228;ltnis verhindert eine Anpassung der Haltung bei Entscheidungen.</German>
+		<Italian>Il vassallaggio impedisce di modificare l'atteggiamento nelle decisioni.</Italian>
+		<Spanish>El vasallaje impide ajustar la actitud al tomar decisiones.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_AID_HIGHER</Tag>
+		<English>Trust can raise the limit for aid or tribute.</English>
+		<French>La confiance peut relever le plafond des aides ou tributs.</French>
+		<German>Vertrauen kann die Obergrenze f&#252;r Hilfe oder Tribut erh&#246;hen.</German>
+		<Italian>La fiducia pu&#242; alzare il limite per aiuti o tributi.</Italian>
+		<Spanish>La confianza puede elevar el l&#237;mite de las ayudas o los tributos.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_AID_LOWER</Tag>
+		<English>Distrust can lower the limit for aid or tribute.</English>
+		<French>La m&#233;fiance peut r&#233;duire le plafond des aides ou tributs.</French>
+		<German>Misstrauen kann die Obergrenze f&#252;r Hilfe oder Tribut senken.</German>
+		<Italian>La sfiducia pu&#242; abbassare il limite per aiuti o tributi.</Italian>
+		<Spanish>La desconfianza puede reducir el l&#237;mite de las ayudas o los tributos.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TALKS_SHORTER</Tag>
+		<English>Trust can shorten the wait for peace talks.</English>
+		<French>La confiance peut raccourcir le d&#233;lai avant les pourparlers de paix.</French>
+		<German>Vertrauen kann die Wartezeit bis zu Friedensgespr&#228;chen verk&#252;rzen.</German>
+		<Italian>La fiducia pu&#242; abbreviare l'attesa dei colloqui di pace.</Italian>
+		<Spanish>La confianza puede acortar la espera para negociar la paz.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_TALKS_LONGER</Tag>
+		<English>Distrust can lengthen the wait for peace talks.</English>
+		<French>La m&#233;fiance peut prolonger le d&#233;lai avant les pourparlers de paix.</French>
+		<German>Misstrauen kann die Wartezeit bis zu Friedensgespr&#228;chen verl&#228;ngern.</German>
+		<Italian>La sfiducia pu&#242; prolungare l'attesa dei colloqui di pace.</Italian>
+		<Spanish>La desconfianza puede alargar la espera para negociar la paz.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_RECORD_ONLY</Tag>
+		<English>Record only. Trust and bond have no effect on decisions.</English>
+		<French>Observation seule. La confiance et le lien n'influencent pas les d&#233;cisions.</French>
+		<German>Nur Aufzeichnung. Vertrauen und Bindung beeinflussen keine Entscheidungen.</German>
+		<Italian>Solo registrazione. Fiducia e legame non influiscono sulle decisioni.</Italian>
+		<Spanish>Solo registro. La confianza y el v&#237;nculo no influyen en las decisiones.</Spanish>
+	</TEXT>
+
+	<!-- The shift is mode and vassal gated, before category clamping. Memory count covers all subjects. -->
+	<TEXT>
+		<Tag>TXT_KEY_REALISM_DEBUG</Tag>
+		<English>Trust %d1  Target %d2  Bond %d3  Rapport %d4  Raw shift %d5  All memories %d6</English>
+		<French>Confiance %d1  Cible %d2  Lien %d3  Entente %d4  D&#233;calage %d5  Total des souvenirs %d6</French>
+		<German>Vertrauen %d1  Ziel %d2  Bindung %d3  Verh&#228;ltnis %d4  Anpassung %d5  Erinnerungen gesamt %d6</German>
+		<Italian>Fiducia %d1  Obiettivo %d2  Legame %d3  Intesa %d4  Variazione %d5  Ricordi totali %d6</Italian>
+		<Spanish>Confianza %d1  Meta %d2  V&#237;nculo %d3  Relaci&#243;n %d4  Ajuste %d5  Recuerdos totales %d6</Spanish>
+	</TEXT>
+</Civ4GameText>

@@ -1,0 +1,160 @@
+[
+  {
+    "observer": "Aqasha",
+    "subject": "Nerath",
+    "title": "Already Friendly",
+    "state": {
+      "base": 4,
+      "rapport": 60,
+      "trust": 56,
+      "target": 56,
+      "bond": 70,
+      "context": "REQUEST_FOR_AID_IN_WAR",
+      "outcome": 50,
+      "memory": 16
+    },
+    "keys": "TRUST_CONFIDENT BOND_LOVED STATUS STEADY FAVORABLE AT_LIMIT AID_HIGHER",
+    "note": "A stored +1 runs into Friendly. A qualifying aid calculation can still use 128% of its starting limit.",
+    "english": "Trust now  ·  Confident    |    Long-term bond  ·  Loved\nMemories support the current level of trust.\nStrongest positive memory  ·  \"You agreed to come to our aid in wartime.\"\nFor resource trades, attitude stays Friendly.\nTrust can raise the limit for aid or tribute."
+  },
+  {
+    "observer": "Nerath",
+    "subject": "Aqasha",
+    "title": "Already Furious",
+    "state": {
+      "base": 0,
+      "rapport": -60,
+      "trust": -55,
+      "target": -60,
+      "bond": -60,
+      "context": "WAR_DECLARATION",
+      "outcome": -75,
+      "memory": 1
+    },
+    "keys": "TRUST_DISTRUSTFUL BOND_FRACTURED STATUS LOWER ADVERSE AT_LIMIT AID_LOWER",
+    "note": "A stored -1 cannot go below Furious. If the request reaches the limit calculation, it starts from 72.5% before integer truncation.",
+    "english": "Trust now  ·  Distrustful    |    Long-term bond  ·  Fractured\nMemories suggest lower trust.\nStrongest negative memory  ·  \"You declared war on our friends!\"\nFor resource trades, attitude stays Furious.\nDistrust can lower the limit for aid or tribute."
+  },
+  {
+    "observer": "Rusa Imperio",
+    "subject": "Aqasha",
+    "title": "An old friendship",
+    "state": {
+      "base": 2,
+      "rapport": 0,
+      "trust": 0,
+      "target": 0,
+      "bond": 70
+    },
+    "keys": "TRUST_GUARDED BOND_LOVED STATUS BOND_SHIFT",
+    "note": "The bond is 70 above present rapport. Its contribution of 28 clears the shift threshold. Zero trust leaves the aid multiplier at 1.",
+    "english": "Trust now  ·  Guarded    |    Long-term bond  ·  Loved\nThe bond shifts some trade checks from Cautious to Pleased."
+  },
+  {
+    "observer": "Aqasha",
+    "subject": "Rusa Imperio",
+    "title": "Trust lags behind a setback",
+    "state": {
+      "base": 3,
+      "rapport": 25,
+      "trust": 38,
+      "bond": 30,
+      "target": -29,
+      "context": "WAR_DECLARATION",
+      "outcome": -30,
+      "memory": 1
+    },
+    "keys": "TRUST_RELIABLE BOND_WARM STATUS LOWER ADVERSE SHIFT AID_HIGHER",
+    "note": "A good deed worth 20 and harm worth 30 give a net of -40 when fresh and equally relevant. The target rounds to -29. Current trust is still +38.",
+    "english": "Trust now  ·  Reliable    |    Long-term bond  ·  Warm\nMemories suggest lower trust.\nStrongest negative memory  ·  \"You declared war on our friends!\"\nFor some trades and requests, Pleased becomes Friendly.\nTrust can raise the limit for aid or tribute."
+  },
+  {
+    "observer": "Nerath",
+    "subject": "Rusa Imperio",
+    "title": "A favor remembered during war",
+    "state": {
+      "base": 1,
+      "rapport": -25,
+      "trust": -36,
+      "bond": -35,
+      "target": 29,
+      "context": "REQUEST_FOR_AID_IN_WAR",
+      "outcome": 60,
+      "memory": 16,
+      "war": true
+    },
+    "keys": "TRUST_SUSPICIOUS BOND_COLD STATUS HIGHER FAVORABLE TALKS_LONGER",
+    "note": "The favorable deed shapes the outlook. The wartime delay still uses negative trust if that calculation runs. Trade and aid lines stay hidden during war.",
+    "english": "Trust now  ·  Suspicious    |    Long-term bond  ·  Cold\nMemories suggest higher trust.\nStrongest positive memory  ·  \"You agreed to come to our aid in wartime.\"\nDistrust can lengthen the wait for peace talks."
+  },
+  {
+    "observer": "Rusa Imperio",
+    "subject": "Nerath",
+    "title": "A vassal considering her master",
+    "state": {
+      "us_vassal": true,
+      "base": 4,
+      "rapport": -35,
+      "trust": -60,
+      "bond": -25,
+      "target": -20,
+      "context": "TRADED_WITH_ENEMY",
+      "outcome": -20
+    },
+    "keys": "TRUST_DISTRUSTFUL BOND_DISTANT STATUS LESS_DISTRUST TRADE_STRAINED ADVERSE VASSAL",
+    "note": "A negative target can still be higher than current trust. The treaty forces the displayed attitude to Friendly. Neither the personal shift nor the aid multiplier applies.",
+    "english": "Trust now  ·  Distrustful    |    Long-term bond  ·  Distant\nMemories suggest milder distrust.\nStrongest negative memory  ·  Trade with our enemies strained relations.\nVassal ties prevent a shift in attitude for decisions."
+  },
+  {
+    "observer": "Nerath",
+    "subject": "Rusa Imperio",
+    "title": "A master considering her vassal",
+    "state": {
+      "them_vassal": true,
+      "base": 3,
+      "rapport": 25,
+      "trust": 42,
+      "bond": 45,
+      "target": 31,
+      "context": "KEPT_AGREEMENTS",
+      "outcome": 40
+    },
+    "keys": "TRUST_RELIABLE BOND_WARM STATUS LESS_TRUST COOPERATION FAVORABLE VASSAL AID_HIGHER",
+    "note": "The treaty also blocks the reverse attitude shift. A free master can still apply the aid multiplier. The memory describes past ties without asserting a live deal.",
+    "english": "Trust now  ·  Reliable    |    Long-term bond  ·  Warm\nMemories still support trust, but less strongly.\nStrongest positive memory  ·  We cooperated in peacetime.\nVassal ties prevent a shift in attitude for decisions.\nTrust can raise the limit for aid or tribute."
+  },
+  {
+    "observer": "Aqasha",
+    "subject": "Nerath",
+    "title": "Record only",
+    "state": {
+      "base": 1,
+      "mode": 1,
+      "rapport": -15,
+      "trust": 48,
+      "bond": 55,
+      "target": 15,
+      "context": "WAR_ON_ENEMY",
+      "outcome": 18
+    },
+    "keys": "TRUST_CONFIDENT BOND_BEFRIENDED STATUS LESS_TRUST WAR_SHARED FAVORABLE RECORD_ONLY",
+    "note": "Mode 1 shows the relationship and its outlook. The hover makes no prediction about the outcome of a request.",
+    "english": "Trust now  ·  Confident    |    Long-term bond  ·  Befriended\nMemories still support trust, but less strongly.\nStrongest positive memory  ·  We fought a common enemy.\nRecord only. Trust and bond have no effect on decisions."
+  },
+  {
+    "observer": "Rusa Imperio",
+    "subject": "Nerath",
+    "title": "The team sees things differently",
+    "state": {
+      "base": 4,
+      "team": 2,
+      "rapport": 50,
+      "trust": 50,
+      "target": 0,
+      "bond": 50
+    },
+    "keys": "TRUST_CONFIDENT BOND_BEFRIENDED STATUS NEUTRAL AT_LIMIT EMBARGO AID_HIGHER",
+    "note": "The leader is at the upper limit. The team's separate starting attitude is Cautious, so its embargo check can still move to Pleased.",
+    "english": "Trust now  ·  Confident    |    Long-term bond  ·  Befriended\nTrust is drifting back toward neutral.\nFor resource trades, attitude stays Friendly.\nFor embargo requests, team attitude shifts from Cautious to Pleased.\nTrust can raise the limit for aid or tribute."
+  }
+]
