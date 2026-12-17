@@ -2,6 +2,28 @@
 
 ## Last verified build
 
+[Buildkite #38](https://buildkite.com/xana/advciv/builds/38) passed on
+December 16, 2026 Eastern time (04:37 UTC on December 17). Both Release and
+Debug compiled and linked with MSVC 7.1 (`_MSC_VER` 1310). The two provenance
+reports verified the pinned tree. Both source diffs, warning logs and error
+logs were empty.
+
+| Revision | SHA |
+| --- | --- |
+| Assembly on `RealismOnly-ChatGPT` | `c0f9cb9e319601b6d0509520803c899c3d370f3a` |
+| AdvCiv 1.14 | `5970334b64a875b5cdb370c94fc9a98db4eacda6` |
+| Feature | `38cdaafbc3df71f2efb9af441a50ab99d46fcc5c` |
+| Workflow | `4cc3b9f4bdae2b97d387f97e6e7c9e5c65c5ef1f` |
+
+This includes the preceding plea-eligibility change and the
+[diplomatic surprise correction](realism-surprise-timing.md). RealismSim
+passed the existing suite and 24 new timing cases per observer for Aqasha,
+Nerath and Rusa Imperio. The new cases use selected MLPCiv XML fields,
+the extracted memory setter and an in-memory save stream. Civ4 gameplay,
+live XML loading and native save round trips remain unverified.
+
+## Adaptive memory verification
+
 | | |
 |---|---|
 | Buildkite build | [advciv #27](https://buildkite.com/xana/advciv/builds/27), passed 2026-12-15 UTC |
@@ -71,7 +93,7 @@ use the 12-15-2026 XANA markers.
 
 - Shown: the code compiles and links on AdvCiv 1.14.
 - Shown separately by `Tools/RealismSim/run.sh`: the logic behaves as intended
-  in a mock game world with invented leader values.
+  in a mock game world with synthetic leaders and selected MLPCiv inputs.
 - Not shown: anything in a running game. Recording of deeds, the trust line in
   the hover, save/load and the decision hooks have not been tested in Civ4, and
   the constants have not been tuned against the real LeaderHead XML.
