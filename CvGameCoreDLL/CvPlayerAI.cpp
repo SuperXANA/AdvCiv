@@ -9955,8 +9955,11 @@ bool CvPlayerAI::AI_considerOffer(PlayerTypes ePlayer,
 			} // <advc.144>
 			else // <advc.130v>
 			{
-				if (AI_getAttitude(ePlayer, false) <= eNoHelpThresh)
+				// XANA: 12-16-2026 Realism plea eligibility (ChatGPT)
+				// Keep advc.130v's unforced check, including the same trust and bond shift.
+				if (AI_getEffectiveAttitude(ePlayer, false) <= eNoHelpThresh)
 					return false; // </advc.130v>
+				// XANA: 12-16-2026 Realism plea eligibility (ChatGPT)
 				if (!bSameTeam && // advc.155
 					!bVassal && // advc.130v
 					scaled::hash(GC.getGame().getGameTurn(), getID()) < AI_prDenyHelp())
