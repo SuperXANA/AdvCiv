@@ -22,8 +22,9 @@ in a game on December 18, 2026: new game, saves and a load
 Every database event goes to `sqlite.log` and to the debugger; news and
 problems also go to the screen in single-player games
 ([status](docs/SQLiteGameDatabase.md#status-on-screen-for-the-debugger-in-sqlitelog)).
-That status code has been tested on the host only: not yet compiled with
-MSVC 7.1, not yet seen in a game.
+That status code compiles with MSVC 7.1
+([Buildkite #43](docs/SQLiteGameDatabase.md#msvc-71-buildkite-43)) and has
+not been seen in a game yet.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until

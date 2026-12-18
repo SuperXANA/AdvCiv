@@ -11,7 +11,9 @@ that ran an older DLL by mistake
 written since then, which says on screen which DLL is speaking and what its
 database is doing
 ([status](#status-on-screen-for-the-debugger-in-sqlitelog)), has been tested
-on the host only: not yet compiled with MSVC 7.1, not yet seen in a game.
+on the host and compiled with MSVC 7.1
+([Buildkite #43](#msvc-71-buildkite-43)); it has not been seen in a game
+yet.
 [What to check in the game](#what-to-check-in-the-game) lists what is still
 to be seen there.
 
@@ -393,6 +395,7 @@ Each is planned when it is reached.
 | `tests/test_sqlite_wrappers.py`, `test_sqlite_net_command.py`, `test_sqlite_serialize.py` | Adapted to the in-memory manager. E5 of the serialization experiments now runs through `saveImage` and `loadImage`. The tests of the schema file, its bootstrap installer and its authorizer went with that code. |
 | Deliberate breakages | 34, each in a copy of the code, and each made a test fail at the assertion meant for it: the hash, the encoding and page-count fields of the header, the schema and version comparisons, the upgrade of an older save, the version it starts from and a failed upgrade, `integrity_check`, `foreign_key_check`, consuming a refused image (also when there is no memory for it, and when it is larger than this DLL takes), the size limit after a load, counter and digest, the numbers in the log line, saving inside a transaction, the one-time reload, the page size, the game type (twice), the parent rules, registration order and repetition, giving up the database, the Auto Play human, the start turn, minor civs and barbarians, the generation, a command naming a missing table, and the example code outside its `#ifdef`. Another 72 for the status code of December 18, each failing a test: every kind of event shown as the wrong kind or not at all, each condition of the wait, a save taking the place of news that is waiting, a later save by another thread, news taking the place of a waiting problem, the next game inheriting what was waiting, the two lines, the colour, the thread comparison, the error code and which error wins, the image of a state event, markup in a game ID, the debugger's copy, the build stamp and the assertion flag. Not covered by any assertion, because the host cannot make them fail: a connection that does not open or cannot be configured, an image that cannot be made, a size limit that cannot be set, and a database that gives no image at a save. |
 | MSVC 7.1: [Buildkite #40](#msvc-71-buildkite-40), Release and Debug | Every file of Round 1 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`, without `SQL_EXAMPLE_COMMANDS`. This says nothing about behaviour in the game. The status code of December 18 is not in that build. |
+| MSVC 7.1: [Buildkite #43](#msvc-71-buildkite-43), Release and Debug | The status code of December 18 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. |
 | A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. The status messages of December 18 have not been seen in a game yet. |
 
 ### MSVC 7.1: Buildkite #40
@@ -413,6 +416,34 @@ no host test compiles among them. The warning, error and source-difference
 logs are empty in both. The provenance check passed: the checked-out
 `CvGameCoreDLL` tree equals base plus feature
 (`511edf118a847299800c9462966dad559c883a39`).
+
+### MSVC 7.1: Buildkite #43
+
+[Buildkite #43](https://buildkite.com/xana/advciv/builds/43) · December 18,
+2026 · checkout `b6a6c4c`, feature `d132638` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/43#01a28879-dc00-4d14-a82a-bb8a37fd3ccc) | `CIV4-BUILD-SYS` | 00:04:25.26 | 0 | 0 | 7,278,592 | `3ec7c316281de5fbd93e7cc02622ec95081f4f9d4d37de4e77fa5402a7e3e97f` |
+| [Debug](https://buildkite.com/xana/advciv/builds/43#01a28879-dc03-4768-8955-fdd3a25c66b0) | `CIV4-BUILD-SYS2` | 00:03:57.64 | 0 | 0 | 26,484,736 | `5d8e2cb68dcef3a720d60ed4957deb50f5296da14b9bd95dd2c4421c9081ac08` |
+
+Both jobs verified `_MSC_VER == 1310`, printed the
+`SQLite static check PASS 3.55.0` line, and compiled `CvDatabaseManager.cpp`,
+`CvGame.cpp` and `SQLiteConnection.cpp`. The warning, error and
+source-difference logs are empty in both. The provenance check passed: the
+checked-out `CvGameCoreDLL` tree equals base plus feature
+(`554a3b5ad00c13bce0ca7ac34c839a593cc27d42`). The Debug PDB has 72,666,112
+bytes (SHA-256
+`b0c1f8ed90b27eb517e0cfad5ceebcc153ddcaf5ec481b76b0e827496bd21851`).
+
+How to recognise the two DLLs, read from the artifacts themselves:
+
+| | Size in memory (the `ModLoad` addresses apart) | PE time stamp (`lm vm`) | On screen |
+|---|---|---|---|
+| Debug | `0x1965000` | `6B24FD0F` | `DLL of Dec 18 2026 04:26:54, assertions on` |
+| Release | `0x6FC000` | `6B24FD4C` | `DLL of Dec 18 2026 04:27:05, assertions off` |
+
+The date and time on screen are by the builder's own clock.
 
 ### First attempt in the game (December 18, 2026)
 
