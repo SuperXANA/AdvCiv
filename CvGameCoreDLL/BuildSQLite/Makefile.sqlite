@@ -477,6 +477,15 @@ $(SQLITE_OBJ_DIR)\vtab.obj: $(SOURCE_DIR)\sqlite\vtab.c
 	@IF NOT EXIST "$(SQLITE_OBJ_DIR)\." MKDIR "$(SQLITE_OBJ_DIR)"
 	@$(CC) $(SQLITE_CFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$@" /c "$**"
 
+# XANA: 12-18-2026 C++03 console probe, separate from the C objects (ChatGPT).
+ARCHIVE_CXXFLAGS = /nologo /TP /Y- /EHsc /MD /W3
+!IF "$(TARGET)" == "Debug"
+ARCHIVE_CXXFLAGS = $(ARCHIVE_CXXFLAGS) /Od /Z7 /D_DEBUG
+!ELSE
+ARCHIVE_CXXFLAGS = $(ARCHIVE_CXXFLAGS) /O2 /DNDEBUG
+!ENDIF
+# XANA: END C++03 console probe flags.
+
 # XANA: 2026-12-15 Run a console check against the same static library.
 # The executable checks the header version and source ID before printing PASS.
 sqlite_check: $(SQLITE_LIB)
@@ -486,4 +495,11 @@ sqlite_check: $(SQLITE_LIB)
 	"$(SQLITE_OBJ_DIR)\check35x.exe" > "$(SQLITE_OBJ_DIR)\check35x.log"
 	@type "$(SQLITE_OBJ_DIR)\check35x.log"
 	@findstr /B /L /C:"SQLite static check PASS" "$(SQLITE_OBJ_DIR)\check35x.log" >NUL
+# XANA: 12-18-2026 Test the proposed frozen seed with this build's sqlite3.lib.
+	@$(CPP) $(ARCHIVE_CXXFLAGS) $(GLOBAL_INCS) /I"$(SOURCE_DIR)\sqlite" /Fo"$(SQLITE_OBJ_DIR)\check-archive.obj" /c "$(SOURCE_DIR)\BuildSQLite\check-archive.cpp"
+	@$(LD) /nologo /incremental:no /subsystem:console /out:"$(SQLITE_OBJ_DIR)\check-archive.exe" "$(SQLITE_OBJ_DIR)\check-archive.obj" "$(SQLITE_LIB)" $(GLOBAL_LIBS) kernel32.lib
+	"$(SQLITE_OBJ_DIR)\check-archive.exe" > "$(SQLITE_OBJ_DIR)\check-archive.log"
+	@type "$(SQLITE_OBJ_DIR)\check-archive.log"
+	@findstr /B /L /C:"Archive seed C++03 PASS" "$(SQLITE_OBJ_DIR)\check-archive.log" >NUL
+# XANA: END Round 2 laboratory.
 # XANA: END SQLite 3.5x test.
