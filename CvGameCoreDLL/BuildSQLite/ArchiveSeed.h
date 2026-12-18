@@ -6,10 +6,13 @@
 // The caller validates the scope, binds NULL for a disabled shared pool,
 // and selects 0 (no local scope), 1 (series) or 2 (season within series).
 #include "sqlite3.h"
-#include <limits>
+
 
 namespace ArchiveSeed
 {
+    // Keep the console probe on the same CRT dependencies as check35x.c.
+    const sqlite3_int64 maxSigned = static_cast<sqlite3_int64>(
+        static_cast<sqlite3_uint64>(-1) >> 1);
     const char scopeSQL[] =
         " FROM main.rc_scores AS s JOIN main.rc_games AS g ON g.game_id=s.game_id"
         " WHERE g.game_id<>:current AND g.domain_id=:domain AND g.rules_key=:rules"
@@ -35,7 +38,7 @@ namespace ArchiveSeed
     inline bool weighted(sqlite3_int64 total, sqlite3_int64 n, int percent, int& out)
     {
         out = 0;
-        const sqlite3_int64 high = (std::numeric_limits<sqlite3_int64>::max)();
+        const sqlite3_int64 high = maxSigned;
         if (n < 1 || n > high / 100 || total < -50 * n || total > 50 * n)
             return false;
         if (percent <= 0)

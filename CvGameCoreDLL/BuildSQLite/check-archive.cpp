@@ -3,7 +3,6 @@
 // image. Never run this DDL on a game database. Also run with NDEBUG.
 #include "ArchiveSeed.h"
 #include <stdio.h>
-#include <string>
 #include <string.h>
 
 #if defined(_MSC_VER) && _MSC_VER != 1310
@@ -26,11 +25,13 @@ namespace
     int freeze(sqlite3* archive, sqlite3* stage)
     {
         using namespace ArchiveSeed;
-        const std::string sql = std::string(pairSQL) + scopeSQL + groupBySQL;
+        char sql[sizeof(pairSQL) + sizeof(scopeSQL) + sizeof(groupBySQL)];
+        sqlite3_snprintf(static_cast<int>(sizeof(sql)), sql, "%s%s%s",
+            pairSQL, scopeSQL, groupBySQL);
         sqlite3_stmt* src = 0;
         sqlite3_stmt* dst = 0;
         CHECK(sqlite3_exec(stage, "BEGIN", 0, 0, 0) == SQLITE_OK);
-        CHECK(sqlite3_prepare_v2(archive, sql.c_str(), -1, &src, 0) == SQLITE_OK);
+        CHECK(sqlite3_prepare_v2(archive, sql, -1, &src, 0) == SQLITE_OK);
         CHECK(bind(src, sqlite3_bind_parameter_index(src, ":domain"), "play"));
         CHECK(bind(src, sqlite3_bind_parameter_index(src, ":rules"), "test"));
         CHECK(bind(src, sqlite3_bind_parameter_index(src, ":current"), "self"));
@@ -88,7 +89,7 @@ int main()
     CHECK(weighted(-50, 1, 125, u) && u == -10);
     CHECK(weighted(40, 1, 0, u) && u == 0);
     CHECK(!weighted(0, 0, 20, u) && !weighted(51, 1, 20, u));
-    const sqlite3_int64 high = (std::numeric_limits<sqlite3_int64>::max)();
+    const sqlite3_int64 high = ArchiveSeed::maxSigned;
     CHECK(!weighted(0, high, 20, u) && !weighted(high / 4, high / 100, 100, u));
     CHECK(weighted(-40 * static_cast<sqlite3_int64>(100000000), 100000000, 20, u)
         && u == -8);
