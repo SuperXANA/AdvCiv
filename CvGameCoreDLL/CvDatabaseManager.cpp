@@ -24,6 +24,11 @@ namespace
 		uncertain origin: a malformed image can make SQLite read that far
 		beyond its end. */
 	const int IMAGE_SPARE_BYTES = 20;
+	/*	XANA: 12-18-2026 (Claude) News about the database is shown on screen
+		only after this many updates of the game: at the start of a game, the
+		interface is not ready for a message at once (the mod itself waits
+		until turn slice 7 before it switches the resource layer on). */
+	const int STATUS_DELAY_UPDATES = 8;
 
 	// 32-bit FNV-1a, as in CvSQLCommand.cpp
 	unsigned int hashBytes(const unsigned char* pBytes, int iSize)
@@ -90,6 +95,13 @@ namespace
 		return (iResult == SQLITE_DONE);
 	}
 
+	// XANA: 12-18-2026 (Claude) For the status line: the Debug DLL (and an Assert build) has assertions
+#ifdef FASSERT_ENABLE
+	const char* const ASSERTIONS = "on";
+#else
+	const char* const ASSERTIONS = "off";
+#endif
+
 	// Without the root pages: where a table starts is not part of its definition
 	const char* const SCHEMA_QUERY =
 			"SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name;";
@@ -128,8 +140,14 @@ namespace
 }
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
-CvDatabaseManager::CvDatabaseManager() : m_sqlite(NULL), m_bDoCache(false), m_bSqlLoaded(false), m_bActive(false), m_iTransactionGeneration(0), m_bTransactionOpen(false), m_uiOwnerThread(0)
+CvDatabaseManager::CvDatabaseManager() : m_sqlite(NULL), m_bDoCache(false), m_bSqlLoaded(false), m_bActive(false), m_iTransactionGeneration(0), m_bTransactionOpen(false), m_uiOwnerThread(0),
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	m_iStatusImageBytes(0), m_uiStatusImageHash(0), m_iStatusError(0), m_iNotedError(0),
+	m_uiStatusThread(0), m_iStatusUpdates(0), m_bStatusDatabase(false),
+	m_bStatusProblem(false), m_bStatusPending(false), m_bSaveAnnounced(false),
+	m_uiSaveThread(0)
 {
+	m_szStatusEvent[0] = m_szStatusGame[0] = '\0'; // XANA: 12-18-2026 (Claude)
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	resetCommandDigest();
 	// XANA: 12-14-2026 SQL command net message (Claude)
@@ -228,27 +246,40 @@ bool CvDatabaseManager::init()
 {
 	if (isValid())
 		return true;
+	// XANA: 12-18-2026 (Claude) What the screen has not shown of the game before is not for this one
+	m_bStatusPending = false;
 	if (!uninit())
+	{
+		// XANA: 12-18-2026 (Claude) Statements of the previous database are still in use
+		logEvent("no database: the previous one could not be closed", 0, 0, STATUS_PROBLEM);
 		return false;
+	}
 	if (SQL_SCHEMA_VERSION <= 0) // (no schema; not the case since 12-16-2026)
 		return false;
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	if (!isGameModeSupported())
+	{
+		/*	XANA: 12-18-2026 (Claude) Said, so that a game without a
+			database can be told from a DLL that does nothing at all */
+		logEvent("no database in this kind of game", 0, 0, STATUS_NEWS);
 		return false;
+	}
 	/*	Always a new, empty database in memory. A savegame replaces it with
 		its image (loadImage); nothing is read from a file. */
 	m_sqlite = new SQLiteConnection(":memory:");
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	if (!m_sqlite->open())
 	{
+		noteError(m_sqlite->m_iOpenResult); // XANA: 12-18-2026 (Claude)
 		uninit();
-		logEvent("no database: the connection did not open", 0, 0); // XANA: 12-16-2026 (Claude)
+		logEvent("no database: the connection did not open", 0, 0, STATUS_PROBLEM); // XANA: 12-16-2026 (Claude)
 		return false;
 	}
 	if (!configureConnection())
 	{
+		noteError(lastError()); // XANA: 12-18-2026 (Claude)
 		uninit();
-		logEvent("no database: the connection could not be configured", 0, 0); // XANA: 12-16-2026 (Claude)
+		logEvent("no database: the connection could not be configured", 0, 0, STATUS_PROBLEM); // XANA: 12-16-2026 (Claude)
 		return false;
 	}
 
@@ -261,21 +292,30 @@ bool CvDatabaseManager::init()
 	if (bReady)
 		bReady = testSchemaVersion(iVersion);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
-	if (bReady)
-		bReady = (makeLoaded() && applySizeLimit());
-	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	// XANA: 12-18-2026 (Claude) Which of the steps failed
+	const char* szFailed = NULL;
 	if (!bReady)
 	{
+		szFailed = "no database: the schema could not be installed";
+		noteError(lastError()); // (a statement failed; the next two note their own results)
+	}
+	else if (!makeLoaded())
+		szFailed = "no database: its image could not be made";
+	else if (!applySizeLimit())
+		szFailed = "no database: the size limit could not be set";
+	if (szFailed != NULL)
+	{
 		uninit();
-		logEvent("no database: the schema could not be installed", 0, 0); // XANA: 12-16-2026 (Claude)
+		logEvent(szFailed, 0, 0, STATUS_PROBLEM);
 		return false;
 	}
+	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	m_bActive = true;
 	m_bSqlLoaded = true;
 	m_bDoCache = true;
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	m_uiOwnerThread = GetCurrentThreadId();
-	logEvent("new database", 0, 0);
+	logState("new database", STATUS_NEWS);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	return true;
 }
@@ -439,6 +479,7 @@ bool CvDatabaseManager::writeSchemaToDatabase(int iFromVersion)
 	int iVersion = -1;
 	if (bInstalled && testSchemaVersion(iVersion) && m_sqlite->exec("COMMIT;"))
 		return true;
+	noteError(lastError()); // XANA: 12-18-2026 (Claude) Before ROLLBACK replaces it
 	m_sqlite->exec("ROLLBACK;");
 	return false;
 }
@@ -467,7 +508,10 @@ bool CvDatabaseManager::makeLoaded()
 	sqlite3_int64 iBytes = 0;
 	unsigned char* pImage = sqlite3_serialize(pDatabase, "main", &iBytes, 0);
 	if (pImage == NULL)
+	{
+		noteError(SQLITE_NOMEM); // XANA: 12-18-2026 (Claude)
 		return false;
+	}
 	// The new database has to pass the checks that loadImage applies to a save
 	if (iBytes > MAX_DATABASE_IMAGE_BYTES ||
 		!isImageHeaderPlausible(pImage, static_cast<int>(iBytes)))
@@ -477,8 +521,11 @@ bool CvDatabaseManager::makeLoaded()
 	}
 	/*	pImage is from sqlite3_malloc64. With FREEONCLOSE, SQLite owns it from
 		this call on and releases it, also when the call fails. */
-	return (sqlite3_deserialize(pDatabase, "main", pImage, iBytes, iBytes,
-			SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE) == SQLITE_OK);
+	// XANA: 12-18-2026 (Claude) The result is kept for the status line
+	int const iResult = sqlite3_deserialize(pDatabase, "main", pImage, iBytes, iBytes,
+			SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE);
+	noteError(iResult);
+	return (iResult == SQLITE_OK);
 }
 
 /*	A write that would make the image larger fails with SQLITE_FULL, at the
@@ -487,8 +534,11 @@ bool CvDatabaseManager::makeLoaded()
 bool CvDatabaseManager::applySizeLimit()
 {
 	sqlite3_int64 iLimit = MAX_DATABASE_IMAGE_BYTES;
-	return (sqlite3_file_control(m_sqlite->m_database, "main",
-			SQLITE_FCNTL_SIZE_LIMIT, &iLimit) == SQLITE_OK);
+	// XANA: 12-18-2026 (Claude) The result is kept for the status line
+	int const iResult = sqlite3_file_control(m_sqlite->m_database, "main",
+			SQLITE_FCNTL_SIZE_LIMIT, &iLimit);
+	noteError(iResult);
+	return (iResult == SQLITE_OK);
 }
 
 /*	The savegame section, written at the end of CvGame::write:
@@ -504,15 +554,22 @@ void CvDatabaseManager::saveImage(FDataStreamBase* pStream)
 	int iSize = 0;
 	const unsigned char* pImage = NULL;
 	unsigned char* pCopy = NULL;
-	if (isValid())
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	bool const bDatabase = isValid();
+	bool bOtherThread = false;
+	bool bIdle = true;
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	if (bDatabase)
 	{
-		/*	Not known yet: whether the EXE writes savegames from the thread
-			that runs the game. SQLite is built without mutexes
-			(SQLITE_THREADSAFE=0), which is safe as long as the two never run
-			at the same time. Every line of sqlite.log names both threads;
-			the assertion speaks up once. */
+		/*	Whether the EXE writes savegames from the thread that runs the
+			game: in the first run in a game (December 18, 2026) it did, for
+			autosaves and a save by hand; a quick save has not been seen yet.
+			SQLite is built without mutexes (SQLITE_THREADSAFE=0), which is
+			safe as long as the two never run at the same time. Every line of
+			sqlite.log names both threads; the assertion speaks up once. */
 		static bool bThreadReported = false;
-		if (GetCurrentThreadId() != m_uiOwnerThread && !bThreadReported)
+		bOtherThread = (GetCurrentThreadId() != m_uiOwnerThread); // XANA: 12-18-2026 (Claude)
+		if (bOtherThread && !bThreadReported)
 		{
 			bThreadReported = true;
 			FErrorMsg("The database is saved by another thread than the one that opened it");
@@ -520,7 +577,7 @@ void CvDatabaseManager::saveImage(FDataStreamBase* pStream)
 		sqlite3* pDatabase = m_sqlite->m_database;
 		/*	Inside a transaction, the image would lack the uncommitted rows
 			or be a damaged database (E6). */
-		bool const bIdle = (sqlite3_txn_state(pDatabase, "main") == SQLITE_TXN_NONE);
+		bIdle = (sqlite3_txn_state(pDatabase, "main") == SQLITE_TXN_NONE);
 		FAssertMsg(bIdle, "The game is being saved inside a database transaction");
 		if (bIdle)
 		{
@@ -548,7 +605,39 @@ void CvDatabaseManager::saveImage(FDataStreamBase* pStream)
 	}
 	if (pCopy != NULL)
 		sqlite3_free(pCopy);
-	logEvent(iSize > 0 ? "saved" : "saved without a database", iSize, uiHash);
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	/*	On screen: the first save after a game has been started or loaded,
+		the first save by any other thread than that one (which thread saves
+		is one of the things to find out), and every save that leaves out a
+		database that the game has. */
+	const char* szEvent = "saved";
+	bool const bLeftOut = (iSize <= 0 && bDatabase);
+	unsigned long const uiThread = static_cast<unsigned long>(GetCurrentThreadId());
+	bool const bTold = (m_bSaveAnnounced && uiThread == m_uiSaveThread);
+	/*	A save does not take the place of news that the screen has not shown
+		yet: the first update of a new game makes an autosave before
+		"game registered" has been shown, and each turn of the human begins
+		with one. The next save is told instead. (A save that leaves the
+		database out is told at once, below.) */
+	bool const bLater = m_bStatusPending;
+	StatusKind eKind = ((bTold || bLater) ? STATUS_LOG_ONLY :
+			bOtherThread ? STATUS_PROBLEM : STATUS_NEWS);
+	if (bLeftOut)
+	{
+		szEvent = (bIdle ? "NOT saved: the database gave no image" :
+				"NOT saved: the database was inside a transaction");
+		eKind = STATUS_PROBLEM;
+	}
+	else if (iSize <= 0)
+		szEvent = "saved without a database";
+	logEvent(szEvent, iSize, uiHash, eKind);
+	// (After a save that left the database out, the next good one is news.)
+	if (!bLater)
+	{
+		m_bSaveAnnounced = !bLeftOut;
+		m_uiSaveThread = uiThread;
+	}
+	// XANA: 12-18-2026 Database status on screen (Claude)
 }
 
 /*	Reads the section that saveImage wrote. Whatever happens, the bytes of
@@ -565,7 +654,7 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 	{
 		// The game was saved without a database and does not get one now
 		uninit();
-		logEvent("loaded without a database", 0, 0);
+		logEvent("loaded without a database", 0, 0, STATUS_NEWS);
 		return false;
 	}
 	unsigned int uiHash = 0;
@@ -580,7 +669,7 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 			how many bytes belong to the section is unknown. */
 		FErrorMsg("Impossible size of the database image in the savegame");
 		uninit();
-		logEvent("refused: size", iSize, uiHash);
+		logEvent("refused: size", iSize, uiHash, STATUS_PROBLEM);
 		return false;
 	}
 	unsigned char* pBuffer = NULL;
@@ -599,7 +688,7 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 			pStream->Read(std::min(iLeft, iPiece), aSkipped);
 		uninit();
 		logEvent(iSize > MAX_DATABASE_IMAGE_BYTES ? "refused: size" :
-				"refused: out of memory", iSize, uiHash);
+				"refused: out of memory", iSize, uiHash, STATUS_PROBLEM);
 		return false;
 	}
 	std::memset(pBuffer, 0, static_cast<size_t>(iSize) + IMAGE_SPARE_BYTES);
@@ -607,7 +696,8 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 
 	const char* szRefused = NULL;
 	int iVersion = -1;
-	if (!isGameModeSupported())
+	bool const bGameMode = isGameModeSupported(); // XANA: 12-18-2026 (Claude)
+	if (!bGameMode)
 		szRefused = "refused: no database in this game mode";
 	else if (!isValid())
 		szRefused = "refused: no database (it could not be created)";
@@ -620,7 +710,8 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 	{
 		sqlite3_free(pBuffer);
 		uninit();
-		logEvent(szRefused, iSize, uiHash);
+		// XANA: 12-18-2026 (Claude) The game mode is not a fault of the savegame
+		logEvent(szRefused, iSize, uiHash, bGameMode ? STATUS_PROBLEM : STATUS_NEWS);
 		return false;
 	}
 	// Statements of the empty database must not outlive it
@@ -628,15 +719,18 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 	/*	SQLite owns pBuffer from this call on, also when the call fails.
 		It refuses (SQLITE_BUSY) inside a transaction or a running statement. */
 	std::string szRows;
-	if (sqlite3_deserialize(m_sqlite->m_database, "main", pBuffer, iSize,
-		static_cast<sqlite3_int64>(iSize) + IMAGE_SPARE_BYTES,
-		SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE) != SQLITE_OK ||
+	// XANA: 12-18-2026 (Claude) The result is kept for the status line
+	int const iResult = sqlite3_deserialize(m_sqlite->m_database, "main", pBuffer, iSize,
+			static_cast<sqlite3_int64>(iSize) + IMAGE_SPARE_BYTES,
+			SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE);
+	if (iResult != SQLITE_OK ||
 		!applySizeLimit() ||
 		// The return code alone does not say that the game's connection can use the image
 		!queryText(m_sqlite->m_database, "SELECT count(*) FROM Game;", szRows))
 	{
+		noteError(iResult != SQLITE_OK ? iResult : lastError()); // XANA: 12-18-2026 (Claude)
 		uninit();
-		logEvent("refused: deserialize", iSize, uiHash);
+		logEvent("refused: deserialize", iSize, uiHash, STATUS_PROBLEM);
 		return false;
 	}
 	/*	A savegame of an older DLL: run the steps of the later versions. The
@@ -645,7 +739,7 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 	if (iVersion < SQL_SCHEMA_VERSION && !writeSchemaToDatabase(iVersion))
 	{
 		uninit();
-		logEvent("refused: upgrade failed", iSize, uiHash);
+		logEvent("refused: upgrade failed", iSize, uiHash, STATUS_PROBLEM);
 		return false;
 	}
 	m_iCommandsExecuted = iCommands;
@@ -655,7 +749,7 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 	if (iVersion < SQL_SCHEMA_VERSION)
 		sprintf(szLoaded, "loaded and upgraded from version %d", iVersion);
 	else sprintf(szLoaded, "loaded");
-	logEvent(szLoaded, iSize, uiHash);
+	logEvent(szLoaded, iSize, uiHash, STATUS_NEWS);
 	return true;
 }
 
@@ -727,9 +821,19 @@ bool CvDatabaseManager::isImageAcceptable(unsigned char* pBuffer, int iSize,
 }
 
 /*	One line per event in sqlite.log, for the first runs in the game: which
-	thread, how large the image, its hash, and how many rows the game has. */
-void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash)
+	thread, how large the image, its hash, and how many rows the game has.
+	XANA: 12-18-2026 (Claude) The EXE writes that file only if its logging is
+	on, and the DLL cannot tell whether it is. The line therefore also goes
+	to the debugger (OutputDebugString; DebugView shows it without one), and
+	an event of a kind other than STATUS_LOG_ONLY is kept for the screen
+	(takeStatus). */
+void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
+	unsigned int uiImageHash, StatusKind eKind)
 {
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	int const iError = m_iNotedError;
+	m_iNotedError = 0;
+	// XANA: 12-18-2026 Database status on screen (Claude)
 	std::string szRows("-");
 	if (isValid())
 	{
@@ -738,16 +842,190 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes, unsigned 
 		if (!szRows.empty()) // drop the line break
 			szRows.erase(szRows.length() - 1);
 	}
-	char szLine[400];
-	sprintf(szLine, "%.60s: thread %lu (database opened by %lu), game type %d, "
+	// XANA: 12-18-2026 (Claude) The prefix is for the debugger's output only
+	char szLine[440];
+	int const iPrefix = sprintf(szLine, "sqlite.log: ");
+	unsigned long const uiThread = static_cast<unsigned long>(GetCurrentThreadId());
+	sprintf(szLine + iPrefix, "%.60s: thread %lu (database opened by %lu), game type %d, "
 			"image %d bytes, hash %08x, commands %d, digest %08x, "
-			"rows Game|Participant %.40s\n",
-			szEvent, static_cast<unsigned long>(GetCurrentThreadId()), m_uiOwnerThread,
+			"rows Game|Participant %.40s, SQLite error %d\n",
+			szEvent, uiThread, m_uiOwnerThread,
 			static_cast<int>(GC.getInitCore().getType()),
 			iImageBytes, uiImageHash, m_iCommandsExecuted, m_uiCommandDigest,
-			szRows.c_str());
-	gDLL->logMsg("sqlite.log", szLine, false, false);
+			szRows.c_str(), iError);
+	gDLL->logMsg("sqlite.log", szLine + iPrefix, false, false);
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	OutputDebugStringA(szLine);
+	if (eKind == STATUS_LOG_ONLY)
+		return;
+	/*	A problem that the screen has not shown yet stays: what follows it
+		is mostly its consequence ("loaded without a database" after a
+		database that could not be made), and would hide the cause. */
+	if (m_bStatusPending && m_bStatusProblem)
+		return;
+	/*	Otherwise the latest event wins; CvGame::showDatabaseStatus fetches
+		it. What the game's records are like is read here, by the thread of
+		the event, so that showing the news needs no call to SQLite. */
+	bool const bDatabase = isValid();
+	std::string szGame("unknown\n");
+	if (bDatabase && (!queryText(m_sqlite->m_database,
+		"SELECT ifnull((SELECT szGameID FROM Game), 'not registered yet') || ', ' || "
+		"(SELECT count(*) FROM Participant) || ' participants';", szGame) ||
+		szGame.empty()))
+	{
+		szGame = "UNREADABLE\n";
+		eKind = STATUS_PROBLEM;
+	}
+	szGame.erase(szGame.length() - 1); // the line break
+	/*	The ID of a loaded image is whatever 16 characters the savegame had.
+		The screen gets printable ASCII only, and none of the characters that
+		it takes for markup. */
+	for (size_t i = 0; i < szGame.length(); i++)
+	{
+		char const c = szGame[i];
+		if (c < 32 || c > 126 || c == '<' || c == '>' || c == '&')
+			szGame[i] = '?';
+	}
+	sprintf(m_szStatusGame, "%.60s", szGame.c_str());
+	sprintf(m_szStatusEvent, "%.60s", szEvent);
+	m_iStatusImageBytes = iImageBytes;
+	m_uiStatusImageHash = uiImageHash;
+	m_iStatusError = iError;
+	m_uiStatusThread = uiThread;
+	m_iStatusUpdates = 0;
+	m_bStatusDatabase = bDatabase;
+	m_bStatusProblem = (eKind == STATUS_PROBLEM);
+	m_bSaveAnnounced = false; // (saveImage sets it after its own event)
+	/*	No lock: as the SQLite calls of saveImage do, this relies on the
+		game's thread waiting while a savegame is written, should the EXE
+		write it on another thread. If that proved false, a message could mix
+		two events; no buffer could overrun (every read is bounded). */
+	m_bStatusPending = true;
 }
+
+/*	A save or a load logs the image that it wrote or read. Any other event
+	can use this function to log the image as it is: equal numbers in two
+	lines of a game then mean that nothing has changed in between. Without a
+	database, and inside a transaction (the image is not whole then), the
+	numbers are 0. */
+void CvDatabaseManager::logState(const char* szEvent, StatusKind eKind)
+{
+	int iImageBytes = 0;
+	unsigned int uiImageHash = 0;
+	if (isValid() &&
+		sqlite3_txn_state(m_sqlite->m_database, "main") == SQLITE_TXN_NONE)
+	{
+		sqlite3_int64 iBytes = 0;
+		// The live buffer, as in saveImage; nothing to release
+		const unsigned char* pImage = sqlite3_serialize(m_sqlite->m_database,
+				"main", &iBytes, SQLITE_SERIALIZE_NOCOPY);
+		if (pImage != NULL && iBytes > 0 && iBytes <= MAX_DATABASE_IMAGE_BYTES)
+		{
+			iImageBytes = static_cast<int>(iBytes);
+			uiImageHash = hashBytes(pImage, iImageBytes);
+		}
+	}
+	logEvent(szEvent, iImageBytes, uiImageHash, eKind);
+}
+
+/*	Whether the news has waited for STATUS_DELAY_UPDATES updates of the game.
+	CvGame::showDatabaseStatus asks once per update in which the screen could
+	show a message, and that is what is counted. */
+bool CvDatabaseManager::isStatusDue()
+{
+	if (!m_bStatusPending)
+		return false;
+	if (m_iStatusUpdates >= STATUS_DELAY_UPDATES)
+		return true;
+	m_iStatusUpdates++;
+	return false;
+}
+
+/*	The latest event that logEvent has kept for the screen, as two lines of
+	plain ASCII (no line is long, in case the screen cuts lines off):
+	szEvent says what happened and what the database is like, szDetails which
+	DLL is speaking, the image of a save or load, SQLite's error code and the
+	threads. False if there is nothing that has not been fetched before.
+	Makes no call on the connection: the records were read when the event
+	happened.
+	Only whether the database is in use is asked now, because the EXE can
+	announce another kind of game after a savegame has been read (isValid). */
+bool CvDatabaseManager::takeStatus(CvString& szEvent, CvString& szDetails, bool& bProblem)
+{
+	if (!m_bStatusPending)
+		return false;
+	m_bStatusPending = false;
+	bProblem = m_bStatusProblem;
+	char szPart[200];
+	sprintf(szPart, "SQLite: %.60s.", m_szStatusEvent);
+	std::string szLine(szPart);
+	bool const bDatabase = isValid();
+	if (bDatabase)
+	{
+		sprintf(szPart, " Database on: schema %d, game %.60s, %d commands.",
+				SQL_SCHEMA_VERSION, m_szStatusGame, m_iCommandsExecuted);
+	}
+	else
+	{
+		/*	"Out of use": the game had a database when the event happened.
+			It has been given up since, or the EXE has announced a kind of
+			game that has none (see isValid). */
+		sprintf(szPart, " %s (game type %d).",
+				m_bStatusDatabase ? "Database out of use now" : "No database",
+				static_cast<int>(GC.getInitCore().getType()));
+	}
+	szLine += szPart;
+	szEvent = szLine;
+	/*	Which DLL is speaking: when this file was last compiled (a build
+		from scratch, as Buildkite's, compiles it every time), and whether
+		assertions are compiled in, so that the line can be matched with the
+		build that it is supposed to come from. */
+	sprintf(szPart, "SQLite %.20s, DLL of " __DATE__ " " __TIME__ ", assertions %s.",
+			sqlite3_libversion(), ASSERTIONS);
+	szLine = szPart;
+	if (m_iStatusImageBytes != 0)
+	{
+		sprintf(szPart, " Image %d bytes, hash %08x.", m_iStatusImageBytes,
+				m_uiStatusImageHash);
+		szLine += szPart;
+	}
+	if (m_iStatusError != 0)
+	{
+		// (sqlite3_errstr: SQLite's own words for the code, plain English)
+		sprintf(szPart, " SQLite error %d (%.60s).", m_iStatusError,
+				sqlite3_errstr(m_iStatusError));
+		szLine += szPart;
+	}
+	/*	The thread of the event (for "saved": the thread that writes
+		savegames), the thread that opened the database, and this one. */
+	unsigned long const uiThread = static_cast<unsigned long>(GetCurrentThreadId());
+	if (m_uiStatusThread == uiThread && (!bDatabase || m_uiOwnerThread == uiThread))
+		sprintf(szPart, " One thread (%lu).", uiThread);
+	else if (bDatabase)
+	{
+		sprintf(szPart, " THREADS DIFFER: event %lu, database %lu, game %lu.",
+				m_uiStatusThread, m_uiOwnerThread, uiThread);
+	}
+	else sprintf(szPart, " THREADS DIFFER: event %lu, game %lu.", m_uiStatusThread, uiThread);
+	szLine += szPart;
+	szDetails = szLine;
+	return true;
+}
+
+/*	Only the first code since the last event: a later one is a consequence
+	(ROLLBACK after a failed step, for example). */
+void CvDatabaseManager::noteError(int iResult)
+{
+	if (m_iNotedError == 0)
+		m_iNotedError = iResult;
+}
+
+int CvDatabaseManager::lastError() const
+{
+	return ((m_sqlite != NULL && m_sqlite->isValid()) ?
+			sqlite3_extended_errcode(m_sqlite->m_database) : 0);
+}
+// XANA: 12-18-2026 Database status on screen (Claude)
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
 // XANA: 12-16-2026 UTF-8 database connection (Claude)

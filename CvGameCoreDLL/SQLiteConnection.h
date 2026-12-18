@@ -16,6 +16,7 @@ private:
 	~SQLiteConnection();
 	sqlite3* m_database;
 	CvString m_szFilename;
+	int m_iOpenResult; // XANA: 12-18-2026 What sqlite3_open_v2 returned, for the status line (Claude)
 	bool open();
 	bool close();
 	bool isValid() const;

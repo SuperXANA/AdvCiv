@@ -522,6 +522,7 @@ public:
 	void registerInDatabase();
 	void recordParticipant(CvPlayer const& kPlayer);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>
 	void setDawnOfManShown(bool b);
 	bool isAboutToShowDawnOfMan() const; // </advc.004x>

@@ -87,6 +87,9 @@ typedef unsigned char byte;
 // One thread in these tests, unless a test says otherwise
 extern unsigned long g_ulTestThread;
 inline unsigned long GetCurrentThreadId() { return g_ulTestThread; }
+// XANA: 12-18-2026 (Claude) What CvDatabaseManager::logEvent hands to the debugger
+inline std::vector<std::string>& debugOutput() { static std::vector<std::string> kLines; return kLines; }
+inline void OutputDebugStringA(const char* szText) { debugOutput().push_back(szText); }
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 // The few stream functions that the draft uses, over a byte string. A read
 // past the end is counted and leaves the destination as it was, so that the
@@ -118,13 +121,30 @@ struct TestMod { CvString getFullPath()const{return ".";} const char* getName()c
 enum GameType { GAME_NONE=-1, GAME_SP_NEW, GAME_SP_SCENARIO, GAME_SP_LOAD, GAME_MP_NEW, GAME_MP_SCENARIO, GAME_MP_LOAD,
  GAME_HOTSEAT_NEW, GAME_HOTSEAT_SCENARIO, GAME_HOTSEAT_LOAD, GAME_PBEM_NEW, GAME_PBEM_SCENARIO, GAME_PBEM_LOAD, GAME_REPLAY, NUM_GAMETYPES };
 struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;} };
+// XANA: 12-18-2026 (Claude) What CvGame::showDatabaseStatus needs: the screen's messages
+class CvWString : public std::wstring { public: CvWString() {} CvWString(const std::string& s):std::wstring(s.begin(),s.end()) {} };
+enum InterfaceMessageTypes { MESSAGE_TYPE_INFO, MESSAGE_TYPE_DISPLAY_ONLY, MESSAGE_TYPE_MAJOR_EVENT, MESSAGE_TYPE_MINOR_EVENT, MESSAGE_TYPE_CHAT };
+enum ColorTypes { NO_COLOR=-1, TEST_COLOR_OTHER, TEST_COLOR_WARNING, TEST_COLOR_HIGHLIGHT };
+struct TestMessage { PlayerTypes m_ePlayer; bool m_bForce; int m_iLength; std::string m_szText; InterfaceMessageTypes m_eType; ColorTypes m_eColor; };
+struct TestUI { std::vector<TestMessage> m_messages;
+ void addMessage(PlayerTypes ePlayer,bool bForce,int iLength,CvWString szString,const char* pszSound=NULL,
+  InterfaceMessageTypes eType=MESSAGE_TYPE_INFO,const char* pszIcon=NULL,ColorTypes eFlashColor=NO_COLOR)
+ { TestMessage m;m.m_ePlayer=ePlayer;m.m_bForce=bForce;m.m_iLength=iLength;m.m_eType=eType;m.m_eColor=eFlashColor;
+   for(size_t i=0;i<szString.size();i++) m.m_szText+=static_cast<char>(szString[i]);
+   m_messages.push_back(m);(void)pszSound;(void)pszIcon; } };
+// XANA: 12-18-2026 (Claude)
 struct TestGlobals { TestMod getModName()const{return TestMod();} CvGame& getGame()const;
  TestInitCore& getInitCore()const { static TestInitCore kInitCore; return kInitCore; }
+ // XANA: 12-18-2026 (Claude)
+ ColorTypes getColorType(const char* szType)const { return std::strcmp(szType,"WARNING_TEXT")==0?TEST_COLOR_WARNING:std::strcmp(szType,"HIGHLIGHT_TEXT")==0?TEST_COLOR_HIGHLIGHT:TEST_COLOR_OTHER; }
+ static bool& testGraphics() { static bool bInitialized=true; return bInitialized; }
+ bool IsGraphicsInitialized()const { return testGraphics(); }
  TestInfo getInfo(LeaderHeadTypes eLeader)const; TestInfo getInfo(CivilizationTypes eCiv)const; }; extern TestGlobals GC;
 struct FakeDLL { void sendMessageData(CvMessageData* pData);
  // XANA: 12-16-2026 The lines that CvDatabaseManager writes to sqlite.log (Claude)
  std::vector<std::string> m_log;
- void logMsg(const char* file,const char* line,bool=false,bool=true) { m_log.push_back(std::string(file)+": "+line); } };
+ void logMsg(const char* file,const char* line,bool=false,bool=true) { m_log.push_back(std::string(file)+": "+line); }
+ TestUI m_ui; TestUI& UI() { return m_ui; } }; // XANA: 12-18-2026 (Claude)
 extern FakeDLL* gDLL;
 #include "CvSQLStructs.h" // part of the production precompiled header
 #endif
@@ -140,16 +160,25 @@ class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; Civilizat
  PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
  bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} };
 extern std::vector<CvPlayer> g_testPlayers;
+// XANA: 12-18-2026 (Claude) For CvGame::showDatabaseStatus
+inline CvPlayer& GET_PLAYER(PlayerTypes ePlayer) { for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_eID==ePlayer) return g_testPlayers[i]; std::abort(); }
+enum GameOptionTypes { GAMEOPTION_RISE_FALL };
 // MAJOR_CIV: alive, not the barbarians, not a minor civ (AgentPredicates.h)
 enum TestAgentStatus { MAJOR_CIV };
 template<TestAgentStatus eStatus> class PlayerIter { size_t m_i; void skip() { while(m_i<g_testPlayers.size()&&!(g_testPlayers[m_i].m_bAlive&&g_testPlayers[m_i].m_bMajor)) m_i++; } public:
  PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];} };
-class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22) {}
+class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22),
+  m_bFinalInitialized(true),m_bMultiPlayer(false),m_bInBetweenTurns(false),m_bRiseFall(false) {}
  PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;}
  // XANA: 12-16-2026 (Claude) Declared as in CvGame.h; the bodies come from CvGame.cpp
  int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
  int getStartTurn()const{return m_iStartTurn;} std::pair<uint,uint> getInitialRandSeed()const{return std::make_pair(m_uiMapSeed,m_uiSyncSeed);}
- void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer); };
+ void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
+ // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
+ void showDatabaseStatus();
+ bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;
+ bool isFinalInitialized()const{return m_bFinalInitialized;} bool isGameMultiPlayer()const{return m_bMultiPlayer;}
+ bool isInBetweenTurns()const{return m_bInBetweenTurns;} bool isOption(GameOptionTypes)const{return m_bRiseFall;} };
 #endif
 '''
 CONTROL_H=r'''

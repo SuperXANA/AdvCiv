@@ -12,4 +12,12 @@
 	the mod folder's name, which differs between players and need not be ASCII. */
 #define SQL_RULESET_KEY "AdvCiv.types.1"
 
+/*	XANA: 12-18-2026 (Claude) 1: a single-player game tells the human player
+	on screen what has become of its database: when a new game has been set
+	up, when a savegame has been loaded, at the first save after either, and
+	whenever the database is refused or given up
+	(CvGame::showDatabaseStatus). 0: nothing on screen. sqlite.log and the
+	debugger get every event either way. */
+#define SQL_STATUS_MESSAGES (1)
+
 #endif // CV_SQLITESCHEMA_H

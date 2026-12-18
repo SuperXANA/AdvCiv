@@ -49,6 +49,9 @@ class scaled { int i; public:
 #define FErrorMsg(msg) assert(!msg)
 typedef unsigned char byte;
 inline unsigned long GetCurrentThreadId() { return 1; }
+// XANA: 12-18-2026 (Claude) What CvDatabaseManager::logEvent hands to the debugger
+inline std::vector<std::string>& debugOutput() { static std::vector<std::string> kLines; return kLines; }
+inline void OutputDebugStringA(const char* szText) { debugOutput().push_back(szText); }
 // The stream functions that CvDatabaseManager::saveImage and loadImage use
 class FDataStreamBase { std::string m_s; size_t m_pos; public:
  FDataStreamBase():m_pos(0) {}
@@ -139,8 +142,16 @@ int main() {
  { SQLiteStatement s("mode","SELECT 1");assert(!s.isPrepared()); }
  g_initCore.m_eType=GAME_SP_NEW;assert(DB.isValid());
  // One log line per new database.
- assert(g_dll.m_log.size()==2+3+1);assert(g_dll.m_log[0].find("sqlite.log: new database: thread 1 (database opened by 1), game type 0,")==0);
- assert(g_dll.m_log[0].find("rows Game|Participant 0|0")!=std::string::npos);
+ // XANA: 12-18-2026 (Claude) And one per refusal: each of the 11 other game
+ // types was asked twice above (reset, init).
+ assert(g_dll.m_log.size()==2+3+2*11+1);assert(g_dll.m_log[0].find("sqlite.log: new database: thread 1 (database opened by 1), game type 0,")==0);
+ assert(g_dll.m_log[0].find("rows Game|Participant 0|0, SQLite error 0\n")!=std::string::npos);
+ { int refusals=0;
+   for(size_t i=0;i<g_dll.m_log.size();i++) if(g_dll.m_log[i].find("sqlite.log: no database in this kind of game: thread 1 (database opened by ")==0) refusals++;
+   assert(refusals==2*11); }
+ // The debugger gets every line, with the name of the log in front.
+ assert(debugOutput().size()==g_dll.m_log.size());
+ for(size_t i=0;i<g_dll.m_log.size();i++) assert(debugOutput()[i]==g_dll.m_log[i]);
  assert(DB.uninit());assert(DB.m_sqlite==NULL);
  // XANA: 12-16-2026 Per-game database in the savegame (Claude)
  // Tests below explicitly provide a ready in-memory DB; no game schema is invented.

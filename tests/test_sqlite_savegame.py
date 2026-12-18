@@ -19,6 +19,11 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - CvGame::registerInDatabase and recordParticipant, cut out of CvGame.cpp and
   run against stand-ins for the players, the leader and civilization infos
   and the system clock;
+- the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
+  CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
+  screen that records every message (what the real addMessage and the EXE do
+  with one is not tested): which events are news or problems, when they
+  wait, what the two lines say;
 - static rules: the size of the schema's string literals, no forbidden words
   in the schema, every command prepares against the production schema, and
   every read in CvSQLStructs.cpp that can return several rows has an ORDER BY.
@@ -378,28 +383,247 @@ static void badImages()
  { int const asserts=g_iFailedAsserts;
    const int sizes[]={-1,-1024,32*1024*1024,0x7fffffff};
    for(int i=0;i<4;i++) { Bytes s;put(s,static_cast<unsigned>(sizes[i]));put(s,1u);put(s,2u);put(s,3u);
-     newGame();FDataStreamBase in(s);assert(!DB.loadImage(&in));assert(!DB.isValid());assert(in.left()==0&&in.m_iOverruns==0);assert(logged("refused: size")); }
+     newGame();FDataStreamBase in(s);assert(!DB.loadImage(&in));assert(!DB.isValid());assert(in.left()==0&&in.m_iOverruns==0);assert(logged("refused: size"));
+     CvString e,d;bool problem=false;assert(DB.takeStatus(e,d,problem)&&problem); }                  // XANA: 12-18-2026 (Claude) a problem for the screen
    assert(g_iFailedAsserts==asserts+4); }
  // A larger image than this DLL takes (a later DLL may allow one): skipped,
  // and the savegame read on.
  { int const asserts=g_iFailedAsserts;Bytes big(16*1024*1024+1024,'\0');big.replace(0,good.size(),good);
-   assert(!load(section(big,commands,digest)));assert(logged("refused: size"));assert(g_iFailedAsserts==asserts); }
+   assert(!load(section(big,commands,digest)));assert(logged("refused: size"));assert(g_iFailedAsserts==asserts);
+   CvString e,d;bool problem=false;assert(DB.takeStatus(e,d,problem)&&problem); }
  // No memory for the image: refused, the section read to its end.
  { newGame();FDataStreamBase in(section(good,commands,digest));              // (the section ends with the sentinel)
    sqlite3_int64 const limit=sqlite3_memory_used()+static_cast<sqlite3_int64>(good.size()/2);
    sqlite3_hard_heap_limit64(limit);assert(sqlite3_hard_heap_limit64(-1)==limit);   // (needs SQLite's memory statistics)
    bool const ok=DB.loadImage(&in);sqlite3_hard_heap_limit64(0);
    int next=0;in.Read(&next);assert(!ok&&next==SENTINEL&&in.left()==0&&in.m_iOverruns==0);
-   assert(DB.m_sqlite==NULL);assert(logged("refused: out of memory")); }
+   assert(DB.m_sqlite==NULL);assert(logged("refused: out of memory"));
+   CvString e,d;bool problem=false;assert(DB.takeStatus(e,d,problem)&&problem); }
  // A section that ends early (a cut-off savegame): refused, nothing read past the end is used.
  { Bytes s=section(good,commands,digest);s.resize(16+good.size()/2);newGame();FDataStreamBase in(s);assert(!DB.loadImage(&in));assert(!DB.isValid());assert(in.m_iOverruns>0); }
  // The connection that receives the image is in a transaction: SQLite refuses, the game has no database.
- { newGame();assert(DB.exec("BEGIN IMMEDIATE;"));FDataStreamBase in(section(good,commands,digest));assert(!DB.loadImage(&in));assert(!DB.isValid());assert(logged("refused: deserialize")); }
+ { newGame();assert(DB.exec("BEGIN IMMEDIATE;"));FDataStreamBase in(section(good,commands,digest));assert(!DB.loadImage(&in));assert(!DB.isValid());assert(logged("refused: deserialize"));
+   // XANA: 12-18-2026 (Claude) With SQLite's reason (5: SQLITE_BUSY), and a problem for the screen
+   assert(lastLog().find(", SQLite error 5\n")!=std::string::npos);
+   CvString e,d;bool problem=false;assert(DB.takeStatus(e,d,problem)&&problem&&d.find(" SQLite error 5 (database is locked).")!=std::string::npos); }
  // After any refusal, the next game has a database again.
  newGame();assert(play(0,STEPS));assert(imageOf(raw())==good);
  assert(DB.uninit());
  std::cout<<"images that must not be used: passed\n";
 }
+
+// XANA: 12-18-2026 Database status on screen (Claude)
+// CvGame::showDatabaseStatus as CvGame.cpp has it, against a stand-in for the
+// screen: what the player is told, when, of which kind and in which colour.
+static std::vector<TestMessage>& screen() { return gDLL->UI().m_messages; }
+static const int WAIT=8;                                           // updates before news is shown (STATUS_DELAY_UPDATES)
+// Runs the game's updates until the pending news is on screen, and returns it
+// as "<what happened and the state>|<image, error, threads>". The news is
+// told once, at once, to the active player, in two lines of printable ASCII
+// without the characters that the screen takes for markup.
+static std::string shown(bool problem,bool major)
+{ size_t const before=screen().size();assert(DB.isStatusPending());
+  for(int i=0;i<WAIT;i++) { g_game.showDatabaseStatus();assert(screen().size()==before&&DB.isStatusPending()); }
+  g_game.showDatabaseStatus();assert(screen().size()==before+2&&!DB.isStatusPending());
+  TestMessage const event=screen()[before],details=screen()[before+1];
+  const TestMessage* both[]={&event,&details};
+  for(int i=0;i<2;i++)
+  { TestMessage const& m=*both[i];
+    assert(m.m_ePlayer==g_game.getActivePlayer()&&m.m_bForce&&m.m_iLength==-1);
+    assert(m.m_eType==(major?MESSAGE_TYPE_MAJOR_EVENT:MESSAGE_TYPE_INFO));
+    assert(m.m_eColor==(problem?TEST_COLOR_WARNING:NO_COLOR));
+    assert(m.m_szText.size()<200); for(size_t c=0;c<m.m_szText.size();c++) { char const ch=m.m_szText[c];assert(ch>=32&&ch<127&&ch!='<'&&ch!='>'&&ch!='&'); } }
+  g_game.showDatabaseStatus();assert(screen().size()==before+2);
+  // The debugger was given the line that the log got.
+  assert(!debugOutput().empty()&&debugOutput().back()==lastLog());
+  // The second line begins with what tells one DLL from another: the SQLite
+  // version, when the manager was compiled ("Mmm dd yyyy hh:mm:ss"), and
+  // whether assertions are compiled in (not in this test build).
+  std::string const head=std::string("SQLite ")+sqlite3_libversion()+", DLL of ",flag=", assertions off.";
+  std::string const& d=details.m_szText;size_t const stamp=head.size();
+  assert(d.compare(0,stamp,head)==0&&d.compare(stamp+20,flag.size(),flag)==0);
+  assert(d[stamp+3]==' '&&d[stamp+6]==' '&&d[stamp+11]==' '&&d[stamp+14]==':'&&d[stamp+17]==':');
+  return event.m_szText+"|"+d.substr(stamp+20+flag.size()); }
+static std::string shown(bool problem) { return shown(problem,problem); }      // news: an ordinary message; a problem: a major event
+// No news: updates show nothing.
+static bool silent() { size_t const before=screen().size();bool const pending=DB.isStatusPending();for(int i=0;i<=WAIT;i++) g_game.showDatabaseStatus();return !pending&&screen().size()==before; }
+// News that has to wait: any number of updates shows nothing and loses nothing.
+static bool waits() { size_t const before=screen().size();for(int i=0;i<3*WAIT;i++) g_game.showDatabaseStatus();return DB.isStatusPending()&&screen().size()==before; }
+static bool has(const std::string& line,const char* what) { return line.find(what)!=std::string::npos; }
+// What the details say about the game's image as it is now, on one thread.
+static std::string nowSaid() { Bytes const image=imageOf(raw());char said[96];std::sprintf(said,"| Image %d bytes, hash %08x. One thread (1).",static_cast<int>(image.size()),fnv(image));return said; }
+static void statusOnScreen()
+{
+ char expect[300];
+ std::string const one="| One thread (1).";
+ gameType(GAME_SP_NEW);assert(DB.uninit());screen().clear();
+ g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(0,0,0,true,true,false));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+ g_testPlayers.push_back(CvPlayer(2,0,0,true,false,false,false));                              // a minor civ
+ // A new database whose game has not been set up yet.
+ // (An event that is not a save or a load reports the image as it is.)
+ newGame();assert(shown(false)=="SQLite: new database. Database on: schema 1, game not registered yet, 0 participants, 0 commands."+nowSaid());
+ assert(silent());
+ // A new game: the registration is the news that the screen shows.
+ newGame();g_game.m_iTurn=0;g_game.m_iStartTurn=0;g_game.registerInDatabase();
+ std::string const id=SQLGameData().queryGameID().c_str();assert(id.size()==16);
+ std::string const on=" Database on: schema 1, game "+id+", 2 participants, 3 commands.";
+ assert(shown(false)=="SQLite: game registered."+on+nowSaid());
+ assert(silent());
+ Bytes const image=imageOf(raw());
+ std::sprintf(expect,"| Image %d bytes, hash %08x. One thread (1).",static_cast<int>(image.size()),fnv(image));
+ std::string const imageSaid=expect;
+ // The first save is told, later ones are not: they are in the log.
+ FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);
+ assert(shown(false)=="SQLite: saved."+on+imageSaid);
+ { FDataStreamBase again;DB.saveImage(&again);assert(silent());assert(logged("saved: thread 1")); }
+ // A log line that is not news leaves the screen alone. The debugger gets it.
+ // It carries the size and hash of the image as it is: those of the save.
+ DB.logState("savegame read",CvDatabaseManager::STATUS_LOG_ONLY);assert(silent());assert(logged("savegame read: thread 1"));assert(debugOutput().back()==lastLog());
+ { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
+   assert(size==static_cast<int>(image.size())&&hash==fnv(image)); }
+ // Inside a transaction the image is not whole: no numbers. Nor without a database.
+ { SQLiteTransaction t;assert(t.isActive());assert(DB.exec("UPDATE Participant SET iTurnJoined = iTurnJoined;"));
+   DB.logState("savegame read",CvDatabaseManager::STATUS_LOG_ONLY);assert(has(lastLog(),", image 0 bytes, hash 00000000, ")); }
+ { Bytes const keep=save.bytes();assert(DB.uninit());DB.logState("savegame read",CvDatabaseManager::STATUS_LOG_ONLY);
+   assert(logged("savegame read: thread 1")&&has(lastLog(),", image 0 bytes, hash 00000000, ")&&has(lastLog(),"rows Game|Participant -,"));assert(load(keep));(void)shown(false); }
+ // Loaded: the size and the hash of the save. The "new database" of the
+ // reset before the load is not shown: the latest news wins.
+ assert(load(save.bytes()));assert(shown(false)=="SQLite: loaded."+on+imageSaid);
+ // After a load, the first save is told again.
+ { FDataStreamBase next;DB.saveImage(&next);assert(shown(false)=="SQLite: saved."+on+imageSaid);DB.saveImage(&next);assert(silent()); }
+
+ // When the news is shown. It waits, and is not lost, while the screen
+ // cannot show a message or the message would be dropped or shown twice:
+ { FDataStreamBase again;assert(load(save.bytes()));
+   TestGlobals::testGraphics()=false;assert(waits());TestGlobals::testGraphics()=true;             // the graphics are not up
+   g_game.m_bFinalInitialized=false;assert(waits());g_game.m_bFinalInitialized=true;             // the game is still being set up
+   g_game.m_eActive=NO_PLAYER;assert(waits());g_game.m_eActive=static_cast<PlayerTypes>(0);       // nobody to tell
+   g_game.m_bInBetweenTurns=true;assert(waits());g_game.m_bInBetweenTurns=false;                 // not the human's turn
+   g_game.m_eActive=static_cast<PlayerTypes>(1);assert(waits());g_game.m_eActive=static_cast<PlayerTypes>(0);   // an AI player
+   g_game.m_bMultiPlayer=true;assert(waits());g_game.m_bMultiPlayer=false;                       // single player only
+   // AI Auto Play in a Rise & Fall game: no message gets through.
+   g_testPlayers[0]=CvPlayer(0,0,0,true,false,true);g_game.m_bRiseFall=true;assert(waits());g_game.m_bRiseFall=false;
+   // AI Auto Play otherwise: only a major event gets through, so the news is
+   // one, also in between turns (the human has no turn then).
+   g_game.m_bInBetweenTurns=true;assert(shown(false,true)=="SQLite: loaded."+on+imageSaid);g_game.m_bInBetweenTurns=false;
+   g_testPlayers[0]=CvPlayer(0,0,0,true,true,false); }
+ // The first update of a new game makes an autosave before the registration
+ // has been shown: the save does not take its place, and the next save is told.
+ { newGame();g_game.registerInDatabase();
+   FDataStreamBase autosave;DB.saveImage(&autosave);assert(logged("saved: thread 1"));
+   assert(shown(false)=="SQLite: game registered."+on+nowSaid());
+   FDataStreamBase second;DB.saveImage(&second);assert(shown(false)=="SQLite: saved."+on+nowSaid());
+   DB.saveImage(&second);assert(silent()); }
+ // The same when the save comes from another thread: the registration first,
+ // the thread at the next save.
+ { newGame();g_game.registerInDatabase();g_ulTestThread=2;FDataStreamBase other;DB.saveImage(&other);g_ulTestThread=1;
+   assert(shown(false)=="SQLite: game registered."+on+nowSaid());
+   g_ulTestThread=2;DB.saveImage(&other);g_ulTestThread=1;
+   std::string const s=shown(true);assert(has(s,"SQLite: saved. Database on: ")&&has(s,". THREADS DIFFER: event 2, database 1, game 1.")); }
+ // A database that could not be made, and then the autosave: the problem stays.
+ { assert(!load(section(image,3,0u,false)));FDataStreamBase autosave;DB.saveImage(&autosave);assert(logged("saved without a database"));
+   assert(has(shown(true),"SQLite: refused: hash. No database (game type 0).|"));
+   DB.saveImage(&autosave);assert(shown(false)=="SQLite: saved without a database. No database (game type 0)."+one); }
+ // A save by another thread than the one whose save has been told is told too
+ // (the first save of a game is an autosave; a quick save might come from elsewhere).
+ { newGame();(void)shown(false);FDataStreamBase first;DB.saveImage(&first);(void)shown(false);
+   g_ulTestThread=2;FDataStreamBase quick;DB.saveImage(&quick);g_ulTestThread=1;
+   std::string const s=shown(true);assert(has(s,"SQLite: saved. Database on: ")&&has(s,". THREADS DIFFER: event 2, database 1, game 1."));
+   g_ulTestThread=2;DB.saveImage(&quick);g_ulTestThread=1;assert(silent());                          // that thread again: told already
+   DB.saveImage(&quick);assert(has(shown(false),"SQLite: saved. Database on: "));DB.saveImage(&quick);assert(silent()); }
+ // A problem that is waiting stays: what follows is mostly its consequence.
+ { assert(!load(section(image,3,0u,false)));DB.logEvent("loaded a savegame from before the database",0,0,CvDatabaseManager::STATUS_NEWS);
+   DB.logEvent("given up: a participant's row could not be written",0,0,CvDatabaseManager::STATUS_PROBLEM);
+   assert(has(shown(true),"SQLite: refused: hash. No database (game type 0).|"));assert(silent());
+   // The next game does not inherit it.
+   assert(!load(section(image,3,0u,false)));newGame();assert(has(shown(false),"SQLite: new database.")); }
+ // A save that leaves the database out is a problem at once, whatever is waiting.
+ { newGame();g_game.registerInDatabase();int const asserts=g_iFailedAsserts;
+   { SQLiteTransaction t;assert(t.isActive());assert(DB.exec("UPDATE Participant SET iTurnJoined = iTurnJoined;"));
+     FDataStreamBase inside;DB.saveImage(&inside);assert(shown(true)=="SQLite: NOT saved: the database was inside a transaction."+on+one); }
+   assert(g_iFailedAsserts==asserts+1); }
+ // Later news restarts the wait, and the latest news is what is shown.
+ { newGame();for(int i=0;i<WAIT;i++) g_game.showDatabaseStatus();                                 // the next update would show "new database"
+   g_game.registerInDatabase();assert(has(shown(false),"SQLite: game registered.")); }
+
+ // A refused image is a problem, and the game has no database.
+ assert(!load(section(image,3,0u,false)));
+ std::sprintf(expect,"SQLite: refused: hash. No database (game type 0).| Image %d bytes, hash %08x. One thread (1).",static_cast<int>(image.size()),fnv(image)+1);
+ assert(shown(true)==expect);
+ { FDataStreamBase none;DB.saveImage(&none);assert(shown(false)=="SQLite: saved without a database. No database (game type 0)."+one);
+   DB.saveImage(&none);assert(silent()); }
+ // A savegame that another thread writes: a problem, with the three threads
+ // (the thread of the save, of the database, of the game).
+ { newGame();(void)shown(false);g_ulTestThread=2;FDataStreamBase other;DB.saveImage(&other);g_ulTestThread=1;
+   std::string const s=shown(true);assert(has(s,"SQLite: saved. Database on: ")&&has(s,". THREADS DIFFER: event 2, database 1, game 1."));
+   // Not every save: once per game started or loaded.
+   g_ulTestThread=2;DB.saveImage(&other);g_ulTestThread=1;assert(silent()); }
+ // The game runs on another thread than the one that opened the database: said, and no problem by itself.
+ { newGame();g_ulTestThread=3;std::string const s=shown(false);g_ulTestThread=1;assert(has(s,". THREADS DIFFER: event 1, database 1, game 3.")); }
+ // Without a database, the thread that opened the last one says nothing.
+ // (The screen shows nothing in a hotseat game; the manager makes the lines all the same.)
+ { newGame();(void)shown(false);gameType(GAME_HOTSEAT_NEW);g_ulTestThread=4;assert(!DB.reset());
+   assert(shown(false)=="SQLite: no database in this kind of game. No database (game type 6).| One thread (4).");
+   g_ulTestThread=5;FDataStreamBase none;DB.saveImage(&none);none.Write(SENTINEL);g_ulTestThread=4;
+   assert(shown(false)=="SQLite: saved without a database. No database (game type 6).| THREADS DIFFER: event 5, game 4.");
+   g_ulTestThread=1;
+   // Such a savegame, loaded.
+   FDataStreamBase in(none.bytes());assert(!DB.loadImage(&in));assert(shown(false)=="SQLite: loaded without a database. No database (game type 6)."+one);
+   // A single-player save in this kind of game: no fault of the savegame.
+   FDataStreamBase single(save.bytes());assert(!DB.loadImage(&single));
+   assert(shown(false)=="SQLite: refused: no database in this game mode. No database (game type 6)."+imageSaid);
+   gameType(GAME_SP_NEW); }
+ // A single-player save loaded into another kind of game: loaded while the
+ // save is read, out of use once the EXE has announced the kind of game.
+ { gameType(GAME_SP_LOAD);assert(load(save.bytes()));gameType(GAME_MP_LOAD);
+   assert(shown(false)=="SQLite: loaded. Database out of use now (game type 5)."+imageSaid);gameType(GAME_SP_NEW); }
+ // Saved inside a transaction: the savegame has no image. A problem, told every time.
+ { newGame();g_game.registerInDatabase();(void)shown(false);{ FDataStreamBase first;DB.saveImage(&first);(void)shown(false); }
+   int const asserts=g_iFailedAsserts;
+   { SQLiteTransaction t;assert(t.isActive());assert(DB.exec("UPDATE Participant SET iTurnJoined = iTurnJoined;"));
+     for(int twice=0;twice<2;twice++)
+     { FDataStreamBase inside;DB.saveImage(&inside);assert(getAt(inside.bytes(),0)==0);
+       assert(shown(true)=="SQLite: NOT saved: the database was inside a transaction."+on+one); } }
+   assert(g_iFailedAsserts==asserts+2);
+   // The next good save is told, as the first one after other news.
+   FDataStreamBase after;DB.saveImage(&after);assert(has(shown(false),"SQLite: saved. Database on: ")); }
+ // The game gives up its database (a participant that cannot be recorded).
+ { newGame();g_game.registerInDatabase();(void)shown(false);int const asserts=g_iFailedAsserts;
+   g_game.recordParticipant(CvPlayer(7,5,5,true,false,false));assert(g_iFailedAsserts==asserts+2&&!DB.isValid());
+   assert(shown(true)=="SQLite: given up: a participant's row could not be written. Database out of use now (game type 0)."+one); }
+ // Records that cannot be read when the event happens: a problem.
+ { newGame();(void)shown(false);assert(DB.exec("DROP TABLE Participant;"));FDataStreamBase save;DB.saveImage(&save);
+   assert(has(shown(true),"SQLite: saved. Database on: schema 1, game UNREADABLE, 0 commands.|")); }
+ // A savegame can hold any 16 characters as the game's ID (the schema asks
+ // for the length only). The screen gets none that it takes for markup.
+ // (Here: markup, a control character, and a letter that is not ASCII.)
+ { assert(load(section(withSql(image,"UPDATE Game SET szGameID = '<b>&\x01\xC3\xA9 16 chars!';"),3,0u)));
+   std::string const s=shown(false);assert(has(s,"SQLite: loaded. Database on: schema 1, game ?b????? 16 chars!, 2 participants, 3 commands.|")); }
+ // A database that cannot be closed (a statement is still in use) cannot be
+ // replaced: said by reset and by init alike.
+ { newGame();(void)shown(false);sqlite3_stmt* s=NULL;assert(sqlite3_prepare_v2(raw(),"SELECT 1;",-1,&s,NULL)==SQLITE_OK);
+   assert(!DB.reset());assert(logged("no database: the previous one could not be closed"));
+   assert(shown(true)=="SQLite: no database: the previous one could not be closed. No database (game type 0)."+one);
+   assert(!DB.init());sqlite3_finalize(s);assert(DB.uninit()); }
+ // A game that cannot be registered (here: a start turn that the table does
+ // not allow): a problem, with SQLite's code for the failed command.
+ { newGame();(void)shown(false);int const asserts=g_iFailedAsserts,turn=g_game.m_iStartTurn;g_game.m_iStartTurn=-1;g_game.registerInDatabase();g_game.m_iStartTurn=turn;
+   assert(g_iFailedAsserts==asserts+1&&!DB.isValid());
+   assert(shown(true)=="SQLite: no database: the game could not be registered. Database out of use now (game type 0).| SQLite error 275 (constraint failed). One thread (1)."); }
+ // Showing the news runs no statement on the connection.
+ { newGame();struct Count { static int seen(void* n,int,const char*,const char*,const char*,const char*) { ++*static_cast<int*>(n);return SQLITE_OK; } };
+   int statements=0;sqlite3_set_authorizer(raw(),&Count::seen,&statements);(void)shown(false);sqlite3_set_authorizer(raw(),NULL,NULL);assert(statements==0); }
+ // Showing the news makes no call to SQLite: it works in the middle of a
+ // statement of the game, and leaves the next save alone.
+ { newGame();sqlite3_stmt* s=NULL;assert(sqlite3_prepare_v2(raw(),"SELECT 1 UNION ALL SELECT 2;",-1,&s,NULL)==SQLITE_OK&&sqlite3_step(s)==SQLITE_ROW);
+   sqlite3_int64 const before=sqlite3_total_changes64(raw());int const steps=sqlite3_stmt_status(s,SQLITE_STMTSTATUS_VM_STEP,0);
+   assert(has(shown(false),"SQLite: new database."));
+   assert(sqlite3_stmt_status(s,SQLITE_STMTSTATUS_VM_STEP,0)==steps&&sqlite3_total_changes64(raw())==before);
+   assert(sqlite3_step(s)==SQLITE_ROW&&sqlite3_column_int(s,0)==2);sqlite3_finalize(s); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the status on screen: passed\n";
+}
+// XANA: 12-18-2026 Database status on screen (Claude)
 
 // Damaged copies of a good image, each with a matching hash. Either the
 // loader refuses the copy, or the game can use it: the commands below run
@@ -484,6 +708,7 @@ int main(int argc,char** argv)
  (void)argc;(void)argv;
  #ifdef TEST_UPGRADE_FAILS
  { assert(!load(readFile("v1.section")));assert(logged("refused: upgrade failed"));assert(DB.m_sqlite==NULL);
+   { CvString e,d;bool problem=false;assert(DB.takeStatus(e,d,problem)&&problem&&d.find(" SQLite error ")!=std::string::npos); }   // XANA: 12-18-2026 (Claude)
    newGame();assert(text("PRAGMA user_version;")=="2");                     // a new game is fine
    std::cout<<"a version-2 step that fails on a version-1 save: no database, the savegame read on\n"; }
  #else
@@ -492,7 +717,7 @@ int main(int argc,char** argv)
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
- records();gameSetup();saveAndLoad();badImages();fuzz(count);writeVersion1();
+ records();gameSetup();saveAndLoad();badImages();statusOnScreen();fuzz(count);writeVersion1();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -518,6 +743,21 @@ int main()
  // No database, and the reason in the log.
  assert(!DB.init());assert(!DB.isValid());assert(DB.m_sqlite==NULL);assert(!DB.reset());
  assert(gDLL->m_log.size()==2&&gDLL->m_log[0].find("sqlite.log: no database: the schema could not be installed")==0);
+ // XANA: 12-18-2026 (Claude) SQLite's own reason is kept (1: SQLITE_ERROR,
+ // here a statement that is not SQL): in the log, and as a problem for the screen.
+ assert(gDLL->m_log[0].find(", SQLite error 1\n")!=std::string::npos&&gDLL->m_log[1].find(", SQLite error 1\n")!=std::string::npos);
+ { CvString s,d;bool problem=false;assert(DB.isStatusPending()&&DB.takeStatus(s,d,problem)&&problem&&!DB.isStatusPending());
+   assert(s=="SQLite: no database: the schema could not be installed. No database (game type 0).");
+   // (This binary is compiled with FASSERT_ENABLE, as the Debug DLL is.)
+   assert(d.find(", assertions on. SQLite error 1 (SQL logic error). One thread (1).")!=std::string::npos);
+   assert(!DB.takeStatus(s,d,problem)); }
+ // A savegame loaded after that: the cause stays on the screen, not its
+ // consequence. (The log gets both lines.)
+ { assert(!DB.reset());FDataStreamBase none;none.Write(0);FDataStreamBase in(none.bytes());assert(!DB.loadImage(&in));
+   assert(gDLL->m_log.back().find("sqlite.log: loaded without a database")==0);
+   CvString s,d;bool problem=false;assert(DB.takeStatus(s,d,problem)&&problem);
+   assert(s=="SQLite: no database: the schema could not be installed. No database (game type 0).");
+   assert(d.find(" SQLite error 1 (SQL logic error).")!=std::string::npos); }
  // A savegame's image is then refused for that reason, and its section read to the end.
  { FDataStreamBase out;out.Write(1024);out.Write(0u);out.Write(0);out.Write(0u);out.Write(1024,std::string(1024,'\0').c_str());out.Write(0x5AFE600D);
    FDataStreamBase in(out.bytes());assert(!DB.loadImage(&in));int next=0;in.Read(&next);assert(next==0x5AFE600D&&in.left()==0);
@@ -607,10 +847,13 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
  # Where CvGame and CvPlayer call them (not compiled here; their presence is all that can be checked).
  assert re.search(r'itTeam->AI_updateAreaStrategies\(\);\n\tregisterInDatabase\(\);',game_cpp)
- assert 'if (uiFlag >= 29)\n\t\tDB.loadImage(pStream);\n\telse DB.uninit();' in game_cpp and '\tuiFlag = 29;' in game_cpp
+ assert 'if (uiFlag >= 29)\n\t\tDB.loadImage(pStream);\n\telse\n\t{\n\t\tDB.uninit();\n' in game_cpp and '\tuiFlag = 29;' in game_cpp
+ # XANA: 12-18-2026 (Claude) What a savegame from before the database says, and where the screen is fed
+ assert 'DB.logEvent("loaded a savegame from before the database", 0, 0,\n\t\t\t\tCvDatabaseManager::STATUS_NEWS);' in game_cpp
+ assert 'void CvGame::updateUnprofiled()\n{\n\tshowDatabaseStatus();' in game_cpp and 'void CvGame::showDatabaseStatus()\n' in game_cpp[start:end]
  assert game_cpp.count('DB.saveImage(pStream);')==1 and game_cpp.rindex('DB.saveImage(pStream);')>game_cpp.rindex('REPRO_TEST_END_WRITE();')
  assert 'if (DB.isValid())\n\t\tDB.reset();' in game_cpp
- assert 'DB.logEvent("savegame read", 0, 0);' in game_cpp
+ assert 'DB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);' in game_cpp
  player_cpp=(DLL/'CvPlayer.cpp').read_text()
  assert 'GC.getGame().recordParticipant(*this);' in player_cpp and 'SQLParticipantData().setParent(getID(), eParent, GC.getGame().getGameTurn());' in player_cpp
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
@@ -675,6 +918,6 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  header=d/'CvGameDatabaseSchema.h';text=header.read_text()
  marker='{ 1, "CREATE INDEX ParticipantSlot ON Participant (iPlayerID, iParticipantID);" },';assert text.count(marker)==1
  header.write_text(text.replace(marker,marker+'\n\t\t{ 1, "CREATE TABLE Broken (x INTEGER) STRICT; THIS IS NOT SQL;" },'))
- subprocess.run(flags+[str(d/(n+'.cpp')) for n in ['SQLiteConnection','CvDatabaseManager']]+[str(d/'broken.cpp'),lib,'-ldl','-lpthread','-o',str(d/'broken')],check=True)
+ subprocess.run(flags+['-DFASSERT_ENABLE']+[str(d/(n+'.cpp')) for n in ['SQLiteConnection','CvDatabaseManager']]+[str(d/'broken.cpp'),lib,'-ldl','-lpthread','-o',str(d/'broken')],check=True)
  subprocess.run([str(d/'broken')],check=True,cwd=d)
 print('static rules for the schema, the commands and the reads: passed')

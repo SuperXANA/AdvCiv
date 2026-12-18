@@ -70,21 +70,36 @@ private:
 		a database afterwards. */
 	void saveImage(FDataStreamBase* pStream);
 	bool loadImage(FDataStreamBase* pStream);
-	void logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	/*	What logEvent does with an event besides writing its line to
+		sqlite.log: nothing, or keep it for the screen, as news or as a
+		problem. CvGame::showDatabaseStatus fetches it with takeStatus, once
+		isStatusDue says that it has waited long enough. */
+	enum StatusKind { STATUS_LOG_ONLY, STATUS_NEWS, STATUS_PROBLEM };
+	void logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash,
+			StatusKind eKind);
+	/*	For an event that is not about one particular image: logEvent with
+		the size and hash of the game's image as it is at that moment. */
+	void logState(const char* szEvent, StatusKind eKind);
+	bool isStatusPending() const { return m_bStatusPending; }
+	bool isStatusDue();
+	bool takeStatus(CvString& szEvent, CvString& szDetails, bool& bProblem);
+	/*	SQLite's result code of a step that has failed, for the event that
+		reports the failure (logEvent). lastError: of the connection. */
+	void noteError(int iResult);
+	int lastError() const;
+	// XANA: 12-18-2026 Database status on screen (Claude)
 	CvString getLocationForFile(); // (not called at present; the cross-save file will use it)
 	bool init();
 	bool uninit();
 	bool reset()
 	{
-		if (uninit())
-		{
-			if (init())
-			{
-				return true;
-			}
-		}
-		return false;
+		/*	XANA: 12-18-2026 (Claude) init is called also when the database
+			could not be closed: it tries again, and it is init that reports
+			the failure. */
+		uninit();
+		return init();
 	}
 	
 	typedef stdext::hash_map<std::string, std::vector<sqlite3_stmt*> > StatementPool;
@@ -103,5 +118,22 @@ private:
 	unsigned int m_uiCommandDigest;
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	unsigned long m_uiOwnerThread; // XANA: 12-16-2026 The thread that opened the database (Claude)
+	// XANA: 12-18-2026 Database status on screen (Claude)
+	/*	The latest event that the player has not been told about yet. Not
+		part of the savegame and not part of the database. */
+	char m_szStatusEvent[64];
+	char m_szStatusGame[64]; // the game's ID and its participants when the event happened
+	int m_iStatusImageBytes;
+	unsigned int m_uiStatusImageHash;
+	int m_iStatusError; // SQLite's result code, if SQLite was the cause; else 0
+	int m_iNotedError; // noted by noteError, not reported yet
+	unsigned long m_uiStatusThread; // the thread on which the event happened
+	int m_iStatusUpdates; // updates of the game that the news has waited for
+	bool m_bStatusDatabase; // whether the game had a database when the event happened
+	bool m_bStatusProblem;
+	bool m_bStatusPending;
+	bool m_bSaveAnnounced; // whether a save has been announced since the last other news
+	unsigned long m_uiSaveThread; // the thread of that save
+	// XANA: 12-18-2026 Database status on screen (Claude)
 };
 #endif

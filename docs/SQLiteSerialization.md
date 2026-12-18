@@ -295,7 +295,7 @@ at the point where SQLite takes over.
 | `python3 tests/test_sqlite_serialize.py` | E5 (save, quit, load, join through `CvDatabaseManager` and `CvSQLCommand`) holds on the database as the connection creates it, with no `PRAGMA` in the schema file. The UTF-16 control still fails. Apart from the reworded lines, the new E8 line and timings, the output equals that of the run before the change. |
 | The wrappers, net-command and serialization tests with `SQLITE_TEST_SANITIZE=1`; the wrappers also with the schema fixture and injected authorizer faults | Clean under AddressSanitizer and UBSan. The path test always runs that way. |
 | MSVC 7.1: [Buildkite #36](#msvc-71-buildkite-36), Release and Debug | The connection and the path function compile and link with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. This says nothing about behaviour on Windows. |
-| Windows itself: a profile folder beyond ASCII, and a running game | Not done. |
+| Windows itself: a profile folder beyond ASCII, and a running game | The profile folder: not done. A game has run since, with the in-memory database of [SQLiteGameDatabase.md](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026); it opens no file. |
 
 ### MSVC 7.1: Buildkite #36
 
@@ -389,6 +389,10 @@ notices writes that did not go through `CvSQLCommand`.
 - **Only a running game can show:** that a joining player's game state comes
   through `CvGame::write` and `CvGame::read`; which thread calls them (SQLite
   is built with `SQLITE_THREADSAFE=0`); the size limit of a net message.
+  The [first run](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026)
+  (December 18, 2026) showed one thread for a new game, autosaves, a save by
+  hand and a load from the main menu. A quick save, a load from inside a
+  running game and a joining player have not been seen.
 - **A second, different ending of the same game**: decided on 2026-12-16:
   ignored, as in E10. The first ending is final.
 - **The game id**: in single player the local machine makes it when the
@@ -407,4 +411,4 @@ notices writes that did not go through `CvSQLCommand`.
 | The five older host tests | Still pass on this branch. |
 | `SQLITE_TEST_SOURCE` with 3.23.1 and 3.51.0, plain and with `SQLITE_TEST_SANITIZE=1` | The comparison table above. |
 | [Buildkite #34](https://buildkite.com/xana/advciv/builds/34), Release and Debug | `check-image.h` compiles with MSVC 7.1; E2; the DLL still builds with 0 warnings and 0 errors. The experiments E1 and E3 to E12 did not run on Windows. |
-| A running game | Not done. |
+| A running game | Not done for these experiments. The save hook built on them has run: [first run](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026). |

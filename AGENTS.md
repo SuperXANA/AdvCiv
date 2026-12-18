@@ -16,8 +16,14 @@ the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
 `SQL_SCHEMA_VERSION` 1. Network, hotseat and PBEM games have none. No file
 is opened and no `.sql` file is read. It compiles with MSVC 7.1
-([Buildkite #40](docs/SQLiteGameDatabase.md#msvc-71-buildkite-40)) and has
-not run in a game yet.
+([Buildkite #40](docs/SQLiteGameDatabase.md#msvc-71-buildkite-40)) and ran
+in a game on December 18, 2026: new game, saves and a load
+([first run](docs/SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026)).
+Every database event goes to `sqlite.log` and to the debugger; news and
+problems also go to the screen in single-player games
+([status](docs/SQLiteGameDatabase.md#status-on-screen-for-the-debugger-in-sqlitelog)).
+That status code has been tested on the host only: not yet compiled with
+MSVC 7.1, not yet seen in a game.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until

@@ -2,7 +2,8 @@
 #include "SQLiteConnection.h"
 #include "CvDatabaseFwd.h"
 
-SQLiteConnection::SQLiteConnection(const CvString& szFilename) : m_database(NULL), m_szFilename(szFilename)
+SQLiteConnection::SQLiteConnection(const CvString& szFilename) : m_database(NULL), m_szFilename(szFilename),
+	m_iOpenResult(SQLITE_OK) // XANA: 12-18-2026 (Claude)
 {}
 
 SQLiteConnection::~SQLiteConnection()
@@ -20,7 +21,9 @@ bool SQLiteConnection::open()
 		m_szFilename is UTF-8, and a database created by this call stores its
 		text as UTF-8 (sqlite3_open16 made it UTF-16). The flags are those of
 		sqlite3_open: read and write, create the file if it is missing. */
-	if (sqlite3_open_v2(m_szFilename.GetCString(), &m_database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK)
+	// XANA: 12-18-2026 (Claude) The result is kept: CvDatabaseManager::init reports it
+	m_iOpenResult = sqlite3_open_v2(m_szFilename.GetCString(), &m_database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+	if (m_iOpenResult == SQLITE_OK)
 	{
 		return true;
 	}

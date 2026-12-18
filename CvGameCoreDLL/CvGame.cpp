@@ -2894,6 +2894,7 @@ void CvGame::update()
 // advc.256: Cut from update
 void CvGame::updateUnprofiled()
 {
+	showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	sendPlayerOptions();
 
 	// sample generic event
@@ -5275,7 +5276,9 @@ void CvGame::registerInDatabase()
 		SQL_RULESET_KEY, getStartTurn()))
 	{
 		FErrorMsg("The game could not be registered in its database");
-		DB.logEvent("no database: the game could not be registered", 0, 0);
+		DB.noteError(DB.lastError()); // XANA: 12-18-2026 (Claude) SQLite's code for the failed command
+		DB.logEvent("no database: the game could not be registered", 0, 0,
+				CvDatabaseManager::STATUS_PROBLEM);
 		DB.uninit();
 		return;
 	}
@@ -5285,7 +5288,7 @@ void CvGame::registerInDatabase()
 	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 		recordParticipant(*itPlayer);
 	if (DB.isValid())
-		DB.logEvent("game registered", 0, 0);
+		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS);
 }
 
 /*	A row for kPlayer in table Participant. For a player that joins a running
@@ -5314,9 +5317,69 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 		database rather than record wrong history. Every machine reaches
 		this point together. */
 	FErrorMsg("A participant could not be recorded; the game gives up its database");
-	DB.logEvent("given up: a participant's row could not be written", 0, 0);
+	DB.logEvent("given up: a participant's row could not be written", 0, 0,
+			CvDatabaseManager::STATUS_PROBLEM);
 	DB.uninit();
 }
+
+// XANA: 12-18-2026 Database status on screen (Claude)
+/*	Tells the human player what has become of the game's database, in two
+	short event messages, whenever the manager has news: a new game has been
+	set up, a savegame has been loaded, the first save after either, and
+	every refusal or failure (CvDatabaseManager::logEvent decides which).
+	Called on every update of the game. The news itself is noted elsewhere,
+	also while the EXE reads or writes a savegame: too early for the screen,
+	and possibly on another thread. Single-player games only; the other kinds
+	have no database, and their message lists should not differ between
+	machines.
+	Meant to stay: it shows players, and modders who build on this, that the
+	game has a database and what the database is doing. SQL_STATUS_MESSAGES 0
+	turns it off, and so does NoEventMessages = 1 in CivilizationIV.ini (no
+	event messages at all); sqlite.log and the debugger get every event
+	either way. */
+void CvGame::showDatabaseStatus()
+{
+#if SQL_STATUS_MESSAGES
+	if (!DB.isStatusPending())
+		return;
+	// Not before the screen can show a message (cf. advc.700 in updateBlockadedPlots)
+	if (!GC.IsGraphicsInitialized() || !isFinalInitialized() ||
+		isGameMultiPlayer() || getActivePlayer() == NO_PLAYER)
+	{
+		return;
+	}
+	/*	CvDLLInterfaceIFaceBase::addMessage drops messages silently: all of
+		them for an AI player, and during AI Auto Play all but major events
+		(every one in a Rise & Fall game). The news waits rather than be
+		dropped. It also waits for the human's own turn: in between turns,
+		advc.106b would count it and show it a second time. (A defeated
+		human gets no turn any more: nothing is shown after that.) */
+	CvPlayer const& kActivePlayer = GET_PLAYER(getActivePlayer());
+	bool const bAutoPlay = kActivePlayer.isHumanDisabled();
+	if (bAutoPlay ? isOption(GAMEOPTION_RISE_FALL) :
+		(!kActivePlayer.isHuman() || isInBetweenTurns()))
+	{
+		return;
+	}
+	if (!DB.isStatusDue())
+		return;
+	CvString szEvent;
+	CvString szDetails;
+	bool bProblem = false;
+	if (!DB.takeStatus(szEvent, szDetails, bProblem))
+		return;
+	/*	News: an ordinary message, in the Event Log for two turns. A problem:
+		a major event in the warning colour, in the log for 100 turns. */
+	InterfaceMessageTypes const eType = ((bProblem || bAutoPlay) ?
+			MESSAGE_TYPE_MAJOR_EVENT : MESSAGE_TYPE_INFO);
+	ColorTypes const eColor = (bProblem ? GC.getColorType("WARNING_TEXT") : NO_COLOR);
+	gDLL->UI().addMessage(getActivePlayer(), true, -1,
+			CvWString(szEvent.GetCString()), NULL, eType, NULL, eColor);
+	gDLL->UI().addMessage(getActivePlayer(), true, -1,
+			CvWString(szDetails.GetCString()), NULL, eType, NULL, eColor);
+#endif
+}
+// XANA: 12-18-2026 Database status on screen (Claude)
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
 
@@ -9247,7 +9310,13 @@ void CvGame::read(FDataStreamBase* pStream)
 		records would begin in the middle of the game. */
 	if (uiFlag >= 29)
 		DB.loadImage(pStream);
-	else DB.uninit();
+	else
+	{
+		DB.uninit();
+		// XANA: 12-18-2026 (Claude)
+		DB.logEvent("loaded a savegame from before the database", 0, 0,
+				CvDatabaseManager::STATUS_NEWS);
+	}
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	m_iTurnLoadedFromSave = m_iElapsedGameTurns; // advc.044
 	GAMETEXT.setAlwaysShowPlotCulture(uiFlag >= 10); // advc.099f
@@ -9466,8 +9535,10 @@ void CvGame::onAllGameDataRead()
 	GC.getAgents().gameStart(true); // advc.agent
 	/*	XANA: 12-16-2026 (Claude) The game type at this point, in sqlite.log:
 		whether the EXE has already set the type of the session (see
-		CvDatabaseManager::isGameModeSupported). */
-	DB.logEvent("savegame read", 0, 0);
+		CvDatabaseManager::isGameModeSupported).
+		XANA: 12-18-2026 (Claude) With the image as it is now: the numbers of
+		the "loaded" line, unless something has changed the database since. */
+	DB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);
 	// <advc.250a> Cf. CvInitCore::read
 	if (m_uiSaveFlag <= 1)
 	{
