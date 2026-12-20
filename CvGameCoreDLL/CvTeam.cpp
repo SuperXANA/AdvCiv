@@ -1302,6 +1302,9 @@ void CvTeam::makePeace(TeamTypes eTarget, bool bBumpUnits,  // advc: refactored
 
 	setAtWar(eTarget, false);
 	kTarget.setAtWar(getID(), false);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	GC.getGame().recordWarEnd(getID(), eTarget, bCapitulate);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 
 	for (size_t i = 0; i < kMembers.size(); i++)
 		kMembers[i]->updatePlunder(1, false);
@@ -2503,6 +2506,21 @@ void CvTeam::changeAliveCount(int iChange)
 
 	if (m_iAliveCount == 0)
 	{
+		// XANA: 12-20-2026 War history in the game's database (Claude)
+		/*	For the game's record of this team's wars, which end below:
+			whether its last member is leaving for another team (a
+			permanent alliance, CvPlayer::setTeam: that player is alive and
+			still counted here) or has died (CvPlayer::setAlive: its flag
+			is cleared already). A plain loop, not MemberIter: the cache
+			behind the iterators still lists a player that is dying. */
+		bool bLastMemberLives = false;
+		for (int i = 0; i < MAX_PLAYERS; i++)
+		{
+			CvPlayer const& kPlayer = GET_PLAYER((PlayerTypes)i);
+			if (kPlayer.getTeam() == getID() && kPlayer.isAlive())
+				bLastMemberLives = true;
+		}
+		// XANA: 12-20-2026 War history in the game's database (Claude)
 		for (int iTeam = 0; iTeam < MAX_TEAMS; iTeam++)
 		{
 			if (iTeam == getID())
@@ -2518,6 +2536,13 @@ void CvTeam::changeAliveCount(int iChange)
 					So that the identity of dead teams isn't concealed */
 				kLoopTeam.makeHasSeen(getID());
 			}
+			// XANA: 12-20-2026 War history in the game's database (Claude)
+			if (isAtWar(kLoopTeam.getID()))
+			{
+				GC.getGame().recordWarEndOfTeam(getID(), kLoopTeam.getID(),
+						bLastMemberLives);
+			}
+			// XANA: 12-20-2026 War history in the game's database (Claude)
 			/*  <advc.003m> So that AtWarCounts are updated. Also seems prudent
 				in general not to keep dead teams at war. */
 			kLoopTeam.setAtWar(getID(), false);
@@ -3355,6 +3380,12 @@ void CvTeam::setVassal(TeamTypes eMaster, bool bNewValue, bool bCapitulated)
 		isCapitulated()==bCapitulated here. */
 	if (isVassal(eMaster) == bNewValue)
 		return; // <advc>
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	/*	Who capitulated is known only here. The peace of the capitulation
+		has been made already (CvDeal), and the war's row says so. */
+	if (bNewValue && bCapitulated)
+		GC.getGame().recordCapitulation(getID(), eMaster);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 	for (MemberIter it(getID()); it.hasNext(); ++it)
 		it->updateCitySight(false, false);
 

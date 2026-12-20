@@ -201,6 +201,55 @@ bool SQLWarData::setUtility(int iWarID, int iDeclarerUtility, int iTargetUtility
 }
 
 // One row: an aggregate without GROUP BY
+int SQLWarData::queryOpen(int iTeamA, int iTeamB)
+{
+	SQLiteStatement kStatement("WarOpenOfPair",
+			"SELECT ifnull(max(iWarID), -1) FROM War WHERE iEndTurn IS NULL AND "
+			"((iDeclarerTeamID = :iTeamA AND iTargetTeamID = :iTeamB) OR "
+			"(iDeclarerTeamID = :iTeamB AND iTargetTeamID = :iTeamA));");
+	if (kStatement.bind(":iTeamA", iTeamA) && kStatement.bind(":iTeamB", iTeamB) &&
+		kStatement.next())
+	{
+		return kStatement.getInt(0);
+	}
+	return -1;
+}
+
+bool SQLWarData::end(int iWarID, int iTurn, const char* szEndKey, int iLoserTeam)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_WAR_END);
+	kCommand.addInt(iWarID); // :iWarID
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addText(szEndKey); // :szEndKey
+	kCommand.addInt(iLoserTeam); // :iLoserTeamID
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+int SQLWarData::queryCapitulated(int iTurn, int iTeamA, int iTeamB)
+{
+	SQLiteStatement kStatement("WarCapitulatedOfPair",
+			"SELECT ifnull(max(iWarID), -1) FROM War WHERE iEndTurn = :iTurn AND "
+			"szEndKey = 'CAPITULATION' AND iLoserParticipantID IS NULL AND "
+			"((iDeclarerTeamID = :iTeamA AND iTargetTeamID = :iTeamB) OR "
+			"(iDeclarerTeamID = :iTeamB AND iTargetTeamID = :iTeamA));");
+	if (kStatement.bind(":iTurn", iTurn) && kStatement.bind(":iTeamA", iTeamA) &&
+		kStatement.bind(":iTeamB", iTeamB) && kStatement.next())
+	{
+		return kStatement.getInt(0);
+	}
+	return -1;
+}
+
+bool SQLWarData::setLoser(int iWarID, int iLoserTeam)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_WAR_SET_LOSER);
+	kCommand.addInt(iWarID); // :iWarID
+	kCommand.addInt(iLoserTeam); // :iLoserTeamID
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
 int SQLWarData::queryNewest()
 {
 	SQLiteStatement kStatement("WarNewest",

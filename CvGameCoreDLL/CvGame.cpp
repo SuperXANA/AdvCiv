@@ -5425,6 +5425,73 @@ void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarer
 			getGameTurn(), szCauseKey, szWarPlanKey, aszUtility[0], aszUtility[1]);
 	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
 }
+
+/*	The end of the war between two teams, in the row that recordWar wrote
+	when it began. A war that the database does not know (it has no row
+	for wars of the barbarians and minor civs, of the game's setup, or from
+	before table War existed) ends without a trace: nothing is written.
+	iLoserTeam: -1 if nobody is named as the loser. */
+void CvGame::endWar(int iTeamA, int iTeamB, const char* szEndKey, int iLoserTeam)
+{
+	if (!isRecordingHistory())
+		return;
+	SQLWarData kWar;
+	int const iWar = kWar.queryOpen(iTeamA, iTeamB);
+	if (iWar < 0)
+		return;
+	if (!kWar.end(iWar, getGameTurn(), szEndKey, iLoserTeam))
+	{
+		giveUpHistory("given up: a war's end could not be recorded");
+		return;
+	}
+	char szEvent[160];
+	if (iLoserTeam >= 0)
+	{
+		sprintf(szEvent, "war %d ended: turn %d, %.20s, lost by team %d",
+				iWar, getGameTurn(), szEndKey, iLoserTeam);
+	}
+	else sprintf(szEvent, "war %d ended: turn %d, %.20s", iWar, getGameTurn(), szEndKey);
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+
+/*	Called by CvTeam::makePeace when two teams stop being at war by
+	agreement. bCapitulation: the peace is part of a vassal agreement; who
+	the vassal is, recordCapitulation is told a moment later. */
+void CvGame::recordWarEnd(int iTeamA, int iTeamB, bool bCapitulation)
+{
+	endWar(iTeamA, iTeamB, bCapitulation ? "CAPITULATION" : "PEACE", -1);
+}
+
+/*	Called by CvTeam::changeAliveCount for each war of a team that has no
+	living member any more. bMerged: its last member has moved to another
+	team (a permanent alliance) and lives on there; nobody has lost. */
+void CvGame::recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged)
+{
+	endWar(iGoneTeam, iOtherTeam, bMerged ? "MERGED" : "ELIMINATION",
+			bMerged ? -1 : iGoneTeam);
+}
+
+/*	Called by CvTeam::setVassal when a team becomes a capitulated vassal:
+	the war between the two that the capitulation has just ended, if there
+	is one, gets its loser. Vassals also change hands without a war (a
+	merge, a scenario file): nothing is written then. */
+void CvGame::recordCapitulation(int iVassalTeam, int iMasterTeam)
+{
+	if (!isRecordingHistory())
+		return;
+	SQLWarData kWar;
+	int const iWar = kWar.queryCapitulated(getGameTurn(), iVassalTeam, iMasterTeam);
+	if (iWar < 0)
+		return;
+	if (!kWar.setLoser(iWar, iVassalTeam))
+	{
+		giveUpHistory("given up: a war's loser could not be recorded");
+		return;
+	}
+	char szEvent[160];
+	sprintf(szEvent, "war %d: lost by team %d", iWar, iVassalTeam);
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // XANA: 12-18-2026 Database status on screen (Claude)

@@ -59,6 +59,8 @@ enum SQLCommandTypes
 		From simulation code: CvGame::recordWar. */
 	SQLCOMMAND_WAR_ADD,
 	SQLCOMMAND_WAR_SET_UTILITY,
+	SQLCOMMAND_WAR_END,
+	SQLCOMMAND_WAR_SET_LOSER,
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.

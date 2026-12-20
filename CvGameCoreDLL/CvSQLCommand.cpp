@@ -140,6 +140,44 @@ namespace
 				{ ":iDeclarerUtility", SQLPARAM_INT },
 				{ ":iTargetUtility", SQLPARAM_INT }
 			}
+		},
+		// SQLCOMMAND_WAR_END
+		/*	Closes a war that is still running; one that has its end keeps
+			it. The loser is given as a team and stored as that team's
+			participant in this row; a team that is neither side (-1: no
+			loser) gives NULL. */
+		{
+			"WarEnd",
+			"UPDATE War SET iEndTurn = :iTurn, szEndKey = :szEndKey, "
+			"iLoserParticipantID = CASE :iLoserTeamID "
+			"WHEN iDeclarerTeamID THEN iDeclarerParticipantID "
+			"WHEN iTargetTeamID THEN iTargetParticipantID END "
+			"WHERE iWarID = :iWarID AND iEndTurn IS NULL;",
+			false,
+			4,
+			{
+				{ ":iWarID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szEndKey", SQLPARAM_TEXT },
+				{ ":iLoserTeamID", SQLPARAM_INT }
+			}
+		},
+		// SQLCOMMAND_WAR_SET_LOSER
+		/*	Names the loser of a war that has ended without one (a
+			capitulation: who capitulated is known only after the peace). */
+		{
+			"WarSetLoser",
+			"UPDATE War SET iLoserParticipantID = CASE :iLoserTeamID "
+			"WHEN iDeclarerTeamID THEN iDeclarerParticipantID "
+			"WHEN iTargetTeamID THEN iTargetParticipantID END "
+			"WHERE iWarID = :iWarID AND iEndTurn IS NOT NULL "
+			"AND iLoserParticipantID IS NULL;",
+			false,
+			2,
+			{
+				{ ":iWarID", SQLPARAM_INT },
+				{ ":iLoserTeamID", SQLPARAM_INT }
+			}
 		}
 		// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS

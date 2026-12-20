@@ -528,6 +528,10 @@ public:
 			int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
 			PlayerTypes eSponsor, WarPlanTypes eWarPlan,
 			int iDeclarerUtility, int iTargetUtility);
+	void recordWarEnd(int iTeamA, int iTeamB, bool bCapitulation);
+	void recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged);
+	void recordCapitulation(int iVassalTeam, int iMasterTeam);
+	void endWar(int iTeamA, int iTeamB, const char* szEndKey, int iLoserTeam);
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)

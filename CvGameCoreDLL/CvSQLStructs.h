@@ -85,6 +85,18 @@ struct SQLWarData
 	/*	What war iWarID was worth to each side when it began; MIN_INT
 		for a side without a value (stored as NULL). */
 	bool setUtility(int iWarID, int iDeclarerUtility, int iTargetUtility);
+	/*	The war between the two teams that is still running, whichever of
+		them declared it (the newest, should there be several); -1 if the
+		database knows none: a war of the barbarians, of the game's setup,
+		or from before this table. */
+	int queryOpen(int iTeamA, int iTeamB);
+	/*	Closes war iWarID on iTurn. iLoserTeam: the team that lost, or -1
+		if nobody is named. */
+	bool end(int iWarID, int iTurn, const char* szEndKey, int iLoserTeam);
+	/*	The war between the two teams that ended on iTurn by capitulation
+		and has no loser yet; -1 if there is none. */
+	int queryCapitulated(int iTurn, int iTeamA, int iTeamB);
+	bool setLoser(int iWarID, int iLoserTeam);
 	// The war that was recorded last; -1 if there is none
 	int queryNewest();
 };

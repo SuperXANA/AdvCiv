@@ -196,7 +196,7 @@ static void records()
    assert(sqlite3_bind_parameter_count(s)==info->iNumParams);
    for(int j=0;j<info->iNumParams;j++) assert(sqlite3_bind_parameter_index(s,info->aParams[j].szName)>0);
    sqlite3_finalize(s);assert(!info->bNetwork); }
- assert(NUM_SQLCOMMAND_TYPES==5);
+ assert(NUM_SQLCOMMAND_TYPES==7);
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -740,6 +740,76 @@ static void wars()
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"the wars of the game: passed\n";
 }
+// How wars end: by agreement (CvTeam::makePeace), with the team that has no
+// living member any more (changeAliveCount), and who capitulated (setVassal).
+static const char* const OPEN_TWICE="SELECT count(*) FROM (SELECT 1 FROM War WHERE iEndTurn IS NULL "
+  "GROUP BY min(iDeclarerTeamID, iTargetTeamID), max(iDeclarerTeamID, iTargetTeamID) HAVING count(*) > 1);";
+static void warEnds()
+{
+ gameType(GAME_SP_NEW);historyGame();
+ // No war: nothing ends, nothing is written.
+ { Untouched nothing;g_game.recordWarEnd(0,1,false);g_game.recordWarEnd(0,1,true);g_game.recordWarEndOfTeam(0,1,false);g_game.recordWarEndOfTeam(1,0,true);
+   g_game.recordCapitulation(0,1);assert(nothing.still()); }
+ // Peace, told by either side: one command, the row closed, a line for the log only.
+ declare(0,1);g_game.m_iTurn=20;
+ { int const before=DB.getNumCommandsExecuted();g_game.recordWarEnd(1,0,false);assert(DB.getNumCommandsExecuted()==before+1); }
+ assert(war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:20:PEACE:-");assert(logged("war 0 ended: turn 20, PEACE: thread 1 (database opened by 1)"));assert(silent());
+ // It has ended: a second end, of whatever kind, finds no war.
+ { Untouched over;g_game.recordWarEnd(0,1,false);g_game.recordWarEndOfTeam(1,0,false);g_game.recordCapitulation(1,0);assert(over.still()); }
+ // The same two teams again, the other one declaring. This war ends by
+ // capitulation; the first war keeps its end.
+ g_game.m_iTurn=30;declare(1,0);assert(SQLWarData().queryOpen(0,1)==1&&SQLWarData().queryOpen(1,0)==1);
+ g_game.m_iTurn=44;g_game.recordWarEnd(0,1,true);
+ assert(war(1)=="1:30:1>0:1>0:DIRECT:TOTAL:-:-|-:44:CAPITULATION:-"&&war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:20:PEACE:-");
+ assert(logged("war 1 ended: turn 44, CAPITULATION: thread 1"));
+ // Who capitulated is told a moment later: not on another turn, not for
+ // another pair, not twice, and never for a war that ended in peace.
+ { Untouched wrong;g_game.m_iTurn=45;g_game.recordCapitulation(1,0);g_game.m_iTurn=44;g_game.recordCapitulation(1,3);g_game.recordCapitulation(4,0);assert(wrong.still()); }
+ assert(SQLWarData().queryCapitulated(44,0,1)==1&&SQLWarData().queryCapitulated(44,1,0)==1&&SQLWarData().queryCapitulated(20,0,1)==-1);
+ { int const before=DB.getNumCommandsExecuted();g_game.recordCapitulation(1,0);assert(DB.getNumCommandsExecuted()==before+1); }
+ assert(war(1)=="1:30:1>0:1>0:DIRECT:TOTAL:-:-|-:44:CAPITULATION:1");assert(logged("war 1: lost by team 1: thread 1"));assert(silent());
+ { Untouched told;g_game.recordCapitulation(1,0);g_game.recordCapitulation(0,1);assert(told.still()); }
+ // A team without a living member: its wars end, and it has lost them...
+ g_game.m_iTurn=50;declare(3,4);declare(0,4);g_game.m_iTurn=60;
+ g_game.recordWarEndOfTeam(4,3,false);g_game.recordWarEndOfTeam(4,0,false);
+ assert(war(2)=="2:50:2>3:3>4:DIRECT:TOTAL:-:-|-:60:ELIMINATION:3"&&war(3)=="3:50:0>3:0>4:DIRECT:TOTAL:-:-|-:60:ELIMINATION:3");
+ assert(logged("war 3 ended: turn 60, ELIMINATION, lost by team 4: thread 1"));
+ // ...unless its last member lives on in another team (a permanent alliance).
+ declare(3,0);g_game.m_iTurn=70;g_game.recordWarEndOfTeam(3,0,true);
+ assert(war(4)=="4:60:2>0:3>0:DIRECT:TOTAL:-:-|-:70:MERGED:-");assert(logged("war 4 ended: turn 70, MERGED: thread 1"));
+ // A team number that is used again (a colony in the slot and team of the
+ // eliminated player): its war is its own, and so is its defeat.
+ g_game.m_iTurn=80;g_game.recordParticipant(CvPlayer(4,2,2,true,false,false));assert(SQLParticipantData().query(P(4))==4);
+ declare(4,0);assert(text(OPEN_TWICE)=="0");g_game.m_iTurn=85;g_game.recordWarEndOfTeam(4,0,false);
+ assert(war(5)=="5:80:4>0:4>0:DIRECT:TOTAL:-:-|-:85:ELIMINATION:4"&&war(3)=="3:50:0>3:0>4:DIRECT:TOTAL:-:-|-:60:ELIMINATION:3");
+ // A loser that is neither side of the war is not named, and nothing fails.
+ declare(0,1);g_game.endWar(0,1,"PEACE",9);assert(war(6)=="6:85:0>1:0>1:DIRECT:TOTAL:-:-|-:85:PEACE:-");
+ // Wars that the database does not know (the barbarians', the setup's, those
+ // of a savegame from before this table) end without a command.
+ { Untouched unknown;g_game.recordWarEnd(5,6,false);g_game.recordWarEndOfTeam(6,0,false);g_game.recordWarEnd(0,3,false);assert(unknown.still()); }
+ assert(text("SELECT count(*) FROM War WHERE iEndTurn IS NULL;")=="0"&&text(OPEN_TWICE)=="0");
+ assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // Not while the game is not recording: its setup, another kind of game, no database.
+ { declare(1,3);g_game.m_bFinalInitialized=false;Untouched early;g_game.recordWarEnd(1,3,false);g_game.recordWarEndOfTeam(3,1,false);g_game.recordCapitulation(1,3);
+   assert(early.still());g_game.m_bFinalInitialized=true; }
+ // Saved with a war running, played on to its end, loaded: the war runs again, and ends the same way.
+ { Bytes const then=imageOf(raw());FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);
+   g_game.m_iTurn=99;g_game.recordWarEnd(1,3,true);g_game.recordCapitulation(3,1);Bytes const on=imageOf(raw());unsigned const digest=DB.getCommandDigest();
+   assert(war(7)=="7:85:1>2:1>3:DIRECT:TOTAL:-:-|-:99:CAPITULATION:2");
+   assert(load(save.bytes()));assert(imageOf(raw())==then&&SQLWarData().queryOpen(3,1)==7);
+   g_game.recordWarEnd(1,3,true);g_game.recordCapitulation(3,1);assert(imageOf(raw())==on&&DB.getCommandDigest()==digest); }
+ // An end that cannot be written although the war is there: the game gives up its database.
+ { historyGame();declare(0,1);assert(DB.exec("CREATE TRIGGER NoEnd BEFORE UPDATE ON War BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;g_game.recordWarEnd(0,1,false);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a war's end could not be recorded: thread 1"));
+   assert(has(shown(true),"SQLite: given up: a war's end could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+   { Untouched gone;g_game.recordWarEnd(0,1,false);g_game.recordWarEndOfTeam(0,1,false);g_game.recordCapitulation(0,1);assert(gone.still()); } }
+ { historyGame();declare(0,1);g_game.recordWarEnd(0,1,true);assert(DB.exec("CREATE TRIGGER NoLoser BEFORE UPDATE ON War BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;g_game.recordCapitulation(1,0);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid());assert(logged("given up: a war's loser could not be recorded: thread 1"));(void)shown(true); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the ends of wars: passed\n";
+}
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // Damaged copies of a good image, each with a matching hash. Either the
@@ -880,7 +950,7 @@ int main(int argc,char** argv)
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
- records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();fuzz(count);olderVersions();writeThisVersion();
+ records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();fuzz(count);olderVersions();writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -1040,6 +1110,17 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  a=body.index('AI_copyBonusValueMemo(aaiMemo[i]);');b=body.index('eval.evaluate(');c=body.index('AI_restoreBonusValueMemo(aaiMemo[i]);')
  assert a<b<c and 'return' not in body[a:c] and body.count('return iUtility;')==1
  assert body.index('kAgent.isHuman()')<body.index('kAgent.uwai()')<a and 'canSchemeAgainst(eTarget, true, false)' in body
+ # The ends of wars: every place that clears the at-war flags tells the game
+ # first or directly after, and setVassal tells who capitulated.
+ assert ('\tsetAtWar(eTarget, false);\n\tkTarget.setAtWar(getID(), false);\n\t// XANA: 12-20-2026 War history in the game\'s database (Claude)\n'
+  '\tGC.getGame().recordWarEnd(getID(), eTarget, bCapitulate);\n' in team_cpp)
+ assert ('\t\t\tif (isAtWar(kLoopTeam.getID()))\n\t\t\t{\n\t\t\t\tGC.getGame().recordWarEndOfTeam(getID(), kLoopTeam.getID(),\n\t\t\t\t\t\tbLastMemberLives);\n\t\t\t}\n' in team_cpp
+  and team_cpp.index('recordWarEndOfTeam(')<team_cpp.index('\t\t\tkLoopTeam.setAtWar(getID(), false);\n\t\t\tsetAtWar(kLoopTeam.getID(), false);'))
+ assert ('\t\tbool bLastMemberLives = false;\n\t\tfor (int i = 0; i < MAX_PLAYERS; i++)\n\t\t{\n\t\t\tCvPlayer const& kPlayer = GET_PLAYER((PlayerTypes)i);\n'
+  '\t\t\tif (kPlayer.getTeam() == getID() && kPlayer.isAlive())\n\t\t\t\tbLastMemberLives = true;\n\t\t}\n' in team_cpp)
+ assert team_cpp.count('setAtWar(')-team_cpp.count('void CvTeam::setAtWar(')==6,'a new place that changes the at-war flags: tell the game\'s record'
+ assert ('\tif (isVassal(eMaster) == bNewValue)\n\t\treturn; // <advc>\n\t// XANA: 12-20-2026 War history in the game\'s database (Claude)\n' in team_cpp and
+  '\tif (bNewValue && bCapitulated)\n\t\tGC.getGame().recordCapitulation(getID(), eMaster);\n' in team_cpp)
  assert team_cpp.count('recordWar(')==1 and team_cpp.index('recordWar(')<team_cpp.index('\tGC.getMap().verifyUnitValidPlot();\n\n\tfor (MemberIter it(getID()); it.hasNext(); ++it)\n\t\tit->verifyUnitStacksValid();')
  for plan in re.findall(r'^\t(WARPLAN_\w+),$',(DLL/'CvEnums.h').read_text().split('ENUM_START(WarPlan, WARPLAN)',1)[1].split('ENUM_END',1)[0],re.M):
   assert 'case %s: return "%s";'%(plan,plan[len('WARPLAN_'):]) in game_cpp[start:end],plan
