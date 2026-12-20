@@ -14,7 +14,7 @@ Single-player games have a database since December 16, 2026
 ([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
-`SQL_SCHEMA_VERSION` 1. Network, hotseat and PBEM games have none. No file
+`SQL_SCHEMA_VERSION` 2. Network, hotseat and PBEM games have none. No file
 is opened and no `.sql` file is read. It compiles with MSVC 7.1
 ([Buildkite #40](docs/SQLiteGameDatabase.md#msvc-71-buildkite-40)) and ran
 in a game on December 18, 2026: new game, saves and a load
@@ -24,7 +24,17 @@ problems also go to the screen in single-player games
 ([status](docs/SQLiteGameDatabase.md#status-on-screen-for-the-debugger-in-sqlitelog)).
 That status code compiles with MSVC 7.1
 ([Buildkite #43](docs/SQLiteGameDatabase.md#msvc-71-buildkite-43)) and has
-not been seen in a game yet.
+been seen in a game
+([second run](docs/SQLiteGameDatabase.md#second-run-in-the-game-reported-december-20-2026)).
+
+Since December 20, 2026 (Round 2, stage 1) the database records the wars
+between major civs, what each war was worth to either side according to
+UWAI when it was declared, how each war ended, and how the game ended
+([tables, hooks and gaps](docs/SQLiteGameDatabase.md#round-2-stage-1-the-wars-of-a-game-and-its-ending)).
+That code is tested on the host only: the hooks in `CvTeam.cpp`,
+`UWAI::warUtilityNow` and `CvGame::setGameState` are compiled by no host
+test, have not been compiled with MSVC 7.1 and have not run in a game. The
+cross-save file is stage 2 and not written yet.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until

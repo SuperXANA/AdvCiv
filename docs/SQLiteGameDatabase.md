@@ -11,9 +11,15 @@ that ran an older DLL by mistake
 written since then, which says on screen which DLL is speaking and what its
 database is doing
 ([status](#status-on-screen-for-the-debugger-in-sqlitelog)), has been tested
-on the host and compiled with MSVC 7.1
-([Buildkite #43](#msvc-71-buildkite-43)); it has not been seen in a game
-yet.
+on the host, compiled with MSVC 7.1
+([Buildkite #43](#msvc-71-buildkite-43)) and seen in a game
+([second run](#second-run-in-the-game-reported-december-20-2026)).
+
+**Round 2, stage 1** (December 20, 2026) gives the database its first
+content beyond the game and its participants: the
+[wars of the game and how the game ended](#round-2-stage-1-the-wars-of-a-game-and-its-ending).
+It has been tested on the host. It has not been compiled with MSVC 7.1 and
+has not run in a game yet.
 [What to check in the game](#what-to-check-in-the-game) lists what is still
 to be seen there.
 
@@ -31,32 +37,37 @@ to E12 and the rules for a save hook) and
   none.
 - **The schema is compiled into the DLL**
   ([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h)); no
-  `.sql` file is read. Two tables so far: the game, and who takes part in it,
-  colonies with their parent and generation. The schema is a list of
-  versioned steps, so that a later DLL can load an older save and upgrade
-  it.
+  `.sql` file is read. Four tables so far: the game, who takes part in it
+  (colonies with their parent and generation), the wars between them with
+  what each war was worth to either side according to UWAI, and how the game
+  ended. The schema is a list of versioned steps, so that a later DLL can
+  load an older save and upgrade it; it is at version 2.
 - **A bad or missing image never fails a load.** The game continues without
   a database.
 - **The cross-save file is designed here and not built yet.** Nothing is
-  written outside the savegame in Round 1.
+  written outside the savegame so far. It is stage 2 of Round 2.
 - **The savegame format is now `uiFlag` 29**, on top of the flag-28 base of
   AdvCiv 1.14. A branch that is still at flag 27 needs the flag-28 change
   before this one.
 
 ## The design
 
-One manager (`DB`), one connection, two databases with different jobs:
+One manager (`DB`), one connection for the game, two databases with
+different jobs:
 
-| | Per-game database | Cross-save archive (Round 2) |
+| | Per-game database | Cross-save archive (Round 2, stage 2) |
 |---|---|---|
-| Where | In memory (`main`); its image is in the savegame | One file, `My Games\<mod>\CvGameDatabase.sqlite` |
+| Where | In memory (`main`); its image is in the savegame | One file, `My Games\<mod>\CvGameArchive.sqlite` |
 | Who reads it | Game rules and AI, at any time | Screens at any time; the game only at the two moments below |
 | When written | During play, by `CvSQLCommand` opcodes | Once per game, at its first ending |
 | Same on all machines | Yes, by construction | No, and it does not need to be |
 
-The archive touches a game exactly twice, attached to the connection as
-schema `archive` and detached again (E10 measured that this leaves the
-per-game image untouched):
+The archive touches a game exactly twice. (The first plan attached the
+file to the game's connection as schema `archive`. The plan for stage 2
+gives the work to a second connection that lives for the length of the copy:
+it opens the file and receives a copy of the game's image, so that nothing
+that goes wrong with a file can leave the game's own connection inside a
+transaction. See [Later rounds](#later-rounds).)
 
 1. **Game start, seed.** Rows about this game's leaders are copied from the
    archive into the per-game database. From then on the AI reads only the
@@ -103,8 +114,9 @@ written for a file that outlives reloads.
 
 ### Tables
 
-[`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h),
-`SQL_SCHEMA_VERSION` 1. Both tables are `STRICT`.
+[`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h). These
+are the two tables of schema version 1; version 2 adds
+[two more](#tables-of-version-2). All tables are `STRICT`.
 
 | Table | Rows | Columns |
 |---|---|---|
@@ -144,8 +156,8 @@ Rules that follow, written into the header:
 
 - **A shipped step is never edited**, not even a blank. A savegame holds its
   exact text, and the schema comparison would refuse every older save.
-  `tests/test_sqlite_savegame.py` holds a hash of the steps of version 1 and
-  fails if they change.
+  `tests/test_sqlite_savegame.py` holds a hash of the steps of each shipped
+  version (1 and 2) and fails if they change.
 - **A change is a new step with a new version**: `CREATE TABLE`,
   `CREATE INDEX`, or `ALTER TABLE ... ADD COLUMN` with a `DEFAULT` or
   allowing `NULL`, because rows of older games have no value for it. For
@@ -154,10 +166,13 @@ Rules that follow, written into the header:
 - The root pages of the tables are not compared: an upgraded image can have
   its new table elsewhere than a new database has it.
 
-The test builds a second binary with an invented version 2 (a column and a
-table) and checks both directions: a version-1 save loads into it, is
-upgraded and can be played on, and the version-1 binary refuses the
-version-2 save and reads the rest of the savegame correctly.
+The test builds a second binary with an invented next version (a column and
+a table) and checks both directions: a save of the DLL's version loads into
+it, is upgraded and can be played on, and the DLL's own binary refuses that
+binary's save and reads the rest of the savegame correctly. Since version 2
+it also builds an image from the steps of each earlier version, with a game
+and its participants in it, and checks that the DLL loads it, upgrades it,
+keeps its rows, counter and digest, and plays on.
 
 ### When things happen
 
@@ -258,6 +273,10 @@ A log line:
 saved: thread 3060 (database opened by 3060), game type 0, image 6144 bytes, hash bf569506, commands 19, digest cc24461b, rows Game|Participant 1|18, SQLite error 0
 ```
 
+(A line of the first run. Since December 20, 2026 the row counts include
+the wars, `rows Game|Participant|War 1|18|0`, and the image of a new game
+is larger: it has two more tables.)
+
 `image ... bytes, hash ...` is the image that a save wrote, or that a load
 read or refused. `new database`, `game registered` and `savegame read` give
 the game's image as it is at that moment (`CvDatabaseManager::logState`), so
@@ -345,6 +364,231 @@ How and when the messages appear:
   that name another DLL. The lines that count are the ones that appear after
   the game has started or loaded.
 
+## Round 2, stage 1: the wars of a game and its ending
+
+XANA: 2026-12-20 (Claude). Schema version 2. Everything here is inside the
+savegame's database; no file is written yet.
+
+### Tables of version 2
+
+| Table | Rows | Columns |
+|---|---|---|
+| `War` | One for each time a team becomes at war with another, both major civs | `iWarID` (0, 1, 2, ... in the order of the declarations), `iStartTurn`, `iDeclarerParticipantID`, `iTargetParticipantID` (the leaders of the two teams when the war began), `iDeclarerTeamID`, `iTargetTeamID`, `szCauseKey`, `szWarPlanKey`, `iSponsorParticipantID`, `iDeclarerUtility`, `iTargetUtility`, `iEndTurn`, `szEndKey`, `iLoserParticipantID` |
+| `GameEnd` | At most one | `iEndTurn`, `szEndKey`, `szVictoryKey`, `iWinnerParticipantID`, `bExtended`, `iSessions` |
+
+| `szCauseKey` | The war |
+|---|---|
+| `DIRECT` | was declared by someone: an AI's units, the human player, a diplomacy answer, Always War, Python |
+| `HIRED` | was paid for; `iSponsorParticipantID` names the sponsor |
+| `EVENT` | came from a random event |
+| `QUEUED` | followed from a war vote, a nuke, a voluntary vassal agreement, a colony's birth or a permanent alliance (K-Mod's "primary" declarations that run from the war queue) |
+| `FOLLOWER` | pulled the team in through a vassal or a defensive pact |
+
+`szWarPlanKey` is the declarer's war plan once the war had begun: `TOTAL`,
+`LIMITED`, `DOGPILE`, `ATTACKED`, `ATTACKED_RECENT`, `PREPARING_LIMITED`,
+`PREPARING_TOTAL`, `NONE`, or `UNKNOWN` for a number that is none of them
+(Python can pass any).
+
+| `szEndKey` of a war | Meaning | Loser |
+|---|---|---|
+| (empty) | The war is still running, or was when the game ended | |
+| `PEACE` | The two made peace | None |
+| `CAPITULATION` | The peace was part of a vassal agreement | The new vassal |
+| `ELIMINATION` | One team has no living member any more | That team |
+| `MERGED` | One team's last member joined another team (a permanent alliance) | None |
+
+| `szEndKey` of the game | Meaning |
+|---|---|
+| `VICTORY` | Somebody won; `szVictoryKey` is the XML type key of the victory and `iWinnerParticipantID` the leader of the winning team |
+| `RETIRED` | The human player retired |
+| `DEFEAT` | No human player was left |
+| `TIME` | The turn limit, without a winner |
+| `RISE_FALL` | A Rise & Fall game ended by its own rules |
+| `OTHER` | The state changed through a caller that the DLL does not know |
+
+`bExtended` is 1 if the game went straight on into extended play, as it does
+when it ends during AI Auto Play or under Autorun. `iSessions` is the number
+of times the game had been loaded, plus one.
+
+Team numbers are slots of one game, like `Participant.iPlayerID`. They serve
+to find the open war of two teams when it ends, and will not go into the
+archive. Keys are stored as text and not checked against a list: a key that
+this DLL does not know must not cost a game its database.
+
+### What a war was worth: the two utilities
+
+UWAI, AdvCiv's war AI, never declares a war itself. It sets war plans, and
+the declaration comes later from unit AI. It keeps no record of the number
+that led to a declaration. `WarUtilityAspect::m_iU` is one aspect's share of
+that number; the whole is what `WarEvaluator::evaluate` returns ("100 is
+very high, 0 is no gain and no pain").
+
+So the DLL asks at the moment of the declaration.
+`UWAI::warUtilityNow(eAgent, eTarget, eSponsor)` runs UWAI's own evaluation
+for a war that starts now: the call that UWAI makes when it weighs the
+immediate switch to a direct war plan
+(`UWAI::Team::considerConcludePreparations`), and, with a sponsor, the one it
+makes before it lets itself be hired. `CvTeam::declareWar` calls it twice,
+directly after its early return and before anything changes:
+
+- `iDeclarerUtility`: the declarer against the target (against its master,
+  if the target is a vassal). For a war that the AI planned itself this is
+  normally 0 or more; a small negative number is not an error. For a hired
+  war it is negative: the payment is not part of the number.
+- `iTargetUtility`: the same question with the roles swapped. What would
+  starting this war have been worth to the target? A negative number means
+  that the target did not want this war.
+
+The evaluation has to run before the two are at war. Afterwards the same
+call answers another question, whether to continue the war
+(`WarEvalParameters`: `m_bConsideringPeace = ...isAtWar(...)`).
+
+**No value is `NULL`, never 0.** A side has no value if it is human (in AI
+Auto Play the human's civ counts as an AI and gets one), if UWAI does not
+decide in this game (the legacy AI option, or UWAI running in the
+background), on the game's first turn, if the side is a vassal, not a major
+civ or has no city, or if UWAI would not let it scheme against the other
+(not met, for one). Neither side gets a value if the war is not declared
+now: a war from the war queue (`QUEUED`, `FOLLOWER`), or one that the Always
+War option forces at first contact.
+
+**The evaluation must not change the game.** It asks players for the value
+of resources, and in a single-player game `CvPlayerAI::AI_baseBonusVal`
+remembers each answer until the player's next turn; later AI decisions read
+those values, and the savegame holds them. `warUtilityNow` copies the two
+arrays of every player before the evaluation and puts them back after it
+(`AI_copyBonusValueMemo`, `AI_restoreBonusValueMemo`). What an evaluation
+can still leave behind was audited when this was planned: the cities'
+population-rank cache, which is a pure function of the cities' sizes, and
+text caches that are not saved. It draws no synchronized random numbers.
+With a diplomacy screen open, UWAI may answer from its own short-lived cache
+of evaluations.
+
+### When things happen (version 2)
+
+| Moment | Code | What happens |
+|---|---|---|
+| A team is about to declare war | `CvTeam::declareWar`, after `if (isAtWar(eTarget)) return;` | For a war declared now, while the game is recording: the two utilities are computed. |
+| The war has begun | `CvTeam::declareWar`, after `AI().AI_postDeclareWar(eTarget, eWarPlan);` → `CvGame::recordWar` | A `War` row, if both teams are major civs and alive. The plan is final there and nothing is queued yet, so a war is written before the wars that follow from it. |
+| Two teams make peace | `CvTeam::makePeace`, after the two `setAtWar(..., false)` lines → `CvGame::recordWarEnd` | The open war of the pair gets its end: `PEACE`, or `CAPITULATION` if the peace is part of a vassal agreement. |
+| A team becomes a capitulated vassal | `CvTeam::setVassal`, after its early return → `CvGame::recordCapitulation` | The war that the capitulation has just ended gets its loser. (Who capitulated is not known in `makePeace`.) |
+| A team has no living member any more | `CvTeam::changeAliveCount`, before it clears each at-war flag → `CvGame::recordWarEndOfTeam` | Each war of that team ends: `ELIMINATION` with the team as the loser, or `MERGED` if its last member lives on in another team. |
+| The game ends for the first time | `CvGame::setGameState`, after `m_eGameState = eNewValue;` → `CvGame::recordEnding` | The `GameEnd` row. |
+
+- **The game is "recording"** (`CvGame::isRecordingHistory`) when it has a
+  database, its setup is through and it has its `Game` row. Not during the
+  setup: barbarians and minor civs declare their wars then, and a scenario's
+  wars are not declarations of this game.
+- **Wars begin in one place and end in two.** `declareWar` holds the only
+  `setAtWar(..., true)` calls; `makePeace` and `changeAliveCount` hold the
+  only `setAtWar(..., false)` calls. The savegame test counts them, so that
+  a new place does not go unnoticed.
+- **Eliminated or merged?** `changeAliveCount` reaches 0 from
+  `CvPlayer::setAlive` (the player's alive flag is cleared already) and from
+  `CvPlayer::setTeam` (the player is alive and still on the old team). A
+  plain loop over the players tells the two apart. `MemberIter` cannot: the
+  cache behind it still lists a player that is dying.
+- **A war is found by its two team numbers** when it ends
+  (`SQLWarData::queryOpen`). A war that the database does not know ends
+  without a command: wars of the barbarians and minor civs, wars of the
+  game's setup, wars of a savegame from before version 2.
+- **Every ending passes `setGameState`**, and the state never returns to
+  `GAMESTATE_ON`: victory (through `setWinner`), no human left, the turn
+  limit, Retire, Rise & Fall. A hook in `setWinner` alone would miss four of
+  these. (An earlier version of this document named `setWinner`.) The
+  first change of state is the ending; what is played afterwards writes
+  nothing to `GameEnd`. Loading a savegame does not pass the setter, so a
+  savegame that is already over is never recorded.
+- **Retiring is known for certain**: `CvGame::retire` sets `m_bRetiring`
+  around its call of `setGameState`. The other kinds follow from what the
+  game knows at that moment, in this order: a victory type is set; retired;
+  the game is over with no human alive (`countHumanPlayersAlive`, which
+  counts the human of a game in AI Auto Play; not in Rise & Fall, which has
+  turns without a human); the turn limit is reached; Rise & Fall.
+
+All of these writes are `CvSQLCommand`s run with `execute()`
+(`SQLCOMMAND_WAR_ADD`, `WAR_SET_UTILITY`, `WAR_END`, `WAR_SET_LOSER`,
+`GAME_END`); none may arrive from the network. The functions in `CvGame`
+take plain values (slots, team numbers, flags), so that the host test can
+run them without a team class.
+
+**If one of these rows cannot be written** although everything it needs is
+there (the database is full, or there is no memory), the game gives up its
+database, as it does for a participant (`CvGame::giveUpHistory`): a history
+with a hole is not carried on, and will not be handed to the archive. The
+ordinary cases write nothing and fail nothing: a side without a participant,
+a war that the database does not know, a second ending.
+
+### In the log
+
+Wars are lines for `sqlite.log` and the debugger only; the ending is news
+for the screen as well.
+
+```text
+war 3: slot 2 on 5, turn 87, DIRECT TOTAL, utility 37|none: thread 3376 (...), rows Game|Participant|War 1|18|4, SQLite error 0
+war 3 ended: turn 120, CAPITULATION: thread 3376 (...)
+war 3: lost by team 5: thread 3376 (...)
+war 4 ended: turn 131, ELIMINATION, lost by team 7: thread 3376 (...)
+game ended: VICTORY, turn 210: thread 3376 (...)
+```
+
+`utility 37|none` is the declarer's and the target's value. The log line
+takes 160 characters of an event's text now (the screen's text keeps 60).
+
+The line `no database in this kind of game ... game type -1`, which appeared
+just before every load in the second run, comes from the EXE: it resets the
+game before it loads another one, with no game type set. It now reads
+`no game is set up: no database` and is not shown on screen.
+
+### Known gaps of stage 1
+
+1. Wars against barbarians and minor civs are not recorded.
+2. Wars that exist when the game is registered (a scenario's wars, Always
+   War contact during the setup) have no row.
+3. A game begun under schema version 1: the wars that were running when it
+   was upgraded have no row.
+4. Teams of several players: the row names the leader of the moment.
+5. A declaration that hits a vassal first: the `DIRECT` row and the two
+   utilities (computed against the master) are on the vassal's row; the
+   master's war follows as `QUEUED` or `FOLLOWER` without a utility.
+6. Always War: its rows carry no utility. A declaration at first contact
+   that is nested in another declaration can be written first, and as
+   `QUEUED`.
+7. A permanent alliance: the absorbed team's wars end as `MERGED` and go on
+   as new `QUEUED` rows of the surviving team, which is then the declarer
+   whoever began the war. Wars that the absorbed team joins at the merge
+   start and end on the same turn. (`QUEUED` otherwise holds real
+   declarations: war votes, nukes, a voluntary vassal joining.)
+8. `assignVassal` called from Python while the two teams are at war: the war
+   ends as `CAPITULATION` without a loser, because `setVassal` runs before
+   the peace there.
+9. Wars between a master and its own vassal carry no utility: UWAI does not
+   let vassals scheme.
+10. A human player who is conquered: the ending is `DEFEAT` without a
+    winner. The conqueror's victory would only be found on the next turn,
+    and the first ending is final.
+11. On screen, the ending's news needs a turn of the human player. A
+    defeated human sees it only in `sqlite.log`.
+12. Whether the EXE itself calls the exported `setGameState` when a game is
+    left is not known. If it did, leaving a game would be recorded as an
+    ending of the kind `OTHER`. One exit to the menu with `sqlite.log` open
+    settles it.
+
+### The console check opens a file
+
+`BuildSQLite/check-file.h`, called by `check35x.c`, which both Windows
+builders run. The game's database lives in memory, and so did everything in
+the console check: no build of this library has ever opened a file. The
+archive of stage 2 will be one. The new section makes a small database file
+beside the executable and runs what the archive will need: a file name
+beyond ASCII, a memory image deserialized into an attached schema, a
+transaction that copies rows from the image into the file, a second
+connection that meets the write lock, the clock, and the file's first bytes
+read through the connection's own handle. It prints one line per step and
+fails nothing: what SQLite's file code does as MSVC 7.1 built it is a
+finding for stage 2. On the host, `tests/test_sqlite_serialize.py` expects
+every line.
+
 ## Rules for code that uses the database
 
 1. **Writes that the game depends on go through a `CvSQLCommand`**, with
@@ -370,14 +614,28 @@ How and when the messages appear:
 
 Each is planned when it is reached.
 
-- **Round 2, archive, single player.** Archive schema and version. Merge at
-  the first ending, hooked in `CvGame::setWinner`, because AI Auto Play goes
-  straight to `GAMESTATE_EXTENDED` and never passes `GAMESTATE_OVER`; also
-  where a game ends without a winner. Seed at game start with every archive
-  row that involves at least one starting leader, so that the founders know
-  a colony's leader. Tables and opcodes for wars and diplomacy between
-  participants. `iSeason` stamped on the game from the archive.
-  `getLocationForFile` loses the `-MP_` suffix.
+- **Round 2, stage 2: the archive file, single player.** Planned and
+  reviewed on December 20, 2026; not written yet.
+  - The file is `My Games\<mod>\CvGameArchive.sqlite`. Not
+    `CvGameDatabase.sqlite`: a DLL of the earlier design opens that name as
+    its game database at every game start, and a file that such a DLL left
+    there would block the archive.
+  - It is written once per game, when the game's ending has been recorded
+    (`CvGame::recordEnding`, see stage 1). A game that is already in the
+    file is not written again, so an ending after reloading an earlier save
+    adds nothing.
+  - A second connection, which lives for the length of the copy, opens the
+    file; a copy of the game's image is attached to it. It looks at the
+    file's first bytes before SQLite reads it as a database, identifies the
+    file by `application_id` and `user_version` inside the write
+    transaction, and leaves alone whatever is not an archive of this
+    version. The game's own connection only hands out the copy.
+  - Tables `Game` (with its ending), `Participant` and `War`, keyed by the
+    game ID. Ordinary tables, not `STRICT`: a database browser with an
+    SQLite older than 3.37 cannot open a file that has a `STRICT` table.
+  - First, the console check's file section (below) becomes a test: no
+    build of this library has opened a file before.
+  - Not in stage 2: reading the archive at game start (the seed), seasons.
 - **Round 3, multiplayer.** First, two machines in a real game:
   `CvNetSQLCommand` delivery, order and size. Then the host makes the game ID
   and sends its seed rows as opcodes (`registerInDatabase` makes the ID on
@@ -396,7 +654,8 @@ Each is planned when it is reached.
 | Deliberate breakages | 34, each in a copy of the code, and each made a test fail at the assertion meant for it: the hash, the encoding and page-count fields of the header, the schema and version comparisons, the upgrade of an older save, the version it starts from and a failed upgrade, `integrity_check`, `foreign_key_check`, consuming a refused image (also when there is no memory for it, and when it is larger than this DLL takes), the size limit after a load, counter and digest, the numbers in the log line, saving inside a transaction, the one-time reload, the page size, the game type (twice), the parent rules, registration order and repetition, giving up the database, the Auto Play human, the start turn, minor civs and barbarians, the generation, a command naming a missing table, and the example code outside its `#ifdef`. Another 72 for the status code of December 18, each failing a test: every kind of event shown as the wrong kind or not at all, each condition of the wait, a save taking the place of news that is waiting, a later save by another thread, news taking the place of a waiting problem, the next game inheriting what was waiting, the two lines, the colour, the thread comparison, the error code and which error wins, the image of a state event, markup in a game ID, the debugger's copy, the build stamp and the assertion flag. Not covered by any assertion, because the host cannot make them fail: a connection that does not open or cannot be configured, an image that cannot be made, a size limit that cannot be set, and a database that gives no image at a save. |
 | MSVC 7.1: [Buildkite #40](#msvc-71-buildkite-40), Release and Debug | Every file of Round 1 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`, without `SQL_EXAMPLE_COMMANDS`. This says nothing about behaviour in the game. The status code of December 18 is not in that build. |
 | MSVC 7.1: [Buildkite #43](#msvc-71-buildkite-43), Release and Debug | The status code of December 18 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. |
-| A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. The status messages of December 18 have not been seen in a game yet. |
+| A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. [Second run](#second-run-in-the-game-reported-december-20-2026), with the Debug DLL of Buildkite #43: the status messages, loads from inside a game, quick save and quick load, Regenerate Map, a savegame from before the database. Round 2, stage 1 has not run in a game. |
+| Round 2, stage 1 on the host (December 20, 2026) | `tests/test_sqlite_savegame.py`: the five new commands prepare against the production schema; `recordWar`, `recordWarEnd`, `recordWarEndOfTeam`, `recordCapitulation` and `recordEnding`, cut out of `CvGame.cpp`, against the stand-ins. Every cause key and war plan key; a sponsor with and without a participant; utilities as numbers, 0, negative and `NULL`; a second war of one pair; a war closed from either side; the loser taken from the row, also after a team number is used again; never two open wars of one pair; 17 combinations of facts and the kind of ending each gives; a second ending, an ending after loading a finished game, wars of extended play. What must write nothing leaves the image, the command counter and the log as they were (no database, the setup, before registration, a side without a participant, a war that the database does not know). A command that fails although everything is in place (a trigger stands in for a full database) makes the game give up its database, with SQLite's code in the log and on screen, for each of the five. Save, play on, load and repeat gives the same image and digest. An image built from the version-1 steps loads, is upgraded and plays on. Text assertions hold the places that no host test compiles: the calls in `CvTeam::declareWar`, `makePeace`, `changeAliveCount` and `setVassal`, in `CvGame::setGameState` and `retire`, and the copy and restore around the evaluation in `UWAI::warUtilityNow`. `tests/test_sqlite_serialize.py` expects every line of the console check's file section. **Not tested on the host: anything in `CvTeam.cpp`, `UWAI.cpp`, `CvPlayerAI.cpp` or `setGameState` as running code.** Buildkite is their first compiler and the game their first run. |
 
 ### MSVC 7.1: Buildkite #40
 
@@ -521,6 +780,28 @@ did not give the image yet, and no line had the SQLite error.)
 | The savegame has 105 KB after a couple of turns on a huge map | The image, 6144 bytes, does not weigh on the savegame. |
 | No change in speed that the player noticed | |
 
+### Second run in the game (reported December 20, 2026)
+
+XANA ran the Debug DLL of Buildkite #43 under cdb in several single-player
+games. The debugger's `ModLoad` line gave an image of `0x1965000` bytes,
+which is that build's Debug DLL.
+
+| Seen | What it shows |
+|---|---|
+| On screen and in the Event Log after a new game: `SQLite: game registered. Database on: schema 1, game 413ae3e4d3406777, 18 participants, 19 commands.` and `SQLite 3.55.0, DLL of Dec 18 2026 04:26:54, assertions on. Image 6144 bytes, hash d94a3b7a. One thread (3376).` | The status messages are drawn, wrap over two lines and name the build: the stamp is that of the Debug DLL of #43. |
+| `SQLite: saved. ...` in the Event Log one turn later (3960 BC), once | The first save after news is told, later ones are not. |
+| The debugger's output has every line, with `sqlite.log: ` in front | The debugger's copy works without any setting. |
+| `new database` with hash `8ee3d53a` in two processes (threads 1120 and 3376) | An empty database is the same bytes in every process on that machine. |
+| Load from the main menu, load from inside a running game (back to turn 5), quick save and quick load | `loaded` and `savegame read` have the image size, hash, command count and digest of the save; everything on the game's thread. |
+| Regenerate Map | `new database`, then `game registered` with another game ID and hash: the old game's records are gone, as intended. |
+| A savegame from before the database | `loaded a savegame from before the database`, then `saved without a database`. |
+| One line `no database in this kind of game ... game type -1` just before a quick load | The EXE resets the old game before it loads, with no game type set. Harmless; the line has been reworded (see [In the log](#in-the-log)). |
+
+No assertion fired and no line named a second thread. Not seen yet: a
+colony, a network or hotseat game, AI Auto Play, a single-player save loaded
+through Hot Seat. What the tables hold could not be looked at: the image
+is inside the savegame, and no file is written yet.
+
 ### What to check in the game
 
 **First: which DLL is running?** Any one of these settles it.
@@ -539,25 +820,24 @@ among them (see [Status](#status-on-screen-for-the-debugger-in-sqlitelog)).
 
 1. **New single-player game.** Seen: a `new database` line, then
    `game registered` with `rows Game|Participant 1|N` for N players.
-2. **Save, then load that save.** Seen, for a load from the main menu: the
+2. **Save, then load that save.** Seen, for a load from the main menu, a
+   load from inside a running game, and a quick save and quick load: the
    `loaded` line has the same image size and hash as the `saved` line, and
-   the same row counts. Still to see: a load from inside a running game, and
-   a quick save and quick load.
+   the same row counts.
 3. **The thread.** Seen so far: one thread for everything. Every line names
    the thread that runs the call and the thread that opened the database. If
    `saved` lines name another thread, an assertion also fires once in a
    debug build. SQLite is built with `SQLITE_THREADSAFE=0`; whether that is
    safe then depends on whether the game keeps running while the EXE writes
    a save.
-4. **The messages on screen**, with `NoEventMessages = 0`: two lines after
-   a new game has begun (possibly under the Dawn of Man screen; they are in
-   the Event Log too), two after a load, and two at the next save after
-   those have been shown. AdvCiv's own "Saving Game..." line at a save by
-   hand shows that event messages are drawn at all.
+4. **The messages on screen**, with `NoEventMessages = 0`. Seen: two lines
+   after a new game has begun (they are in the Event Log too), two after a
+   load, and two at the next save after those have been shown.
 5. **A colony.** After `splitEmpire`, the next `saved` line has one more
    participant.
-6. **Regenerate Map** on turn 0: `new database` and `game registered` again.
-7. **A savegame from before this change:** it loads, with a
+6. **Regenerate Map** on turn 0. Seen: `new database` and `game registered`
+   again, under a new game ID.
+7. **A savegame from before this change.** Seen: it loads, with a
    `new database` line, then `loaded a savegame from before the database`,
    and the next `saved` line says `saved without a database`.
 8. **A network or hotseat game:** `no database in this kind of game`,
@@ -566,5 +846,37 @@ among them (see [Status](#status-on-screen-for-the-debugger-in-sqlitelog)).
 9. **A single-player save loaded through Hot Seat or Direct IP:** `loaded`,
    then `saved without a database` with another game type.
 10. **AI Auto Play from turn 0** (an AI Survivor game): the human's row still
-   has `bHumanAtJoin` 1. This needs a look at the image with a database browser
-   after cutting it out of a save; Round 2's export will make that easier.
+   has `bHumanAtJoin` 1. This needs a look at the tables, which the archive
+   file of stage 2 will allow.
+
+**Round 2, stage 1** (nothing of it has been seen yet). The lines are in
+`sqlite.log` and the debugger; only the ending is on screen.
+
+11. **A savegame of schema version 1** (any save made with the DLL of #40
+    or #43): `loaded and upgraded from version 1`, and the screen says
+    `schema 2`. The image is larger than the 6144 bytes it had: it has
+    two more tables.
+12. **Declare a war as the human player:**
+    `war N: slot A on B, turn T, DIRECT TOTAL, utility none|X`. The human
+    side has no value; the AI target's X is usually negative. The `rows`
+    field counts the war.
+13. **Wait for an AI to declare a war** (or use AI Auto Play): the declarer
+    has a number, not `none`, normally 0 or more. Vassals and defensive
+    pacts add `FOLLOWER` lines without values right after it.
+14. **Peace:** `war N ended: turn T, PEACE`.
+15. **A capitulation:** `war N ended: turn T, CAPITULATION`, then
+    `war N: lost by team V`.
+16. **An elimination:** one `war N ended: ..., ELIMINATION, lost by team V`
+    for each war that the dead team was in. It must not say `MERGED`.
+17. **Save and load with wars recorded:** the `loaded` line has the War
+    count of the save.
+18. **Retire:** `game ended: RETIRED, turn T`.
+19. **Leave a game through the menu without ending it:** no `game ended`
+    line may appear (see gap 12). If one does, it says `OTHER`.
+20. **A victory during AI Auto Play:** `game ended: VICTORY, turn T`, and
+    play goes on; wars after that are still recorded.
+21. **No assertion** from the new code in a Debug DLL, in particular none
+    from UWAI when a war is declared.
+22. **The console check's file lines** in the Buildkite log of both
+    builders (search for `file `): compare with the expected values that
+    each line names.
