@@ -666,7 +666,8 @@ static void wars()
  gameType(GAME_SP_NEW);
  // Without a database, and in the setup of a game (before its row exists): nothing.
  { assert(DB.uninit());Untouched none;assert(!g_game.isRecordingHistory());declare(0,1);assert(none.still()); }
- { newGame();Untouched setup;assert(!g_game.isRecordingHistory());declare(0,1);assert(setup.still()); }
+ { newGame();Untouched setup;assert(!g_game.isRecordingHistory());declare(0,1);assert(setup.still());
+   assert(!SQLWarData().add(5,P(0),P(1),0,1,"DIRECT","TOTAL",NO_PLAYER)&&setup.still()&&SQLWarData().queryNewest()==-1); }
  historyGame();assert(g_game.isRecordingHistory());
  // (The flag is false only before the game is registered; asked all the same.)
  { g_game.m_bFinalInitialized=false;Untouched early;assert(!g_game.isRecordingHistory());declare(0,1);assert(early.still());g_game.m_bFinalInitialized=true; }
@@ -697,7 +698,7 @@ static void wars()
  // barbarians, nobody), one side twice, one team twice, no team.
  { Untouched skipped;
    declare(2,1);declare(1,2);declare(5,1);declare(1,6);declare(-1,1);declare(1,-1);declare(1,1);
-   g_game.recordWar(P(0),P(1),3,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);
+   g_game.recordWar(P(0),P(1),3,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);g_game.recordWar(P(1),P(1),1,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);
    g_game.recordWar(P(0),P(1),-1,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);g_game.recordWar(P(0),P(1),0,-1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);
    assert(skipped.still()); }
  // A slot that is used again stands for its new holder (a colony in slot 2,
@@ -760,6 +761,8 @@ static void warEnds()
  assert(war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:20:PEACE:-");assert(logged("war 0 ended: turn 20, PEACE: thread 1 (database opened by 1)"));assert(silent());
  // It has ended: a second end, of whatever kind, finds no war.
  { Untouched over;g_game.recordWarEnd(0,1,false);g_game.recordWarEndOfTeam(1,0,false);g_game.recordCapitulation(1,0);assert(over.still()); }
+ // The command itself keeps a war that has ended as it is.
+ { std::string const row=war(0);assert(SQLWarData().end(0,99,"ELIMINATION",0));assert(war(0)==row); }
  // The same two teams again, the other one declaring. This war ends by
  // capitulation; the first war keeps its end.
  g_game.m_iTurn=30;declare(1,0);assert(SQLWarData().queryOpen(0,1)==1&&SQLWarData().queryOpen(1,0)==1);
@@ -773,8 +776,11 @@ static void warEnds()
  { int const before=DB.getNumCommandsExecuted();g_game.recordCapitulation(1,0);assert(DB.getNumCommandsExecuted()==before+1); }
  assert(war(1)=="1:30:1>0:1>0:DIRECT:TOTAL:-:-|-:44:CAPITULATION:1");assert(logged("war 1: lost by team 1: thread 1"));assert(silent());
  { Untouched told;g_game.recordCapitulation(1,0);g_game.recordCapitulation(0,1);assert(told.still()); }
+ // The command itself keeps a loser that is named, and names none for a war that is running.
+ { std::string const row=war(1);assert(SQLWarData().setLoser(1,0));assert(war(1)==row); }
  // A team without a living member: its wars end, and it has lost them...
  g_game.m_iTurn=50;declare(3,4);declare(0,4);g_game.m_iTurn=60;
+ assert(SQLWarData().setLoser(2,3));assert(war(2)=="2:50:2>3:3>4:DIRECT:TOTAL:-:-|-:-:-:-");
  g_game.recordWarEndOfTeam(4,3,false);g_game.recordWarEndOfTeam(4,0,false);
  assert(war(2)=="2:50:2>3:3>4:DIRECT:TOTAL:-:-|-:60:ELIMINATION:3"&&war(3)=="3:50:0>3:0>4:DIRECT:TOTAL:-:-|-:60:ELIMINATION:3");
  assert(logged("war 3 ended: turn 60, ELIMINATION, lost by team 4: thread 1"));
@@ -865,6 +871,9 @@ static void endings()
    // A savegame of the finished game carries the ending: loaded, the game has ended already.
    FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(SQLGameData().isEnded());
    { Untouched loaded;end(cases[4]);assert(loaded.still()); } }
+ // The winner's slot has had two holders: the one who holds it now has won.
+ { historyGame();g_game.m_iTurn=90;g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));assert(SQLParticipantData().query(P(1))==4);
+   g_game.m_iTurn=210;const Facts won={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };end(won);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:4:0:1"); }
  // A war that is running when the game ends stays without an end.
  { historyGame();declare(0,1);g_game.m_iTurn=210;end(cases[6]);assert(war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-"); }
  // Not while the game is not recording: no database, its setup, before it has its row.
