@@ -171,6 +171,37 @@ int SQLParticipantData::queryParent(int iParticipantID)
 }
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
+// XANA: 12-20-2026 War history in the game's database (Claude)
+bool SQLWarData::add(int iTurn, PlayerTypes eDeclarer, PlayerTypes eTarget,
+	int iDeclarerTeam, int iTargetTeam, const char* szCauseKey,
+	const char* szWarPlanKey, PlayerTypes eSponsor)
+{
+	if (!SQLGameData().isRegistered())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_WAR_ADD);
+	// Same order as the parameters in the command table
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addInt(eDeclarer); // :iDeclarerPlayerID
+	kCommand.addInt(eTarget); // :iTargetPlayerID
+	kCommand.addInt(iDeclarerTeam); // :iDeclarerTeamID
+	kCommand.addInt(iTargetTeam); // :iTargetTeamID
+	kCommand.addText(szCauseKey); // :szCauseKey
+	kCommand.addText(szWarPlanKey); // :szWarPlanKey
+	kCommand.addInt(eSponsor); // :iSponsorPlayerID
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+int SQLWarData::queryNewest()
+{
+	SQLiteStatement kStatement("WarNewest",
+			"SELECT ifnull(max(iWarID), -1) FROM War;");
+	if (kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+// XANA: 12-20-2026 War history in the game's database (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	UI side of the example. Builds the command from the player's input and

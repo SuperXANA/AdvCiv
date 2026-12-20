@@ -5322,6 +5322,94 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 	DB.uninit();
 }
 
+// XANA: 12-20-2026 War history in the game's database (Claude)
+/*	Whether the game writes its history (wars, its ending) into its
+	database at present: it has one, the setup is through, and the game has
+	its row. Not during the setup: barbarians and minor civs declare their
+	wars then, and a scenario's wars are not declarations of this game. */
+bool CvGame::isRecordingHistory() const
+{
+	return (DB.isValid() && isFinalInitialized() && SQLGameData().isRegistered());
+}
+
+/*	A command that writes the game's history has failed although everything
+	that it needs was there (the database is full, or there is no memory).
+	The game gives up its database, as it does for a participant: a history
+	with a hole is not carried on, and is not handed to the cross-save file
+	later. */
+void CvGame::giveUpHistory(const char* szEvent)
+{
+	FErrorMsg("The game's history could not be written; the game gives up its database");
+	DB.noteError(DB.lastError()); // SQLite's code for the failed command
+	DB.logEvent(szEvent, 0, 0, CvDatabaseManager::STATUS_PROBLEM);
+	DB.uninit();
+}
+
+namespace
+{
+	// War plans have no XML type keys; these stand in for them in table War
+	const char* warPlanKey(WarPlanTypes eWarPlan)
+	{
+		switch (eWarPlan)
+		{
+		case NO_WARPLAN: return "NONE";
+		case WARPLAN_ATTACKED_RECENT: return "ATTACKED_RECENT";
+		case WARPLAN_ATTACKED: return "ATTACKED";
+		case WARPLAN_PREPARING_LIMITED: return "PREPARING_LIMITED";
+		case WARPLAN_PREPARING_TOTAL: return "PREPARING_TOTAL";
+		case WARPLAN_LIMITED: return "LIMITED";
+		case WARPLAN_TOTAL: return "TOTAL";
+		case WARPLAN_DOGPILE: return "DOGPILE";
+		default: return "UNKNOWN"; // (Python can pass any number)
+		}
+	}
+}
+
+/*	A row in table War for a war that has just begun. Called by
+	CvTeam::declareWar for a war between two major civs, with plain values:
+	the leaders of the two teams (player slots), the team numbers, what
+	declareWar knows about how the war came about, and the declarer's war
+	plan now that the war has begun.
+	Nothing is written while the game is not recording, or if a side has no
+	participant (a player that WorldBuilder brought to life) or the sides
+	are not two.
+	The cause: a war that follows from another one (vassals, defensive
+	pacts) is a FOLLOWER whatever else is true of it; a war from the war
+	queue (bQueued) that is nobody's follower is QUEUED. */
+void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam,
+	int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
+	PlayerTypes eSponsor, WarPlanTypes eWarPlan)
+{
+	if (!isRecordingHistory())
+		return;
+	if (eDeclarer == eTarget || iDeclarerTeam == iTargetTeam ||
+		iDeclarerTeam < 0 || iTargetTeam < 0)
+	{
+		return;
+	}
+	SQLParticipantData kParticipants;
+	if (kParticipants.query(eDeclarer) < 0 || kParticipants.query(eTarget) < 0)
+		return;
+	const char* const szCauseKey = (!bPrimaryDoW ? "FOLLOWER" :
+			(bRandomEvent ? "EVENT" : (eSponsor != NO_PLAYER ? "HIRED" :
+			(bQueued ? "QUEUED" : "DIRECT"))));
+	const char* const szWarPlanKey = warPlanKey(eWarPlan);
+	SQLWarData kWar;
+	if (!kWar.add(getGameTurn(), eDeclarer, eTarget, iDeclarerTeam, iTargetTeam,
+		szCauseKey, szWarPlanKey, eSponsor))
+	{
+		giveUpHistory("given up: a war could not be recorded");
+		return;
+	}
+	// For sqlite.log and the debugger; not for the screen
+	char szEvent[160];
+	sprintf(szEvent, "war %d: slot %d on %d, turn %d, %.20s %.20s",
+			kWar.queryNewest(), static_cast<int>(eDeclarer),
+			static_cast<int>(eTarget), getGameTurn(), szCauseKey, szWarPlanKey);
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+// XANA: 12-20-2026 War history in the game's database (Claude)
+
 // XANA: 12-18-2026 Database status on screen (Claude)
 /*	Tells the human player what has become of the game's database, in two
 	short event messages, whenever the manager has news: a new game has been

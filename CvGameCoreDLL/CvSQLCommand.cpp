@@ -86,8 +86,44 @@ namespace
 				{ ":iPlayerID", SQLPARAM_INT },
 				{ ":iParentPlayerID", SQLPARAM_INT }
 			}
-		}
+		},
 		// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+		// XANA: 12-20-2026 War history in the game's database (Claude)
+		// SQLCOMMAND_WAR_ADD
+		/*	The next war ID is the number of wars so far. The two sides and
+			the sponsor are given as player slots (the leaders of the
+			teams); the participant in a slot is the one with the highest
+			ID. Without a participant in the declarer's or the target's
+			slot the statement fails (NOT NULL): the caller looks first.
+			A sponsor slot without a participant (-1: no sponsor) gives
+			NULL. Eight values are the most that a command takes. */
+		{
+			"WarAdd",
+			"INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, "
+			"iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, "
+			"szWarPlanKey, iSponsorParticipantID) VALUES ("
+			"(SELECT count(*) FROM War), :iTurn, "
+			"(SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iDeclarerPlayerID), "
+			"(SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iTargetPlayerID), "
+			":iDeclarerTeamID, :iTargetTeamID, :szCauseKey, :szWarPlanKey, "
+			"(SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iSponsorPlayerID));",
+			false,
+			8,
+			{
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":iDeclarerPlayerID", SQLPARAM_INT },
+				{ ":iTargetPlayerID", SQLPARAM_INT },
+				{ ":iDeclarerTeamID", SQLPARAM_INT },
+				{ ":iTargetTeamID", SQLPARAM_INT },
+				{ ":szCauseKey", SQLPARAM_TEXT },
+				{ ":szWarPlanKey", SQLPARAM_TEXT },
+				{ ":iSponsorPlayerID", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET

@@ -54,6 +54,11 @@ enum SQLCommandTypes
 	SQLCOMMAND_PARTICIPANT_ADD,
 	SQLCOMMAND_PARTICIPANT_SET_PARENT,
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	/*	The wars between major civs (table War in CvGameDatabaseSchema.h).
+		From simulation code: CvGame::recordWar. */
+	SQLCOMMAND_WAR_ADD,
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

@@ -1096,6 +1096,17 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	kTarget.setTurnsAtPeace(getID(), 0); // </advc.130k>
 	// advc: AI code moved into new function
 	AI().AI_postDeclareWar(eTarget, eWarPlan);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	/*	The war plan is final here and nothing is queued yet: a war is
+		recorded before the wars that follow from it. Barbarians and minor
+		civs are at war with everyone; their wars are not recorded. */
+	if (isMajorCiv() && kTarget.isMajorCiv() && isAlive() && kTarget.isAlive())
+	{
+		GC.getGame().recordWar(getLeaderID(), kTarget.getLeaderID(), getID(), eTarget,
+				bPrimaryDoW, bTriggeringWars, bRandomEvent, eSponsor,
+				AI().AI_getWarPlan(eTarget));
+	}
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 
 	GC.getMap().verifyUnitValidPlot();
 

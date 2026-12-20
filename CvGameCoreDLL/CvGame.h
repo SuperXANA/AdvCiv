@@ -521,6 +521,13 @@ public:
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void registerInDatabase();
 	void recordParticipant(CvPlayer const& kPlayer);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	bool isRecordingHistory() const;
+	void giveUpHistory(const char* szEvent);
+	void recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam,
+			int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
+			PlayerTypes eSponsor, WarPlanTypes eWarPlan);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>

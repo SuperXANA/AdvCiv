@@ -68,6 +68,25 @@ struct SQLParticipantData
 };
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
+// XANA: 12-20-2026 War history in the game's database (Claude)
+/*	The wars between major civs (table War). The writes are CvSQLCommands
+	run with execute(), like those above: call them only from code that
+	every machine runs at the same point of the game. Plain values;
+	CvGame::recordWar gathers them from the game. */
+struct SQLWarData
+{
+	/*	A new row for a war that has just begun. The two sides and the
+		sponsor (NO_PLAYER for none) are player slots: the leaders of the
+		teams. False if the game is not registered or the row is refused
+		(for one, because a side has no participant). */
+	bool add(int iTurn, PlayerTypes eDeclarer, PlayerTypes eTarget,
+			int iDeclarerTeam, int iTargetTeam, const char* szCauseKey,
+			const char* szWarPlanKey, PlayerTypes eSponsor);
+	// The war that was recorded last; -1 if there is none
+	int queryNewest();
+};
+// XANA: 12-20-2026 War history in the game's database (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	Example of a write that a PLAYER causes (see CvSQLCommand.h).

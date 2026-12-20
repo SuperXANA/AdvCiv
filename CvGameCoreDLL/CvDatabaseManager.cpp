@@ -843,10 +843,12 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 			szRows.erase(szRows.length() - 1);
 	}
 	// XANA: 12-18-2026 (Claude) The prefix is for the debugger's output only
-	char szLine[440];
+	/*	XANA: 12-20-2026 (Claude) Up to 160 characters of the event reach
+		the log (a war's line names its row); the screen's text keeps 60. */
+	char szLine[480];
 	int const iPrefix = sprintf(szLine, "sqlite.log: ");
 	unsigned long const uiThread = static_cast<unsigned long>(GetCurrentThreadId());
-	sprintf(szLine + iPrefix, "%.60s: thread %lu (database opened by %lu), game type %d, "
+	sprintf(szLine + iPrefix, "%.160s: thread %lu (database opened by %lu), game type %d, "
 			"image %d bytes, hash %08x, commands %d, digest %08x, "
 			"rows Game|Participant %.40s, SQLite error %d\n",
 			szEvent, uiThread, m_uiOwnerThread,

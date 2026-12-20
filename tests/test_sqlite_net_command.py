@@ -75,6 +75,10 @@ enum PlayerTypes { NO_PLAYER=-1, TEST_PLAYER_MIN=INT_MIN, TEST_PLAYER_MAX=INT_MA
 enum LeaderHeadTypes { NO_LEADER=-1, TEST_LEADER_MIN=INT_MIN, TEST_LEADER_MAX=INT_MAX };
 // XANA: 12-16-2026 What CvGame::registerInDatabase needs (Claude); used by tests/test_sqlite_savegame.py
 enum CivilizationTypes { NO_CIVILIZATION=-1, TEST_CIVILIZATION_MIN=INT_MIN, TEST_CIVILIZATION_MAX=INT_MAX };
+// XANA: 12-20-2026 (Claude) What CvGame::recordWar needs; the enumerators as in CvEnums.h
+enum WarPlanTypes { NO_WARPLAN=-1, WARPLAN_ATTACKED_RECENT, WARPLAN_ATTACKED, WARPLAN_PREPARING_LIMITED, WARPLAN_PREPARING_TOTAL,
+ WARPLAN_LIMITED, WARPLAN_TOTAL, WARPLAN_DOGPILE, NUM_WARPLAN_TYPES };
+#define MIN_INT INT_MIN
 typedef unsigned int uint;
 struct TestInfo { const char* m_szType; const char* getType()const{return m_szType;} };
 struct FILETIME { unsigned long dwLowDateTime; unsigned long dwHighDateTime; };
@@ -174,6 +178,10 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
  int getStartTurn()const{return m_iStartTurn;} std::pair<uint,uint> getInitialRandSeed()const{return std::make_pair(m_uiMapSeed,m_uiSyncSeed);}
  void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
+ // XANA: 12-20-2026 (Claude) The history of the game: declared as in CvGame.h
+ bool isRecordingHistory() const; void giveUpHistory(const char* szEvent);
+ void recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam, int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
+   PlayerTypes eSponsor, WarPlanTypes eWarPlan);
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;
