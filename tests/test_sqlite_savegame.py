@@ -51,6 +51,7 @@ TEST=r'''
 #include "CvSQLCommand.h"
 #undef private
 #include "CvDatabaseFwd.h"
+#include "CvGameDatabaseSchema.h"   // (the steps, for images of earlier schema versions)
 #include <cassert>
 #include <iostream>
 #include <fstream>
@@ -365,6 +366,8 @@ static void badImages()
  // Refused by what is in them:
  // A version above this DLL's (a newer DLL's save), and none at all.
  assert(refused(withSql(good,("PRAGMA user_version = "+ver(1)+";").c_str()),"refused: version"));
+ // The tables of this version under the number of the one before: not what that version had.
+ if(SQL_SCHEMA_VERSION>1) assert(refused(withSql(good,("PRAGMA user_version = "+ver(-1)+";").c_str()),"refused: content"));
  assert(refused(withSql(good,"PRAGMA user_version = 0;"),"refused: version"));
  assert(refused(withSql(good,"PRAGMA user_version = -1;"),"refused: version"));
  assert(refused(withSql(good,"CREATE TABLE Sneak (x);"),"refused: content"));
@@ -674,10 +677,56 @@ static void fuzz(int count)
  assert(DB.uninit());
 }
 
+// XANA: 12-20-2026 War history in the game's database (Claude)
+// An image as a DLL of schema version v left it in a savegame: the steps of
+// the versions up to v, on a database of the make that the manager produces,
+// with a game and four participants (one of them a colony) in its tables.
+static const char* const OLD_ROWS="0:0:LEADER_A:CIVILIZATION_A:1:-:0:0;1:1:LEADER_B:CIVILIZATION_B:0:-:0:0;2:2:LEADER_C:CIVILIZATION_C:0:-:0:0;3:3:LEADER_D:CIVILIZATION_D:0:0:1:120";
+static Bytes imageOfVersion(int v)
+{ sqlite3* db=NULL;int rc=sqlite3_open(":memory:",&db);assert(rc==SQLITE_OK);
+  rc=sqlite3_exec(db,"PRAGMA page_size = 1024; PRAGMA foreign_keys = ON;",NULL,NULL,NULL);assert(rc==SQLITE_OK);
+  int steps=0;
+  for(int i=0;i<GameDatabaseSchema::iNumSteps;i++)
+  { if(GameDatabaseSchema::aSteps[i].iVersion>v) continue;
+    rc=sqlite3_exec(db,GameDatabaseSchema::aSteps[i].szSQL,NULL,NULL,NULL);assert(rc==SQLITE_OK);steps++; }
+  assert(steps>0&&steps<GameDatabaseSchema::iNumSteps);
+  rc=sqlite3_exec(db,"INSERT INTO Game VALUES (1, '0123456789abcdef', '" SQL_RULESET_KEY "', 0);"
+    "INSERT INTO Participant VALUES (0, 0, 'LEADER_A', 'CIVILIZATION_A', 1, NULL, 0, 0), (1, 1, 'LEADER_B', 'CIVILIZATION_B', 0, NULL, 0, 0),"
+    " (2, 2, 'LEADER_C', 'CIVILIZATION_C', 0, NULL, 0, 0), (3, 3, 'LEADER_D', 'CIVILIZATION_D', 0, 0, 1, 120);",NULL,NULL,NULL);assert(rc==SQLITE_OK);
+  std::ostringstream number;number<<"PRAGMA user_version = "<<v<<";";
+  rc=sqlite3_exec(db,number.str().c_str(),NULL,NULL,NULL);assert(rc==SQLITE_OK);
+  Bytes const out=imageOf(db);sqlite3_close(db);return out; }
+static const char* const SCHEMA="SELECT type || '|' || name || '|' || tbl_name || '|' || ifnull(sql, '') FROM sqlite_schema ORDER BY type, name;";
+// Savegames of every earlier schema version of this DLL: accepted, upgraded
+// by the steps of the later versions, and then a game like any other.
+static void olderVersions()
+{
+ newGame();std::string const fresh=text(SCHEMA);
+ for(int v=1;v<SQL_SCHEMA_VERSION;v++)
+ { Bytes const old=imageOfVersion(v);
+   assert(load(section(old,5,7u)));
+   std::ostringstream said;said<<"loaded and upgraded from version "<<v<<": thread 1";assert(logged(said.str().c_str()));
+   assert(text("PRAGMA user_version;")==ver());assert(text(SCHEMA)==fresh);assert(text(PARTICIPANTS)==OLD_ROWS);
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   assert(DB.getNumCommandsExecuted()==5&&DB.getCommandDigest()==7u);                         // as the savegame had them
+   assert(SQLGameData().queryGameID()=="0123456789abcdef");
+   // What the later versions added is there, and empty.
+   if(v<2) assert(text("SELECT (SELECT count(*) FROM War) || ':' || (SELECT count(*) FROM GameEnd);")=="0:0");
+   // The game goes on; saved, it loads as a game of this version.
+   assert(SQLParticipantData().add(static_cast<PlayerTypes>(4),"LEADER_E","CIVILIZATION_E",false,300));
+   FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());
+   assert(load(out.bytes()));assert(logged("loaded: thread 1"));assert(imageOf(raw())==image);
+   // The same rows under a number that this DLL does not reach yet: refused.
+   std::ostringstream next;next<<"PRAGMA user_version = "<<(SQL_SCHEMA_VERSION+1)<<";";
+   assert(refused(withSql(old,next.str().c_str()),"refused: version")); }
+ assert(DB.uninit());
+ std::cout<<"savegames of "<<(SQL_SCHEMA_VERSION-1)<<" earlier schema version(s): upgraded and playable\n";
+}
+// XANA: 12-20-2026 War history in the game's database (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
-static const char* const SCHEMA="SELECT type || '|' || name || '|' || tbl_name || '|' || ifnull(sql, '') FROM sqlite_schema ORDER BY type, name;";
 static void writeThisVersion()
 { newGame();assert(play(0,STEPS));FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);
   writeFile("this.section",out.bytes());writeFile("this.rows",text(PARTICIPANTS));assert(DB.uninit()); }
@@ -721,7 +770,7 @@ int main(int argc,char** argv)
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
- records();gameSetup();saveAndLoad();badImages();statusOnScreen();fuzz(count);writeThisVersion();
+ records();gameSetup();saveAndLoad();badImages();statusOnScreen();fuzz(count);olderVersions();writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;

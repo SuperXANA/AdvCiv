@@ -99,14 +99,14 @@ static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"
 int main() {
  // XANA: 12-16-2026 Per-game database in the savegame (Claude)
  // A new game gets a database in memory with the schema that is compiled in.
- assert(SQL_SCHEMA_VERSION==1);
+ assert(SQL_SCHEMA_VERSION==2);
  assert(DB.init());assert(DB.isValid());assert(DB.init());
  { SQLiteStatement s("version","PRAGMA user_version");assert(s.exec());assert(s.getInt(0)==SQL_SCHEMA_VERSION); }
  { SQLiteStatement s("page","PRAGMA page_size");assert(s.exec());assert(s.getInt(0)==1024); }
  { SQLiteStatement s("encoding","PRAGMA encoding");assert(s.exec());assert(s.getText(0)=="UTF-8"); }
  { SQLiteStatement s("keys","PRAGMA foreign_keys");assert(s.exec());assert(s.getInt(0)==1); }
  { SQLiteStatement s("objects","SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_schema ORDER BY name)");
-   assert(s.exec());assert(s.getText(0)=="Game,Participant,ParticipantSlot"); }
+   assert(s.exec());assert(s.getText(0)=="Game,GameEnd,Participant,ParticipantSlot,War"); }
  // It is of the kind that sqlite3_deserialize produces: one buffer, handed out
  // without a copy. The buffer passes for a file of whole pages.
  { sqlite3_int64 n=0;unsigned char* image=sqlite3_serialize(DB.m_sqlite->m_database,"main",&n,SQLITE_SERIALIZE_NOCOPY);

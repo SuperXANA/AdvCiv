@@ -3,7 +3,7 @@
 #ifndef CV_SQLITESCHEMA_H
 #define CV_SQLITESCHEMA_H
 
-#define SQL_SCHEMA_VERSION (1)
+#define SQL_SCHEMA_VERSION (2)
 
 /*	XANA: 12-16-2026 (Claude) Stored with every game (table Game). Says how
 	the XML type keys in the database are to be read. Raise the number by

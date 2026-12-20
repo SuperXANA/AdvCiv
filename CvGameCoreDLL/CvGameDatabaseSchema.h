@@ -106,6 +106,76 @@ namespace GameDatabaseSchema
 			");" },
 #endif // SQL_EXAMPLE_COMMANDS
 
+		// XANA: 12-20-2026 War history in the game's database (Claude)
+		/*	Version 2, December 2026.
+
+			The wars between major civs: one row for each time one team
+			becomes at war with another (CvTeam::declareWar), written when
+			the war begins and completed when it ends.
+			iWarID counts from 0 in the order of the declarations. The two
+			sides are named by the participants that led the teams when the
+			war began. The team numbers are slots of this game, like
+			Participant.iPlayerID: a war that ends is found by them.
+			szCauseKey says how the war came about: DIRECT (someone declared
+			it), HIRED (a sponsor paid for it; iSponsorParticipantID),
+			EVENT (a random event), QUEUED (it followed from a vote, a nuke,
+			a vassal agreement or a merge), FOLLOWER (a vassal or a
+			defensive pact pulled the team in). szWarPlanKey is the
+			declarer's war plan once the war had begun.
+			The two utilities are what UWAI computed for each side just
+			before the declaration: for the declarer, the value of starting
+			this war; for the target, what starting it would have been worth
+			to the target. NULL where no AI weighed the war: a human side,
+			UWAI not in charge, a war that was not declared directly.
+			A war that is still running has no end. szEndKey: PEACE,
+			CAPITULATION, ELIMINATION or MERGED (the team was absorbed by a
+			permanent alliance); the loser is named where there is one.
+			No list of allowed keys in a CHECK: a key that this DLL does not
+			know must not cost a game its database. */
+		{ 2, "CREATE TABLE War ("
+				"iWarID INTEGER NOT NULL PRIMARY KEY, "
+				"iStartTurn INTEGER NOT NULL CHECK (iStartTurn >= 0), "
+				"iDeclarerParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
+				"iTargetParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID) "
+					"CHECK (iTargetParticipantID <> iDeclarerParticipantID), "
+				"iDeclarerTeamID INTEGER NOT NULL CHECK (iDeclarerTeamID >= 0), "
+				"iTargetTeamID INTEGER NOT NULL CHECK (iTargetTeamID >= 0 AND iTargetTeamID <> iDeclarerTeamID), "
+				"szCauseKey TEXT NOT NULL CHECK (length(szCauseKey) > 0), "
+				"szWarPlanKey TEXT NOT NULL CHECK (length(szWarPlanKey) > 0), "
+				"iSponsorParticipantID INTEGER REFERENCES Participant (iParticipantID), "
+				"iDeclarerUtility INTEGER, "
+				"iTargetUtility INTEGER, "
+				"iEndTurn INTEGER CHECK (iEndTurn >= 0), "
+				"szEndKey TEXT CHECK (length(szEndKey) > 0), "
+				"iLoserParticipantID INTEGER REFERENCES Participant (iParticipantID), "
+				"CHECK ((iEndTurn IS NULL) = (szEndKey IS NULL)), "
+				"CHECK (iLoserParticipantID IS NULL OR (iEndTurn IS NOT NULL AND "
+					"iLoserParticipantID IN (iDeclarerParticipantID, iTargetParticipantID)))"
+			") STRICT;" },
+
+		/*	How the game ended: at most one row, written the first time the
+			game leaves its running state (CvGame::setGameState). What is
+			played after that changes nothing here.
+			szEndKey: VICTORY (szVictoryKey holds the XML type key of the
+			victory and iWinnerParticipantID the leader of the winning team),
+			DEFEAT (no human player was left), TIME (the turn limit, without
+			a winner), RETIRED, RISE_FALL (a Rise and Fall game ending by its
+			own rules), OTHER.
+			bExtended: the game went straight on into extended play, as it
+			does when it ends during AI Auto Play.
+			iSessions: how many times the game had been loaded, plus one. */
+		{ 2, "CREATE TABLE GameEnd ("
+				"iSingleton INTEGER NOT NULL PRIMARY KEY CHECK (iSingleton = 1) "
+					"REFERENCES Game (iSingleton), "
+				"iEndTurn INTEGER NOT NULL CHECK (iEndTurn >= 0), "
+				"szEndKey TEXT NOT NULL CHECK (length(szEndKey) > 0), "
+				"szVictoryKey TEXT CHECK (length(szVictoryKey) > 0), "
+				"iWinnerParticipantID INTEGER REFERENCES Participant (iParticipantID), "
+				"bExtended INTEGER NOT NULL CHECK (bExtended IN (0, 1)), "
+				"iSessions INTEGER NOT NULL CHECK (iSessions >= 0)"
+			") STRICT;" },
+		// XANA: 12-20-2026 War history in the game's database (Claude)
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));
