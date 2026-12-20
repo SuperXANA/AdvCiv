@@ -93,6 +93,29 @@ CvString SQLGameData::makeGameID(unsigned int uiClockHigh, unsigned int uiClockL
 	return CvString(szID);
 }
 
+// XANA: 12-20-2026 War history in the game's database (Claude)
+bool SQLGameData::isEnded()
+{
+	SQLiteStatement kStatement("GameIsEnded", "SELECT count(*) FROM GameEnd;");
+	return (kStatement.next() && kStatement.getInt(0) > 0);
+}
+
+bool SQLGameData::recordEnding(int iTurn, const char* szEndKey, const char* szVictoryKey,
+	PlayerTypes eWinner, bool bExtended, int iSessions)
+{
+	if (!DB.isValid() || !isRegistered() || isEnded())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_GAME_END);
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addText(szEndKey); // :szEndKey
+	kCommand.addText(szVictoryKey); // :szVictoryKey
+	kCommand.addInt(eWinner); // :iWinnerPlayerID
+	kCommand.addInt(bExtended ? 1 : 0); // :bExtended
+	kCommand.addInt(iSessions); // :iSessions
+	return kCommand.execute();
+}
+// XANA: 12-20-2026 War history in the game's database (Claude)
+
 bool SQLParticipantData::add(PlayerTypes ePlayer, const char* szLeaderKey,
 	const char* szCivKey, bool bHumanAtJoin, int iTurn)
 {

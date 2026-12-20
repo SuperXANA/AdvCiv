@@ -184,6 +184,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
    PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility);
  void recordWarEnd(int iTeamA, int iTeamB, bool bCapitulation); void recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged);
  void recordCapitulation(int iVassalTeam, int iMasterTeam); void endWar(int iTeamA, int iTeamB, const char* szEndKey, int iLoserTeam);
+ void recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner, int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions);
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

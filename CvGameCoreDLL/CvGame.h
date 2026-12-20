@@ -532,6 +532,9 @@ public:
 	void recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged);
 	void recordCapitulation(int iVassalTeam, int iMasterTeam);
 	void endWar(int iTeamA, int iTeamB, const char* szEndKey, int iLoserTeam);
+	void recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner,
+			int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall,
+			int iSessions);
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
@@ -1067,6 +1070,7 @@ protected:
 	bool m_bDebugMode;
 	bool m_bDebugModeCache;
 	bool m_bFinalInitialized;
+	bool m_bRetiring; // XANA: 12-20-2026 (Claude) Only inside CvGame::retire. Not saved.
 	bool m_bPbemTurnSent;
 	bool m_bHotPbemBetweenTurns;
 	bool m_bPlayerOptionsSent;

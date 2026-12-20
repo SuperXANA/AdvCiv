@@ -1775,7 +1775,11 @@ void CvGame::retire()
 		}
 		else
 		{
+			// XANA: 12-20-2026 War history in the game's database (Claude)
+			m_bRetiring = true; // for the game's record of its ending (setGameState)
 			setGameState(GAMESTATE_OVER);
+			m_bRetiring = false;
+			// XANA: 12-20-2026 War history in the game's database (Claude)
 			gDLL->UI().setDirty(Soundtrack_DIRTY_BIT, true);
 		}
 	}

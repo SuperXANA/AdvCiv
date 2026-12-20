@@ -178,6 +178,28 @@ namespace
 				{ ":iWarID", SQLPARAM_INT },
 				{ ":iLoserTeamID", SQLPARAM_INT }
 			}
+		},
+		// SQLCOMMAND_GAME_END
+		/*	The one row of table GameEnd; a second one fails. An empty text
+			for the victory (a command cannot carry NULL) is stored as
+			NULL, and so is a winner slot without a participant (-1). */
+		{
+			"GameEnd",
+			"INSERT INTO GameEnd (iSingleton, iEndTurn, szEndKey, szVictoryKey, "
+			"iWinnerParticipantID, bExtended, iSessions) VALUES ("
+			"1, :iTurn, :szEndKey, nullif(:szVictoryKey, ''), "
+			"(SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iWinnerPlayerID), :bExtended, :iSessions);",
+			false,
+			6,
+			{
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szEndKey", SQLPARAM_TEXT },
+				{ ":szVictoryKey", SQLPARAM_TEXT },
+				{ ":iWinnerPlayerID", SQLPARAM_INT },
+				{ ":bExtended", SQLPARAM_INT },
+				{ ":iSessions", SQLPARAM_INT }
+			}
 		}
 		// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS

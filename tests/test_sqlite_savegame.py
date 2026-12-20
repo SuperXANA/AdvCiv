@@ -196,7 +196,7 @@ static void records()
    assert(sqlite3_bind_parameter_count(s)==info->iNumParams);
    for(int j=0;j<info->iNumParams;j++) assert(sqlite3_bind_parameter_index(s,info->aParams[j].szName)>0);
    sqlite3_finalize(s);assert(!info->bNetwork); }
- assert(NUM_SQLCOMMAND_TYPES==7);
+ assert(NUM_SQLCOMMAND_TYPES==8);
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -810,6 +810,72 @@ static void warEnds()
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"the ends of wars: passed\n";
 }
+// How the game ended: CvGame::recordEnding with what CvGame::setGameState knows.
+static const char* const ENDING="SELECT iSingleton || ':' || iEndTurn || ':' || szEndKey || ':' || ifnull(szVictoryKey, '-') || ':' || ifnull(iWinnerParticipantID, '-')"
+  " || ':' || bExtended || ':' || iSessions FROM GameEnd;";
+struct Facts { bool over;const char* victory;int winner,humans;bool limit,retired,riseFall;const char* expect; };
+static void end(const Facts& f,int sessions=1) { g_game.recordEnding(f.over,f.victory,P(f.winner),f.humans,f.limit,f.retired,f.riseFall,sessions); }
+static void endings()
+{
+ gameType(GAME_SP_NEW);
+ // What kind of ending it was, from the facts (the winner is slot 4, participant 3).
+ const Facts cases[]={
+  // A victory is one whatever else is true. During AI Auto Play the game goes straight on.
+  { true,"VICTORY_CONQUEST",4,1,false,false,false,"1:210:VICTORY:VICTORY_CONQUEST:3:0:1" },
+  { false,"VICTORY_SPACE_RACE",4,1,true,true,true,"1:210:VICTORY:VICTORY_SPACE_RACE:3:1:1" },
+  { true,"VICTORY_TIME",0,0,true,false,false,"1:210:VICTORY:VICTORY_TIME:0:0:1" },
+  { true,"VICTORY_SCORE",9,1,false,false,false,"1:210:VICTORY:VICTORY_SCORE:-:0:1" },          // a winner without a participant: not named
+  // Retiring is known for certain (also in a Rise & Fall game, whose "End game" retires).
+  { true,"",-1,1,false,true,false,"1:210:RETIRED:-:-:0:1" },
+  { true,"",-1,1,true,true,true,"1:210:RETIRED:-:-:0:1" },
+  // No human left and the game over: a defeat. The human of a game in AI Auto Play counts as one.
+  { true,"",-1,0,false,false,false,"1:210:DEFEAT:-:-:0:1" },
+  { true,"",-1,0,true,false,false,"1:210:DEFEAT:-:-:0:1" },
+  { true,NULL,4,0,false,false,false,"1:210:DEFEAT:-:-:0:1" },                                   // (no victory: a winner from elsewhere is not named)
+  // The turn limit without a winner; in AI Auto Play it leads into extended play.
+  { true,"",-1,1,true,false,false,"1:210:TIME:-:-:0:1" },
+  { false,"",-1,1,true,false,false,"1:210:TIME:-:-:1:1" },
+  { false,"",-1,0,true,false,false,"1:210:TIME:-:-:1:1" },                                      // (not over: nobody is defeated)
+  // Rise & Fall has turns without a human: no defeat there, and the turn limit is the turn limit.
+  { true,"",-1,0,true,false,true,"1:210:TIME:-:-:0:1" },
+  { true,"",-1,0,false,false,true,"1:210:RISE_FALL:-:-:0:1" },
+  { true,"",-1,1,false,false,true,"1:210:RISE_FALL:-:-:0:1" },
+  // A caller that the DLL does not know.
+  { true,"",-1,1,false,false,false,"1:210:OTHER:-:-:0:1" },
+  { false,"",-1,1,false,false,false,"1:210:OTHER:-:-:1:1" } };
+ for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++)
+ { historyGame();g_game.m_iTurn=210;assert(!SQLGameData().isEnded());int const before=DB.getNumCommandsExecuted();
+   end(cases[i]);if(text(ENDING)!=cases[i].expect) { std::cerr<<"ending "<<i<<": "<<text(ENDING)<<"\n";assert(false); }
+   assert(SQLGameData().isEnded()&&DB.getNumCommandsExecuted()==before+1);
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
+ // The ending is news for the screen, and a line for the log.
+ { historyGame();g_game.m_iTurn=210;end(cases[0],3);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
+   assert(logged("game ended: VICTORY, turn 210: thread 1 (database opened by 1)"));
+   std::string const id=SQLGameData().queryGameID().c_str();
+   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210. Database on: schema "+ver()+", game "+id+", 4 participants, 6 commands."+nowSaid());
+   // The first ending is the ending: what follows (extended play, a second
+   // "victory", retiring from it) writes nothing.
+   { Untouched ended;g_game.m_iTurn=300;end(cases[1]);end(cases[4]);end(cases[6]);assert(ended.still()); }
+   // Wars go on being recorded in extended play; the ending stays as it is.
+   declare(0,1);g_game.recordWarEnd(0,1,false);assert(text("SELECT count(*) FROM War;")=="1"&&text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
+   // A savegame of the finished game carries the ending: loaded, the game has ended already.
+   FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(SQLGameData().isEnded());
+   { Untouched loaded;end(cases[4]);assert(loaded.still()); } }
+ // A war that is running when the game ends stays without an end.
+ { historyGame();declare(0,1);g_game.m_iTurn=210;end(cases[6]);assert(war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-"); }
+ // Not while the game is not recording: no database, its setup, before it has its row.
+ { assert(DB.uninit());Untouched none;end(cases[0]);assert(none.still()); }
+ { newGame();Untouched setup;end(cases[0]);assert(setup.still());assert(!SQLGameData().recordEnding(1,"OTHER","",NO_PLAYER,false,1)&&DB.getNumCommandsExecuted()==0); }
+ { historyGame();g_game.m_bFinalInitialized=false;Untouched early;end(cases[0]);assert(early.still());g_game.m_bFinalInitialized=true; }
+ // An ending that cannot be written although everything is in place: the game gives up its database.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoEnding BEFORE INSERT ON GameEnd BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;end(cases[0]);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: the game's ending could not be recorded: thread 1"));
+   assert(has(shown(true),"SQLite: given up: the game's ending could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+   { Untouched gone;end(cases[0]);assert(gone.still()); } }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the ending of the game: passed\n";
+}
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // Damaged copies of a good image, each with a matching hash. Either the
@@ -950,7 +1016,7 @@ int main(int argc,char** argv)
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
- records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();fuzz(count);olderVersions();writeThisVersion();
+ records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();fuzz(count);olderVersions();writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -1125,6 +1191,18 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  for plan in re.findall(r'^\t(WARPLAN_\w+),$',(DLL/'CvEnums.h').read_text().split('ENUM_START(WarPlan, WARPLAN)',1)[1].split('ENUM_END',1)[0],re.M):
   assert 'case %s: return "%s";'%(plan,plan[len('WARPLAN_'):]) in game_cpp[start:end],plan
  assert re.search(r'enum WarPlanTypes \{ NO_WARPLAN=-1, '+', '.join(re.findall(r'^\t(WARPLAN_\w+),$',(DLL/'CvEnums.h').read_text().split('ENUM_START(WarPlan, WARPLAN)',1)[1].split('ENUM_END',1)[0],re.M))+r',\s+NUM_WARPLAN_TYPES \};',part('STUB').replace('\n',' ').replace('  ',' ')),'the stand-in for WarPlanTypes'
+ # The game's ending: recorded the first time the state leaves GAMESTATE_ON,
+ # before the GameEnd event; CvGame::retire says that it is the caller.
+ assert ('\tif (getGameState() == eNewValue)\n\t\treturn;\n\tbool const bFirstEnding = (getGameState() == GAMESTATE_ON); // XANA: 12-20-2026 (Claude)\n'
+  '\tm_eGameState = eNewValue;\n' in game_cpp)
+ state=game_cpp[game_cpp.index('void CvGame::setGameState(GameStateTypes eNewValue)\n'):];state=state[:state.index('\n}\n')]
+ assert state.index('m_eGameState = eNewValue;')<state.index('\tif (bFirstEnding)\n\t{\n')<state.index('recordEnding(eNewValue == GAMESTATE_OVER,')<state.index('CvEventReporter::getInstance().gameEnd();')
+ assert ('\t\t\t\tcountHumanPlayersAlive(),\n\t\t\t\tgetMaxTurns() > 0 && getElapsedGameTurns() >= getMaxTurns(),\n'
+  '\t\t\t\tm_bRetiring, isOption(GAMEOPTION_RISE_FALL), m_iNumSessions);\n' in state)
+ assert game_cpp.count('\t\trecordEnding(eNewValue == GAMESTATE_OVER,')==1 and game_cpp.count('m_eGameState = ')==2      # (the other one is in reset)
+ assert '\tm_bRetiring = false; // XANA' in game_cpp
+ assert ('\t\t\tm_bRetiring = true; // for the game\'s record of its ending (setGameState)\n\t\t\tsetGameState(GAMESTATE_OVER);\n\t\t\tm_bRetiring = false;\n'
+  in (DLL/'CvGameInterface.cpp').read_text())
  player_cpp=(DLL/'CvPlayer.cpp').read_text()
  assert 'GC.getGame().recordParticipant(*this);' in player_cpp and 'SQLParticipantData().setParent(getID(), eParent, GC.getGame().getGameTurn());' in player_cpp
  lib=os.environ.get('SQLITE_TEST_LIBRARY')

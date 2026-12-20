@@ -61,6 +61,8 @@ enum SQLCommandTypes
 	SQLCOMMAND_WAR_SET_UTILITY,
 	SQLCOMMAND_WAR_END,
 	SQLCOMMAND_WAR_SET_LOSER,
+	// How the game ended (table GameEnd): CvGame::recordEnding
+	SQLCOMMAND_GAME_END,
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.

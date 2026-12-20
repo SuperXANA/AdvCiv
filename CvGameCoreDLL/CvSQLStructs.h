@@ -38,6 +38,16 @@ struct SQLGameData
 		one player starts. */
 	static CvString makeGameID(unsigned int uiClockHigh, unsigned int uiClockLow,
 			unsigned int uiMapSeed, unsigned int uiSyncSeed);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	// Whether the game has its ending recorded (table GameEnd)
+	bool isEnded();
+	/*	Writes the one row of table GameEnd. szVictoryKey: empty for no
+		victory. eWinner: the leader of the winning team, NO_PLAYER for
+		none. False if the game has no database, is not registered, has
+		its ending already, or a value is refused. */
+	bool recordEnding(int iTurn, const char* szEndKey, const char* szVictoryKey,
+			PlayerTypes eWinner, bool bExtended, int iSessions);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 };
 
 struct SQLParticipantData

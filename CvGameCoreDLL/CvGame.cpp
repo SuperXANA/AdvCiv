@@ -564,6 +564,7 @@ void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 	m_bDebugMode = false;
 	m_bDebugModeCache = false;
 	m_bFinalInitialized = false;
+	m_bRetiring = false; // XANA: 12-20-2026 War history in the game's database (Claude)
 	m_bPbemTurnSent = false;
 	m_bHotPbemBetweenTurns = false;
 	m_bPlayerOptionsSent = false;
@@ -5492,6 +5493,47 @@ void CvGame::recordCapitulation(int iVassalTeam, int iMasterTeam)
 	sprintf(szEvent, "war %d: lost by team %d", iWar, iVassalTeam);
 	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
 }
+
+/*	The one row of table GameEnd: how the game ended, the first time it
+	leaves its running state. Called by CvGame::setGameState with what the
+	game knows at that moment, as plain values:
+	bStateOver: the new state is GAMESTATE_OVER; otherwise the game goes
+	straight on in extended play, as it does when it ends during AI Auto
+	Play or under Autorun.
+	szVictoryKey: the XML type key of the victory, empty if nobody has won;
+	eWinner: the leader of the winning team.
+	iHumansAlive: CvGame::countHumanPlayersAlive, which counts the human
+	player of a game in AI Auto Play.
+	bTurnLimit: the game's turn limit has been reached.
+	bRetired: CvGame::retire is the caller.
+	What kind of ending it was follows from these. A victory is one whatever
+	else is true; retiring is known for certain; a defeat is the game being
+	over with no human left (not in Rise & Fall, which has turns without a
+	human); then the turn limit. An ending that is none of these comes from
+	a caller that this function does not know (OTHER).
+	An ending that is recorded stays: later calls write nothing. */
+void CvGame::recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner,
+	int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions)
+{
+	if (!isRecordingHistory())
+		return;
+	SQLGameData kGameData;
+	if (kGameData.isEnded())
+		return;
+	bool const bVictory = (szVictoryKey != NULL && szVictoryKey[0] != '\0');
+	const char* const szEndKey = (bVictory ? "VICTORY" : (bRetired ? "RETIRED" :
+			((bStateOver && iHumansAlive <= 0 && !bRiseFall) ? "DEFEAT" :
+			(bTurnLimit ? "TIME" : (bRiseFall ? "RISE_FALL" : "OTHER")))));
+	if (!kGameData.recordEnding(getGameTurn(), szEndKey, bVictory ? szVictoryKey : "",
+		bVictory ? eWinner : NO_PLAYER, !bStateOver, iSessions))
+	{
+		giveUpHistory("given up: the game's ending could not be recorded");
+		return;
+	}
+	char szEvent[160];
+	sprintf(szEvent, "game ended: %.20s, turn %d", szEndKey, getGameTurn());
+	DB.logState(szEvent, CvDatabaseManager::STATUS_NEWS);
+}
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // XANA: 12-18-2026 Database status on screen (Claude)
@@ -5787,7 +5829,25 @@ void CvGame::setGameState(GameStateTypes eNewValue)
 {
 	if (getGameState() == eNewValue)
 		return;
+	bool const bFirstEnding = (getGameState() == GAMESTATE_ON); // XANA: 12-20-2026 (Claude)
 	m_eGameState = eNewValue;
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	/*	Every ending of a game passes here, and the state never returns to
+		GAMESTATE_ON: the first change is the game's ending, whatever is
+		played afterwards. Recorded before the GameEnd event and the
+		end-game screens, with the winner that setWinner has just set. */
+	if (bFirstEnding)
+	{
+		TeamTypes const eWinner = getWinner();
+		VictoryTypes const eVictory = getVictory();
+		recordEnding(eNewValue == GAMESTATE_OVER,
+				eVictory == NO_VICTORY ? "" : GC.getInfo(eVictory).getType(),
+				eWinner == NO_TEAM ? NO_PLAYER : GET_TEAM(eWinner).getLeaderID(),
+				countHumanPlayersAlive(),
+				getMaxTurns() > 0 && getElapsedGameTurns() >= getMaxTurns(),
+				m_bRetiring, isOption(GAMEOPTION_RISE_FALL), m_iNumSessions);
+	}
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 	if (eNewValue == GAMESTATE_OVER)
 	{
 		CvEventReporter::getInstance().gameEnd();
