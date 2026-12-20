@@ -261,7 +261,13 @@ bool CvDatabaseManager::init()
 	{
 		/*	XANA: 12-18-2026 (Claude) Said, so that a game without a
 			database can be told from a DLL that does nothing at all */
-		logEvent("no database in this kind of game", 0, 0, STATUS_NEWS);
+		/*	XANA: 12-20-2026 (Claude) No game at all: the EXE resets the
+			game before it loads another one, and when it returns to the
+			menu. Seen in the first runs just before every load, where it
+			read like a fault. For the log only. */
+		if (GC.getInitCore().getType() == GAME_NONE)
+			logEvent("no game is set up: no database", 0, 0, STATUS_LOG_ONLY);
+		else logEvent("no database in this kind of game", 0, 0, STATUS_NEWS);
 		return false;
 	}
 	/*	Always a new, empty database in memory. A savegame replaces it with
@@ -837,8 +843,10 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 	std::string szRows("-");
 	if (isValid())
 	{
+		// XANA: 12-20-2026 (Claude) The wars too
 		queryText(m_sqlite->m_database, "SELECT (SELECT count(*) FROM Game), "
-				"(SELECT count(*) FROM Participant);", szRows);
+				"(SELECT count(*) FROM Participant), (SELECT count(*) FROM War);",
+				szRows);
 		if (!szRows.empty()) // drop the line break
 			szRows.erase(szRows.length() - 1);
 	}
@@ -850,7 +858,7 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 	unsigned long const uiThread = static_cast<unsigned long>(GetCurrentThreadId());
 	sprintf(szLine + iPrefix, "%.160s: thread %lu (database opened by %lu), game type %d, "
 			"image %d bytes, hash %08x, commands %d, digest %08x, "
-			"rows Game|Participant %.40s, SQLite error %d\n",
+			"rows Game|Participant|War %.40s, SQLite error %d\n",
 			szEvent, uiThread, m_uiOwnerThread,
 			static_cast<int>(GC.getInitCore().getType()),
 			iImageBytes, uiImageHash, m_iCommandsExecuted, m_uiCommandDigest,

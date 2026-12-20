@@ -235,7 +235,7 @@ static void gameSetup()
  assert(id==SQLGameData::makeGameID(2000,1000,11,22).c_str());                              // clock high, clock low, map seed, sync seed
  assert(text("SELECT szGameID || ':' || szRulesetKey || ':' || iStartTurn FROM Game;")==id+":" SQL_RULESET_KEY ":5");
  assert(text(PARTICIPANTS)=="0:0:LEADER_A:CIVILIZATION_A:1:-:0:5;1:1:LEADER_B:CIVILIZATION_B:0:-:0:5;2:3:LEADER_D:CIVILIZATION_D:1:-:0:5;3:4:LEADER_E:CIVILIZATION_E:0:-:0:5");
- assert(DB.getNumCommandsExecuted()==5);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant 1|4")!=std::string::npos);
+ assert(DB.getNumCommandsExecuted()==5);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant|War 1|4|0, ")!=std::string::npos);
  // Called again (it is not, but a savegame brings its rows along): nothing changes.
  { int const asserts=g_iFailedAsserts;Bytes const image=imageOf(raw());g_game.registerInDatabase();
    assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==5&&g_iFailedAsserts==asserts); }
@@ -492,7 +492,7 @@ static void statusOnScreen()
  { SQLiteTransaction t;assert(t.isActive());assert(DB.exec("UPDATE Participant SET iTurnJoined = iTurnJoined;"));
    DB.logState("savegame read",CvDatabaseManager::STATUS_LOG_ONLY);assert(has(lastLog(),", image 0 bytes, hash 00000000, ")); }
  { Bytes const keep=save.bytes();assert(DB.uninit());DB.logState("savegame read",CvDatabaseManager::STATUS_LOG_ONLY);
-   assert(logged("savegame read: thread 1")&&has(lastLog(),", image 0 bytes, hash 00000000, ")&&has(lastLog(),"rows Game|Participant -,"));assert(load(keep));(void)shown(false); }
+   assert(logged("savegame read: thread 1")&&has(lastLog(),", image 0 bytes, hash 00000000, ")&&has(lastLog(),"rows Game|Participant|War -,"));assert(load(keep));(void)shown(false); }
  // Loaded: the size and the hash of the save. The "new database" of the
  // reset before the load is not shown: the latest news wins.
  assert(load(save.bytes()));assert(shown(false)=="SQLite: loaded."+on+imageSaid);
@@ -567,6 +567,10 @@ static void statusOnScreen()
    g_ulTestThread=2;DB.saveImage(&other);g_ulTestThread=1;assert(silent()); }
  // The game runs on another thread than the one that opened the database: said, and no problem by itself.
  { newGame();g_ulTestThread=3;std::string const s=shown(false);g_ulTestThread=1;assert(has(s,". THREADS DIFFER: event 1, database 1, game 3.")); }
+ // XANA: 12-20-2026 (Claude) No game at all (the EXE resets the game before
+ // it loads another one): a line for the log, nothing for the screen.
+ { newGame();(void)shown(false);gameType(GAME_NONE);assert(!DB.reset());assert(logged("no game is set up: no database: thread 1 (database opened by 1), game type -1,"));
+   assert(!DB.isStatusPending()&&silent());gameType(GAME_SP_NEW); }
  // Without a database, the thread that opened the last one says nothing.
  // (The screen shows nothing in a hotseat game; the manager makes the lines all the same.)
  { newGame();(void)shown(false);gameType(GAME_HOTSEAT_NEW);g_ulTestThread=4;assert(!DB.reset());
@@ -682,7 +686,7 @@ static void wars()
  g_game.recordWar(P(1),P(4),1,4,true,true,false,NO_PLAYER,WARPLAN_ATTACKED,MIN_INT,MIN_INT);assert(war(4)=="4:40:1>3:1>4:QUEUED:ATTACKED:-:-|-:-:-:-");
  // A sponsor without a participant (it cannot be told from here who that is): none named.
  g_game.recordWar(P(0),P(3),0,3,true,false,false,P(9),WARPLAN_TOTAL,MIN_INT,MIN_INT);assert(war(5)=="5:40:0>2:0>3:HIRED:TOTAL:-:-|-:-:-:-");
- assert(logged("war 5: slot 0 on 3, turn 40, HIRED TOTAL, utility none|none: thread 1"));
+ assert(logged("war 5: slot 0 on 3, turn 40, HIRED TOTAL, utility none|none: thread 1"));assert(has(lastLog(),", rows Game|Participant|War 1|4|6, SQLite error 0\n"));
  // Every war plan has its key, and a number that is none of them too (Python can pass any).
  { const char* const keys[]={"NONE","ATTACKED_RECENT","ATTACKED","PREPARING_LIMITED","PREPARING_TOTAL","LIMITED","TOTAL","DOGPILE","UNKNOWN","UNKNOWN"};
    const int plans[]={NO_WARPLAN,WARPLAN_ATTACKED_RECENT,WARPLAN_ATTACKED,WARPLAN_PREPARING_LIMITED,WARPLAN_PREPARING_TOTAL,WARPLAN_LIMITED,WARPLAN_TOTAL,WARPLAN_DOGPILE,NUM_WARPLAN_TYPES,-7};
@@ -1100,7 +1104,8 @@ def static_checks():
  assert versions==sorted(versions) and versions[0]==1 and versions[-1]==version,'steps out of order, or SQL_SCHEMA_VERSION is not the version of the last step'
  # A shipped version is frozen: savegames carry the exact text of its steps.
  # (Steps after the example block count too: that is where later ones go.)
- SHIPPED={1:(3,'596e849e61ad3957aa995fd0d3b9f7628dcb5084de41a1a10c9c85600d8310f9')}
+ SHIPPED={1:(3,'596e849e61ad3957aa995fd0d3b9f7628dcb5084de41a1a10c9c85600d8310f9'),
+          2:(2,'3b472d6640149c637c584fc41e1071c6f38cf8d33e1a52d8ff3f9a4a265acb37')}   # XANA: 12-20-2026 (Claude) tables War and GameEnd
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()

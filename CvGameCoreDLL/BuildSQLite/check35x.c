@@ -1,5 +1,7 @@
 /* XANA: 2026-12-15 Check the 3.5x static library outside Civ4 (ChatGPT).
-   Use in-memory databases only. Also run with NDEBUG, so no assert(). */
+   Use in-memory databases only. Also run with NDEBUG, so no assert().
+   XANA: 12-20-2026 (Claude) One exception: check-file.h makes one database
+   file beside the executable and deletes it again. */
 #include <float.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +19,9 @@
 /* XANA: 12-15-2026 Database image experiment; prints only (Claude). */
 #include "check-image.h"
 /* XANA: 12-15-2026 Database image experiment; prints only (Claude). */
+/* XANA: 12-20-2026 SQLite's file code on this machine; prints only (Claude). */
+#include "check-file.h"
+/* XANA: 12-20-2026 SQLite's file code on this machine; prints only (Claude). */
 
 /* Both scalar JSON and the eponymous json_each table must be linked.
    Execute the conflicting UPDATE branch and use the result in a window. */
@@ -82,7 +87,7 @@ static int checkSignedZero(sqlite3 *db)
 }
 #endif
 
-int main(void)
+int main(int argc, char **argv) /* XANA: 12-20-2026 (Claude) for check-file.h */
 {
     sqlite3 *db = 0, *copy = 0;
     sqlite3_stmt *stmt = 0;
@@ -145,6 +150,9 @@ int main(void)
     /* XANA: 12-15-2026 Image lines; a difference does not fail the check (Claude). */
     image_experiment();
     /* XANA: 12-15-2026 Image lines; a difference does not fail the check (Claude). */
+    /* XANA: 12-20-2026 File lines; none of them fails the check (Claude). */
+    file_experiment(argc > 0 ? argv[0] : 0);
+    /* XANA: 12-20-2026 File lines; none of them fails the check (Claude). */
     puts("SQLite static check PASS " SQLITE_VERSION
          " (UPSERT, JSON, window functions, serialization, numeric checks)");
     return 0;

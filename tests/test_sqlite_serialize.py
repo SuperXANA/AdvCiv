@@ -979,7 +979,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h']: shutil.copy(DLL/n,d)
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h','BuildSQLite/check-file.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(include/'sqlite3.h',d/'sqlite')
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(stub.group(1));(d/'CvGame.h').write_text(game.group(1));(d/'experiments.cpp').write_text(TEST)
@@ -1013,6 +1013,22 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  # 1. The C client of the Windows build, here under GCC.
  rc,out,err=child([str(d/'check35x')],d,env);sys.stdout.write(out)
  need(rc==0 and re.search(r'^SQLite (static check PASS|images PASS)',out,re.M),'the C client failed: '+err[-2000:])
+ # XANA: 12-20-2026 (Claude) The file section of the C client (check-file.h).
+ # On the Windows builders its lines are findings; here, under GCC and the
+ # Linux file layer, every one of them has to be the expected one.
+ files=dict(re.findall(r'^file ([^:\n]+): (.*)$',out,re.M))
+ for what,expect in [('before','rc=0 exists=0 '),('image','rc=0 bytes=4096'),('open','rc=0 readonly=0 exists=0 '),
+   ('first bytes of the new file','rc=0 bytes=0 magic=no '),('attach a memory database','rc=0'),('deserialize into the attached schema','rc=0'),
+   ('begin immediate','rc=0'),('create the tables','rc=0'),('copy the rows','rc=0 journal exists=1 '),('commit','rc=0 journal exists=0 '),
+   ('second connection','rc=0'),('read back','rc=0 1 game, 2 wars, integrity ok, foreign keys "(no row)", journal delete, UTF-8 '),
+   ('first bytes of the file','rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
+   ('first connection takes the write lock','rc=0'),('second connection asks for it','rc=5 '),('first connection lets go','rc=0'),
+   ('second connection asks again','rc=0'),('close the second connection','rc=0'),('close the first connection','rc=0'),
+   ('delete','rc=0 exists=0 journal exists=0 ')]:
+  need(files.get(what,'').startswith(expect),'the file section of the C client, "%s": %r'%(what,files.get(what)))
+ need(re.match(r'rc=0 \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(19 characters',files.get('clock','')),'the clock line of the file section: %r'%files.get('clock'))
+ need('file section finished' in out and not list(d.glob('check35x-*')),'the file section did not finish, or left its file behind')
+ need(not re.search(r'(?i)\b(error|warning|failed)\b',''.join(l for l in out.splitlines(True) if l.startswith('file '))),'a word in the file section that MSBuild reads as a diagnostic')
  images=dict((m.group(1),(m.group(2),m.group(3),m.group(4),m.group(5))) for m in re.finditer(r'^image (\S+)\s+size=(\d+) all=(\w+) body=(\w+) (\S+)$',out,re.M))
  need(len(images)==8,'expected 8 image lines:\n'+out)
  need(images['utf8-1024-loaded'][:3]==images['utf8-1024-loaded-resumed'][:3] and images['utf16-4096-loaded'][:3]==images['utf16-4096-loaded-resumed'][:3],'a reloaded image differs from the one that was never reloaded:\n'+out)

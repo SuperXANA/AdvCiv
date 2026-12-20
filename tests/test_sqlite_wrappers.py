@@ -145,10 +145,13 @@ int main() {
  // XANA: 12-18-2026 (Claude) And one per refusal: each of the 11 other game
  // types was asked twice above (reset, init).
  assert(g_dll.m_log.size()==2+3+2*11+1);assert(g_dll.m_log[0].find("sqlite.log: new database: thread 1 (database opened by 1), game type 0,")==0);
- assert(g_dll.m_log[0].find("rows Game|Participant 0|0, SQLite error 0\n")!=std::string::npos);
- { int refusals=0;
-   for(size_t i=0;i<g_dll.m_log.size();i++) if(g_dll.m_log[i].find("sqlite.log: no database in this kind of game: thread 1 (database opened by ")==0) refusals++;
-   assert(refusals==2*11); }
+ assert(g_dll.m_log[0].find("rows Game|Participant|War 0|0|0, SQLite error 0\n")!=std::string::npos);
+ // XANA: 12-20-2026 (Claude) Two of them are for "no game at all" (GAME_NONE), which says so.
+ { int refusals=0,none=0;
+   for(size_t i=0;i<g_dll.m_log.size();i++)
+   { if(g_dll.m_log[i].find("sqlite.log: no database in this kind of game: thread 1 (database opened by ")==0) refusals++;
+     if(g_dll.m_log[i].find("sqlite.log: no game is set up: no database: thread 1 (database opened by ")==0) { none++;assert(g_dll.m_log[i].find(", game type -1,")!=std::string::npos); } }
+   assert(refusals==2*10&&none==2); }
  // The debugger gets every line, with the name of the log in front.
  assert(debugOutput().size()==g_dll.m_log.size());
  for(size_t i=0;i<g_dll.m_log.size();i++) assert(debugOutput()[i]==g_dll.m_log[i]);
