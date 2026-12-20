@@ -196,7 +196,7 @@ static void records()
    assert(sqlite3_bind_parameter_count(s)==info->iNumParams);
    for(int j=0;j<info->iNumParams;j++) assert(sqlite3_bind_parameter_index(s,info->aParams[j].szName)>0);
    sqlite3_finalize(s);assert(!info->bNetwork); }
- assert(NUM_SQLCOMMAND_TYPES==4);
+ assert(NUM_SQLCOMMAND_TYPES==5);
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -652,7 +652,7 @@ static void historyGame()
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
   newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==5);(void)shown(false); }
 // The call for a war that a team declared directly, with a plan for total war
-static void declare(int from,int on) { g_game.recordWar(P(from),P(on),from,on,true,false,false,NO_PLAYER,WARPLAN_TOTAL); }
+static void declare(int from,int on) { g_game.recordWar(P(from),P(on),from,on,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT); }
 // What must not be written is not: no command, no log line, no failed assertion, the same bytes.
 struct Untouched { Bytes image;int commands,asserts;size_t lines;
  Untouched():image(DB.isValid()?imageOf(raw()):Bytes()),commands(DB.getNumCommandsExecuted()),asserts(g_iFailedAsserts),lines(gDLL->m_log.size()) {}
@@ -669,42 +669,53 @@ static void wars()
  // A war: one command, one row, one line for the log and the debugger, nothing for the screen.
  declare(0,1);
  assert(text(WARS)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-");assert(DB.getNumCommandsExecuted()==6);
- assert(logged("war 0: slot 0 on 1, turn 5, DIRECT TOTAL: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
+ assert(logged("war 0: slot 0 on 1, turn 5, DIRECT TOTAL, utility none|none: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
  { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
    Bytes const image=imageOf(raw());assert(size==static_cast<int>(image.size())&&hash==fnv(image)); }
  assert(SQLWarData().queryNewest()==0);
  // How a war came about. A follower is a follower whatever else is said of it;
  // then a random event, a sponsor, the war queue.
  g_game.m_iTurn=40;
- g_game.recordWar(P(3),P(4),3,4,false,true,true,P(0),WARPLAN_DOGPILE);assert(war(1)=="1:40:2>3:3>4:FOLLOWER:DOGPILE:0:-|-:-:-:-");
- g_game.recordWar(P(4),P(3),4,3,true,true,true,P(1),WARPLAN_LIMITED);assert(war(2)=="2:40:3>2:4>3:EVENT:LIMITED:1:-|-:-:-:-");   // (a second war of the pair is a second row)
- g_game.recordWar(P(1),P(3),1,3,true,true,false,P(4),WARPLAN_LIMITED);assert(war(3)=="3:40:1>2:1>3:HIRED:LIMITED:3:-|-:-:-:-");
- g_game.recordWar(P(1),P(4),1,4,true,true,false,NO_PLAYER,WARPLAN_ATTACKED);assert(war(4)=="4:40:1>3:1>4:QUEUED:ATTACKED:-:-|-:-:-:-");
+ g_game.recordWar(P(3),P(4),3,4,false,true,true,P(0),WARPLAN_DOGPILE,MIN_INT,MIN_INT);assert(war(1)=="1:40:2>3:3>4:FOLLOWER:DOGPILE:0:-|-:-:-:-");
+ g_game.recordWar(P(4),P(3),4,3,true,true,true,P(1),WARPLAN_LIMITED,MIN_INT,MIN_INT);assert(war(2)=="2:40:3>2:4>3:EVENT:LIMITED:1:-|-:-:-:-");   // (a second war of the pair is a second row)
+ g_game.recordWar(P(1),P(3),1,3,true,true,false,P(4),WARPLAN_LIMITED,MIN_INT,MIN_INT);assert(war(3)=="3:40:1>2:1>3:HIRED:LIMITED:3:-|-:-:-:-");
+ g_game.recordWar(P(1),P(4),1,4,true,true,false,NO_PLAYER,WARPLAN_ATTACKED,MIN_INT,MIN_INT);assert(war(4)=="4:40:1>3:1>4:QUEUED:ATTACKED:-:-|-:-:-:-");
  // A sponsor without a participant (it cannot be told from here who that is): none named.
- g_game.recordWar(P(0),P(3),0,3,true,false,false,P(9),WARPLAN_TOTAL);assert(war(5)=="5:40:0>2:0>3:HIRED:TOTAL:-:-|-:-:-:-");
- assert(logged("war 5: slot 0 on 3, turn 40, HIRED TOTAL: thread 1"));
+ g_game.recordWar(P(0),P(3),0,3,true,false,false,P(9),WARPLAN_TOTAL,MIN_INT,MIN_INT);assert(war(5)=="5:40:0>2:0>3:HIRED:TOTAL:-:-|-:-:-:-");
+ assert(logged("war 5: slot 0 on 3, turn 40, HIRED TOTAL, utility none|none: thread 1"));
  // Every war plan has its key, and a number that is none of them too (Python can pass any).
  { const char* const keys[]={"NONE","ATTACKED_RECENT","ATTACKED","PREPARING_LIMITED","PREPARING_TOTAL","LIMITED","TOTAL","DOGPILE","UNKNOWN","UNKNOWN"};
    const int plans[]={NO_WARPLAN,WARPLAN_ATTACKED_RECENT,WARPLAN_ATTACKED,WARPLAN_PREPARING_LIMITED,WARPLAN_PREPARING_TOTAL,WARPLAN_LIMITED,WARPLAN_TOTAL,WARPLAN_DOGPILE,NUM_WARPLAN_TYPES,-7};
-   for(int i=0;i<10;i++) { g_game.recordWar(P(4),P(0),4,0,true,false,false,NO_PLAYER,static_cast<WarPlanTypes>(plans[i]));
+   for(int i=0;i<10;i++) { g_game.recordWar(P(4),P(0),4,0,true,false,false,NO_PLAYER,static_cast<WarPlanTypes>(plans[i]),MIN_INT,MIN_INT);
      std::ostringstream q;q<<"SELECT szWarPlanKey FROM War WHERE iWarID = "<<(6+i)<<";";assert(text(q.str().c_str())==keys[i]); } }
  assert(text("SELECT count(*) FROM War;")=="16"&&DB.getNumCommandsExecuted()==5+16);
  // Not recorded: a side without a participant (a free slot, a minor civ, the
  // barbarians, nobody), one side twice, one team twice, no team.
  { Untouched skipped;
    declare(2,1);declare(1,2);declare(5,1);declare(1,6);declare(-1,1);declare(1,-1);declare(1,1);
-   g_game.recordWar(P(0),P(1),3,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL);
-   g_game.recordWar(P(0),P(1),-1,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL);g_game.recordWar(P(0),P(1),0,-1,true,false,false,NO_PLAYER,WARPLAN_TOTAL);
+   g_game.recordWar(P(0),P(1),3,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);
+   g_game.recordWar(P(0),P(1),-1,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);g_game.recordWar(P(0),P(1),0,-1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);
    assert(skipped.still()); }
  // A slot that is used again stands for its new holder (a colony in slot 2,
  // and slot 1 after its first holder is gone).
  g_game.m_iTurn=90;g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[2]);g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));
- g_game.recordWar(P(2),P(1),2,1,true,false,false,NO_PLAYER,WARPLAN_LIMITED);assert(war(16)=="16:90:4>5:2>1:DIRECT:LIMITED:-:-|-:-:-:-");
+ g_game.recordWar(P(2),P(1),2,1,true,false,false,NO_PLAYER,WARPLAN_LIMITED,MIN_INT,MIN_INT);assert(war(16)=="16:90:4>5:2>1:DIRECT:LIMITED:-:-|-:-:-:-");
  assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // What the war was worth to each side: a second command, only if there is a
+ // value. No value is NULL, never 0; 0 and negative numbers are values.
+ { g_game.m_iTurn=95;int const before=DB.getNumCommandsExecuted();
+   g_game.recordWar(P(0),P(4),0,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12);assert(war(17)=="17:95:0>3:0>4:DIRECT:TOTAL:-:37|-12:-:-:-");
+   assert(DB.getNumCommandsExecuted()==before+2);assert(logged("war 17: slot 0 on 4, turn 95, DIRECT TOTAL, utility 37|-12: thread 1"));assert(silent());
+   g_game.recordWar(P(4),P(0),4,0,true,false,false,NO_PLAYER,WARPLAN_LIMITED,MIN_INT,0);assert(war(18)=="18:95:3>0:4>0:DIRECT:LIMITED:-:-|0:-:-:-");
+   assert(logged("war 18: slot 4 on 0, turn 95, DIRECT LIMITED, utility none|0: thread 1"));
+   g_game.recordWar(P(0),P(4),0,4,true,false,false,P(1),WARPLAN_LIMITED,-2147483647,MIN_INT);assert(war(19)=="19:95:0>3:0>4:HIRED:LIMITED:5:-2147483647|-:-:-:-");   // (slot 1 has its second holder)
+   assert(DB.getNumCommandsExecuted()==before+6);
+   g_game.recordWar(P(0),P(4),0,4,true,false,false,NO_PLAYER,WARPLAN_LIMITED,MIN_INT,MIN_INT);assert(DB.getNumCommandsExecuted()==before+7);
+   assert(text("SELECT typeof(iDeclarerUtility) || typeof(iTargetUtility) FROM War WHERE iWarID >= 17 ORDER BY iWarID;")=="integerinteger;nullinteger;integernull;nullnull"); }
  // A long line reaches the log whole (the screen's text is shorter; this is not for the screen).
  { g_game.recordParticipant(CvPlayer(17,0,0,true,false,false));g_game.recordParticipant(CvPlayer(18,1,1,true,false,false));g_game.m_iTurn=12345;
-   g_game.recordWar(P(17),P(18),17,18,false,false,false,NO_PLAYER,WARPLAN_PREPARING_LIMITED);
-   assert(logged("war 17: slot 17 on 18, turn 12345, FOLLOWER PREPARING_LIMITED: thread 1 (database opened by 1), game type 0, image "));
+   g_game.recordWar(P(17),P(18),17,18,false,false,false,NO_PLAYER,WARPLAN_PREPARING_LIMITED,-123456789,-987654321);
+   assert(logged("war 21: slot 17 on 18, turn 12345, FOLLOWER PREPARING_LIMITED, utility -123456789|-987654321: thread 1 (database opened by 1), game type 0, image "));
    assert(lastLog().find(", SQLite error 0\n")==lastLog().size()-std::strlen(", SQLite error 0\n"));assert(silent()); }
  // Saved, played on, loaded: the wars of the save, and the game goes on as if never saved.
  { g_game.m_iTurn=100;Bytes const then=imageOf(raw());std::string const rows=text(WARS);
@@ -720,6 +731,12 @@ static void wars()
    assert(shown(true)=="SQLite: given up: a war could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed). One thread (1).");
    { Untouched gone;declare(0,4);assert(gone.still()); }
    FDataStreamBase none;DB.saveImage(&none);assert(none.bytes().size()==4&&logged("saved without a database")); }
+ // The same when the war's row is written and its utilities are not.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoUtility BEFORE UPDATE ON War BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   declare(0,1);assert(DB.isValid());                                                              // without a value there is no second command
+   int const asserts=g_iFailedAsserts;g_game.recordWar(P(1),P(0),1,0,true,false,false,NO_PLAYER,WARPLAN_TOTAL,5,MIN_INT);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a war's utility could not be recorded: thread 1"));
+   assert(has(shown(true),"SQLite: given up: a war's utility could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"the wars of the game: passed\n";
 }
@@ -1007,6 +1024,22 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tif (isMajorCiv() && kTarget.isMajorCiv() && isAlive() && kTarget.isAlive())\n\t{\n'
   '\t\tGC.getGame().recordWar(getLeaderID(), kTarget.getLeaderID(), getID(), eTarget,\n'
   '\t\t\t\tbPrimaryDoW, bTriggeringWars, bRandomEvent, eSponsor,\n' in team_cpp),'the call of CvGame::recordWar in CvTeam::declareWar'
+ assert '\t\t\t\tAI().AI_getWarPlan(eTarget), iDeclarerUtility, iTargetUtility);\n' in team_cpp
+ # The two questions to UWAI come first in declareWar, before anything changes,
+ # and only for a war that is declared now.
+ assert ('\tif (isAtWar(eTarget))\n\t\treturn;\n\t// XANA: 12-20-2026 War history in the game\'s database (Claude)\n' in team_cpp and
+  '\tint iDeclarerUtility = MIN_INT;\n\tint iTargetUtility = MIN_INT;\n'
+  '\tif (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&\n\t\tGC.getGame().isRecordingHistory())\n\t{\n'
+  '\t\tTeamTypes const eMaster = GET_TEAM(eTarget).getMasterTeam();\n'
+  '\t\tiDeclarerUtility = getUWAI().warUtilityNow(getID(), eMaster, eSponsor);\n'
+  '\t\tiTargetUtility = getUWAI().warUtilityNow(eMaster, getID());\n\t}\n' in team_cpp),'the questions to UWAI in CvTeam::declareWar'
+ assert team_cpp.index('warUtilityNow(')<team_cpp.index('pLoopDeal->kill(true, /* advc.130j: */ getLeaderID(),')<team_cpp.index('\tsetAtWar(eTarget, true);')
+ # UWAI::warUtilityNow leaves the resource values as it found them: the copy
+ # before the evaluation, the restore after it, no return in between.
+ uwai=(DLL/'UWAI.cpp').read_text();body=uwai[uwai.index('int UWAI::warUtilityNow('):];body=body[:body.index('\n}\n')]
+ a=body.index('AI_copyBonusValueMemo(aaiMemo[i]);');b=body.index('eval.evaluate(');c=body.index('AI_restoreBonusValueMemo(aaiMemo[i]);')
+ assert a<b<c and 'return' not in body[a:c] and body.count('return iUtility;')==1
+ assert body.index('kAgent.isHuman()')<body.index('kAgent.uwai()')<a and 'canSchemeAgainst(eTarget, true, false)' in body
  assert team_cpp.count('recordWar(')==1 and team_cpp.index('recordWar(')<team_cpp.index('\tGC.getMap().verifyUnitValidPlot();\n\n\tfor (MemberIter it(getID()); it.hasNext(); ++it)\n\t\tit->verifyUnitStacksValid();')
  for plan in re.findall(r'^\t(WARPLAN_\w+),$',(DLL/'CvEnums.h').read_text().split('ENUM_START(WarPlan, WARPLAN)',1)[1].split('ENUM_END',1)[0],re.M):
   assert 'case %s: return "%s";'%(plan,plan[len('WARPLAN_'):]) in game_cpp[start:end],plan

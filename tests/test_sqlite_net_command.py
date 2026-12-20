@@ -181,7 +181,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // XANA: 12-20-2026 (Claude) The history of the game: declared as in CvGame.h
  bool isRecordingHistory() const; void giveUpHistory(const char* szEvent);
  void recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam, int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
-   PlayerTypes eSponsor, WarPlanTypes eWarPlan);
+   PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility);
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

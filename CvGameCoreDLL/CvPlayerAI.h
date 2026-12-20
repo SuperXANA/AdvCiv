@@ -690,6 +690,10 @@ public:
 
 	void AI_updateBonusValue(BonusTypes eBonus);
 	void AI_updateBonusValue();
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	void AI_copyBonusValueMemo(std::vector<int>& kCopy) const;
+	void AI_restoreBonusValueMemo(std::vector<int> const& kCopy);
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 
 	int AI_getUnitClassWeight(UnitClassTypes eUnitClass) const;
 	int AI_getUnitCombatWeight(UnitCombatTypes eUnitCombat) const;

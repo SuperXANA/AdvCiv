@@ -191,6 +191,15 @@ bool SQLWarData::add(int iTurn, PlayerTypes eDeclarer, PlayerTypes eTarget,
 	return kCommand.execute();
 }
 
+bool SQLWarData::setUtility(int iWarID, int iDeclarerUtility, int iTargetUtility)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_WAR_SET_UTILITY);
+	kCommand.addInt(iWarID); // :iWarID
+	kCommand.addInt(iDeclarerUtility); // :iDeclarerUtility
+	kCommand.addInt(iTargetUtility); // :iTargetUtility
+	return kCommand.execute();
+}
+
 // One row: an aggregate without GROUP BY
 int SQLWarData::queryNewest()
 {

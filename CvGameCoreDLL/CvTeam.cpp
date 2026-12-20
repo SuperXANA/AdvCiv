@@ -1055,6 +1055,25 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 			TEAMID(eSponsor) != eTarget)); // </advc.100>
 	if (isAtWar(eTarget))
 		return;
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	/*	What this war is worth to each side according to UWAI, for the
+		game's record of the war (CvGame::recordWar below). Asked before
+		anything changes: once the two are at war, an evaluation is about
+		continuing the war. Only for a war that somebody declares now: not
+		for a war from the war queue (it follows from something else, and a
+		vassal agreement or a merge may be half done), and not for one that
+		the Always War option forces at first contact. Wars are planned
+		against the master of a vassal. */
+	int iDeclarerUtility = MIN_INT;
+	int iTargetUtility = MIN_INT;
+	if (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&
+		GC.getGame().isRecordingHistory())
+	{
+		TeamTypes const eMaster = GET_TEAM(eTarget).getMasterTeam();
+		iDeclarerUtility = getUWAI().warUtilityNow(getID(), eMaster, eSponsor);
+		iTargetUtility = getUWAI().warUtilityNow(eMaster, getID());
+	}
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 	if (gTeamLogLevel >= 1) logBBAI("  Team %d (%S) declares war on team %d", getID(), GET_PLAYER(getLeaderID()).getCivilizationDescription(0), eTarget); // BETTER_BTS_AI_MOD (10/02/09, jdog5000): AI logging
 	CvTeam& kTarget = GET_TEAM(eTarget);
 	std::vector<CvPlayer*> kMembers; // advc: of either team
@@ -1104,7 +1123,7 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	{
 		GC.getGame().recordWar(getLeaderID(), kTarget.getLeaderID(), getID(), eTarget,
 				bPrimaryDoW, bTriggeringWars, bRandomEvent, eSponsor,
-				AI().AI_getWarPlan(eTarget));
+				AI().AI_getWarPlan(eTarget), iDeclarerUtility, iTargetUtility);
 	}
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 

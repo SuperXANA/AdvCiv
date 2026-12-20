@@ -5368,8 +5368,9 @@ namespace
 /*	A row in table War for a war that has just begun. Called by
 	CvTeam::declareWar for a war between two major civs, with plain values:
 	the leaders of the two teams (player slots), the team numbers, what
-	declareWar knows about how the war came about, and the declarer's war
-	plan now that the war has begun.
+	declareWar knows about how the war came about, the declarer's war plan
+	now that the war has begun, and what the war was worth to each side
+	just before it was declared (UWAI::warUtilityNow; MIN_INT for none).
 	Nothing is written while the game is not recording, or if a side has no
 	participant (a player that WorldBuilder brought to life) or the sides
 	are not two.
@@ -5378,7 +5379,7 @@ namespace
 	queue (bQueued) that is nobody's follower is QUEUED. */
 void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam,
 	int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
-	PlayerTypes eSponsor, WarPlanTypes eWarPlan)
+	PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility)
 {
 	if (!isRecordingHistory())
 		return;
@@ -5401,11 +5402,27 @@ void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarer
 		giveUpHistory("given up: a war could not be recorded");
 		return;
 	}
+	int const iWar = kWar.queryNewest();
+	// (A second command: one command takes at most eight values)
+	if ((iDeclarerUtility != MIN_INT || iTargetUtility != MIN_INT) &&
+		!kWar.setUtility(iWar, iDeclarerUtility, iTargetUtility))
+	{
+		giveUpHistory("given up: a war's utility could not be recorded");
+		return;
+	}
 	// For sqlite.log and the debugger; not for the screen
+	char aszUtility[2][16];
+	int const aiUtility[2] = { iDeclarerUtility, iTargetUtility };
+	for (int i = 0; i < 2; i++)
+	{
+		if (aiUtility[i] == MIN_INT)
+			sprintf(aszUtility[i], "none");
+		else sprintf(aszUtility[i], "%d", aiUtility[i]);
+	}
 	char szEvent[160];
-	sprintf(szEvent, "war %d: slot %d on %d, turn %d, %.20s %.20s",
-			kWar.queryNewest(), static_cast<int>(eDeclarer),
-			static_cast<int>(eTarget), getGameTurn(), szCauseKey, szWarPlanKey);
+	sprintf(szEvent, "war %d: slot %d on %d, turn %d, %.20s %.20s, utility %s|%s",
+			iWar, static_cast<int>(eDeclarer), static_cast<int>(eTarget),
+			getGameTurn(), szCauseKey, szWarPlanKey, aszUtility[0], aszUtility[1]);
 	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
 }
 // XANA: 12-20-2026 War history in the game's database (Claude)

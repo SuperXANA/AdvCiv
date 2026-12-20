@@ -122,6 +122,24 @@ namespace
 				{ ":szWarPlanKey", SQLPARAM_TEXT },
 				{ ":iSponsorPlayerID", SQLPARAM_INT }
 			}
+		},
+		// SQLCOMMAND_WAR_SET_UTILITY
+		/*	What the war was worth to each side when it began. A command
+			cannot carry NULL: -2147483648 (MIN_INT) stands for "no value"
+			and is stored as NULL. */
+		{
+			"WarSetUtility",
+			"UPDATE War SET "
+			"iDeclarerUtility = nullif(:iDeclarerUtility, -2147483648), "
+			"iTargetUtility = nullif(:iTargetUtility, -2147483648) "
+			"WHERE iWarID = :iWarID;",
+			false,
+			3,
+			{
+				{ ":iWarID", SQLPARAM_INT },
+				{ ":iDeclarerUtility", SQLPARAM_INT },
+				{ ":iTargetUtility", SQLPARAM_INT }
+			}
 		}
 		// XANA: 12-20-2026 War history in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS

@@ -28414,6 +28414,43 @@ void CvPlayerAI::AI_updateBonusValue()
 		AI_updateBonusValue(eLoopBonus);
 }
 
+// XANA: 12-20-2026 War history in the game's database (Claude)
+/*	The resource values that AI_baseBonusVal remembers, for a caller that
+	must leave them as it found them (UWAI::warUtilityNow). In a
+	single-player game they are computed when first asked for, and a later
+	decision of the AI reads what an earlier question left there; they are
+	also part of the savegame. An evaluation that only serves the game's
+	records must therefore not fill them.
+	The copy holds both arrays, one after the other; it is empty for a
+	player that has none. */
+void CvPlayerAI::AI_copyBonusValueMemo(std::vector<int>& kCopy) const
+{
+	kCopy.clear();
+	if (m_aiBonusValue == NULL || m_aiBonusValueTrade == NULL)
+		return;
+	int const iNumBonuses = GC.getNumBonusInfos();
+	kCopy.reserve(2 * iNumBonuses);
+	kCopy.insert(kCopy.end(), m_aiBonusValue, m_aiBonusValue + iNumBonuses);
+	kCopy.insert(kCopy.end(), m_aiBonusValueTrade, m_aiBonusValueTrade + iNumBonuses);
+}
+
+// Puts back what AI_copyBonusValueMemo took. Nothing happens for an empty copy.
+void CvPlayerAI::AI_restoreBonusValueMemo(std::vector<int> const& kCopy)
+{
+	int const iNumBonuses = GC.getNumBonusInfos();
+	if (m_aiBonusValue == NULL || m_aiBonusValueTrade == NULL ||
+		kCopy.size() != static_cast<size_t>(2 * iNumBonuses))
+	{
+		return;
+	}
+	for (int i = 0; i < iNumBonuses; i++)
+	{
+		m_aiBonusValue[i] = kCopy[i];
+		m_aiBonusValueTrade[i] = kCopy[iNumBonuses + i];
+	}
+}
+// XANA: 12-20-2026 War history in the game's database (Claude)
+
 
 int CvPlayerAI::AI_getUnitClassWeight(UnitClassTypes eUnitClass) const
 {

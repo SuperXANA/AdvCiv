@@ -4,6 +4,10 @@
 #include "WarEvaluator.h"
 #include "CoreAI.h"
 #include "CvMap.h"
+// XANA: 12-20-2026 War history in the game's database (Claude)
+#include "UWAIReport.h"
+#include "WarEvalParameters.h"
+// XANA: 12-20-2026 War history in the game's database (Claude)
 
 UWAI::UWAI() : m_bEnabled(false), m_bInBackground(false)
 {
@@ -87,6 +91,65 @@ bool UWAI::isReady() const
 	return ((!GC.getGame().isScenario() && !GC.getInitCore().getScenario()) ||
 			GC.getGame().getElapsedGameTurns() > 1);
 }
+
+// XANA: 12-20-2026 War history in the game's database (Claude)
+/*	What a war of eAgent against eTarget is worth to eAgent as things are,
+	if eAgent starts it now: the number that UWAI itself computes when it
+	weighs the immediate switch to a direct war plan
+	(UWAI::Team::considerConcludePreparations) and, with a sponsor, before it
+	lets itself be hired (UWAI::Team::declareWarTrade).
+	For the game's record of a war that is being declared
+	(CvTeam::declareWar). Call it before the two are at war: afterwards an
+	evaluation is about continuing the war, not about starting it.
+	MIN_INT if there is no such number: UWAI does not decide in this game
+	(the legacy AI does, or UWAI only runs in the background), no turn has
+	passed yet, the agent is human, not alive, not a major civ or has no
+	city, or UWAI would not let the agent scheme against the target (a
+	vassal as agent or as target, a team that the agent has not met, ...).
+	The evaluation must not change the game; see the copy below. */
+int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponsor) const
+{
+	if (!isEnabled() || !isReady() || GC.getGame().getElapsedGameTurns() <= 0)
+		return MIN_INT;
+	if (eAgent == NO_TEAM || eTarget == NO_TEAM || eAgent == eTarget)
+		return MIN_INT;
+	CvTeamAI const& kAgent = GET_TEAM(eAgent);
+	// These first: a team has its UWAI::Team only while it is a living major civ
+	if (!kAgent.isAlive() || !kAgent.isMajorCiv() || kAgent.isHuman() ||
+		kAgent.getNumCities() <= 0)
+	{
+		return MIN_INT;
+	}
+	/*	true: the agent's own war plan is no reason against the question.
+		false: no test of the distance to the partners of a defensive pact;
+		that is a rule about whom to plan against. */
+	if (!kAgent.uwai().canSchemeAgainst(eTarget, true, false))
+		return MIN_INT;
+	WarPlanTypes const eWarPlan = kAgent.AI_getWarPlan(eTarget);
+	bool const bTotal = (eWarPlan == WARPLAN_TOTAL ||
+			eWarPlan == WARPLAN_PREPARING_TOTAL);
+	/*	The evaluation asks players for the value of resources, and in a
+		single-player game CvPlayerAI::AI_baseBonusVal remembers each answer
+		until the player's next turn. Later decisions of the AI read those
+		values, and the savegame holds them. They are put back as they
+		were, so that a game plays the same with this record as without. */
+	std::vector<std::vector<int> > aaiMemo(MAX_PLAYERS);
+	for (int i = 0; i < MAX_PLAYERS; i++)
+		GET_PLAYER((PlayerTypes)i).AI_copyBonusValueMemo(aaiMemo[i]);
+	int iUtility = MIN_INT;
+	{
+		UWAIReport silentReport(true); // no log of the evaluation
+		// UWAI names a sponsor by the leader of its team
+		WarEvalParameters params(eAgent, eTarget, silentReport, false,
+				eSponsor == NO_PLAYER ? NO_PLAYER : GET_TEAM(eSponsor).getLeaderID());
+		WarEvaluator eval(params); // (not the UI's cache)
+		iUtility = eval.evaluate(bTotal ? WARPLAN_TOTAL : WARPLAN_LIMITED, 0);
+	}
+	for (int i = 0; i < MAX_PLAYERS; i++)
+		GET_PLAYER((PlayerTypes)i).AI_restoreBonusValueMemo(aaiMemo[i]);
+	return iUtility;
+}
+// XANA: 12-20-2026 War history in the game's database (Claude)
 
 
 #define MAKE_TAG_NAME(VAR) "UWAI_WEIGHT_"#VAR,

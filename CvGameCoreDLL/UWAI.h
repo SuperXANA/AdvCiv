@@ -48,6 +48,10 @@ public:
 	int maxLandDist() const { return maxSeaDist() - 1; }
 	int maxSeaDist() const;
 	bool isReady() const;
+	// XANA: 12-20-2026 War history in the game's database (Claude)
+	int warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,
+			PlayerTypes eSponsor = NO_PLAYER) const;
+	// XANA: 12-20-2026 War history in the game's database (Claude)
 
 	int preparationTimeLimited() const { return 8; }
 	int preparationTimeLimitedNaval() const { return 10; }

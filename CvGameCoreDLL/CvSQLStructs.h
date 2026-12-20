@@ -82,6 +82,9 @@ struct SQLWarData
 	bool add(int iTurn, PlayerTypes eDeclarer, PlayerTypes eTarget,
 			int iDeclarerTeam, int iTargetTeam, const char* szCauseKey,
 			const char* szWarPlanKey, PlayerTypes eSponsor);
+	/*	What war iWarID was worth to each side when it began; MIN_INT
+		for a side without a value (stored as NULL). */
+	bool setUtility(int iWarID, int iDeclarerUtility, int iTargetUtility);
 	// The war that was recorded last; -1 if there is none
 	int queryNewest();
 };
