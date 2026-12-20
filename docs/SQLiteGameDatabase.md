@@ -18,8 +18,8 @@ on the host, compiled with MSVC 7.1
 **Round 2, stage 1** (December 20, 2026) gives the database its first
 content beyond the game and its participants: the
 [wars of the game and how the game ended](#round-2-stage-1-the-wars-of-a-game-and-its-ending).
-It has been tested on the host. It has not been compiled with MSVC 7.1 and
-has not run in a game yet.
+It has been tested on the host and compiled with MSVC 7.1
+([Buildkite #46](#msvc-71-buildkite-46)). It has not run in a game yet.
 [What to check in the game](#what-to-check-in-the-game) lists what is still
 to be seen there.
 
@@ -592,6 +592,18 @@ fails nothing: what SQLite's file code does as MSVC 7.1 built it is a
 finding for stage 2. On the host, `tests/test_sqlite_serialize.py` expects
 every line.
 
+**Found on both Windows builders** ([Buildkite #46](#msvc-71-buildkite-46),
+Release and Debug): every line is the expected one. SQLite's Windows file
+layer (`win32`) creates the file under a name beyond ASCII in the build's
+own folder, takes a memory image into an attached schema, writes it in a
+transaction with a journal that is gone after the commit, reads it back
+with a second connection (`integrity_check` ok, UTF-8, rollback journal),
+gives that connection `SQLITE_BUSY` while the first holds the write lock
+and the lock after it lets go, keeps `application_id` in the header, tells
+the time in 19 characters, and deletes both files. So the file code that
+stage 2 needs works as this compiler built it, on these machines. What it
+does in `Documents`, beside other programs, is still to be seen.
+
 ## Rules for code that uses the database
 
 1. **Writes that the game depends on go through a `CvSQLCommand`**, with
@@ -657,6 +669,7 @@ Each is planned when it is reached.
 | Deliberate breakages | 34, each in a copy of the code, and each made a test fail at the assertion meant for it: the hash, the encoding and page-count fields of the header, the schema and version comparisons, the upgrade of an older save, the version it starts from and a failed upgrade, `integrity_check`, `foreign_key_check`, consuming a refused image (also when there is no memory for it, and when it is larger than this DLL takes), the size limit after a load, counter and digest, the numbers in the log line, saving inside a transaction, the one-time reload, the page size, the game type (twice), the parent rules, registration order and repetition, giving up the database, the Auto Play human, the start turn, minor civs and barbarians, the generation, a command naming a missing table, and the example code outside its `#ifdef`. Another 72 for the status code of December 18, each failing a test: every kind of event shown as the wrong kind or not at all, each condition of the wait, a save taking the place of news that is waiting, a later save by another thread, news taking the place of a waiting problem, the next game inheriting what was waiting, the two lines, the colour, the thread comparison, the error code and which error wins, the image of a state event, markup in a game ID, the debugger's copy, the build stamp and the assertion flag. Not covered by any assertion, because the host cannot make them fail: a connection that does not open or cannot be configured, an image that cannot be made, a size limit that cannot be set, and a database that gives no image at a save. |
 | MSVC 7.1: [Buildkite #40](#msvc-71-buildkite-40), Release and Debug | Every file of Round 1 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`, without `SQL_EXAMPLE_COMMANDS`. This says nothing about behaviour in the game. The status code of December 18 is not in that build. |
 | MSVC 7.1: [Buildkite #43](#msvc-71-buildkite-43), Release and Debug | The status code of December 18 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. |
+| MSVC 7.1: [Buildkite #46](#msvc-71-buildkite-46), Release and Debug | Round 2, stage 1 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`: the hooks in `CvTeam.cpp`, `setGameState` and `retire`, `UWAI::warUtilityNow` and the copy of the resource values, which no host test compiles. The console check's file section ran on both builders, with every line as expected. |
 | A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. [Second run](#second-run-in-the-game-reported-december-20-2026), with the Debug DLL of Buildkite #43: the status messages, loads from inside a game, quick save and quick load, Regenerate Map, a savegame from before the database. Round 2, stage 1 has not run in a game. |
 | Round 2, stage 1 on the host (December 20, 2026) | `tests/test_sqlite_savegame.py`: the five new commands prepare against the production schema; `recordWar`, `recordWarEnd`, `recordWarEndOfTeam`, `recordCapitulation` and `recordEnding`, cut out of `CvGame.cpp`, against the stand-ins. Every cause key and war plan key; a sponsor with and without a participant; utilities as numbers, 0, negative and `NULL`; a second war of one pair; a war closed from either side; the loser taken from the row, also after a team number is used again; never two open wars of one pair; 17 combinations of facts and the kind of ending each gives; a second ending, an ending after loading a finished game, wars of extended play. What must write nothing leaves the image, the command counter and the log as they were (no database, the setup, before registration, a side without a participant, a war that the database does not know). A command that fails although everything is in place (a trigger stands in for a full database) makes the game give up its database, with SQLite's code in the log and on screen, for each of the five. Save, play on, load and repeat gives the same image and digest. An image built from the version-1 steps loads, is upgraded and plays on. Text assertions hold the places that no host test compiles: the calls in `CvTeam::declareWar`, `makePeace`, `changeAliveCount` and `setVassal`, in `CvGame::setGameState` and `retire`, and the copy and restore around the evaluation in `UWAI::warUtilityNow`. `tests/test_sqlite_serialize.py` expects every line of the console check's file section. **Not tested on the host: anything in `CvTeam.cpp`, `UWAI.cpp`, `CvPlayerAI.cpp` or `setGameState` as running code.** Buildkite is their first compiler and the game their first run. |
 | Round 2, stage 1: deliberate breakages | 132, each in a copy of the code, and each made a test fail: sides, teams, causes, plans, utilities and sponsors stored wrongly; ends of the wrong kind, with the wrong loser, twice, or for wars that ended; the capitulation looked for on another turn or pair; every guard of the record functions; giving up the database for each command; the order of the kinds of ending; each hook line in `CvTeam.cpp`, `setGameState` and `retire`; the copy and the restore of the resource values and what they copy; the guards of `warUtilityNow`, its silent report, the war plan and the sponsor that it passes; the declarations in `CvGame.h`, `CvPlayerAI.h` and `UWAI.h` that the test's stand-ins mirror; the log's length and row count; the file section's cleanup. Also clean under AddressSanitizer and UBSan. |
@@ -708,6 +721,36 @@ How to recognise the two DLLs, read from the artifacts themselves:
 | Release | `0x6FC000` | `6B24FD4C` | `DLL of Dec 18 2026 04:27:05, assertions off` |
 
 The date and time on screen are by the builder's own clock.
+
+### MSVC 7.1: Buildkite #46
+
+[Buildkite #46](https://buildkite.com/xana/advciv/builds/46) · December 20,
+2026 · checkout `402b84a`, feature `3685b4c` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/46#01a292c6-1630-4a58-9f29-8fc30146b383) | `CIV4-BUILD-SYS2` | 00:04:32.98 | 0 | 0 | 7,294,976 | `23624c74ac564bec3b22551543e88a5b8433420604abcc17df809fe47c879b75` |
+| [Debug](https://buildkite.com/xana/advciv/builds/46#01a292c6-1635-432f-963a-e23bcfd8b4be) | `CIV4-BUILD-SYS` | 00:03:45.34 | 0 | 0 | 26,513,408 | `2449a46d2337a27e5226fe2e940bbe961b5a6e1bb931220c77ab0f50a09e296e` |
+
+Both jobs verified `_MSC_VER == 1310` and printed the
+`SQLite static check PASS 3.55.0` line, after the console check's file
+section ([what it found](#the-console-check-opens-a-file)). The warning,
+error and source-difference logs are empty in both. The provenance check
+passed: the checked-out `CvGameCoreDLL` tree equals base plus feature
+(`30dc8dfc56de0b9f2e0c93c4cbde304f991efc05`). The Debug PDB has 72,674,304
+bytes (SHA-256
+`0f1f3c30c997ec2b1fa5c30fb74c0a0eb7bc777a8eb5395d87cdafed23e603a8`). Both
+DLLs hold the new texts and statements (`war %d: slot ...`,
+`game ended: ...`, `INSERT INTO War (`, `CREATE TABLE GameEnd (`).
+
+How to recognise the two DLLs, read from the artifacts themselves:
+
+| | Size in memory (the `ModLoad` addresses apart) | PE time stamp (`lm vm`) | On screen |
+|---|---|---|---|
+| Debug | `0x196C000` | `6B279FD8` | `DLL of Dec 20 2026 04:26:08, assertions on` |
+| Release | `0x700000` | `6B27A080` | `DLL of Dec 20 2026 04:28:04, assertions off` |
+
+The on-screen line also says `schema 2`.
 
 ### First attempt in the game (December 18, 2026)
 
@@ -883,5 +926,4 @@ among them (see [Status](#status-on-screen-for-the-debugger-in-sqlitelog)).
 21. **No assertion** from the new code in a Debug DLL, in particular none
     from UWAI when a war is declared.
 22. **The console check's file lines** in the Buildkite log of both
-    builders (search for `file `): compare with the expected values that
-    each line names.
+    builders (search for `file `). Seen in #46: every line as expected.

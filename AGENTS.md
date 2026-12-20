@@ -31,10 +31,12 @@ Since December 20, 2026 (Round 2, stage 1) the database records the wars
 between major civs, what each war was worth to either side according to
 UWAI when it was declared, how each war ended, and how the game ended
 ([tables, hooks and gaps](docs/SQLiteGameDatabase.md#round-2-stage-1-the-wars-of-a-game-and-its-ending)).
-That code is tested on the host only: the hooks in `CvTeam.cpp`,
+It compiles with MSVC 7.1
+([Buildkite #46](docs/SQLiteGameDatabase.md#msvc-71-buildkite-46)), where
+the console check also wrote and read a database file on both builders for
+the first time. It has not run in a game: the hooks in `CvTeam.cpp`,
 `UWAI::warUtilityNow` and `CvGame::setGameState` are compiled by no host
-test, have not been compiled with MSVC 7.1 and have not run in a game. The
-cross-save file is stage 2 and not written yet.
+test. The cross-save file is stage 2 and not written yet.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
