@@ -76,6 +76,10 @@ static void newGame() { bool ok=DB.reset()&&DB.isValid();assert(ok); }
 static const std::string& lastLog() { assert(!gDLL->m_log.empty());return gDLL->m_log.back(); }
 static bool logged(const char* what) { return lastLog().find(std::string("sqlite.log: ")+what)==0; }
 static void gameType(GameType eType) { GC.getInitCore().m_eType=eType; }
+// The schema version of this binary (plus add), as text. The tests name no
+// version by its number: the same text runs against the DLL's version and
+// against an invented next one.
+static std::string ver(int add=0) { std::ostringstream s;s<<(SQL_SCHEMA_VERSION+add);return s.str(); }
 // One value per row, rows joined by ';'. False if SQLite reports an error.
 static bool textOf(sqlite3* db,const char* sql,std::string& out)
 { sqlite3_stmt* s=NULL;out.clear(); if(sqlite3_prepare_v2(db,sql,-1,&s,NULL)!=SQLITE_OK) return false;
@@ -294,7 +298,7 @@ static void saveAndLoad()
       assert(size==static_cast<int>(image.size())&&hash==fnv(image)&&commandsLogged==commandsThen&&digestLogged==digestThen); }
     assert(imageOf(raw())==image);                                       // the rows of the save, nothing later
     assert(DB.getCommandDigest()==digestThen&&DB.getNumCommandsExecuted()==commandsThen);
-    assert(text("PRAGMA foreign_keys;")=="1"&&text("PRAGMA user_version;")=="1"&&text("PRAGMA page_size;")=="1024");
+    assert(text("PRAGMA foreign_keys;")=="1"&&text("PRAGMA user_version;")==ver()&&text("PRAGMA page_size;")=="1024");
     { sqlite3_int64 limit=-1;assert(sqlite3_file_control(raw(),"main",SQLITE_FCNTL_SIZE_LIMIT,&limit)==SQLITE_OK);assert(limit==16*1024*1024); }
     { SQLiteTransaction t;assert(t.isValid());assert(t.commit()); }
     assert(who.query(static_cast<PlayerTypes>(0))==0);
@@ -356,11 +360,11 @@ static void badImages()
  { Bytes b=good;b[59]=2;assert(refused(b,"refused: header")); }                                  // says UTF-16
  // A real UTF-16 database with the same tables, as sqlite3_open16 made them.
  { sqlite3* db=NULL;const unsigned short name[]={':','m','e','m','o','r','y',':',0};int rc=sqlite3_open16(name,&db);assert(rc==SQLITE_OK);
-   rc=sqlite3_exec(db,("PRAGMA page_size = 1024; "+ddl+"; PRAGMA user_version = 1;").c_str(),NULL,NULL,NULL);assert(rc==SQLITE_OK);
+   rc=sqlite3_exec(db,("PRAGMA page_size = 1024; "+ddl+"; PRAGMA user_version = "+ver()+";").c_str(),NULL,NULL,NULL);assert(rc==SQLITE_OK);
    Bytes const utf16=imageOf(db);sqlite3_close(db);assert(utf16[59]==2);assert(refused(utf16,"refused: header")); }
  // Refused by what is in them:
  // A version above this DLL's (a newer DLL's save), and none at all.
- assert(refused(withSql(good,"PRAGMA user_version = 2;"),"refused: version"));
+ assert(refused(withSql(good,("PRAGMA user_version = "+ver(1)+";").c_str()),"refused: version"));
  assert(refused(withSql(good,"PRAGMA user_version = 0;"),"refused: version"));
  assert(refused(withSql(good,"PRAGMA user_version = -1;"),"refused: version"));
  assert(refused(withSql(good,"CREATE TABLE Sneak (x);"),"refused: content"));
@@ -461,12 +465,12 @@ static void statusOnScreen()
  g_testPlayers.push_back(CvPlayer(2,0,0,true,false,false,false));                              // a minor civ
  // A new database whose game has not been set up yet.
  // (An event that is not a save or a load reports the image as it is.)
- newGame();assert(shown(false)=="SQLite: new database. Database on: schema 1, game not registered yet, 0 participants, 0 commands."+nowSaid());
+ newGame();assert(shown(false)=="SQLite: new database. Database on: schema "+ver()+", game not registered yet, 0 participants, 0 commands."+nowSaid());
  assert(silent());
  // A new game: the registration is the news that the screen shows.
  newGame();g_game.m_iTurn=0;g_game.m_iStartTurn=0;g_game.registerInDatabase();
  std::string const id=SQLGameData().queryGameID().c_str();assert(id.size()==16);
- std::string const on=" Database on: schema 1, game "+id+", 2 participants, 3 commands.";
+ std::string const on=" Database on: schema "+ver()+", game "+id+", 2 participants, 3 commands.";
  assert(shown(false)=="SQLite: game registered."+on+nowSaid());
  assert(silent());
  Bytes const image=imageOf(raw());
@@ -593,12 +597,12 @@ static void statusOnScreen()
    assert(shown(true)=="SQLite: given up: a participant's row could not be written. Database out of use now (game type 0)."+one); }
  // Records that cannot be read when the event happens: a problem.
  { newGame();(void)shown(false);assert(DB.exec("DROP TABLE Participant;"));FDataStreamBase save;DB.saveImage(&save);
-   assert(has(shown(true),"SQLite: saved. Database on: schema 1, game UNREADABLE, 0 commands.|")); }
+   assert(has(shown(true),("SQLite: saved. Database on: schema "+ver()+", game UNREADABLE, 0 commands.|").c_str())); }
  // A savegame can hold any 16 characters as the game's ID (the schema asks
  // for the length only). The screen gets none that it takes for markup.
  // (Here: markup, a control character, and a letter that is not ASCII.)
  { assert(load(section(withSql(image,"UPDATE Game SET szGameID = '<b>&\x01\xC3\xA9 16 chars!';"),3,0u)));
-   std::string const s=shown(false);assert(has(s,"SQLite: loaded. Database on: schema 1, game ?b????? 16 chars!, 2 participants, 3 commands.|")); }
+   std::string const s=shown(false);assert(has(s,("SQLite: loaded. Database on: schema "+ver()+", game ?b????? 16 chars!, 2 participants, 3 commands.|").c_str())); }
  // A database that cannot be closed (a statement is still in use) cannot be
  // replaced: said by reset and by init alike.
  { newGame();(void)shown(false);sqlite3_stmt* s=NULL;assert(sqlite3_prepare_v2(raw(),"SELECT 1;",-1,&s,NULL)==SQLITE_OK);
@@ -674,50 +678,50 @@ static void fuzz(int count)
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
 static const char* const SCHEMA="SELECT type || '|' || name || '|' || tbl_name || '|' || ifnull(sql, '') FROM sqlite_schema ORDER BY type, name;";
-static void writeVersion1()
+static void writeThisVersion()
 { newGame();assert(play(0,STEPS));FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);
-  writeFile("v1.section",out.bytes());writeFile("v1.rows",text(PARTICIPANTS));assert(DB.uninit()); }
+  writeFile("this.section",out.bytes());writeFile("this.rows",text(PARTICIPANTS));assert(DB.uninit()); }
 #ifdef TEST_UPGRADE
-/*	Built with SQL_SCHEMA_VERSION 2 and two more steps (see the driver): a DLL
-	of the next round. It loads the save of the version-1 DLL. */
+/*	Built with the DLL's SQL_SCHEMA_VERSION plus 1 and two invented steps (see
+	the driver): a DLL of the next round. It loads the save of this DLL. */
 static void upgrade()
 {
- newGame();std::string const fresh=text(SCHEMA);assert(text("PRAGMA user_version;")=="2");
- // A save of version 1: accepted, upgraded, the rows kept, the new column empty.
- assert(load(readFile("v1.section")));assert(logged("loaded and upgraded from version 1: thread 1"));
- assert(text("PRAGMA user_version;")=="2");assert(text(SCHEMA)==fresh);
- assert(text(PARTICIPANTS)==readFile("v1.rows"));assert(text("SELECT ifnull(iSeason, '-') FROM Game;")=="-");
+ newGame();std::string const fresh=text(SCHEMA);assert(text("PRAGMA user_version;")==ver());
+ // A save of the DLL's version: accepted, upgraded, the rows kept, the new column empty.
+ assert(load(readFile("this.section")));assert(logged(("loaded and upgraded from version "+ver(-1)+": thread 1").c_str()));
+ assert(text("PRAGMA user_version;")==ver());assert(text(SCHEMA)==fresh);
+ assert(text(PARTICIPANTS)==readFile("this.rows"));assert(text("SELECT ifnull(iInvented, '-') FROM Game;")=="-");
  assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
- // The game goes on, also in the new table; saved, it loads as version 2.
- assert(DB.exec("INSERT INTO War VALUES (1, 7);"));
+ // The game goes on, also in the new table; saved, it loads as the next version.
+ assert(DB.exec("INSERT INTO Invented VALUES (1, 7);"));
  assert(SQLParticipantData().add(static_cast<PlayerTypes>(7),"LEADER_Z","CIVILIZATION_Z",false,300));
  FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());
  assert(load(out.bytes()));assert(logged("loaded: thread 1"));assert(imageOf(raw())==image);
- writeFile("v2.section",out.bytes());assert(DB.uninit());
- std::cout<<"a version-1 save in a version-2 DLL: upgraded and playable\n";
+ writeFile("next.section",out.bytes());assert(DB.uninit());
+ std::cout<<"a save of this DLL in a DLL of the next schema version: upgraded and playable\n";
 }
 #endif
-// The version-1 DLL and the save of the version-2 one: no database, the section consumed.
+// This DLL and the save of the next version's: no database, the section consumed.
 static void future()
-{ assert(!load(readFile("v2.section")));assert(logged("refused: version"));
-  std::cout<<"a version-2 save in the version-1 DLL: refused, the savegame read on\n"; }
+{ assert(!load(readFile("next.section")));assert(logged("refused: version"));
+  std::cout<<"a save of the next schema version in this DLL: refused, the savegame read on\n"; }
 
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
  (void)argc;(void)argv;
  #ifdef TEST_UPGRADE_FAILS
- { assert(!load(readFile("v1.section")));assert(logged("refused: upgrade failed"));assert(DB.m_sqlite==NULL);
+ { assert(!load(readFile("this.section")));assert(logged("refused: upgrade failed"));assert(DB.m_sqlite==NULL);
    { CvString e,d;bool problem=false;assert(DB.takeStatus(e,d,problem)&&problem&&d.find(" SQLite error ")!=std::string::npos); }   // XANA: 12-18-2026 (Claude)
-   newGame();assert(text("PRAGMA user_version;")=="2");                     // a new game is fine
-   std::cout<<"a version-2 step that fails on a version-1 save: no database, the savegame read on\n"; }
+   newGame();assert(text("PRAGMA user_version;")==ver());                   // a new game is fine
+   std::cout<<"a step of the next version that fails on this DLL's save: no database, the savegame read on\n"; }
  #else
  upgrade();
  #endif
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
- records();gameSetup();saveAndLoad();badImages();statusOnScreen();fuzz(count);writeVersion1();
+ records();gameSetup();saveAndLoad();badImages();statusOnScreen();fuzz(count);writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -825,10 +829,10 @@ def static_checks():
           or re.search(r'\bFROM\s+Participant\s+WHERE\s+iParticipantID\s*=\s*:\w+\s*;',r,re.I)
   # (the table with one row; a row picked by the whole primary key)
   assert one_row or re.search(r'ORDER\s+BY',r,re.I),'a read without ORDER BY that can return several rows: '+r
- return statements
+ return statements,version
 with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  d=pathlib.Path(td)
- static_checks()
+ VERSION=static_checks()[1]
  net=(ROOT/'tests/test_sqlite_net_command.py').read_text()
  part=lambda name: re.search(r"^%s=r'''(.*?)^'''"%name,net,re.S|re.M).group(1)
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
@@ -875,28 +879,31 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  sources=[str(d/(n+'.cpp')) for n in names]+[str(d/'game_glue.cpp')]
  subprocess.run(flags+sources+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')],check=True)
  subprocess.run([str(d/'test'),str(FUZZ)],check=True,cwd=d)
- # A DLL of the next round: version 2, two more steps. It loads the version-1
- # save that the run above left, and the version-1 binary refuses its save.
- d2=d/'version2';d2.mkdir()
+ # A DLL of the next round: the next schema version, with two invented steps.
+ # It loads the save that the run above left, and this DLL's binary refuses
+ # its save.
+ d2=d/'nextversion';d2.mkdir()
  for f in d.iterdir():
   if f.suffix in ('.h','.cpp'): shutil.copy(f,d2)
  shutil.copytree(d/'sqlite',d2/'sqlite')
  v2=(d2/'CvGameDatabaseSchema.h').read_text();later='\t\t// Steps of later versions go here, after the examples.\n';assert v2.count(later)==1
- (d2/'CvGameDatabaseSchema.h').write_text(v2.replace(later,later+'\t\t{ 2, "ALTER TABLE Game ADD COLUMN iSeason INTEGER;" },\n'
-   '\t\t{ 2, "CREATE TABLE War (iWarID INTEGER NOT NULL PRIMARY KEY, iTurn INTEGER NOT NULL) STRICT;" },\n'))
- v2=(d2/'CvDatabaseSchema.h').read_text();assert v2.count('SQL_SCHEMA_VERSION (1)')==1;(d2/'CvDatabaseSchema.h').write_text(v2.replace('SQL_SCHEMA_VERSION (1)','SQL_SCHEMA_VERSION (2)'))
+ column='\t\t{ %d, "ALTER TABLE Game ADD COLUMN iInvented INTEGER;" },\n'%(VERSION+1)
+ (d2/'CvGameDatabaseSchema.h').write_text(v2.replace(later,later+column+
+   '\t\t{ %d, "CREATE TABLE Invented (iInventedID INTEGER NOT NULL PRIMARY KEY, iTurn INTEGER NOT NULL) STRICT;" },\n'%(VERSION+1)))
+ v2=(d2/'CvDatabaseSchema.h').read_text();this='SQL_SCHEMA_VERSION (%d)'%VERSION;assert v2.count(this)==1
+ (d2/'CvDatabaseSchema.h').write_text(v2.replace(this,'SQL_SCHEMA_VERSION (%d)'%(VERSION+1)))
  flags2=[f if f!=str(d) else str(d2) for f in flags]
  subprocess.run(flags2+['-DTEST_UPGRADE','-Wno-unused-function']+[str(d2/(n+'.cpp')) for n in names]+[str(d2/'game_glue.cpp'),str(d2/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test2')],check=True)
  subprocess.run([str(d/'test2')],check=True,cwd=d)
  subprocess.run([str(d/'test'),'0','future'],check=True,cwd=d)
- # A version-2 step that fails on the rows of the version-1 save (slot 1 holds
- # two participants there): the upgrade fails, and the game has no database.
- d4=d/'version2bad';d4.mkdir()
+ # A step of the next version that fails on the rows of this DLL's save (slot
+ # 1 holds two participants there): the upgrade fails, and the game has no database.
+ d4=d/'nextversionbad';d4.mkdir()
  for f in d2.iterdir():
   if f.suffix in ('.h','.cpp'): shutil.copy(f,d4)
  shutil.copytree(d/'sqlite',d4/'sqlite')
- v4=(d4/'CvGameDatabaseSchema.h').read_text();step='\t\t{ 2, "ALTER TABLE Game ADD COLUMN iSeason INTEGER;" },\n';assert v4.count(step)==1
- (d4/'CvGameDatabaseSchema.h').write_text(v4.replace(step,step+'\t\t{ 2, "CREATE UNIQUE INDEX SlotOnce ON Participant (iPlayerID);" },\n'))
+ v4=(d4/'CvGameDatabaseSchema.h').read_text();assert v4.count(column)==1
+ (d4/'CvGameDatabaseSchema.h').write_text(v4.replace(column,column+'\t\t{ %d, "CREATE UNIQUE INDEX SlotOnce ON Participant (iPlayerID);" },\n'%(VERSION+1)))
  flags4=[f if f!=str(d) else str(d4) for f in flags]
  subprocess.run(flags4+['-DTEST_UPGRADE','-DTEST_UPGRADE_FAILS','-Wno-unused-function']+[str(d4/(n+'.cpp')) for n in names]+[str(d4/'game_glue.cpp'),str(d4/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test4')],check=True)
  subprocess.run([str(d/'test4')],check=True,cwd=d)
