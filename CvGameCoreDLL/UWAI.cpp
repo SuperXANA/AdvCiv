@@ -125,9 +125,11 @@ int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponso
 		that is a rule about whom to plan against. */
 	if (!kAgent.uwai().canSchemeAgainst(eTarget, true, false))
 		return MIN_INT;
+	/*	A total war if the agent plans one. A hired war is always weighed as
+		a limited war, as UWAI does when it lets itself be hired. */
 	WarPlanTypes const eWarPlan = kAgent.AI_getWarPlan(eTarget);
-	bool const bTotal = (eWarPlan == WARPLAN_TOTAL ||
-			eWarPlan == WARPLAN_PREPARING_TOTAL);
+	bool const bTotal = (eSponsor == NO_PLAYER && (eWarPlan == WARPLAN_TOTAL ||
+			eWarPlan == WARPLAN_PREPARING_TOTAL));
 	/*	The evaluation asks players for the value of resources, and in a
 		single-player game CvPlayerAI::AI_baseBonusVal remembers each answer
 		until the player's next turn. Later decisions of the AI read those

@@ -432,9 +432,12 @@ makes before it lets itself be hired. `CvTeam::declareWar` calls it twice,
 directly after its early return and before anything changes:
 
 - `iDeclarerUtility`: the declarer against the target (against its master,
-  if the target is a vassal). For a war that the AI planned itself this is
-  normally 0 or more; a small negative number is not an error. For a hired
-  war it is negative: the payment is not part of the number.
+  if the target is a vassal), weighed as a total war if the declarer plans
+  one and as a limited war otherwise. For a war that the AI planned itself
+  this is normally 0 or more; a small negative number is not an error. A
+  hired war is always weighed as a limited war with its sponsor, as UWAI
+  weighs it before it lets itself be hired, and its number is negative:
+  the payment is not part of it.
 - `iTargetUtility`: the same question with the roles swapped. What would
   starting this war have been worth to the target? A negative number means
   that the target did not want this war.
@@ -656,6 +659,8 @@ Each is planned when it is reached.
 | MSVC 7.1: [Buildkite #43](#msvc-71-buildkite-43), Release and Debug | The status code of December 18 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. |
 | A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. [Second run](#second-run-in-the-game-reported-december-20-2026), with the Debug DLL of Buildkite #43: the status messages, loads from inside a game, quick save and quick load, Regenerate Map, a savegame from before the database. Round 2, stage 1 has not run in a game. |
 | Round 2, stage 1 on the host (December 20, 2026) | `tests/test_sqlite_savegame.py`: the five new commands prepare against the production schema; `recordWar`, `recordWarEnd`, `recordWarEndOfTeam`, `recordCapitulation` and `recordEnding`, cut out of `CvGame.cpp`, against the stand-ins. Every cause key and war plan key; a sponsor with and without a participant; utilities as numbers, 0, negative and `NULL`; a second war of one pair; a war closed from either side; the loser taken from the row, also after a team number is used again; never two open wars of one pair; 17 combinations of facts and the kind of ending each gives; a second ending, an ending after loading a finished game, wars of extended play. What must write nothing leaves the image, the command counter and the log as they were (no database, the setup, before registration, a side without a participant, a war that the database does not know). A command that fails although everything is in place (a trigger stands in for a full database) makes the game give up its database, with SQLite's code in the log and on screen, for each of the five. Save, play on, load and repeat gives the same image and digest. An image built from the version-1 steps loads, is upgraded and plays on. Text assertions hold the places that no host test compiles: the calls in `CvTeam::declareWar`, `makePeace`, `changeAliveCount` and `setVassal`, in `CvGame::setGameState` and `retire`, and the copy and restore around the evaluation in `UWAI::warUtilityNow`. `tests/test_sqlite_serialize.py` expects every line of the console check's file section. **Not tested on the host: anything in `CvTeam.cpp`, `UWAI.cpp`, `CvPlayerAI.cpp` or `setGameState` as running code.** Buildkite is their first compiler and the game their first run. |
+| Round 2, stage 1: deliberate breakages | 132, each in a copy of the code, and each made a test fail: sides, teams, causes, plans, utilities and sponsors stored wrongly; ends of the wrong kind, with the wrong loser, twice, or for wars that ended; the capitulation looked for on another turn or pair; every guard of the record functions; giving up the database for each command; the order of the kinds of ending; each hook line in `CvTeam.cpp`, `setGameState` and `retire`; the copy and the restore of the resource values and what they copy; the guards of `warUtilityNow`, its silent report, the war plan and the sponsor that it passes; the declarations in `CvGame.h`, `CvPlayerAI.h` and `UWAI.h` that the test's stand-ins mirror; the log's length and row count; the file section's cleanup. Also clean under AddressSanitizer and UBSan. |
+| Round 2, stage 1: review before the build | Four reviewers read the draft, each with a skeptic for its findings: MSVC 7.1 compile (every changed line against the real declarations: no finding), the game hooks (every way a war begins or ends, the setup, loading and leaving a game, assertions on the way: no finding), the UWAI evaluation (what it may change in the game, assertions, the number: a hired war was weighed as a total war when its declarer planned one, fixed), the SQL and the tests (94 breakages of their own; ten slipped through, and the skeptic found eight more; test assertions added for all eighteen). |
 
 ### MSVC 7.1: Buildkite #40
 

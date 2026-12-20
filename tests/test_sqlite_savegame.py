@@ -808,6 +808,9 @@ static void warEnds()
    assert(war(7)=="7:85:1>2:1>3:DIRECT:TOTAL:-:-|-:99:CAPITULATION:2");
    assert(load(save.bytes()));assert(imageOf(raw())==then&&SQLWarData().queryOpen(3,1)==7);
    g_game.recordWarEnd(1,3,true);g_game.recordCapitulation(3,1);assert(imageOf(raw())==on&&DB.getCommandDigest()==digest); }
+ // A capitulation that the game is told while it is not recording names no loser.
+ { g_game.m_iTurn=100;declare(0,4);g_game.recordWarEnd(0,4,true);g_game.m_bFinalInitialized=false;Untouched early;g_game.recordCapitulation(4,0);
+   assert(early.still());g_game.m_bFinalInitialized=true;g_game.recordCapitulation(4,0);assert(logged("war 8: lost by team 4: thread 1")); }
  // An end that cannot be written although the war is there: the game gives up its database.
  { historyGame();declare(0,1);assert(DB.exec("CREATE TRIGGER NoEnd BEFORE UPDATE ON War BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
    int const asserts=g_iFailedAsserts;g_game.recordWarEnd(0,1,false);assert(g_iFailedAsserts==asserts+1);
@@ -852,7 +855,9 @@ static void endings()
   { true,"",-1,1,false,false,true,"1:210:RISE_FALL:-:-:0:1" },
   // A caller that the DLL does not know.
   { true,"",-1,1,false,false,false,"1:210:OTHER:-:-:0:1" },
-  { false,"",-1,1,false,false,false,"1:210:OTHER:-:-:1:1" } };
+  { false,"",-1,1,false,false,false,"1:210:OTHER:-:-:1:1" },
+  // Retiring comes before a defeat (a combination that a game does not produce today).
+  { true,"",-1,0,false,true,false,"1:210:RETIRED:-:-:0:1" } };
  for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++)
  { historyGame();g_game.m_iTurn=210;assert(!SQLGameData().isEnded());int const before=DB.getNumCommandsExecuted();
    end(cases[i]);if(text(ENDING)!=cases[i].expect) { std::cerr<<"ending "<<i<<": "<<text(ENDING)<<"\n";assert(false); }
@@ -870,7 +875,8 @@ static void endings()
    declare(0,1);g_game.recordWarEnd(0,1,false);assert(text("SELECT count(*) FROM War;")=="1"&&text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
    // A savegame of the finished game carries the ending: loaded, the game has ended already.
    FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(SQLGameData().isEnded());
-   { Untouched loaded;end(cases[4]);assert(loaded.still()); } }
+   { Untouched loaded;end(cases[4]);assert(loaded.still());
+     assert(!SQLGameData().recordEnding(300,"OTHER","",NO_PLAYER,false,1));assert(loaded.still()); } }
  // The winner's slot has had two holders: the one who holds it now has won.
  { historyGame();g_game.m_iTurn=90;g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));assert(SQLParticipantData().query(P(1))==4);
    g_game.m_iTurn=210;const Facts won={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };end(won);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:4:0:1"); }
@@ -1190,6 +1196,20 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  a=body.index('AI_copyBonusValueMemo(aaiMemo[i]);');b=body.index('eval.evaluate(');c=body.index('AI_restoreBonusValueMemo(aaiMemo[i]);')
  assert a<b<c and 'return' not in body[a:c] and body.count('return iUtility;')==1
  assert body.index('kAgent.isHuman()')<body.index('kAgent.uwai()')<a and 'canSchemeAgainst(eTarget, true, false)' in body
+ # The war plan that is weighed (limited for a hired war, as UWAI weighs it), and the sponsor as UWAI names it.
+ assert ('bool const bTotal = (eSponsor == NO_PLAYER && (eWarPlan == WARPLAN_TOTAL ||\n\t\t\teWarPlan == WARPLAN_PREPARING_TOTAL));' in body and
+  'eSponsor == NO_PLAYER ? NO_PLAYER : GET_TEAM(eSponsor).getLeaderID());' in body and
+  'iUtility = eval.evaluate(bTotal ? WARPLAN_TOTAL : WARPLAN_LIMITED, 0);' in body),'what UWAI::warUtilityNow evaluates'
+ # The guards of warUtilityNow, in their order, the silent report, and the copy and restore over every player.
+ assert body.startswith('int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponsor) const\n{\n'
+  '\tif (!isEnabled() || !isReady() || GC.getGame().getElapsedGameTurns() <= 0)\n\t\treturn MIN_INT;\n'),'the first guard of UWAI::warUtilityNow'
+ assert ('\tif (!kAgent.isAlive() || !kAgent.isMajorCiv() || kAgent.isHuman() ||\n\t\tkAgent.getNumCities() <= 0)\n\t{\n\t\treturn MIN_INT;\n\t}\n' in body
+  and 'UWAIReport silentReport(true);' in body and body.count('\tfor (int i = 0; i < MAX_PLAYERS; i++)\n\t\tGET_PLAYER((PlayerTypes)i).AI_')==2)
+ # What the copy and the restore of the resource values do.
+ pai=(DLL/'CvPlayerAI.cpp').read_text()
+ assert ('\tkCopy.insert(kCopy.end(), m_aiBonusValue, m_aiBonusValue + iNumBonuses);\n'
+  '\tkCopy.insert(kCopy.end(), m_aiBonusValueTrade, m_aiBonusValueTrade + iNumBonuses);\n' in pai)
+ assert '\t\tm_aiBonusValue[i] = kCopy[i];\n\t\tm_aiBonusValueTrade[i] = kCopy[iNumBonuses + i];\n' in pai
  # The ends of wars: every place that clears the at-war flags tells the game
  # first or directly after, and setVassal tells who capitulated.
  assert ('\tsetAtWar(eTarget, false);\n\tkTarget.setAtWar(getID(), false);\n\t// XANA: 12-20-2026 War history in the game\'s database (Claude)\n'
@@ -1210,6 +1230,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ('\tif (getGameState() == eNewValue)\n\t\treturn;\n\tbool const bFirstEnding = (getGameState() == GAMESTATE_ON); // XANA: 12-20-2026 (Claude)\n'
   '\tm_eGameState = eNewValue;\n' in game_cpp)
  state=game_cpp[game_cpp.index('void CvGame::setGameState(GameStateTypes eNewValue)\n'):];state=state[:state.index('\n}\n')]
+ assert ('\t\tTeamTypes const eWinner = getWinner();\n\t\tVictoryTypes const eVictory = getVictory();\n'
+  '\t\trecordEnding(eNewValue == GAMESTATE_OVER,\n'
+  '\t\t\t\teVictory == NO_VICTORY ? "" : GC.getInfo(eVictory).getType(),\n'
+  '\t\t\t\teWinner == NO_TEAM ? NO_PLAYER : GET_TEAM(eWinner).getLeaderID(),\n' in state),'the victory and the winner in setGameState'
  assert state.index('m_eGameState = eNewValue;')<state.index('\tif (bFirstEnding)\n\t{\n')<state.index('recordEnding(eNewValue == GAMESTATE_OVER,')<state.index('CvEventReporter::getInstance().gameEnd();')
  assert ('\t\t\t\tcountHumanPlayersAlive(),\n\t\t\t\tgetMaxTurns() > 0 && getElapsedGameTurns() >= getMaxTurns(),\n'
   '\t\t\t\tm_bRetiring, isOption(GAMEOPTION_RISE_FALL), m_iNumSessions);\n' in state)
@@ -1217,6 +1241,13 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert '\tm_bRetiring = false; // XANA' in game_cpp
  assert ('\t\t\tm_bRetiring = true; // for the game\'s record of its ending (setGameState)\n\t\t\tsetGameState(GAMESTATE_OVER);\n\t\t\tm_bRetiring = false;\n'
   in (DLL/'CvGameInterface.cpp').read_text())
+ # The stand-in declarations of the new CvGame functions are those of the real
+ # CvGame.h, and the new functions of CvPlayerAI and UWAI are declared as used.
+ norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
+ for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding']:
+  decl=re.search(r'(?:bool|void) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
+ assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
+ assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER) const;\n' in (DLL/'UWAI.h').read_text()
  player_cpp=(DLL/'CvPlayer.cpp').read_text()
  assert 'GC.getGame().recordParticipant(*this);' in player_cpp and 'SQLParticipantData().setParent(getID(), eParent, GC.getGame().getGameTurn());' in player_cpp
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
