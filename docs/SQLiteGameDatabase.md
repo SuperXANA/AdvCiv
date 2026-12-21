@@ -660,21 +660,21 @@ during play.
 | Display names | Each participant also records the leader's name and the civ's short name, in the game's language at the time. For every slot, the human's included, the leader's name is the leader's XML name, not the name typed at setup. The XML keys stay what SQL and the AI match on. (For Round 3: text in the local language differs between the machines of a network game.) |
 | Older savegames | A savegame of schema version 2 gets its settings and names written when it is loaded and upgraded. |
 | At the ending | Each participant's score (`CvGame::getPlayerScore`), whether it is alive, and the leader of its team at that moment, so that every member of a winning team can be counted as a winner. For an eliminated participant the score it had when it died, because a dead player's score is 0 afterwards. No other number per participant. |
-| Eliminations | One row per death: the turn, who died, and a cause. `CONQUERED`: the last city was taken by conquest, with who took it (empty if not a major civ). `CEDED`: the last city left by culture flip, trade or a peace deal, with to whom. `OTHER`: no city change caused it. A civ that is brought back and dies again has two rows. |
-| AI Auto Play | A flag per participant at the ending: its slot is the human's and AI Auto Play is running it (`CvPlayer::isHumanDisabled`). `bHumanAtJoin` stays what was true at setup; the two together tell a leader that the AI played from one that a person played. Only the moment of the ending is recorded, not how long Auto Play ran. (First decided as "not marked". Changed the same day: the seed would otherwise count the human's slot of an Auto Play game as human-played, and that could not be corrected for games already archived.) |
-| After the ending | Nothing more is recorded. (Stage 1 goes on recording in extended play; that changes.) The database then holds the game exactly as it ended. |
+| Eliminations | One row per death: the turn, who died, and a cause. `CONQUERED`: the last city was taken by conquest, with who took it (empty if not a major civ). `CEDED`: the last city left by culture flip, trade or a peace deal, with to whom. `OTHER`: no city change caused it. A civ that is brought back and dies again has two rows. A civ that has lost its last city but that the game has not yet declared dead when the game ends gets its row with the ending, marked as not confirmed ([second review](#a-second-review-from-outside-of-the-plan-december-21-2026), point 5). |
+| AI Auto Play | A flag per participant at the ending: its slot is the human's and AI Auto Play is running it (`CvPlayer::isHumanDisabled`). `bHumanAtJoin` stays what was true at setup; the two together tell a leader that the AI played from one that a person played. The flag is taken just before the victory event is reported, because the Auto Play script switches Auto Play off in that event, before the ending is recorded ([second review](#a-second-review-from-outside-of-the-plan-december-21-2026), point 1). Besides the flag, each change of control gets a row with its turn: human, Auto Play or AI, written when Auto Play is switched on or off and when the human's seat passes to another civ. A reader can then tell how many turns a leader was played by a person. (First decided as "not marked". Changed the same day: the seed would otherwise count the human's slot of an Auto Play game as human-played, and that could not be corrected for games already archived.) |
+| After the ending | Nothing more is recorded. (Stage 1 goes on recording in extended play; that changes.) The database then holds the game exactly as it ended. Recording also needs a game whose state is "running", so that a savegame of a game that ended before it had a database records nothing in extended play. |
 | Which endings reach the archive | Every ending, `RETIRED` included, when it is recorded. The record says how the game ended. |
 | A second ending after a reload | One record per game ID, and the first that reaches the archive stays. A later ending of the same game adds nothing. |
 | A write that fails | A second chance only when a savegame of the ended game is loaded. No retry when the game is left or at later saves. |
-| The seed | A summary, not whole records. Per-leader rows for every leader seen in the window, with AI-played and human-played participants apart (by `bHumanAtJoin`). Pair rows (leader A against leader B) for every pair observed in the window, so that a leader who joins a game late finds its history (first decided as "only between the leaders who start the new game", changed after the review from outside). Wars are counted separately for `DIRECT`, `HIRED` and the other causes, as declarer and as target; utilities as sums with their counts; wins, eliminations and conquests; the number of games per kind of ending. |
+| The seed | A summary, not whole records. Per-leader rows for every leader seen in the window, with AI-played and human-played participants apart (by who controlled them: `bHumanAtJoin`, the control rows and the Auto Play flag at the ending; Build B's plan says how they are read). Pair rows (leader A against leader B) for every pair observed in the window, so that a leader who joins a game late finds its history (first decided as "only between the leaders who start the new game", changed after the review from outside). Wars are counted separately for `DIRECT`, `HIRED` and the other causes, as declarer and as target; utilities as sums with their counts; wins, eliminations and conquests; the number of games per kind of ending. |
 | The seed's window | The newest N archived games of the same mod ID and ruleset key. Every such game counts, whatever its ending and its settings. |
 | XML, in `GlobalDefines_advc.xml` | `SQL_ARCHIVE_SEED_GAMES`, the N of the window: default 10, 0 for no seed, at most 1000, -1 for every archived game. `SQL_ARCHIVE_WRITE`: default 1; with 0 no folder is made and no file is written, and the seed still reads a file that exists. A missing entry means the default. |
 | Real-world time | None in the savegame. The archive notes when a game reached it. |
 | Old games in the file | Never deleted by the DLL. |
-| Contact between civs | A row when two participants first meet: who, whom, the turn. A pair that met and stayed at peace can then be told from a pair that never met. A savegame of an older schema gets the contacts of its living civs when it is loaded, with the turns the game itself has kept (`CvTeam::getHasMetTurn`). |
+| Contact between civs | A row when two participants first meet: who, whom, the turn. A pair that met and stayed at peace can then be told from a pair that never met. A savegame of an older schema gets the contacts of its living civs when it is loaded, with the turns the game itself has kept (`CvTeam::getHasMetTurn`). A contact row that is written from existing state says so when the two are at war and the database has no row for that war (a scenario's wars, the wars of an upgraded savegame): such a pair did not "meet and stay at peace". |
 | Total and base utility | Each side of a war gets both. They are equal in this DLL, where nothing reads the archive. A DLL with an aspect that reads it stores the value without that aspect as the base (`UWAI::warUtilityNow` hands out both). |
 | A vassal as the target | The war's record names whom the two utilities are about: the leader of the target's master, or the target itself. Rows written by the DLL of #46 have no such record and are not reinterpreted. |
-| Leader and personality | Each participant records its personality's XML key when it joins (`CvPlayer::getPersonalityType`), and a row with the turn at each later change. `szLeaderKey` stays the leader head. |
+| Leader and personality | Each participant records its personality's XML key when it joins (`CvPlayer::getPersonalityType`), and a row with the turn at each later change. `szLeaderKey` stays the leader head. Each of these rows also holds the leader head of that moment (a leader can be changed in place), and a war's evaluation record names the row that was in effect for each side when the war was weighed, since a turn number cannot order a declaration and a change on the same turn. |
 | Upgraded savegames | A row per upgrade: from which schema version, to which, on which turn. A reader can leave such a game out or count only what lies after the upgrade. |
 | Series and season | Two text defines in `GlobalDefines_advc.xml`, `SQL_ARCHIVE_SERIES` and `SQL_ARCHIVE_SEASON`, stored with each game. Nothing reads them in stage 2. |
 | A record hash | Each archived game carries a hash over its recorded facts; the series and season labels are left out, so they can be edited. A later reader skips a game whose hash does not match. This shows accidents and casual edits; it is not a lock, because the recipe is public. The type and range checks of every reader are what keep the game safe. |
@@ -827,6 +827,66 @@ Open for the plan of Build B: whether the seed's rows are keyed by leader,
 by personality or by both; whether they carry that specification's vote
 (one per past game and direction) beside the war counts; and what a pair
 that met and stayed at peace contributes.
+
+### A second review from outside, of the plan (December 21, 2026)
+
+The same assistant then reviewed the plan for Build A against the branch at
+`f75c674`. Its claims were checked in the source and hold; XANA accepted
+them. The plan was changed before any of this code was written.
+
+1. **The Auto Play flag would have been read too late.**
+   `CvGame::setWinner` reports the victory event before it calls
+   `setGameState`, and the Auto Play script's `onVictory` calls
+   `setAIAutoPlay(0)`, which clears `CvPlayer::isHumanDisabled`. In every
+   Auto Play victory the flag is already off when the ending is recorded.
+   *The flag is noted in `setWinner` before the event and used for that
+   ending only. And each change of control gets a row (XANA's choice), so
+   that a game played by hand and finished on Auto Play can be told from
+   an AI game.*
+2. **A slot that a colony takes over.** `CvPlayer::initOtherData` sets the
+   new player alive and picks its personality before
+   `CvGame::recordParticipant` gives it a row, and the slot still finds
+   the dead former holder then. *The hooks for personality and control
+   write only for a slot whose newest participant is the player's own civ;
+   a newcomer's rows are written when it has its participant. The rows of
+   the ending are written per participant, and a superseded participant
+   gets no live values.*
+3. **The personality in effect at a decision.** *The evaluation record
+   names the personality row of each evaluated side, looked up when the
+   evaluation runs; the personality row also holds the leader head.*
+4. **An inherited war is not peace.** *A contact row written from existing
+   state is flagged when the two are at war without a war row. A savegame
+   that arrives as schema version 2 may have been upgraded from version 1
+   by the DLL of #46 without a trace, so a game with an upgrade row has an
+   uncertain history before that row's turn.*
+5. **Victory can come before a delayed death.** `CvGame::update` runs
+   `doTurn`, with its test for victory, before `testAlive`, and the
+   conquest test counts cities, not who is alive. If the Auto Play host is
+   the last rival, the game ends before its death is processed. *Such a
+   civ gets its elimination row with the ending, marked as not confirmed,
+   with the cause and the taker from the note of its last city. Whether
+   the EXE really orders it so is a check item for the game.*
+6. **Identify the file before calling a game a duplicate.** *Only a file
+   of 0 bytes is new. The quick look of a second chance answers "archived
+   before" only for a file with our application ID, version and tables,
+   and both are checked again under the write lock. Before the commit the
+   copied rows are counted against the source, and a game born under
+   schema version 3 must have its settings, names and end rows, or nothing
+   is written.*
+7. **The write switch and a crashed write.** *`SQL_ARCHIVE_WRITE` is
+   checked before any path is looked up, at the ending and at the retry on
+   load. A first write that dies leaves a zeroed header beside a valid
+   journal: SQLite is given the chance to recover before the header is
+   judged, and a non-empty file with a zeroed header is never treated as
+   new.*
+
+Also taken over: a participant whose leader or civ key a command refuses
+still makes the game give up its database (no cut key, no invented one);
+and the test cases it lists, among them turn 287 of the third run as a
+fixture of schema version 3. Its notes for Build B (one read snapshot,
+64-bit sums that are checked, the 16 MiB ceiling for the whole image, the
+command counter after a failed seed, no peaceful zero from an uncertain
+history) go into that plan.
 
 ## Rules for code that uses the database
 
