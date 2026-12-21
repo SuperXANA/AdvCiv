@@ -147,7 +147,7 @@ design therefore makes every database loaded from its first statement.
 | E8 | Could the schema file choose encoding and page size? (Measured while the schema was a file; no longer run.) | `PRAGMA encoding` took effect (asked for UTF-16, got it). `PRAGMA page_size` did not: the manager had already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`, and the compiled-in schema must not contain a `PRAGMA`. |
 | E9 | Counter and digest in a one-row table | Travels with the image; same bytes after a reload. One page more; 9.0 instead of 7.6 us per statement. | An alternative to saving the two numbers separately. |
 | E10 | Host's rows on three databases with different cross-game files | Per-game images byte-identical. Attaching, the end-of-game copy and detaching do not touch the per-game image. A load keeps the file attached. | The two-database design holds. |
-| E10 | The same game ends twice | The second ending adds nothing. | Whether a later ending should replace the first is open. |
+| E10 | The same game ends twice | The second ending adds nothing. | Decided: the first ending stays (2026-12-16, and again in the [decisions of December 21, 2026](SQLiteGameDatabase.md#decisions-of-december-21-2026)). |
 | E12 | The newer commands | See [What 3.55.0 offers](#what-3550-offers). | |
 
 ## Where byte equality ends

@@ -41,11 +41,19 @@ victory, one more war declared by hand after it, a Retire after a reload,
 and the upgrade of a savegame of schema version 1, on one thread and
 without an error or an assertion. The hooks in
 `CvTeam.cpp`, `UWAI::warUtilityNow` and `CvGame::setGameState` are still
-compiled by no host test. The cross-save file is stage 2 and not written
-yet.
+compiled by no host test.
+
+The cross-save file is Round 2, stage 2. Its design questions were settled
+on December 21, 2026 and nothing of it is written yet:
+[decided, not built](docs/SQLiteGameDatabase.md#round-2-stage-2-decided-not-built)
+has the decisions (a fixed folder `Documents\My Games\CvGameArchive`, game
+settings, display names in UTF-8, eliminations, scores, a summary seed
+capped in `GlobalDefines_advc.xml`, two builds).
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
 [`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns; that
-function is kept for the cross-save file and not called at present. See
+function is kept for the cross-save file and not called at present. It
+still builds the mod's own folder and the old file name
+(`My Games\<mod>\CvGameDatabase.sqlite`); stage 2 changes both. See
 [UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).
