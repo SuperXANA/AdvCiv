@@ -606,10 +606,10 @@ beside the executable and runs what the archive will need: a file name
 beyond ASCII, a memory image deserialized into an attached schema, a
 transaction that copies rows from the image into the file, a second
 connection that meets the write lock, the clock, and the file's first bytes
-read through the connection's own handle. It prints one line per step and
-fails nothing: what SQLite's file code does as MSVC 7.1 built it is a
-finding for stage 2. On the host, `tests/test_sqlite_serialize.py` expects
-every line.
+read through the connection's own handle. It prints one line per step. In
+Buildkite #46 it failed nothing: what SQLite's file code does as MSVC 7.1
+built it was a finding for stage 2. On the host,
+`tests/test_sqlite_serialize.py` expects every line.
 
 **Found on both Windows builders** ([Buildkite #46](#msvc-71-buildkite-46),
 Release and Debug): every line is the expected one. SQLite's Windows file
@@ -622,6 +622,32 @@ and the lock after it lets go, keeps `application_id` in the header, tells
 the time in 19 characters, and deletes both files. So the file code that
 stage 2 needs works as this compiler built it, on these machines. What it
 does in `Documents`, beside other programs, is still to be seen.
+
+**Since December 21, 2026 (Build A, step A1) every line is a check** on the
+value that both builders showed in #46. A result other than the expected
+one ends the console check, and with it the build, after the connections
+are closed and the files deleted; the message names the check and repeats
+the line printed before it, because the build shows the program's own
+output only when the program passes. What differs between Windows and the
+host is checked as far as the two agree (the layer is `win32` or `unix`,
+the clock gives a date and a time). The section also runs what stage 2
+calls and no build of this library has run on a file: the first 100 bytes
+before any statement (the magic, bytes 18 and 19, the encoding in bytes 56
+to 59); `xAccess` for a file that exists and one that does not;
+`sqlite3_db_config` for triggers and views, with a trigger that then does
+not fire and a view that cannot be read; `sqlite3_changes`,
+`sqlite3_get_autocommit`, `sqlite3_system_errno`; a foreign key of two
+columns and a deferred one, `UNIQUE`, `WITHOUT ROWID`, both forms of
+`ON CONFLICT`; `INSERT ... SELECT` with a `LEFT JOIN` out of the attached
+image; UTF-8 text of 2, 3 and 4 bytes a character, read back byte for byte;
+a reader opened without `CREATE` (a missing file gives 14 and none is made,
+it reads while the other connection writes, a write under `query_only`
+gives 8); sums by group with `temp_store` in memory; and how long the busy
+timeout waits. 49 lines begin with `file ` (23 in #46). Two lines of #46
+read differently: `image` has 5120 bytes, not 4096, because the memory
+database got a third table for the `LEFT JOIN`, and the closing line no
+longer says that none of the lines decides the check. **The new lines have
+run on the host only;** MSVC 7.1 has not built them.
 
 ## Round 2, stage 2: decided, not built
 

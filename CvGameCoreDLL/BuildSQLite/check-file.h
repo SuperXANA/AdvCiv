@@ -8,14 +8,31 @@
    schema, a transaction that copies rows from the image into the file, a
    second connection that meets a lock, the clock, and the file's first
    bytes read through the connection's own handle.
-   Every line begins with "file ". A result other than the expected one is
-   printed, never fatal, and no line uses the words that MSBuild reads as a
-   diagnostic: what the file code does on the builders is a finding for the
-   archive's design, not a fault of this build. (A crash in here would stop
-   the build all the same; the section is then taken out again.)
+   Every line begins with "file ", and no line uses the words that MSBuild
+   reads as a diagnostic.
    C89, no Windows header: GCC compiles it too (tests/test_sqlite_serialize.py).
    The file and its journal are deleted before and after, through SQLite's
    own file layer, which knows the name's encoding. */
+/* XANA: 12-21-2026 The archive file (Claude)
+   Until Buildkite #46 a result other than the expected one was printed and
+   never fatal. Both Windows builders showed every line as expected there,
+   so each line is now followed by a check of what it printed (FILE_CHECK):
+   a result other than the expected one ends the section and, through CHECK
+   in check35x.c, the program, after the connections are closed and the
+   files deleted. What differs between Windows and the host is checked
+   only as far as the two agree: the layer's name is one of two, the clock
+   gives a date and a time, the wait is half the timeout or more. The
+   length of the folder's name and the system's own number for a failed
+   open are printed and not checked.
+   New since #46 are the calls that the archive and its reader make and no
+   build of this library has run on a file: the first bytes before any
+   statement, the file layer asked what exists, triggers and views switched
+   off, the rows a statement changed, autocommit, keys of two columns and a
+   deferred one, UNIQUE, ON CONFLICT, a LEFT JOIN out of the image, text of
+   2, 3 and 4 bytes a character, a reader that opens without CREATE and
+   reads while the other connection writes, query_only, sums by group, and
+   how long the busy timeout waits. */
+/* XANA: 12-21-2026 The archive file (Claude) */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -26,9 +43,51 @@
 #define FILE_NAME "check35x-\xC3\xA9\xE6\x96\x87.sqlite"
 #define FILE_APPLICATION_ID 1097089910
 #define FILE_WAIT_MS 200
+/* XANA: 12-21-2026 The archive file (Claude) */
+/* A second name of that kind, for a file that is never made */
+#define FILE_NAME_NONE "check35x-none-\xC3\xA9\xE6\x96\x87.sqlite"
+/* e-acute, the euro sign, U+10348 and "z" as UTF-8: 2, 3, 4 bytes and 1 */
+#define FILE_TEXT "\xC3\xA9\xE2\x82\xAC\xF0\x90\x8D\x88z"
+#define FILE_TEXT_BYTES 10
+#define FILE_TEXT_CHARACTERS 4
+/* The game of the image, as SQL */
+#define FILE_GAME "'0123456789abcdef'"
+/* What file_header says about this section's file once the image's rows are
+   in it: three pages of 4096 bytes, SQLite's magic, a rollback journal (1/1;
+   WAL would be 2/2), UTF-8 (bytes 56 to 59 are 0, 0, 0, 1), and the number */
+#define FILE_HEAD "bytes=12288 magic=yes write/read version=1/1 encoding=1 " \
+    "application_id=1097089910"
+
+/* The line printed last, without "file ", for file_failed. */
+static char file_last[512];
+
+/* Says which check did not hold, as CHECK of check35x.c does. It names this
+   file, because the line numbers of the two files overlap, and repeats the
+   line printed last: the Windows build shows what the program printed only
+   if the program passes. Returns 1. */
+static int file_failed(int line, const char *check)
+{
+    fprintf(stderr, "SQLite check failed at line %d of check-file.h: %s\n"
+        "  after the line: file %s\n", line, check, file_last);
+    return 1;
+}
+
+/* For a function that has "int failed = 0;" and ends with "finish:", where
+   it gives back what it took and returns failed. */
+#define FILE_CHECK(x) do { if (!(x)) { \
+    failed = file_failed(__LINE__, #x); \
+    goto finish; \
+} } while (0)
+/* The same after "finish:", for the steps that run in any case. It does not
+   leave, and it keeps quiet once a check has not held. */
+#define FILE_ALSO(x) do { if (!failed && !(x)) \
+    failed = file_failed(__LINE__, #x); \
+} while (0)
+/* XANA: 12-21-2026 The archive file (Claude) */
 
 static void file_say(const char *what, int rc, const char *more)
 {
+    sprintf(file_last, "%.80s: rc=%d %.400s", what, rc, more); /* XANA: 12-21-2026 The archive file (Claude) */
     printf("file %s: rc=%d%s%s\n", what, rc, more[0] ? " " : "", more);
     fflush(stdout); /* so that the log shows how far it came */
 }
@@ -41,6 +100,52 @@ static int file_exists(sqlite3_vfs *vfs, const char *path)
         return -1;
     return found ? 1 : 0;
 }
+
+/* XANA: 12-21-2026 The archive file (Claude) */
+/* The same for "can be read and written". An empty file can, though
+   file_exists says 0 for it: this is what tells an empty file from none. */
+static int file_writable(sqlite3_vfs *vfs, const char *path)
+{
+    int found = 0;
+    if (vfs->xAccess(vfs, path, SQLITE_ACCESS_READWRITE, &found) != SQLITE_OK)
+        return -1;
+    return found ? 1 : 0;
+}
+
+/* Milliseconds by the file layer's clock, the one behind datetime('now');
+   0 if the layer has none. */
+static sqlite3_int64 file_now(sqlite3_vfs *vfs)
+{
+    sqlite3_int64 now = 0;
+    if (vfs->iVersion >= 2 && vfs->xCurrentTimeInt64 != 0)
+        vfs->xCurrentTimeInt64(vfs, &now);
+    return now;
+}
+
+/* Switches one of the connection's settings off and asks what it is then:
+   0, or -1 if SQLite does not answer. */
+static int file_off(sqlite3 *db, int setting)
+{
+    int set = -1, now = -1;
+    if (sqlite3_db_config(db, setting, 0, &set) != SQLITE_OK
+        || sqlite3_db_config(db, setting, -1, &now) != SQLITE_OK)
+        return -1;
+    return now;
+}
+
+/* The first column of the first row, as a number; -1 if there is no row or
+   the statement does not run. */
+static int file_number(sqlite3 *db, const char *sql)
+{
+    sqlite3_stmt *s = 0;
+    int number = -1;
+    if (sqlite3_prepare_v2(db, sql, -1, &s, 0) == SQLITE_OK
+        && sqlite3_step(s) == SQLITE_ROW)
+        number = sqlite3_column_int(s, 0);
+    sqlite3_finalize(s);
+    return number;
+}
+/* XANA: 12-21-2026 The archive file (Claude) */
 
 /* The first column of the first row, as text; "(no row)"; or the result code. */
 static void file_text(sqlite3 *db, const char *sql, char *out, size_t n)
@@ -83,13 +188,301 @@ static int file_header(sqlite3 *db, char *out)
     sprintf(out, "bytes=%d magic=%s write/read version=%d/%d encoding=%d "
         "application_id=%d", (int)bytes,
         memcmp(head, "SQLite format 3", 16) == 0 ? "yes" : "no",
-        (int)head[18], (int)head[19], (int)head[59],
+        /* XANA: 12-21-2026 The archive file (Claude) The encoding is all of
+           bytes 56 to 59 now, as the archive tests it; it was byte 59. */
+        (int)head[18], (int)head[19],
+        (int)(((unsigned long)head[56] << 24) | ((unsigned long)head[57] << 16) |
+        ((unsigned long)head[58] << 8) | (unsigned long)head[59]),
+        /* XANA: 12-21-2026 The archive file (Claude) */
         (int)(((unsigned long)head[68] << 24) | ((unsigned long)head[69] << 16) |
         ((unsigned long)head[70] << 8) | (unsigned long)head[71]));
     return rc;
 }
 
-static void file_experiment(const char *exe)
+/* XANA: 12-21-2026 The archive file (Claude) */
+/* Writes a participant's name. A second name for the same participant takes
+   the place of the first (ON CONFLICT with the two columns of the key). */
+static int file_name(sqlite3 *db, int id, const char *name)
+{
+    sqlite3_stmt *s = 0;
+    int rc = sqlite3_prepare_v2(db,
+        "INSERT INTO main.Participant (szGameID, iParticipantID, szName) "
+        "VALUES (" FILE_GAME ", ?1, ?2) "
+        "ON CONFLICT (szGameID, iParticipantID) DO UPDATE "
+        "SET szName = excluded.szName;", -1, &s, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_bind_int(s, 1, id);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_bind_text(s, 2, name, -1, SQLITE_STATIC);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_step(s);
+    sqlite3_finalize(s);
+    return rc == SQLITE_DONE ? SQLITE_OK : rc;
+}
+
+/* What the archive's tables rely on, in the file, on the connection that has
+   foreign keys on: a UNIQUE column, both forms of ON CONFLICT, the number of
+   rows a statement changed, a key of two columns that is checked with the
+   statement and one that waits for the COMMIT, a table WITHOUT ROWID. */
+static int file_keys(sqlite3 *a)
+{
+    char said[400];
+    int rc, more, extended, changes, rows, state, failed = 0;
+    rc = sqlite3_exec(a,
+        "CREATE TABLE main.Arrival (iArchiveID INTEGER PRIMARY KEY, "
+        "szGameID TEXT NOT NULL UNIQUE REFERENCES Game (szGameID));"
+        "CREATE TABLE main.Participant (szGameID TEXT NOT NULL "
+        "REFERENCES Game (szGameID), iParticipantID INTEGER NOT NULL, "
+        "szName TEXT, PRIMARY KEY (szGameID, iParticipantID)) WITHOUT ROWID;",
+        0, 0, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(a,
+            "CREATE TABLE main.WarSide (szGameID TEXT NOT NULL, "
+            "iWarID INTEGER NOT NULL, iParticipantID INTEGER NOT NULL, "
+            "iUtility INTEGER, PRIMARY KEY (szGameID, iWarID, iParticipantID), "
+            "FOREIGN KEY (szGameID, iWarID) REFERENCES War (szGameID, iWarID), "
+            "FOREIGN KEY (szGameID, iParticipantID) REFERENCES Participant "
+            "(szGameID, iParticipantID) DEFERRABLE INITIALLY DEFERRED) "
+            "WITHOUT ROWID;", 0, 0, 0);
+    state = file_number(a, "PRAGMA foreign_keys;");
+    sprintf(said, "foreign_keys=%d (expected 1)", state);
+    file_say("three more tables", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && state == 1);
+    /* The order in which games arrive, and no game twice */
+    rc = sqlite3_exec(a, "INSERT INTO main.Arrival (szGameID) "
+        "VALUES (" FILE_GAME ");", 0, 0, 0);
+    changes = sqlite3_changes(a);
+    more = sqlite3_exec(a, "INSERT INTO main.Arrival (szGameID) "
+        "VALUES (" FILE_GAME ");", 0, 0, 0);
+    extended = sqlite3_extended_errcode(a);
+    sprintf(said, "changes=%d, the same value again: rc=%d extended=%d "
+        "(expected 1, 19, 2067)", changes, more, extended);
+    file_say("a UNIQUE column", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && changes == 1 && more == SQLITE_CONSTRAINT
+        && extended == SQLITE_CONSTRAINT_UNIQUE);
+    rc = sqlite3_exec(a, "INSERT INTO main.Arrival (szGameID) "
+        "VALUES (" FILE_GAME ") ON CONFLICT DO NOTHING;", 0, 0, 0);
+    changes = sqlite3_changes(a);
+    rows = file_number(a, "SELECT count(*) FROM main.Arrival;");
+    sprintf(said, "changes=%d rows=%d (expected 0, 1)", changes, rows);
+    file_say("ON CONFLICT DO NOTHING", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && changes == 0 && rows == 1);
+    /* Two names for participant 0, the second one beyond ASCII */
+    rc = file_name(a, 0, "first");
+    if (rc == SQLITE_OK)
+        rc = file_name(a, 0, FILE_TEXT);
+    changes = sqlite3_changes(a);
+    rows = file_number(a, "SELECT count(*) FROM main.Participant;");
+    more = file_number(a, "SELECT count(*) FROM main.Participant "
+        "WHERE szName = 'first';");
+    sprintf(said, "changes=%d rows=%d rows with the first name=%d "
+        "(expected 1, 1, 0)", changes, rows, more);
+    file_say("ON CONFLICT DO UPDATE", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && changes == 1 && rows == 1 && more == 0);
+    /* A second participant, and what a war was worth to a side. Then, inside
+       a transaction: war 7 is not there, and that key is checked with the
+       statement. */
+    rc = file_name(a, 1, "second");
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(a, "INSERT INTO main.WarSide VALUES "
+            "(" FILE_GAME ", 0, 0, 40), (" FILE_GAME ", 1, 0, -55), "
+            "(" FILE_GAME ", 1, 1, 25); BEGIN IMMEDIATE;", 0, 0, 0);
+    more = sqlite3_exec(a, "INSERT INTO main.WarSide VALUES "
+        "(" FILE_GAME ", 7, 0, 1);", 0, 0, 0);
+    extended = sqlite3_extended_errcode(a);
+    sprintf(said, "a row that breaks it: rc=%d extended=%d "
+        "(expected 19, 787)", more, extended);
+    file_say("a foreign key of two columns", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_CONSTRAINT
+        && extended == SQLITE_CONSTRAINT_FOREIGNKEY);
+    /* Participant 2 is not there either, but that key waits */
+    rc = sqlite3_exec(a, "INSERT INTO main.WarSide VALUES "
+        "(" FILE_GAME ", 0, 2, 8);", 0, 0, 0);
+    more = sqlite3_exec(a, "COMMIT;", 0, 0, 0);
+    extended = sqlite3_extended_errcode(a);
+    state = sqlite3_get_autocommit(a);
+    sprintf(said, "for a row that breaks it, commit: rc=%d extended=%d "
+        "autocommit=%d (expected 0, 19, 787, 0)", more, extended, state);
+    file_say("a deferred foreign key", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_CONSTRAINT
+        && extended == SQLITE_CONSTRAINT_FOREIGNKEY && state == 0);
+    rc = file_name(a, 2, "third");
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(a, "COMMIT;", 0, 0, 0);
+    state = sqlite3_get_autocommit(a);
+    rows = file_number(a, "SELECT count(*) FROM main.WarSide;");
+    sprintf(said, "autocommit=%d rows=%d (expected 1, 4)", state, rows);
+    file_say("commit once the parent row is there", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && state == 1 && rows == 4);
+    rc = sqlite3_exec(a, "SELECT rowid FROM main.Participant;", 0, 0, 0);
+    more = sqlite3_exec(a, "SELECT rowid FROM main.Arrival;", 0, 0, 0);
+    sprintf(said, "for its rowid, and rc=%d in a table that has one "
+        "(expected 1, 0)", more);
+    file_say("a table WITHOUT ROWID", rc, said);
+    FILE_CHECK(rc == SQLITE_ERROR && more == SQLITE_OK);
+finish:
+    return failed;
+}
+
+/* The name that file_keys bound as UTF-8, read by the other connection. */
+static int file_utf8(sqlite3 *b)
+{
+    sqlite3_stmt *s = 0;
+    const unsigned char *text;
+    char said[400];
+    int rc, bytes = -1, characters = -1, same = 0, failed = 0;
+    rc = sqlite3_prepare_v2(b, "SELECT szName, length(szName) FROM Participant "
+        "WHERE iParticipantID = 0 AND typeof(szName) = 'text';", -1, &s, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_step(s);
+    if (rc == SQLITE_ROW) {
+        text = sqlite3_column_text(s, 0);
+        bytes = sqlite3_column_bytes(s, 0);
+        characters = sqlite3_column_int(s, 1);
+        same = text != 0 && bytes == FILE_TEXT_BYTES
+            && memcmp(text, FILE_TEXT, FILE_TEXT_BYTES) == 0;
+        rc = SQLITE_OK;
+    }
+    sqlite3_finalize(s);
+    sprintf(said, "bytes=%d characters=%d same bytes=%d (expected %d, %d, 1)",
+        bytes, characters, same, FILE_TEXT_BYTES, FILE_TEXT_CHARACTERS);
+    file_say("text of 2, 3 and 4 bytes a character", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && same == 1
+        && characters == FILE_TEXT_CHARACTERS
+        && (int)sizeof(FILE_TEXT) == FILE_TEXT_BYTES + 1);
+finish:
+    return failed;
+}
+
+/* A trigger and a view that another program put into the file. The first
+   connection has both switched off (file_off) and runs neither; the second
+   one, which has not, shows that they are there and work. */
+static int file_switches(sqlite3 *a, sqlite3 *b)
+{
+    char said[400];
+    int rc, notes, rows, known, refused, failed = 0;
+    rc = sqlite3_exec(b,
+        "CREATE TABLE main.Note (szText TEXT);"
+        "CREATE TRIGGER main.NoteWar AFTER INSERT ON War BEGIN "
+        "INSERT INTO Note VALUES ('war ' || new.iWarID); END;"
+        "CREATE VIEW main.WarView AS SELECT iWarID FROM War;", 0, 0, 0);
+    file_say("second connection adds a trigger and a view", rc, "");
+    FILE_CHECK(rc == SQLITE_OK);
+    rc = sqlite3_exec(a, "INSERT INTO main.War (szGameID, iWarID, iTurn) "
+        "VALUES (" FILE_GAME ", 2, 130);", 0, 0, 0);
+    notes = file_number(a, "SELECT count(*) FROM main.Note;");
+    sprintf(said, "notes=%d (expected 0)", notes);
+    file_say("a row where triggers are off", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && notes == 0);
+    known = file_number(a, "SELECT count(*) FROM main.sqlite_schema "
+        "WHERE type = 'view' AND name = 'WarView';");
+    rc = sqlite3_exec(a, "SELECT iWarID FROM main.WarView;", 0, 0, 0);
+    refused = strstr(sqlite3_errmsg(a), "prohibited") != 0;
+    sprintf(said, "known=%d refused as prohibited=%d (expected 1, 1, 1)",
+        known, refused);
+    file_say("a view where views are off", rc, said);
+    FILE_CHECK(rc == SQLITE_ERROR && known == 1 && refused == 1);
+    rc = sqlite3_exec(b, "INSERT INTO main.War (szGameID, iWarID, iTurn) "
+        "VALUES (" FILE_GAME ", 3, 140);", 0, 0, 0);
+    notes = file_number(b, "SELECT count(*) FROM Note WHERE szText = 'war 3';");
+    rows = file_number(b, "SELECT count(*) FROM WarView;");
+    sprintf(said, "notes=%d rows in the view=%d (expected 1, 4)", notes, rows);
+    file_say("the same where both are on", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && notes == 1 && rows == 4);
+finish:
+    return failed;
+}
+
+/* What the archive's reader does, with the second connection, which was
+   opened without CREATE: opening a file that is not there fails and makes
+   none; it reads while the first connection writes; under query_only it
+   cannot write; it keeps what a sort needs in memory and sums by group. */
+static int file_reader(sqlite3_vfs *vfs, const char *none, sqlite3 *a, sqlite3 *b)
+{
+    static const int expected[3][4] = {
+        {0, 2, -15, 5}, {1, 1, 25, 87}, {2, 1, 8, 5}
+    };
+    sqlite3 *c = 0;
+    sqlite3_stmt *s = 0;
+    char said[400], value[2][80];
+    int got[3][4];
+    int rc, i, number, exists, writable, during, after, only, store;
+    int rows = 0, integers = 1, failed = 0;
+    /* The system's own number is whatever its last call left by the time
+       SQLite asks (on Windows that follows a look for the message's text),
+       so it is printed and not checked. */
+    rc = sqlite3_open_v2(none, &c, SQLITE_OPEN_READWRITE, 0);
+    number = c != 0 ? sqlite3_system_errno(c) : 0;
+    sqlite3_close(c);
+    exists = file_exists(vfs, none);
+    writable = file_writable(vfs, none);
+    sprintf(said, "exists=%d writable=%d afterwards (expected 14, 0, 0), "
+        "system errno=%d", exists, writable, number);
+    file_say("open without CREATE what is not there", rc, said);
+    FILE_CHECK(rc == SQLITE_CANTOPEN && exists == 0 && writable == 0);
+    rc = sqlite3_exec(a, "BEGIN IMMEDIATE;"
+        "INSERT INTO main.War (szGameID, iWarID, iTurn) "
+        "VALUES (" FILE_GAME ", 4, 150);", 0, 0, 0);
+    during = file_number(b, "SELECT count(*) FROM War;");
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(a, "COMMIT;", 0, 0, 0);
+    after = file_number(b, "SELECT count(*) FROM War;");
+    sprintf(said, "wars=%d before its commit, %d after (expected 4, 5)",
+        during, after);
+    file_say("read while the first connection writes", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && during == 4 && after == 5);
+    rc = sqlite3_exec(b, "PRAGMA query_only = ON;", 0, 0, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(b, "INSERT INTO main.War (szGameID, iWarID, iTurn) "
+            "VALUES (" FILE_GAME ", 5, 160);", 0, 0, 0);
+    only = file_number(b, "PRAGMA query_only;");
+    after = file_number(b, "SELECT count(*) FROM War;");
+    sprintf(said, "query_only=%d wars=%d (expected 8, 1, 5)", only, after);
+    file_say("a write under query_only", rc, said);
+    FILE_CHECK(rc == SQLITE_READONLY && only == 1 && after == 5);
+    /* The sums of the seed: per participant the number of sides, what they
+       were worth, and the first turn of a war. */
+    memset(got, 0, sizeof(got));
+    rc = sqlite3_exec(b, "PRAGMA temp_store = MEMORY;", 0, 0, 0);
+    store = file_number(b, "PRAGMA temp_store;");
+    if (rc == SQLITE_OK)
+        rc = sqlite3_prepare_v2(b,
+            "SELECT s.iParticipantID, count(*), sum(s.iUtility), min(w.iTurn) "
+            "FROM WarSide AS s JOIN War AS w "
+            "ON w.szGameID = s.szGameID AND w.iWarID = s.iWarID "
+            "GROUP BY s.iParticipantID ORDER BY s.iParticipantID;", -1, &s, 0);
+    while (rc == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW) {
+        for (i = 0; i < 4 && rows < 3; i++) {
+            if (sqlite3_column_type(s, i) != SQLITE_INTEGER)
+                integers = 0;
+            got[rows][i] = sqlite3_column_int(s, i);
+        }
+        rows++;
+    }
+    i = sqlite3_finalize(s); /* (what the last step said, if not "done") */
+    if (rc == SQLITE_OK)
+        rc = i;
+    sprintf(said, "temp_store=%d rows=%d integers=%d, %d: %d %d %d, "
+        "%d: %d %d %d, %d: %d %d %d (expected 2, 3, 1, 0: 2 -15 5, "
+        "1: 1 25 87, 2: 1 8 5)", store, rows, integers,
+        got[0][0], got[0][1], got[0][2], got[0][3],
+        got[1][0], got[1][1], got[1][2], got[1][3],
+        got[2][0], got[2][1], got[2][2], got[2][3]);
+    file_say("sums by group", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && store == 2 && rows == 3 && integers == 1
+        && memcmp(&got[0][0], &expected[0][0], sizeof(expected)) == 0);
+    file_text(b, "PRAGMA integrity_check;", value[0], 80);
+    file_text(b, "PRAGMA foreign_key_check;", value[1], 80);
+    sprintf(said, "integrity %.40s, foreign keys \"%.40s\" "
+        "(expected ok, \"(no row)\")", value[0], value[1]);
+    file_say("the file in the end", 0, said);
+    FILE_CHECK(strcmp(value[0], "ok") == 0 && strcmp(value[1], "(no row)") == 0);
+finish:
+    return failed;
+}
+/* XANA: 12-21-2026 The archive file (Claude) */
+
+static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file (Claude): returns 1 if a check did not hold */
 {
     char path[700], journal[720], said[400];
     sqlite3_vfs *vfs = sqlite3_vfs_find(0);
@@ -98,6 +491,13 @@ static void file_experiment(const char *exe)
     sqlite3_int64 size = 0;
     size_t folder = 0, i;
     int rc;
+    /* XANA: 12-21-2026 The archive file (Claude) */
+    char none[720];
+    sqlite3_int64 start;
+    int failed = 0, triggers, views, waited, timeout;
+    int here, there; /* what the file layer says of the file, and of "none" */
+    int changes[3], autocommit[3];
+    /* XANA: 12-21-2026 The archive file (Claude) */
     /* The folder of the executable; the current folder if it has none. */
     if (exe != 0 && strlen(exe) < 600) {
         for (i = 0; exe[i] != 0; i++) {
@@ -109,18 +509,28 @@ static void file_experiment(const char *exe)
     strcpy(path + folder, FILE_NAME);
     strcpy(journal, path);
     strcat(journal, "-journal");
+    /* XANA: 12-21-2026 The archive file (Claude) */
+    memcpy(none, path, folder);
+    strcpy(none + folder, FILE_NAME_NONE);
+    /* XANA: 12-21-2026 The archive file (Claude) */
     if (vfs == 0 || vfs->xAccess == 0 || vfs->xDelete == 0) {
         file_say("layer", -1, "no default file layer");
-        return;
+        return file_failed(__LINE__, "a default file layer"); /* XANA: 12-21-2026 The archive file (Claude) */
     }
     sprintf(said, "\"%s\", a name beyond ASCII in a folder of %d bytes",
         vfs->zName, (int)folder);
     file_say("layer", 0, said);
+    /* XANA: 12-21-2026 The archive file (Claude) "win32" on the Windows
+       builders, "unix" on the host */
+    FILE_CHECK(strcmp(vfs->zName, "win32") == 0 || strcmp(vfs->zName, "unix") == 0);
+    /* XANA: 12-21-2026 The archive file (Claude) */
     /* What an earlier run may have left */
     vfs->xDelete(vfs, path, 0);
     vfs->xDelete(vfs, journal, 0);
+    vfs->xDelete(vfs, none, 0); /* XANA: 12-21-2026 The archive file (Claude) */
     sprintf(said, "exists=%d (expected 0)", file_exists(vfs, path));
     file_say("before", 0, said);
+    FILE_CHECK(strcmp(said, "exists=0 (expected 0)") == 0); /* XANA: 12-21-2026 The archive file (Claude) */
     /* An image, as a game carries one */
     rc = sqlite3_open(":memory:", &memory);
     if (rc == SQLITE_OK) {
@@ -128,13 +538,20 @@ static void file_experiment(const char *exe)
             "CREATE TABLE Game (szGameID TEXT PRIMARY KEY, iTurn INTEGER);"
             "INSERT INTO Game VALUES ('0123456789abcdef', 210);"
             "CREATE TABLE War (iWarID INTEGER PRIMARY KEY, iTurn INTEGER);"
-            "INSERT INTO War VALUES (0, 5), (1, 87);", 0, 0, 0);
+            "INSERT INTO War VALUES (0, 5), (1, 87);"
+            /* XANA: 12-21-2026 The archive file (Claude) A table that has a
+               row for one war only: what a LEFT JOIN is for. With it the
+               image has five pages; it had four. */
+            "CREATE TABLE WarEnd (iWarID INTEGER PRIMARY KEY, iTurn INTEGER);"
+            "INSERT INTO WarEnd VALUES (1, 120);", 0, 0, 0);
+        /* XANA: 12-21-2026 The archive file (Claude) */
     }
     if (rc == SQLITE_OK)
         image = sqlite3_serialize(memory, "main", &size, 0);
     sprintf(said, "bytes=%d", (int)size);
     file_say("image", rc, said);
     sqlite3_close(memory);
+    FILE_CHECK(rc == SQLITE_OK && image != 0 && size == 5120); /* XANA: 12-21-2026 The archive file (Claude) */
     /* The file, and the image attached to its connection */
     rc = sqlite3_open_v2(path, &a, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, 0);
     if (rc == SQLITE_OK && a != 0 && image != 0) {
@@ -142,43 +559,122 @@ static void file_experiment(const char *exe)
         sprintf(said, "readonly=%d exists=%d (expected 0, 0)",
             sqlite3_db_readonly(a, "main"), file_exists(vfs, path));
         file_say("open", rc, said);
+        /* XANA: 12-21-2026 The archive file (Claude) */
+        FILE_CHECK(strcmp(said, "readonly=0 exists=0 (expected 0, 0)") == 0);
+        /* (but the empty file is there: it can be written, and no file cannot) */
+        here = file_writable(vfs, path);
+        there = file_writable(vfs, none);
+        sprintf(said, "writable=%d, a file that was never made: writable=%d "
+            "(expected 1, 0)", here, there);
+        file_say("an empty file", 0, said);
+        FILE_CHECK(here == 1 && there == 0);
+        /* XANA: 12-21-2026 The archive file (Claude) */
         rc = file_header(a, said);
         file_say("first bytes of the new file", rc, said);
+        /* XANA: 12-21-2026 The archive file (Claude) */
+        FILE_CHECK(rc == SQLITE_OK && strcmp(said, "bytes=0 magic=no "
+            "write/read version=0/0 encoding=0 application_id=0") == 0);
+        /* What the archive's connection switches off: a trigger or a view
+           that somebody put into the file would otherwise run in the game. */
+        triggers = file_off(a, SQLITE_DBCONFIG_ENABLE_TRIGGER);
+        views = file_off(a, SQLITE_DBCONFIG_ENABLE_VIEW);
+        sprintf(said, "triggers=%d views=%d (expected 0, 0)", triggers, views);
+        file_say("switch triggers and views off", 0, said);
+        FILE_CHECK(triggers == 0 && views == 0);
+        /* XANA: 12-21-2026 The archive file (Claude) */
         sqlite3_busy_timeout(a, FILE_WAIT_MS);
         rc = sqlite3_exec(a, "PRAGMA foreign_keys = ON;"
             "ATTACH DATABASE ':memory:' AS game;", 0, 0, 0);
         file_say("attach a memory database", rc, "");
+        FILE_CHECK(rc == SQLITE_OK); /* XANA: 12-21-2026 The archive file (Claude) */
         /* SQLite owns the image from this call on, also if the call fails */
         rc = sqlite3_deserialize(a, "game", image, size, size,
             SQLITE_DESERIALIZE_FREEONCLOSE);
         image = 0;
         file_say("deserialize into the attached schema", rc, "");
+        /* XANA: 12-21-2026 The archive file (Claude) */
+        FILE_CHECK(rc == SQLITE_OK);
+        autocommit[0] = sqlite3_get_autocommit(a);
+        /* XANA: 12-21-2026 The archive file (Claude) */
         rc = sqlite3_exec(a, "BEGIN IMMEDIATE;", 0, 0, 0);
         file_say("begin immediate", rc, "");
+        /* XANA: 12-21-2026 The archive file (Claude) */
+        FILE_CHECK(rc == SQLITE_OK);
+        autocommit[1] = sqlite3_get_autocommit(a);
+        /* XANA: 12-21-2026 The archive file (Claude) */
         rc = sqlite3_exec(a,
             "CREATE TABLE main.Game (szGameID TEXT NOT NULL PRIMARY KEY, "
             "iTurn INTEGER, szArchivedUTC TEXT) WITHOUT ROWID;"
             "CREATE TABLE main.War (szGameID TEXT NOT NULL "
             "REFERENCES Game (szGameID), iWarID INTEGER NOT NULL, "
-            "iTurn INTEGER, PRIMARY KEY (szGameID, iWarID)) WITHOUT ROWID;"
+            "iTurn INTEGER, iEndTurn INTEGER, " /* XANA: 12-21-2026 The archive file (Claude): iEndTurn */
+            "PRIMARY KEY (szGameID, iWarID)) WITHOUT ROWID;"
             "PRAGMA main.application_id = 1097089910;"
             "PRAGMA main.user_version = 1;", 0, 0, 0);
         file_say("create the tables", rc, "");
+        FILE_CHECK(rc == SQLITE_OK); /* XANA: 12-21-2026 The archive file (Claude) */
         rc = sqlite3_exec(a,
             "INSERT INTO main.Game SELECT szGameID, iTurn, datetime('now') "
-            "FROM game.Game;"
-            "INSERT INTO main.War SELECT g.szGameID, w.iWarID, w.iTurn "
-            "FROM game.War AS w, game.Game AS g;", 0, 0, 0);
+            "FROM game.Game;", 0, 0, 0);
+        /* XANA: 12-21-2026 The archive file (Claude) The game's row first and
+           by itself: the archive goes on only if that changed one row. The
+           wars with what a LEFT JOIN adds, NULL where WarEnd has no row.
+           And a copy that finds no row. */
+        changes[0] = sqlite3_changes(a);
+        changes[1] = changes[2] = -1;
+        if (rc == SQLITE_OK) {
+            rc = sqlite3_exec(a,
+                "INSERT INTO main.War (szGameID, iWarID, iTurn, iEndTurn) "
+                "SELECT g.szGameID, w.iWarID, w.iTurn, e.iTurn "
+                "FROM game.War AS w CROSS JOIN game.Game AS g "
+                "LEFT JOIN game.WarEnd AS e ON e.iWarID = w.iWarID;", 0, 0, 0);
+            changes[1] = sqlite3_changes(a);
+        }
+        if (rc == SQLITE_OK) {
+            rc = sqlite3_exec(a,
+                "INSERT INTO main.Game SELECT szGameID, iTurn, datetime('now') "
+                "FROM game.Game WHERE iTurn < 0;", 0, 0, 0);
+            changes[2] = sqlite3_changes(a);
+        }
+        /* XANA: 12-21-2026 The archive file (Claude) */
         sprintf(said, "journal exists=%d (expected 1)", file_exists(vfs, journal));
         file_say("copy the rows", rc, said);
+        /* XANA: 12-21-2026 The archive file (Claude) */
+        FILE_CHECK(rc == SQLITE_OK && strcmp(said, "journal exists=1 (expected 1)") == 0);
+        sprintf(said, "game=%d wars=%d, a copy of no row=%d (expected 1, 2, 0)",
+            changes[0], changes[1], changes[2]);
+        file_say("rows changed", 0, said);
+        FILE_CHECK(changes[0] == 1 && changes[1] == 2 && changes[2] == 0);
+        /* XANA: 12-21-2026 The archive file (Claude) */
         rc = sqlite3_exec(a, "COMMIT;", 0, 0, 0);
         sprintf(said, "journal exists=%d (expected 0)", file_exists(vfs, journal));
         file_say("commit", rc, said);
+        /* XANA: 12-21-2026 The archive file (Claude) */
+        FILE_CHECK(rc == SQLITE_OK && strcmp(said, "journal exists=0 (expected 0)") == 0);
+        autocommit[2] = sqlite3_get_autocommit(a);
+        sprintf(said, "before=%d inside=%d after=%d (expected 1, 0, 1)",
+            autocommit[0], autocommit[1], autocommit[2]);
+        file_say("autocommit around the transaction", 0, said);
+        FILE_CHECK(autocommit[0] == 1 && autocommit[1] == 0 && autocommit[2] == 1);
+        here = file_exists(vfs, path);
+        there = file_exists(vfs, none);
+        sprintf(said, "exists=%d, a file that was never made: exists=%d "
+            "(expected 1, 0)", here, there);
+        file_say("the file layer about the file", 0, said);
+        FILE_CHECK(here == 1 && there == 0);
+        /* XANA: 12-21-2026 The archive file (Claude) */
         /* A second connection reads what the first one wrote */
         rc = sqlite3_open_v2(path, &b, SQLITE_OPEN_READWRITE, 0);
         file_say("second connection", rc, "");
+        FILE_CHECK(rc == SQLITE_OK && b != 0); /* XANA: 12-21-2026 The archive file (Claude) */
         if (rc == SQLITE_OK && b != 0) {
             char value[5][80];
+            /* XANA: 12-21-2026 The archive file (Claude) As the archive
+               looks at a file: before SQLite has read it as a database. */
+            rc = file_header(b, said);
+            file_say("first bytes before any statement", rc, said);
+            FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0);
+            /* XANA: 12-21-2026 The archive file (Claude) */
             sqlite3_busy_timeout(b, FILE_WAIT_MS);
             file_text(b, "SELECT (SELECT count(*) FROM Game) || ' game, ' || "
                 "(SELECT count(*) FROM War) || ' wars';", value[0], 80);
@@ -191,36 +687,99 @@ static void file_experiment(const char *exe)
                 "(expected 1 game, 2 wars, ok, \"(no row)\", delete, UTF-8)",
                 value[0], value[1], value[2], value[3], value[4]);
             file_say("read back", 0, said);
+            /* XANA: 12-21-2026 The archive file (Claude) */
+            FILE_CHECK(strcmp(value[0], "1 game, 2 wars") == 0
+                && strcmp(value[1], "ok") == 0
+                && strcmp(value[2], "(no row)") == 0
+                && strcmp(value[3], "delete") == 0
+                && strcmp(value[4], "UTF-8") == 0);
+            file_text(b, "SELECT (SELECT iTurn || ' to ' || quote(iEndTurn) "
+                "FROM War WHERE iWarID = 0) || ', ' || (SELECT iTurn || ' to ' "
+                "|| quote(iEndTurn) FROM War WHERE iWarID = 1);", value[0], 80);
+            sprintf(said, "%.40s (expected 5 to NULL, 87 to 120)", value[0]);
+            file_say("the rows of the LEFT JOIN", 0, said);
+            FILE_CHECK(strcmp(value[0], "5 to NULL, 87 to 120") == 0);
+            /* XANA: 12-21-2026 The archive file (Claude) */
             file_text(b, "SELECT szArchivedUTC || ' (' || length(szArchivedUTC) "
                 "|| ' characters, expected 19)' FROM Game;", value[0], 80);
             file_say("clock", 0, value[0]);
+            /* XANA: 12-21-2026 The archive file (Claude) A date and a time
+               of day, whichever */
+            FILE_CHECK(strlen(value[0]) > 19 && value[0][4] == '-'
+                && value[0][10] == ' ' && value[0][13] == ':'
+                && strcmp(value[0] + 19, " (19 characters, expected 19)") == 0);
+            /* XANA: 12-21-2026 The archive file (Claude) */
             rc = file_header(b, said);
             file_say("first bytes of the file", rc, said);
+            FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0); /* XANA: 12-21-2026 The archive file (Claude) */
             /* One connection holds the write lock; the other one waits and gives up */
             rc = sqlite3_exec(a, "BEGIN IMMEDIATE;", 0, 0, 0);
             file_say("first connection takes the write lock", rc, "");
+            /* XANA: 12-21-2026 The archive file (Claude) */
+            FILE_CHECK(rc == SQLITE_OK);
+            start = file_now(vfs);
+            /* XANA: 12-21-2026 The archive file (Claude) */
             rc = sqlite3_exec(b, "BEGIN IMMEDIATE;", 0, 0, 0);
+            waited = (int)(file_now(vfs) - start); /* XANA: 12-21-2026 The archive file (Claude) */
             file_say("second connection asks for it", rc, "(expected 5, busy)");
             if (rc == SQLITE_OK)
                 sqlite3_exec(b, "ROLLBACK;", 0, 0, 0);
+            /* XANA: 12-21-2026 The archive file (Claude) The answer came
+               after the busy timeout and not at once. How long the layer's
+               sleeps really take is the builder's business: half of the
+               timeout is asked for, and the number is printed last. */
+            FILE_CHECK(rc == SQLITE_BUSY);
+            timeout = file_number(b, "PRAGMA busy_timeout;");
+            sprintf(said, "busy_timeout=%d, half of it or more=%d "
+                "(expected %d, 1), %d ms", timeout,
+                waited >= FILE_WAIT_MS / 2, FILE_WAIT_MS, waited);
+            file_say("the wait for that answer", 0, said);
+            FILE_CHECK(timeout == FILE_WAIT_MS && waited >= FILE_WAIT_MS / 2);
+            /* XANA: 12-21-2026 The archive file (Claude) */
             rc = sqlite3_exec(a, "ROLLBACK;", 0, 0, 0);
             file_say("first connection lets go", rc, "");
+            FILE_CHECK(rc == SQLITE_OK); /* XANA: 12-21-2026 The archive file (Claude) */
             rc = sqlite3_exec(b, "BEGIN IMMEDIATE; ROLLBACK;", 0, 0, 0);
             file_say("second connection asks again", rc, "");
+            /* XANA: 12-21-2026 The archive file (Claude) */
+            FILE_CHECK(rc == SQLITE_OK);
+            /* What is new since Buildkite #46, until one of them returns 1;
+               it has said by then which of its checks did not hold. */
+            failed = file_keys(a) || file_utf8(b) || file_switches(a, b)
+                || file_reader(vfs, none, a, b);
+            /* XANA: 12-21-2026 The archive file (Claude) */
         }
-    } else file_say("open", rc, "the file section stops here");
+    /* XANA: 12-21-2026 The archive file (Claude) */
+    } else {
+        sprintf(said, "the file section stops here, system errno=%d",
+            a != 0 ? sqlite3_system_errno(a) : 0);
+        file_say("open", rc, said);
+        failed = file_failed(__LINE__, "sqlite3_open_v2 makes the file");
+    }
+    /* Every connection is closed before the files are deleted, also after a
+       check that did not hold: Windows keeps a file that is still open. */
+finish:
+    /* XANA: 12-21-2026 The archive file (Claude) */
     rc = sqlite3_close(b);
     file_say("close the second connection", rc, "");
+    FILE_ALSO(rc == SQLITE_OK); /* XANA: 12-21-2026 The archive file (Claude) */
     rc = sqlite3_close(a);
     file_say("close the first connection", rc, "");
+    FILE_ALSO(rc == SQLITE_OK); /* XANA: 12-21-2026 The archive file (Claude) */
     sqlite3_free(image); /* (only if no connection took it) */
     rc = vfs->xDelete(vfs, path, 0);
     vfs->xDelete(vfs, journal, 0);
+    vfs->xDelete(vfs, none, 0); /* XANA: 12-21-2026 The archive file (Claude) */
     sprintf(said, "exists=%d journal exists=%d (expected 0, 0)",
         file_exists(vfs, path), file_exists(vfs, journal));
     file_say("delete", rc, said);
-    puts("file section finished: its lines are findings, none of them "
-        "decides the check");
+    /* XANA: 12-21-2026 The archive file (Claude) */
+    FILE_ALSO(rc == SQLITE_OK
+        && strcmp(said, "exists=0 journal exists=0 (expected 0, 0)") == 0);
+    if (!failed)
+        puts("file section finished: every line was checked");
     fflush(stdout);
+    return failed;
+    /* XANA: 12-21-2026 The archive file (Claude) */
 }
 #endif

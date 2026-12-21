@@ -1016,19 +1016,121 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  # XANA: 12-20-2026 (Claude) The file section of the C client (check-file.h).
  # On the Windows builders its lines are findings; here, under GCC and the
  # Linux file layer, every one of them has to be the expected one.
+ # XANA: 12-21-2026 The archive file (Claude) Since that day the C client
+ # checks each of its lines itself, on the Windows builders as here. This
+ # list still expects every line, so that a line which is missing, new or
+ # different is noticed on the host. "more" are the lines that are new since
+ # Buildkite #46, in the order in which they are printed, then the three old
+ # ones that the list below did not have.
  files=dict(re.findall(r'^file ([^:\n]+): (.*)$',out,re.M))
- for what,expect in [('before','rc=0 exists=0 '),('image','rc=0 bytes=4096'),('open','rc=0 readonly=0 exists=0 '),
+ more=[('an empty file','rc=0 writable=1, a file that was never made: writable=0 '),('switch triggers and views off','rc=0 triggers=0 views=0 '),
+   ('rows changed','rc=0 game=1 wars=2, a copy of no row=0 '),('autocommit around the transaction','rc=0 before=1 inside=0 after=1 '),
+   ('the file layer about the file','rc=0 exists=1, a file that was never made: exists=0 '),
+   ('first bytes before any statement','rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
+   ('the rows of the LEFT JOIN','rc=0 5 to NULL, 87 to 120 '),('the wait for that answer','rc=0 busy_timeout=200, half of it or more=1 '),
+   ('three more tables','rc=0 foreign_keys=1 '),('a UNIQUE column','rc=0 changes=1, the same value again: rc=19 extended=2067 '),
+   ('ON CONFLICT DO NOTHING','rc=0 changes=0 rows=1 '),('ON CONFLICT DO UPDATE','rc=0 changes=1 rows=1 rows with the first name=0 '),
+   ('a foreign key of two columns','rc=0 a row that breaks it: rc=19 extended=787 '),
+   ('a deferred foreign key','rc=0 for a row that breaks it, commit: rc=19 extended=787 autocommit=0 '),
+   ('commit once the parent row is there','rc=0 autocommit=1 rows=4 '),('a table WITHOUT ROWID','rc=1 for its rowid, and rc=0 in a table that has one '),
+   ('text of 2, 3 and 4 bytes a character','rc=0 bytes=10 characters=4 same bytes=1 '),('second connection adds a trigger and a view','rc=0'),
+   ('a row where triggers are off','rc=0 notes=0 '),('a view where views are off','rc=1 known=1 refused as prohibited=1 '),
+   ('the same where both are on','rc=0 notes=1 rows in the view=4 '),('open without CREATE what is not there','rc=14 exists=0 writable=0 afterwards '),
+   ('read while the first connection writes','rc=0 wars=4 before its commit, 5 after '),('a write under query_only','rc=8 query_only=1 wars=5 '),
+   ('sums by group','rc=0 temp_store=2 rows=3 integers=1, 0: 2 -15 5, 1: 1 25 87, 2: 1 8 5 '),
+   ('the file in the end','rc=0 integrity ok, foreign keys "(no row)" '),
+   ('layer','rc=0 "unix", a name beyond ASCII in a folder of '),('clock','rc=0 '),('section finished','every line was checked')]
+ # XANA: 12-21-2026 The archive file (Claude)
+ lines=[('before','rc=0 exists=0 '),('image','rc=0 bytes=5120'),('open','rc=0 readonly=0 exists=0 '), # XANA: 12-21-2026 The archive file (Claude): the list has a name; 5120, was 4096
    ('first bytes of the new file','rc=0 bytes=0 magic=no '),('attach a memory database','rc=0'),('deserialize into the attached schema','rc=0'),
    ('begin immediate','rc=0'),('create the tables','rc=0'),('copy the rows','rc=0 journal exists=1 '),('commit','rc=0 journal exists=0 '),
    ('second connection','rc=0'),('read back','rc=0 1 game, 2 wars, integrity ok, foreign keys "(no row)", journal delete, UTF-8 '),
    ('first bytes of the file','rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
    ('first connection takes the write lock','rc=0'),('second connection asks for it','rc=5 '),('first connection lets go','rc=0'),
    ('second connection asks again','rc=0'),('close the second connection','rc=0'),('close the first connection','rc=0'),
-   ('delete','rc=0 exists=0 journal exists=0 ')]:
+   ('delete','rc=0 exists=0 journal exists=0 ')]+more # XANA: 12-21-2026 The archive file (Claude): +more
+ for what,expect in lines: # XANA: 12-21-2026 The archive file (Claude)
   need(files.get(what,'').startswith(expect),'the file section of the C client, "%s": %r'%(what,files.get(what)))
+ # XANA: 12-21-2026 The archive file (Claude) No other line, and none twice; what the wait took and the system's number vary.
+ printed=re.findall(r'^file ([^:\n]+): ',out,re.M)
+ need(sorted(printed)==sorted(what for what,expect in lines),'the file section of the C client printed other lines than the %d expected: %r'%(len(lines),printed))
+ need(re.search(r' half of it or more=1 \(expected 200, 1\), \d+ ms$',files['the wait for that answer']),'the wait of the file section: %r'%files['the wait for that answer'])
+ need(re.search(r'\), system errno=\d+$',files['open without CREATE what is not there']),'the system\'s number in the file section: %r'%files['open without CREATE what is not there'])
+ # XANA: 12-21-2026 The archive file (Claude)
  need(re.match(r'rc=0 \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(19 characters',files.get('clock','')),'the clock line of the file section: %r'%files.get('clock'))
  need('file section finished' in out and not list(d.glob('check35x-*')),'the file section did not finish, or left its file behind')
  need(not re.search(r'(?i)\b(error|warning|failed)\b',''.join(l for l in out.splitlines(True) if l.startswith('file '))),'a word in the file section that MSBuild reads as a diagnostic')
+ # XANA: 12-21-2026 The archive file (Claude)
+ # A check that does not hold. A copy of the file section expects the wrong
+ # answer at a moment when the first connection is inside a transaction with
+ # its journal on disk and the second one is open. The program has to name
+ # the check and the line printed before it, end with 1 and without the PASS
+ # line, and leave no file behind. (Compiled like the C client in build.)
+ bad=d/'broken';bad.mkdir();turned='SQLITE_CONSTRAINT_FOREIGNKEY && state == 0);';text=(d/'check-file.h').read_text()
+ need(text.count(turned)==1,'the check to turn around was not found once in check-file.h')
+ (bad/'check-file.h').write_text(text.replace(turned,turned.replace('== 0','== 1')))
+ for n in ['check35x.c','check-image.h']: shutil.copy(d/n,bad)
+ subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(bad/'check35x.c'),lib,'-lm','-ldl','-o',str(bad/'check35x')],check=True)
+ rc,told,err=child([str(bad/'check35x')],bad,env)
+ need(rc==1 and 'PASS' not in told and 'file section finished' not in told,'a file check that does not hold did not end the C client as it should: rc=%d\n%s'%(rc,err[-2000:]))
+ need(re.search(r'^SQLite check failed at line \d+ of check-file\.h: .* state == 1\n  after the line: file a deferred foreign key: rc=0 .* autocommit=0 ',err,re.M),'a file check that does not hold was not named: '+err[-2000:])
+ need(re.search(r'^SQLite check failed at line \d+: file_experiment\(',err,re.M),'the C client\'s own check of the file section said nothing: '+err[-2000:])
+ need('file close the first connection: rc=0\nfile delete: rc=0 exists=0 journal exists=0 ' in told and not list(bad.glob('check35x-*')),'after a file check that does not hold, a file was left behind:\n'+told[-600:])
+ # The section stops at that check: after its line come the two closes and
+ # the delete, no other line, and no second check is named. An instrumented
+ # copy also ends with 1 when a sanitizer reports, so none may have reported.
+ need(re.findall(r'^file ([^:\n]+): ',told,re.M)[-4:]==['a deferred foreign key','close the second connection','close the first connection','delete'] and err.count(' of check-file.h: ')==1 and not re.search(r'Sanitizer|runtime error',err),'after a file check that does not hold, the file section went on:\n'+told[-600:]+err[-2000:])
+ # Two more copies, for the two ways out that the copy above does not take:
+ # it left a function that file_experiment calls. A check of file_experiment
+ # itself leaves through "finish:" (here inside its first transaction, the
+ # journal on disk and the image attached), and a step after "finish:" has a
+ # check that goes on (FILE_ALSO; closing and deleting never fail on this
+ # machine, and a file that Windows keeps would show there and nowhere else).
+ def turn(name,old,new):
+  """Runs a copy of the C client with one check of the file section changed: (exit code, stdout, stderr, files left)."""
+  need(text.count(old)==1,'the check to turn around was not found once in check-file.h: '+old)
+  copy=d/name;copy.mkdir();(copy/'check-file.h').write_text(text.replace(old,new))
+  for n in ['check35x.c','check-image.h']: shutil.copy(d/n,copy)
+  subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(copy/'check35x.c'),lib,'-lm','-ldl','-o',str(copy/'check35x')],check=True)
+  return child([str(copy/'check35x')],copy,env)+(list(copy.glob('check35x-*')),)
+ for name,old,new,check,line,after in [('broken2','changes[1] == 2 && changes[2] == 0);','changes[1] == 2 && changes[2] == 1);',r'changes\[2\] == 1','rows changed: rc=0 game=1 wars=2, a copy of no row=0 ',['rows changed','close the second connection','close the first connection','delete']),
+   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['the file in the end','close the second connection','close the first connection','delete'])]:
+  rc,told,err,left=turn(name,old,new)
+  need(rc==1 and 'PASS' not in told and 'file section finished' not in told and re.search(r'^SQLite check failed at line \d+: file_experiment\(',err,re.M),'%s: a file check that does not hold did not end the C client as it should: rc=%d\n%s'%(name,rc,err[-2000:]))
+  need(err.count(' of check-file.h: ')==1 and not re.search(r'Sanitizer|runtime error',err) and re.search(r'^SQLite check failed at line \d+ of check-file\.h: (.* )?'+check+r'\n  after the line: file '+re.escape(line),err,re.M),'%s: a file check that does not hold was not named: %s'%(name,err[-2000:]))
+  need(re.findall(r'^file ([^:\n]+): ',told,re.M)[-4:]==after and 'file close the first connection: rc=0\nfile delete: rc=0 exists=0 journal exists=0 ' in told and not left,'%s: after a file check that does not hold, the file section went on or left a file behind:\n%s'%(name,told[-600:]))
+ # What only the text of check-file.h can show here: on the Windows builders
+ # its checks decide alone, nothing compares the lines there.
+ # Between a line and the next one stands a check, and it names the result
+ # code and every value that the line printed. Left out on purpose ("unchecked"):
+ # the folder's length and the system's number, which are printed and not
+ # checked; the result code of "open", which the "if" around that line has
+ # tested; "bytes", which "same" decides.
+ unchecked={'layer':['folder'],'open':['rc'],'open without CREATE what is not there':['number'],'text of 2, 3 and 4 bytes a character':['bytes']}
+ says=[m.start() for m in re.finditer(r'^ +file_say\(',text,re.M)];literal=r'"(?:[^"\\]|\\.)*"';seen=set()
+ for at,end in zip(says,says[1:]+[len(text)]):
+  call=re.match(r' +file_say\("([^"]*)", ([^,]+), ',text[at:end]);need(call,'a call of file_say in check-file.h that this test cannot read: '+text[at:at+80])
+  what,code=call.groups();seen.add(what)
+  check=re.search(r'\b(FILE_CHECK|FILE_ALSO|file_failed)\((.*?)\);',text[at:end],re.S)
+  need(check,'the file section prints the line "%s" and does not check it'%what)
+  made=re.search(r'sprintf\(said, ((?:'+literal+r'|[^;"])*)\);\s*$',text[:at])
+  shown=set(re.findall(r'[A-Za-z_]\w*(?:\[\d+\](?!\[))?',re.sub(literal,'',made.group(1)))) if made and 'strcmp(said,' not in check.group(2) else set()
+  if code=='rc': shown.add('rc')
+  missing=[n for n in sorted(shown-set(['int']+unchecked.get(what,[]))) if check.group(1)!='file_failed' and not re.search(r'(?<!\w)'+re.escape(n)+r'(?!\w)',check.group(2))]
+  need(not missing,'the check after the line "%s" of the file section does not name %s'%(what,', '.join(missing)))
+ need(set(what for what,expect in lines)-seen==set(['section finished']),'lines of the file section that file_say does not print in check-file.h: %r'%sorted(set(what for what,expect in lines)-seen))
+ # The layer of the Windows builders has to stay among the names that the
+ # section takes: this run shows "unix" only.
+ need('strcmp(vfs->zName, "win32") == 0 || strcmp(vfs->zName, "unix") == 0' in text,'the file section does not take the layers "win32" and "unix", and no other')
+ # The first bytes are read before any statement of the second connection,
+ # as the archive will read them.
+ opening=text[text.index('sqlite3_open_v2(path, &b, '):text.index('file_say("first bytes before any statement"')]
+ need('file_header(b, said)' in opening and not re.search(r'sqlite3_exec|sqlite3_prepare|file_text|file_number',opening),'the file section reads the first bytes after a statement of the second connection')
+ # In the end both connections are closed, whatever came before, and only
+ # then a file is deleted: Windows keeps a file that is still open.
+ closing=text[text.rindex('\nfinish:'):]
+ need(-1<closing.find('\n    rc = sqlite3_close(b);\n')<closing.find('\n    rc = sqlite3_close(a);\n')<closing.find('xDelete('),'the file section does not close both connections, whatever came before, ahead of deleting a file')
+ # XANA: 12-21-2026 The archive file (Claude)
  images=dict((m.group(1),(m.group(2),m.group(3),m.group(4),m.group(5))) for m in re.finditer(r'^image (\S+)\s+size=(\d+) all=(\w+) body=(\w+) (\S+)$',out,re.M))
  need(len(images)==8,'expected 8 image lines:\n'+out)
  need(images['utf8-1024-loaded'][:3]==images['utf8-1024-loaded-resumed'][:3] and images['utf16-4096-loaded'][:3]==images['utf16-4096-loaded-resumed'][:3],'a reloaded image differs from the one that was never reloaded:\n'+out)

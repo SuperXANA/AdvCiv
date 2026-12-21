@@ -19,9 +19,10 @@
 /* XANA: 12-15-2026 Database image experiment; prints only (Claude). */
 #include "check-image.h"
 /* XANA: 12-15-2026 Database image experiment; prints only (Claude). */
-/* XANA: 12-20-2026 SQLite's file code on this machine; prints only (Claude). */
+/* XANA: 12-20-2026 SQLite's file code on this machine (Claude). */
+/* XANA: 12-21-2026 The archive file (Claude): it printed only; since Buildkite #46 it checks what it prints. */
 #include "check-file.h"
-/* XANA: 12-20-2026 SQLite's file code on this machine; prints only (Claude). */
+/* XANA: 12-20-2026 SQLite's file code on this machine (Claude). */
 
 /* Both scalar JSON and the eponymous json_each table must be linked.
    Execute the conflicting UPDATE branch and use the result in a window. */
@@ -150,9 +151,9 @@ int main(int argc, char **argv) /* XANA: 12-20-2026 (Claude) for check-file.h */
     /* XANA: 12-15-2026 Image lines; a difference does not fail the check (Claude). */
     image_experiment();
     /* XANA: 12-15-2026 Image lines; a difference does not fail the check (Claude). */
-    /* XANA: 12-20-2026 File lines; none of them fails the check (Claude). */
-    file_experiment(argc > 0 ? argv[0] : 0);
-    /* XANA: 12-20-2026 File lines; none of them fails the check (Claude). */
+    /* XANA: 12-20-2026 File lines (Claude). */
+    CHECK(file_experiment(argc > 0 ? argv[0] : 0) == 0); /* XANA: 12-21-2026 The archive file (Claude): every file line is a check now */
+    /* XANA: 12-20-2026 File lines (Claude). */
     puts("SQLite static check PASS " SQLITE_VERSION
          " (UPSERT, JSON, window functions, serialization, numeric checks)");
     return 0;
