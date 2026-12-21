@@ -979,7 +979,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h','BuildSQLite/check-file.h']: shutil.copy(DLL/n,d)
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h','BuildSQLite/check-file.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(include/'sqlite3.h',d/'sqlite')
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool) { szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(stub.group(1));(d/'CvGame.h').write_text(game.group(1));(d/'experiments.cpp').write_text(TEST)
@@ -1046,6 +1046,13 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
    ('read while the first connection writes','rc=0 wars=4 before its commit, 5 after '),('a write under query_only','rc=8 query_only=1 wars=5 '),
    ('sums by group','rc=0 temp_store=2 rows=3 integers=1, 0: 2 -15 5, 1: 1 25 87, 2: 1 8 5 '),
    ('the file in the end','rc=0 integrity ok, foreign keys "(no row)" '),
+   # XANA: 12-21-2026 The archive file (Claude) What the write to the archive and the record hash do (file_record)
+   ('a number beyond 32 bits','rc=0 type=1 halves=256 435, 4294967293 4294967291 '),('the bytes of a text','rc=0 bytes=10 0 16 '),
+   ('the record hash of three texts','rc=0 cbf29ce484222325 af63dc4c8601ec8c 85944171f73967e8 '),
+   ('the columns of a table','rc=0 columns=4: szGameID TEXT 1 1, iWarID INTEGER 1 2, iTurn INTEGER 0 0, iEndTurn INTEGER 0 0'),
+   ('the highest key of several tables','rc=0 4 '),('the difference of two counts','rc=0 -1 -2 '),('CASE with EXISTS','rc=0 11 0 '),
+   ('a copy with CASE','rc=0 rows=2: 10 5 NULL, 11 87 NULL '),('an UPDATE from a subquery of the image','rc=0 rows=1, the end of war 11=120 '),
+   ('rows up to a bound number','rc=0 rows=3 last=2, without the bound: rows=7 last=11 '),
    ('layer','rc=0 "unix", a name beyond ASCII in a folder of '),('clock','rc=0 '),('section finished','every line was checked')]
  # XANA: 12-21-2026 The archive file (Claude)
  lines=[('before','rc=0 exists=0 '),('image','rc=0 bytes=5120'),('open','rc=0 readonly=0 exists=0 '), # XANA: 12-21-2026 The archive file (Claude): the list has a name; 5120, was 4096
@@ -1101,7 +1108,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
   subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(copy/'check35x.c'),lib,'-lm','-ldl','-o',str(copy/'check35x')],check=True)
   return child([str(copy/'check35x')],copy,env)+(list(copy.glob('check35x-*')),)
  for name,old,new,check,line,after in [('broken2','changes[1] == 2 && changes[2] == 0);','changes[1] == 2 && changes[2] == 1);',r'changes\[2\] == 1','rows changed: rc=0 game=1 wars=2, a copy of no row=0 ',['rows changed','close the second connection','close the first connection','delete']),
-   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['the file in the end','close the second connection','close the first connection','delete'])]:
+   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['rows up to a bound number','close the second connection','close the first connection','delete'])]:   # XANA: 12-21-2026 (Claude) the last line before the closes is file_record's
   rc,told,err,left=turn(name,old,new)
   need(rc==1 and 'PASS' not in told and 'file section finished' not in told and re.search(r'^SQLite check failed at line \d+: file_experiment\(',err,re.M),'%s: a file check that does not hold did not end the C client as it should: rc=%d\n%s'%(name,rc,err[-2000:]))
   need(err.count(' of check-file.h: ')==1 and not re.search(r'Sanitizer|runtime error',err) and re.search(r'^SQLite check failed at line \d+ of check-file\.h: (.* )?'+check+r'\n  after the line: file '+re.escape(line),err,re.M),'%s: a file check that does not hold was not named: %s'%(name,err[-2000:]))

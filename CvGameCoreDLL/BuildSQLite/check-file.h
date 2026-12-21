@@ -46,6 +46,17 @@
    One line more, for the read that the game makes before it records a
    death: NOT EXISTS with a subquery that names the outer row, and BETWEEN
    ("a row in a range that no later row follows"). */
+/* XANA: 12-21-2026 The archive file (Claude)
+   Ten lines more (file_record), for what the write to the archive and its
+   record hash do and no line above has: sqlite3_column_int64 for a number
+   beyond 32 bits, split into two halves by a shift, as the hash takes an
+   integer; sqlite3_column_bytes; the hash's arithmetic, 64-bit FNV-1a in two
+   halves of 32 bits; PRAGMA table_info, by which the DLL tells an archive's
+   tables from other tables; and six shapes of statement: the highest key
+   of several tables, the difference of two counts with a bound number, CASE
+   with EXISTS, a copy with CASE over a CROSS JOIN and a LEFT JOIN, an UPDATE
+   from a subquery of the image, and rows read in the order of their key up
+   to a bound number. */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -589,6 +600,233 @@ finish:
 }
 /* XANA: 12-21-2026 The archive file (Claude) */
 
+/* XANA: 12-21-2026 The archive file (Claude) */
+/* 64-bit FNV-1a of a text, in two halves of 32 bits, as CvDatabaseManager.cpp
+   computes the record hash of an archived game (feedByte): 16 hexadecimal
+   digits. unsigned long has 32 bits or more; the masks cut it to 32. */
+static void file_fnv64(const char *text, char *out)
+{
+    unsigned long high = 0xcbf29ce4UL, low = 0x84222325UL, x, a, b;
+    size_t i;
+    for (i = 0; text[i] != 0; i++) {
+        x = (low ^ (unsigned long)(unsigned char)text[i]) & 0xffffffffUL;
+        a = (x & 0xffffUL) * 0x1b3UL;
+        b = ((x >> 16) & 0xffffUL) * 0x1b3UL + (a >> 16);
+        low = ((b & 0xffffUL) << 16) | (a & 0xffffUL);
+        high = (high * 0x1b3UL + (b >> 16) + (x << 8)) & 0xffffffffUL;
+    }
+    sprintf(out, "%08lx%08lx", high, low);
+}
+
+/* The first column of the first row for one bound number; -99 if there is
+   no row or the statement does not run. */
+static int file_number_for(sqlite3 *db, const char *sql, int bound)
+{
+    sqlite3_stmt *s = 0;
+    int number = -99;
+    if (sqlite3_prepare_v2(db, sql, -1, &s, 0) == SQLITE_OK
+        && sqlite3_bind_int(s, 1, bound) == SQLITE_OK
+        && sqlite3_step(s) == SQLITE_ROW)
+        number = sqlite3_column_int(s, 0);
+    sqlite3_finalize(s);
+    return number;
+}
+
+/* What the write to the archive and the record hash of an archived game do
+   (CvDatabaseManager.cpp, CvArchiveDatabaseSchema.h) and no line above has.
+   The first connection, with the image attached as "game". By now the
+   file's table War has wars 0 to 4 and Participant has 0 to 2; in the image
+   war 0 is of turn 5 and has no end, war 1 is of turn 87 and ended on turn
+   120, and the game is on turn 210. */
+static int file_record(sqlite3 *a)
+{
+    sqlite3_stmt *s = 0;
+    sqlite3_int64 wide;
+    const unsigned char *text;
+    char said[400], hash[3][20], value[200];
+    unsigned long half[4];
+    int rc, i, more, type = -1, bytes[3], number[4], rows = 0, last = -1;
+    int failed = 0;
+    /* A number beyond 32 bits, as the hash takes an integer: all 64 bits, in
+       two halves. 1099511628211 is 2^40 + 435; -8589934597 is -(2^33) - 5,
+       whose two halves are 2^32 - 3 and 2^32 - 5. */
+    half[0] = half[1] = half[2] = half[3] = 0;
+    rc = sqlite3_prepare_v2(a, "SELECT 1099511628211, -8589934597;", -1, &s, 0);
+    if (rc == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW) {
+        type = sqlite3_column_type(s, 0);
+        for (i = 0; i < 2; i++) {
+            wide = sqlite3_column_int64(s, i);
+            half[2 * i] = (unsigned long)(((sqlite3_uint64)wide >> 32) & 0xffffffffUL);
+            half[2 * i + 1] = (unsigned long)((sqlite3_uint64)wide & 0xffffffffUL);
+        }
+    }
+    more = sqlite3_finalize(s);
+    s = 0;
+    sprintf(said, "type=%d halves=%lu %lu, %lu %lu "
+        "(expected 1, 256 435, 4294967293 4294967291)", type,
+        half[0], half[1], half[2], half[3]);
+    file_say("a number beyond 32 bits", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_OK && strcmp(said,
+        "type=1 halves=256 435, 4294967293 4294967291 "
+        "(expected 1, 256 435, 4294967293 4294967291)") == 0);
+    /* How many bytes a text has: the name beyond ASCII that file_keys
+       stored, an empty text, and 16 digits. */
+    bytes[0] = bytes[1] = bytes[2] = -1;
+    rc = sqlite3_prepare_v2(a, "SELECT szName, '', '0123456789abcdef' "
+        "FROM main.Participant WHERE iParticipantID = 0;", -1, &s, 0);
+    if (rc == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW) {
+        for (i = 0; i < 3; i++) {
+            text = sqlite3_column_text(s, i);
+            if (text != 0 && sqlite3_column_type(s, i) == SQLITE_TEXT)
+                bytes[i] = sqlite3_column_bytes(s, i);
+        }
+    }
+    more = sqlite3_finalize(s);
+    s = 0;
+    sprintf(said, "bytes=%d %d %d (expected %d, 0, 16)", bytes[0], bytes[1],
+        bytes[2], FILE_TEXT_BYTES);
+    file_say("the bytes of a text", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_OK
+        && bytes[0] == FILE_TEXT_BYTES && bytes[1] == 0 && bytes[2] == 16);
+    /* The hash's arithmetic, with the published values of FNV-1a for an
+       empty text, "a" and "foobar". */
+    file_fnv64("", hash[0]);
+    file_fnv64("a", hash[1]);
+    file_fnv64("foobar", hash[2]);
+    sprintf(said, "%.16s %.16s %.16s (expected cbf29ce484222325 "
+        "af63dc4c8601ec8c 85944171f73967e8)", hash[0], hash[1], hash[2]);
+    file_say("the record hash of three texts", 0, said);
+    FILE_CHECK(strcmp(hash[0], "cbf29ce484222325") == 0
+        && strcmp(hash[1], "af63dc4c8601ec8c") == 0
+        && strcmp(hash[2], "85944171f73967e8") == 0);
+    /* The columns of a table, by which the DLL knows an archive's tables:
+       name, type, whether NULL is refused, and the place in the key. */
+    value[0] = 0;
+    rc = sqlite3_prepare_v2(a, "PRAGMA main.table_info(War);", -1, &s, 0);
+    while (rc == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW) {
+        text = sqlite3_column_text(s, 1);
+        sprintf(value + strlen(value), "%s%.20s %.10s %d %d", rows ? ", " : "",
+            text != 0 ? (const char *)text : "?",
+            (const char *)sqlite3_column_text(s, 2),
+            sqlite3_column_int(s, 3), sqlite3_column_int(s, 5));
+        rows++;
+    }
+    more = sqlite3_finalize(s);
+    s = 0;
+    sprintf(said, "columns=%d: %.150s", rows, value);
+    file_say("the columns of a table", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_OK && strcmp(said,
+        "columns=4: szGameID TEXT 1 1, iWarID INTEGER 1 2, iTurn INTEGER 0 0, "
+        "iEndTurn INTEGER 0 0") == 0);
+    /* The highest key that any of several tables holds, or 0: the number
+       above it is a new game's. (No row of Arrival has a key below 0.) */
+    number[0] = file_number(a, "SELECT max(0, "
+        "ifnull((SELECT max(iWarID) FROM main.War), 0), "
+        "ifnull((SELECT max(iParticipantID) FROM main.Participant), 0), "
+        "ifnull((SELECT max(iArchiveID) FROM main.Arrival "
+        "WHERE iArchiveID < 0), 0));");
+    sprintf(said, "%d (expected 4)", number[0]);
+    file_say("the highest key of several tables", 0, said);
+    FILE_CHECK(number[0] == 4);
+    /* The rows that the file has for a number against the rows that the
+       image has under a condition: 1 and 0 against the image's 2 wars. */
+    for (i = 0; i < 2; i++)
+        number[i] = file_number_for(a, "SELECT "
+            "(SELECT count(*) FROM main.Arrival WHERE iArchiveID = ?1) - "
+            "(SELECT count(*) FROM game.Game AS g "
+            "CROSS JOIN game.War AS w ON w.iTurn <= g.iTurn);", i == 0 ? 1 : 9);
+    sprintf(said, "%d %d (expected -1, -2)", number[0], number[1]);
+    file_say("the difference of two counts", 0, said);
+    FILE_CHECK(number[0] == -1 && number[1] == -2);
+    /* "0 if there is such a row, else how many rows lack one": war 7 has no
+       end, so the wars without an end are counted (one), plus 10; war 1
+       has an end. */
+    for (i = 0; i < 2; i++)
+        number[i] = file_number_for(a, "SELECT CASE WHEN EXISTS "
+            "(SELECT 1 FROM game.WarEnd WHERE iWarID = ?1) THEN 0 ELSE "
+            "(SELECT count(*) FROM game.War AS w WHERE NOT EXISTS "
+            "(SELECT 1 FROM game.WarEnd AS e WHERE e.iWarID = w.iWarID)) "
+            "+ 10 END;", i == 0 ? 7 : 1);
+    sprintf(said, "%d %d (expected 11, 0)", number[0], number[1]);
+    file_say("CASE with EXISTS", 0, said);
+    FILE_CHECK(number[0] == 11 && number[1] == 0);
+    /* The copy of the wars as the archive makes it: the image's wars up to
+       the game's turn, as wars 10 and 11, with the end of a war only if it
+       is not later than a bound turn (100: the end of turn 120 stays out).
+       Then one of the two gets its end by an UPDATE from the image. */
+    rc = sqlite3_prepare_v2(a,
+        "INSERT INTO main.War (szGameID, iWarID, iTurn, iEndTurn) "
+        "SELECT g.szGameID, w.iWarID + 10, w.iTurn, "
+        "CASE WHEN e.iTurn <= ?1 THEN e.iTurn END "
+        "FROM game.Game AS g "
+        "CROSS JOIN game.War AS w ON w.iTurn <= g.iTurn "
+        "LEFT JOIN game.WarEnd AS e ON e.iWarID = w.iWarID;", -1, &s, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_bind_int(s, 1, 100);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_step(s);
+    number[0] = sqlite3_changes(a);
+    more = sqlite3_finalize(s);
+    s = 0;
+    file_text(a, "SELECT group_concat(iWarID || ' ' || iTurn || ' ' || "
+        "quote(iEndTurn), ', ') FROM (SELECT * FROM main.War "
+        "WHERE iWarID >= 10 ORDER BY iWarID);", value, 200);
+    sprintf(said, "rows=%d: %.80s (expected 2: 10 5 NULL, 11 87 NULL)",
+        number[0], value);
+    file_say("a copy with CASE", rc == SQLITE_DONE ? 0 : rc, said);
+    FILE_CHECK(rc == SQLITE_DONE && more == SQLITE_OK && number[0] == 2
+        && strcmp(value, "10 5 NULL, 11 87 NULL") == 0);
+    rc = sqlite3_prepare_v2(a, "UPDATE main.War SET iEndTurn = "
+        "(SELECT e.iTurn FROM game.WarEnd AS e WHERE e.iWarID = 1) "
+        "WHERE szGameID = " FILE_GAME " AND iWarID = ?1;", -1, &s, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_bind_int(s, 1, 11);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_step(s);
+    number[0] = sqlite3_changes(a);
+    more = sqlite3_finalize(s);
+    s = 0;
+    number[1] = file_number(a, "SELECT iEndTurn FROM main.War WHERE iWarID = 11;");
+    sprintf(said, "rows=%d, the end of war 11=%d (expected 1, 120)",
+        number[0], number[1]);
+    file_say("an UPDATE from a subquery of the image", rc == SQLITE_DONE ? 0 : rc, said);
+    FILE_CHECK(rc == SQLITE_DONE && more == SQLITE_OK && number[0] == 1
+        && number[1] == 120);
+    /* The rows of a game in the order of their key, and no more of them
+       than a bound number: 3 of the 7 wars, then all of them. */
+    rows = 0;
+    rc = sqlite3_prepare_v2(a, "SELECT iWarID FROM main.War "
+        "WHERE szGameID = " FILE_GAME " ORDER BY iWarID LIMIT ?1;", -1, &s, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_bind_int(s, 1, 3);
+    while (rc == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW) {
+        last = sqlite3_column_int(s, 0);
+        rows++;
+    }
+    number[0] = rows;
+    number[1] = last;
+    rows = 0;
+    if (rc == SQLITE_OK)
+        rc = sqlite3_reset(s);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_bind_int(s, 1, 100001);
+    while (rc == SQLITE_OK && sqlite3_step(s) == SQLITE_ROW) {
+        last = sqlite3_column_int(s, 0);
+        rows++;
+    }
+    more = sqlite3_finalize(s);
+    s = 0;
+    sprintf(said, "rows=%d last=%d, without the bound: rows=%d last=%d "
+        "(expected 3, 2, 7, 11)", number[0], number[1], rows, last);
+    file_say("rows up to a bound number", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_OK && number[0] == 3
+        && number[1] == 2 && rows == 7 && last == 11);
+finish:
+    sqlite3_finalize(s);
+    return failed;
+}
+/* XANA: 12-21-2026 The archive file (Claude) */
+
 static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file (Claude): returns 1 if a check did not hold */
 {
     char path[700], journal[720], said[400];
@@ -900,7 +1138,8 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
                it has said by then which of its checks did not hold. */
             failed = file_keys(a) || file_utf8(b) || file_switches(a, b)
                 || file_contact(a) /* XANA: 12-21-2026 (Claude) First contacts */
-                || file_reader(vfs, none, a, b);
+                || file_reader(vfs, none, a, b)
+                || file_record(a); /* XANA: 12-21-2026 The archive file (Claude) */
             /* XANA: 12-21-2026 The archive file (Claude) */
         }
     /* XANA: 12-21-2026 The archive file (Claude) */

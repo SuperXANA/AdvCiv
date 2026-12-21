@@ -84,11 +84,13 @@ private:
 		problem. CvGame::showDatabaseStatus fetches it with takeStatus, once
 		isStatusDue says that it has waited long enough. */
 	enum StatusKind { STATUS_LOG_ONLY, STATUS_NEWS, STATUS_PROBLEM };
+	/*	XANA: 12-21-2026 (Claude) szScreen: what the screen keeps of the
+		event, if not the first 60 characters of szEvent. */
 	void logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash,
-			StatusKind eKind);
+			StatusKind eKind, const char* szScreen = NULL);
 	/*	For an event that is not about one particular image: logEvent with
 		the size and hash of the game's image as it is at that moment. */
-	void logState(const char* szEvent, StatusKind eKind);
+	void logState(const char* szEvent, StatusKind eKind, const char* szScreen = NULL);
 	bool isStatusPending() const { return m_bStatusPending; }
 	bool isStatusDue();
 	bool takeStatus(CvString& szEvent, CvString& szDetails, bool& bProblem);
@@ -103,8 +105,25 @@ private:
 		The two folders are made only if bMakeFolder. Empty if there is no
 		path; szFailure then says which step failed and what Windows answered
 		("folder 2, error 5"), without any part of the path.
-		(Not called at present; the write to the archive will call it.) */
+		(archiveGame calls it.) */
 	CvString getLocationForFile(CvString& szFailure, bool bMakeFolder);
+	/*	Copies the game's records into the archive file, once the game has
+		its ending: one event says what became of it (szEvent, then
+		"; archived", "; archived before" or "; NOT archived: " and why).
+		True if the game is in the file afterwards. bSecondChance: the
+		game's ending was recorded earlier (an ended game has been loaded);
+		the file is then asked for the game before anything waits for a
+		lock. iBusyMilliseconds: how long to wait for another program
+		that holds the file. See CvDatabaseManager.cpp. */
+	bool archiveGame(const char* szEvent, bool bSecondChance, int iBusyMilliseconds = 2000);
+	/*	The record hash of an archived game (17 characters for szHash), and
+		whether the game still has the rows that it was archived with. On
+		any connection whose "main" is an archive file: the archive's
+		connection lives for one write or one read and is not the game's.
+		If false, szFailure says why. */
+	static bool computeRecordHash(sqlite3* pArchive, int iArchiveID, int iHashVersion,
+			char* szHash, const char*& szFailure);
+	static bool isRecordIntact(sqlite3* pArchive, int iArchiveID, const char*& szFailure);
 	// XANA: 12-21-2026 The archive file (Claude)
 	bool init();
 	bool uninit();

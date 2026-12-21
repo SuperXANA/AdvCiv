@@ -20,4 +20,15 @@
 	debugger get every event either way. */
 #define SQL_STATUS_MESSAGES (1)
 
+// XANA: 12-21-2026 The archive file (Claude)
+/*	The archive file: the version of its tables (CvArchiveDatabaseSchema.h),
+	which a file that this DLL makes gets as its user_version, and the
+	application_id that marks a file as an archive ("CvGA"). */
+#define SQL_ARCHIVE_SCHEMA_VERSION (1)
+#define SQL_ARCHIVE_APPLICATION_ID (1131824961)
+/*	Which list of tables and columns the record hash covers of a game that
+	this DLL archives (CvArchiveDatabaseSchema.h: aRecordHash1). */
+#define SQL_RECORD_HASH_VERSION (1)
+// XANA: 12-21-2026 The archive file (Claude)
+
 #endif // CV_SQLITESCHEMA_H

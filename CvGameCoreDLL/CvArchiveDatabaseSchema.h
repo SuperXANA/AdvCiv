@@ -1,0 +1,578 @@
+#pragma once
+
+#ifndef CV_ARCHIVE_DATABASE_SCHEMA_H
+#define CV_ARCHIVE_DATABASE_SCHEMA_H
+
+// XANA: 12-21-2026 The archive file: its tables, the copy of a game, the record hash (Claude)
+/*	The tables of the archive file (docs/SQLiteGameDatabase.md), as a list of
+	steps like those of CvGameDatabaseSchema.h, and the statements that copy
+	one finished game from its image (attached as "game") into them.
+	SQL_ARCHIVE_SCHEMA_VERSION (CvDatabaseSchema.h) is the version of the
+	last step and the user_version of a file that this DLL makes.
+
+	Rules for this file:
+	-	Append only, as in CvGameDatabaseSchema.h. A step that has been in a
+		released DLL is never edited: files on players' disks carry its text.
+	-	Compatibility between archive versions. A later version may only add
+		tables, or columns that allow NULL or have a default (ALTER TABLE
+		... ADD COLUMN puts them behind the columns that are there). It never
+		changes or removes a table or a column of an earlier version, and it
+		never rewrites the rows of a game that is archived. In return, a DLL
+		of this version writes into the file of any later version: it takes
+		a file for an archive if the application_id is the archive's, the
+		user_version is 1 or higher, and every table of version 1 is there
+		with every column of version 1 (CvDatabaseManager.cpp:
+		identifyArchive). It never lowers the user_version.
+	-	Every table is named with "main.". The game's image has tables of
+		the same names, and a temporary table would be found before either.
+		(A REFERENCES clause takes no schema name: it means the table's own
+		schema.)
+	-	Ordinary tables, not STRICT: a database browser with an SQLite older
+		than 3.37 could not open the file. Every value has been type-checked
+		by the game's own STRICT tables before it is copied. A reader still
+		judges every cell by its type: the file can be edited by hand.
+	-	No CHECK, no trigger, no view, no default that computes anything.
+	-	The copy statements read the image only, never a table of the file,
+		and have no ORDER BY: SQLite then needs no temporary table, no
+		automatic index and no sorter (tests/test_sqlite_archive.py looks at
+		the compiled statements). The statements that read the file
+		(szFindGame, szHighestArchiveID, aCheckRows, the hash lists) write
+		nothing.
+	Include this header in CvDatabaseManager.cpp only, after
+	CvGameDatabaseSchema.h. */
+namespace ArchiveDatabaseSchema
+{
+	typedef GameDatabaseSchema::Step Step;
+	const Step aSteps[] =
+	{
+		/*	Version 1, December 2026.
+
+			One row per archived game. iArchiveID is the order of arrival:
+			the DLL gives a game the number above the highest that any table
+			of the file holds (szHighestArchiveID), so a number is not used
+			again while rows of its former game are left in the file.
+			Nothing else in the file has a meaning outside its game.
+			szGameID to iStartTurn are the game's row of table Game in the
+			savegame, iEndTurn to iSessions its row of GameEnd, iModID to
+			iMajorCivsAtStart its row of GameSettings (NULL for a game whose
+			settings were never recorded). iGameSchemaVersion is the schema
+			version of the savegame's database when it was copied; table
+			SchemaUpgrade says whether it began under an older one.
+			szArchivedUTC is when the row was written, by this machine's
+			clock. szSeries and szSeason are labels for people.
+			szRecordHash is the record hash of the game's rows in all tables
+			of this file, and iRecordHashVersion says which list of tables
+			and columns it covers (CvDatabaseManager::computeRecordHash).
+			The hash does not cover iArchiveID, szArchivedUTC, the two labels
+			and itself.
+			Table Participant refers back to this table, so the winner is
+			written by an UPDATE once the participants are there. */
+		{ 1, "CREATE TABLE main.Game ("
+				"iArchiveID INTEGER PRIMARY KEY, "
+				"szGameID TEXT NOT NULL UNIQUE, "
+				"szRulesetKey TEXT NOT NULL, "
+				"iStartTurn INTEGER NOT NULL, "
+				"iEndTurn INTEGER NOT NULL, "
+				"szEndKey TEXT NOT NULL, "
+				"szVictoryKey TEXT, "
+				"iWinnerParticipantID INTEGER, "
+				"bExtended INTEGER NOT NULL, "
+				"iSessions INTEGER NOT NULL, "
+				"iModID INTEGER, "
+				"szModName TEXT, "
+				"szSeries TEXT, "
+				"szSeason TEXT, "
+				"szHandicapKey TEXT, "
+				"szAIHandicapKey TEXT, "
+				"szWorldSizeKey TEXT, "
+				"szClimateKey TEXT, "
+				"szSeaLevelKey TEXT, "
+				"szStartEraKey TEXT, "
+				"szGameSpeedKey TEXT, "
+				"szCalendarKey TEXT, "
+				"iStartYear INTEGER, "
+				"szMapScriptName TEXT, "
+				"iMapWidth INTEGER, "
+				"iMapHeight INTEGER, "
+				"iMaxTurns INTEGER, "
+				"bScenario INTEGER, "
+				"bUWAI INTEGER, "
+				"iMajorCivsAtStart INTEGER, "
+				"iGameSchemaVersion INTEGER NOT NULL, "
+				"szArchivedUTC TEXT NOT NULL, "
+				"szRecordHash TEXT, "
+				"iRecordHashVersion INTEGER, "
+				"FOREIGN KEY (iArchiveID, iWinnerParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID)"
+			");" },
+
+		/*	The other tables hold the rows of one game together, in the
+			order of their own IDs: their key begins with iArchiveID, and
+			WITHOUT ROWID makes that key the table itself (no second index).
+			A program with an SQLite older than 3.8.2 (December 2013) cannot
+			open a file that has such a table. */
+
+		/*	The game options that were on and the victories that were
+			valid, with the IDs that the savegame gave them (the order of
+			the XML). */
+		{ 1, "CREATE TABLE main.GameOption ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iOptionID INTEGER NOT NULL, "
+				"szOptionKey TEXT NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iOptionID)"
+			") WITHOUT ROWID;" },
+		{ 1, "CREATE TABLE main.GameVictory ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iVictoryID INTEGER NOT NULL, "
+				"szVictoryKey TEXT NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iVictoryID)"
+			") WITHOUT ROWID;" },
+
+		/*	Each time the savegame's database was upgraded from an older
+			schema version: at most one upgrade leads to a version. A game
+			with a row here lacks what the older version did not record
+			before iTurn, and its history before that turn is uncertain. */
+		{ 1, "CREATE TABLE main.SchemaUpgrade ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iToVersion INTEGER NOT NULL, "
+				"iFromVersion INTEGER NOT NULL, "
+				"iTurn INTEGER NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iToVersion)"
+			") WITHOUT ROWID;" },
+
+		/*	The savegame's table Participant, with the two display names
+			(ParticipantName) and what the participant had when the game
+			ended (ParticipantEnd): its score, whether it was alive, the
+			leader of its team, and whether its slot was the human's with
+			AI Auto Play running. Those six are NULL where the savegame had
+			no such row; the last two also for a participant whose slot had
+			passed to a later one. */
+		{ 1, "CREATE TABLE main.Participant ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iParticipantID INTEGER NOT NULL, "
+				"iPlayerID INTEGER NOT NULL, "
+				"szLeaderKey TEXT NOT NULL, "
+				"szCivKey TEXT NOT NULL, "
+				"bHumanAtJoin INTEGER NOT NULL, "
+				"iParentParticipantID INTEGER, "
+				"iGeneration INTEGER NOT NULL, "
+				"iTurnJoined INTEGER NOT NULL, "
+				"szLeaderName TEXT, "
+				"szCivName TEXT, "
+				"iScore INTEGER, "
+				"bAlive INTEGER, "
+				"iTeamLeaderParticipantID INTEGER, "
+				"bAutoPlay INTEGER, "
+				"PRIMARY KEY (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iParentParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iTeamLeaderParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID)"
+			") WITHOUT ROWID;" },
+
+		/*	A participant's leader head and personality when it joined and
+			at each later change, with the IDs of the savegame (the order
+			of writing). iWarsBefore: how many wars the savegame had
+			recorded when the row was written; a war of this game with an
+			iWarID below it was recorded before the row, any other war after
+			it. Table War names the rows that were in effect when a war was
+			weighed. */
+		{ 1, "CREATE TABLE main.ParticipantPersonality ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iPersonalityID INTEGER NOT NULL, "
+				"iParticipantID INTEGER NOT NULL, "
+				"iTurn INTEGER NOT NULL, "
+				"iWarsBefore INTEGER NOT NULL, "
+				"szLeaderKey TEXT, "
+				"szPersonalityKey TEXT, "
+				"PRIMARY KEY (iArchiveID, iPersonalityID), "
+				"FOREIGN KEY (iArchiveID, iParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID)"
+			") WITHOUT ROWID;" },
+
+		/*	Who played a participant: a row when it joined, unless the AI
+			played it, and one at each change. szControlKey: HUMAN,
+			AUTOPLAY or AI. iWarsBefore: as in ParticipantPersonality. */
+		{ 1, "CREATE TABLE main.ParticipantControl ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iControlID INTEGER NOT NULL, "
+				"iParticipantID INTEGER NOT NULL, "
+				"iTurn INTEGER NOT NULL, "
+				"iWarsBefore INTEGER NOT NULL, "
+				"szControlKey TEXT NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iControlID), "
+				"FOREIGN KEY (iArchiveID, iParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID)"
+			") WITHOUT ROWID;" },
+
+		/*	The first contact of two participants; the lower participant ID
+			first, as in the savegame. iTurn can lie before the game's start
+			turn (a contact of the setup).
+			bInheritedWar 1: the row was written from existing state while
+			the two were at war and the savegame had no row for that war.
+			Such a pair did not meet and stay at peace. */
+		{ 1, "CREATE TABLE main.Contact ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iParticipantID INTEGER NOT NULL, "
+				"iOtherParticipantID INTEGER NOT NULL, "
+				"iTurn INTEGER NOT NULL, "
+				"bInheritedWar INTEGER NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iParticipantID, iOtherParticipantID), "
+				"FOREIGN KEY (iArchiveID, iParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iOtherParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID)"
+			") WITHOUT ROWID;" },
+
+		/*	The savegame's table War without the two team numbers, which
+			are slots of the game, and with the five columns of
+			WarEvaluation (NULL for a war without such a row): whom the two
+			utilities are about, each side's utility without what the
+			archive itself contributed, and the rows of
+			ParticipantPersonality that were in effect for the declarer and
+			for the one it was weighed against. */
+		{ 1, "CREATE TABLE main.War ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iWarID INTEGER NOT NULL, "
+				"iStartTurn INTEGER NOT NULL, "
+				"iDeclarerParticipantID INTEGER NOT NULL, "
+				"iTargetParticipantID INTEGER NOT NULL, "
+				"szCauseKey TEXT NOT NULL, "
+				"szWarPlanKey TEXT NOT NULL, "
+				"iSponsorParticipantID INTEGER, "
+				"iDeclarerUtility INTEGER, "
+				"iTargetUtility INTEGER, "
+				"iAgainstParticipantID INTEGER, "
+				"iDeclarerBaseUtility INTEGER, "
+				"iTargetBaseUtility INTEGER, "
+				"iDeclarerPersonalityID INTEGER, "
+				"iAgainstPersonalityID INTEGER, "
+				"iEndTurn INTEGER, "
+				"szEndKey TEXT, "
+				"iLoserParticipantID INTEGER, "
+				"PRIMARY KEY (iArchiveID, iWarID), "
+				"FOREIGN KEY (iArchiveID, iDeclarerParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iTargetParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iSponsorParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iAgainstParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iLoserParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iDeclarerPersonalityID) "
+					"REFERENCES ParticipantPersonality (iArchiveID, iPersonalityID), "
+				"FOREIGN KEY (iArchiveID, iAgainstPersonalityID) "
+					"REFERENCES ParticipantPersonality (iArchiveID, iPersonalityID)"
+			") WITHOUT ROWID;" },
+
+		/*	One row per death of a participant. szCauseKey: CONQUERED,
+			CEDED or OTHER; iScore: the score that it had then.
+			bConfirmed 0: the game ended before it had declared this
+			participant dead; it had lost its last city. */
+		{ 1, "CREATE TABLE main.Elimination ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iEliminationID INTEGER NOT NULL, "
+				"iTurn INTEGER NOT NULL, "
+				"iParticipantID INTEGER NOT NULL, "
+				"szCauseKey TEXT NOT NULL, "
+				"iTakerParticipantID INTEGER, "
+				"iScore INTEGER, "
+				"bConfirmed INTEGER NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iEliminationID), "
+				"FOREIGN KEY (iArchiveID, iParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iTakerParticipantID) "
+					"REFERENCES Participant (iArchiveID, iParticipantID)"
+			") WITHOUT ROWID;" },
+
+		// Steps of later archive versions go here.
+	};
+	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));
+
+	/*	The copy of one game. All of it runs inside one write transaction on
+		the archive's connection, with the game's image attached as "game"
+		and foreign keys on (CvDatabaseManager.cpp: copyGameToArchive).
+
+		The row of the game in the file, if it has one: at most one row. */
+	const char* const szFindGame =
+			"SELECT a.iArchiveID FROM game.Game AS g "
+			"CROSS JOIN main.Game AS a ON a.szGameID = g.szGameID;";
+
+	/*	The highest iArchiveID that any table of the file holds, or 0: one
+		row with one value. A new game gets the number above it. Every
+		table is asked, not only Game: rows that a hand has left behind
+		under the number of a deleted game (a program without foreign keys
+		allows that) would otherwise meet the next game with a conflict, at
+		every later write. The answer is an integer unless a hand has put
+		something else into one of these columns; then no game is added. */
+	const char* const szHighestArchiveID =
+			"SELECT max(0, "
+			"ifnull((SELECT max(iArchiveID) FROM main.Game), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.GameOption), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.GameVictory), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.SchemaUpgrade), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.Participant), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.ParticipantPersonality), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.ParticipantControl), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.Contact), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.War), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.Elimination), 0));";
+
+	/*	The game's row. ?1 is the game's iArchiveID, ?2 the schema version
+		of the image. It writes exactly one row for a game that has its
+		ending and none for any other: nothing else of a game may be copied
+		unless this statement has changed one row. A game ID that the file
+		has already is refused by the UNIQUE column. The winner follows
+		below. */
+	const char* const szCopyGame =
+			"INSERT INTO main.Game (iArchiveID, szGameID, szRulesetKey, iStartTurn, "
+			"iEndTurn, szEndKey, szVictoryKey, bExtended, iSessions, "
+			"iModID, szModName, szSeries, szSeason, szHandicapKey, "
+			"szAIHandicapKey, szWorldSizeKey, szClimateKey, szSeaLevelKey, "
+			"szStartEraKey, szGameSpeedKey, szCalendarKey, iStartYear, "
+			"szMapScriptName, iMapWidth, iMapHeight, iMaxTurns, bScenario, "
+			"bUWAI, iMajorCivsAtStart, iGameSchemaVersion, szArchivedUTC) "
+			"SELECT ?1, g.szGameID, g.szRulesetKey, g.iStartTurn, "
+			"e.iEndTurn, e.szEndKey, e.szVictoryKey, e.bExtended, e.iSessions, "
+			"s.iModID, s.szModName, s.szSeries, s.szSeason, s.szHandicapKey, "
+			"s.szAIHandicapKey, s.szWorldSizeKey, s.szClimateKey, s.szSeaLevelKey, "
+			"s.szStartEraKey, s.szGameSpeedKey, s.szCalendarKey, s.iStartYear, "
+			"s.szMapScriptName, s.iMapWidth, s.iMapHeight, s.iMaxTurns, s.bScenario, "
+			"s.bUWAI, s.iMajorCivsAtStart, ?2, datetime('now') "
+			"FROM game.Game AS g "
+			"CROSS JOIN game.GameEnd AS e ON e.iSingleton = g.iSingleton "
+			"LEFT JOIN game.GameSettings AS s ON s.iSingleton = g.iSingleton;";
+
+	/*	The game's other rows, in the order of the foreign keys. ?1 is the
+		game's iArchiveID in every statement.
+		A savegame of the DLL that went on recording in extended play holds
+		rows from after the ending. They are left out by their turn:
+		participants that joined later, wars that began later, the end of a
+		war that ended later, and later eliminations, contacts,
+		personalities and changes of control. What a kept row refers to is
+		older than the row, so it is kept as well. (Rows of the ending's
+		own turn cannot be told apart and stay.) Since the DLL records
+		nothing after the ending, the conditions change nothing for its own
+		games, as long as the game's turn number never went back (Python
+		can set it): a row with a turn above the ending's is then left out
+		although it is older, and if a kept row needs it, the copy fails.
+		Every statement begins at game.GameEnd: none writes a row for a game
+		without its ending. */
+	const char* const aCopyRows[] =
+	{
+		"INSERT INTO main.GameOption (iArchiveID, iOptionID, szOptionKey) "
+		"SELECT ?1, o.iOptionID, o.szOptionKey "
+		"FROM game.GameEnd AS e CROSS JOIN game.GameOption AS o;",
+
+		"INSERT INTO main.GameVictory (iArchiveID, iVictoryID, szVictoryKey) "
+		"SELECT ?1, v.iVictoryID, v.szVictoryKey "
+		"FROM game.GameEnd AS e CROSS JOIN game.GameVictory AS v;",
+
+		// (not filtered: an upgrade after the ending says when the settings and names were written)
+		"INSERT INTO main.SchemaUpgrade (iArchiveID, iToVersion, iFromVersion, "
+		"iTurn) "
+		"SELECT ?1, u.iToVersion, u.iFromVersion, u.iTurn "
+		"FROM game.GameEnd AS e CROSS JOIN game.SchemaUpgrade AS u;",
+
+		"INSERT INTO main.Participant (iArchiveID, iParticipantID, iPlayerID, "
+		"szLeaderKey, szCivKey, bHumanAtJoin, iParentParticipantID, iGeneration, "
+		"iTurnJoined, szLeaderName, szCivName, iScore, bAlive, "
+		"iTeamLeaderParticipantID, bAutoPlay) "
+		"SELECT ?1, p.iParticipantID, p.iPlayerID, "
+		"p.szLeaderKey, p.szCivKey, p.bHumanAtJoin, p.iParentParticipantID, p.iGeneration, "
+		"p.iTurnJoined, n.szLeaderName, n.szCivName, c.iScore, c.bAlive, "
+		"c.iTeamLeaderParticipantID, c.bAutoPlay "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.Participant AS p ON p.iTurnJoined <= e.iEndTurn "
+		"LEFT JOIN game.ParticipantName AS n ON n.iParticipantID = p.iParticipantID "
+		"LEFT JOIN game.ParticipantEnd AS c ON c.iParticipantID = p.iParticipantID;",
+
+		// The winner, now that its participant is there
+		"UPDATE main.Game SET iWinnerParticipantID = "
+		"(SELECT e.iWinnerParticipantID FROM game.GameEnd AS e) "
+		"WHERE iArchiveID = ?1;",
+
+		"INSERT INTO main.ParticipantPersonality (iArchiveID, iPersonalityID, "
+		"iParticipantID, iTurn, iWarsBefore, szLeaderKey, szPersonalityKey) "
+		"SELECT ?1, y.iPersonalityID, y.iParticipantID, y.iTurn, y.iWarsBefore, "
+		"y.szLeaderKey, y.szPersonalityKey "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.ParticipantPersonality AS y ON y.iTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.ParticipantControl (iArchiveID, iControlID, "
+		"iParticipantID, iTurn, iWarsBefore, szControlKey) "
+		"SELECT ?1, k.iControlID, k.iParticipantID, k.iTurn, k.iWarsBefore, "
+		"k.szControlKey "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.ParticipantControl AS k ON k.iTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.Contact (iArchiveID, iParticipantID, "
+		"iOtherParticipantID, iTurn, bInheritedWar) "
+		"SELECT ?1, c.iParticipantID, c.iOtherParticipantID, c.iTurn, c.bInheritedWar "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.Contact AS c ON c.iTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.War (iArchiveID, iWarID, iStartTurn, "
+		"iDeclarerParticipantID, iTargetParticipantID, szCauseKey, szWarPlanKey, "
+		"iSponsorParticipantID, iDeclarerUtility, iTargetUtility, "
+		"iAgainstParticipantID, iDeclarerBaseUtility, iTargetBaseUtility, "
+		"iDeclarerPersonalityID, iAgainstPersonalityID, "
+		"iEndTurn, szEndKey, iLoserParticipantID) "
+		"SELECT ?1, w.iWarID, w.iStartTurn, "
+		"w.iDeclarerParticipantID, w.iTargetParticipantID, w.szCauseKey, w.szWarPlanKey, "
+		"w.iSponsorParticipantID, w.iDeclarerUtility, w.iTargetUtility, "
+		"v.iAgainstParticipantID, v.iDeclarerBaseUtility, v.iTargetBaseUtility, "
+		"v.iDeclarerPersonalityID, v.iAgainstPersonalityID, "
+		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iEndTurn END, "
+		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.szEndKey END, "
+		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iLoserParticipantID END "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.War AS w ON w.iStartTurn <= e.iEndTurn "
+		"LEFT JOIN game.WarEvaluation AS v ON v.iWarID = w.iWarID;",
+
+		"INSERT INTO main.Elimination (iArchiveID, iEliminationID, iTurn, "
+		"iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed) "
+		"SELECT ?1, x.iEliminationID, x.iTurn, "
+		"x.iParticipantID, x.szCauseKey, x.iTakerParticipantID, x.iScore, x.bConfirmed "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn;"
+	};
+	const int iNumCopyRows = static_cast<int>(sizeof(aCopyRows) / sizeof(aCopyRows[0]));
+
+	/*	Asked after the copy and before its commit. ?1 is the game's
+		iArchiveID. Each statement gives one row with one integer, and 0
+		is the only good answer; with any other the copy is rolled back as
+		"incomplete".
+		The first nine: the file has as many rows of the game as the image
+		has under the condition that the copy used; counted without the
+		copy's other joins, so that a row which a join has lost is noticed.
+		The last: a game whose database was never upgraded was recorded by
+		this DLL from its start, so its image has its settings, and a name
+		and an end row for every participant. Without them something went
+		wrong in the recording, and such a game is not archived (the LEFT
+		JOINs of the copy would hide it). An upgraded savegame may lack
+		them. (?1 is not used there.) */
+	const char* const aCheckRows[] =
+	{
+		"SELECT (SELECT count(*) FROM main.GameOption WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e CROSS JOIN game.GameOption AS o);",
+
+		"SELECT (SELECT count(*) FROM main.GameVictory WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e CROSS JOIN game.GameVictory AS v);",
+
+		"SELECT (SELECT count(*) FROM main.SchemaUpgrade WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e CROSS JOIN game.SchemaUpgrade AS u);",
+
+		"SELECT (SELECT count(*) FROM main.Participant WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.Participant AS p ON p.iTurnJoined <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.ParticipantPersonality WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.ParticipantPersonality AS y ON y.iTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.ParticipantControl WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.ParticipantControl AS k ON k.iTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.Contact WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.Contact AS c ON c.iTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.War WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.War AS w ON w.iStartTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.Elimination WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn);",
+
+		"SELECT CASE WHEN EXISTS (SELECT 1 FROM game.SchemaUpgrade) THEN 0 ELSE "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"WHERE NOT EXISTS (SELECT 1 FROM game.GameSettings)) + "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.Participant AS p ON p.iTurnJoined <= e.iEndTurn "
+		"WHERE NOT EXISTS (SELECT 1 FROM game.ParticipantName AS n "
+		"WHERE n.iParticipantID = p.iParticipantID) "
+		"OR NOT EXISTS (SELECT 1 FROM game.ParticipantEnd AS c "
+		"WHERE c.iParticipantID = p.iParticipantID)) END;"
+	};
+	const int iNumCheckRows = static_cast<int>(sizeof(aCheckRows) / sizeof(aCheckRows[0]));
+
+	/*	The last statement of a copy. ?1 is the game's iArchiveID, ?2 the
+		record hash, ?3 its version. */
+	const char* const szStoreHash =
+			"UPDATE main.Game SET szRecordHash = ?2, iRecordHashVersion = ?3 "
+			"WHERE iArchiveID = ?1;";
+
+	/*	What a reader needs to check a game: one row, or none. */
+	const char* const szStoredHash =
+			"SELECT szRecordHash, iRecordHashVersion FROM main.Game "
+			"WHERE iArchiveID = ?1;";
+
+	/*	Record hash version 1: these tables in this order, these columns in
+		this order, the rows of the game in the order of their key. ?1 is
+		the game's iArchiveID, ?2 the largest number of rows that is read.
+		FROZEN: games in players' files carry hashes made from exactly this
+		list. A later DLL that archives more gets a new list under a new
+		version number and keeps this one, so that older games can still be
+		checked. Not covered: iArchiveID, szArchivedUTC, szSeries, szSeason,
+		szRecordHash, iRecordHashVersion. */
+	const char* const aRecordHash1[] =
+	{
+		"SELECT szGameID, szRulesetKey, iStartTurn, iEndTurn, szEndKey, "
+		"szVictoryKey, iWinnerParticipantID, bExtended, iSessions, iModID, "
+		"szModName, szHandicapKey, szAIHandicapKey, szWorldSizeKey, "
+		"szClimateKey, szSeaLevelKey, szStartEraKey, szGameSpeedKey, "
+		"szCalendarKey, iStartYear, szMapScriptName, iMapWidth, iMapHeight, "
+		"iMaxTurns, bScenario, bUWAI, iMajorCivsAtStart, iGameSchemaVersion "
+		"FROM main.Game WHERE iArchiveID = ?1 LIMIT ?2;",
+
+		"SELECT iOptionID, szOptionKey FROM main.GameOption "
+		"WHERE iArchiveID = ?1 ORDER BY iOptionID LIMIT ?2;",
+
+		"SELECT iVictoryID, szVictoryKey FROM main.GameVictory "
+		"WHERE iArchiveID = ?1 ORDER BY iVictoryID LIMIT ?2;",
+
+		"SELECT iToVersion, iFromVersion, iTurn "
+		"FROM main.SchemaUpgrade "
+		"WHERE iArchiveID = ?1 ORDER BY iToVersion LIMIT ?2;",
+
+		"SELECT iParticipantID, iPlayerID, szLeaderKey, szCivKey, "
+		"bHumanAtJoin, iParentParticipantID, iGeneration, iTurnJoined, "
+		"szLeaderName, szCivName, iScore, bAlive, iTeamLeaderParticipantID, "
+		"bAutoPlay FROM main.Participant "
+		"WHERE iArchiveID = ?1 ORDER BY iParticipantID LIMIT ?2;",
+
+		"SELECT iPersonalityID, iParticipantID, iTurn, iWarsBefore, "
+		"szLeaderKey, szPersonalityKey FROM main.ParticipantPersonality "
+		"WHERE iArchiveID = ?1 ORDER BY iPersonalityID LIMIT ?2;",
+
+		"SELECT iControlID, iParticipantID, iTurn, iWarsBefore, szControlKey "
+		"FROM main.ParticipantControl "
+		"WHERE iArchiveID = ?1 ORDER BY iControlID LIMIT ?2;",
+
+		"SELECT iParticipantID, iOtherParticipantID, iTurn, bInheritedWar "
+		"FROM main.Contact "
+		"WHERE iArchiveID = ?1 ORDER BY iParticipantID, iOtherParticipantID "
+		"LIMIT ?2;",
+
+		"SELECT iWarID, iStartTurn, iDeclarerParticipantID, "
+		"iTargetParticipantID, szCauseKey, szWarPlanKey, iSponsorParticipantID, "
+		"iDeclarerUtility, iTargetUtility, iAgainstParticipantID, "
+		"iDeclarerBaseUtility, iTargetBaseUtility, iDeclarerPersonalityID, "
+		"iAgainstPersonalityID, iEndTurn, szEndKey, "
+		"iLoserParticipantID FROM main.War "
+		"WHERE iArchiveID = ?1 ORDER BY iWarID LIMIT ?2;",
+
+		"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, "
+		"iTakerParticipantID, iScore, bConfirmed FROM main.Elimination "
+		"WHERE iArchiveID = ?1 ORDER BY iEliminationID LIMIT ?2;"
+	};
+	const int iNumRecordHash1 = static_cast<int>(sizeof(aRecordHash1) / sizeof(aRecordHash1[0]));
+}
+// XANA: 12-21-2026 The archive file: its tables, the copy of a game, the record hash (Claude)
+
+#endif // CV_ARCHIVE_DATABASE_SCHEMA_H

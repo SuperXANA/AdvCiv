@@ -4,6 +4,7 @@
 #include "SQLiteConnection.h"
 #include "CvDatabaseFwd.h"
 #include "CvGameDatabaseSchema.h" // XANA: 12-16-2026 Schema compiled into the DLL (Claude)
+#include "CvArchiveDatabaseSchema.h" // XANA: 12-21-2026 The archive file's tables (Claude)
 
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 namespace
@@ -840,9 +841,12 @@ bool CvDatabaseManager::isImageAcceptable(unsigned char* pBuffer, int iSize,
 	on, and the DLL cannot tell whether it is. The line therefore also goes
 	to the debugger (OutputDebugString; DebugView shows it without one), and
 	an event of a kind other than STATUS_LOG_ONLY is kept for the screen
-	(takeStatus). */
+	(takeStatus).
+	XANA: 12-21-2026 (Claude) szScreen: what the screen keeps of the event,
+	if that is not to be the first 60 characters of szEvent (the log's line
+	can say more than the screen has room for). */
 void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
-	unsigned int uiImageHash, StatusKind eKind)
+	unsigned int uiImageHash, StatusKind eKind, const char* szScreen)
 {
 	// XANA: 12-18-2026 Database status on screen (Claude)
 	int const iError = m_iNotedError;
@@ -905,7 +909,7 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 			szGame[i] = '?';
 	}
 	sprintf(m_szStatusGame, "%.60s", szGame.c_str());
-	sprintf(m_szStatusEvent, "%.60s", szEvent);
+	sprintf(m_szStatusEvent, "%.60s", szScreen != NULL ? szScreen : szEvent); // XANA: 12-21-2026 (Claude) szScreen
 	m_iStatusImageBytes = iImageBytes;
 	m_uiStatusImageHash = uiImageHash;
 	m_iStatusError = iError;
@@ -926,7 +930,8 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 	lines of a game then mean that nothing has changed in between. Without a
 	database, and inside a transaction (the image is not whole then), the
 	numbers are 0. */
-void CvDatabaseManager::logState(const char* szEvent, StatusKind eKind)
+void CvDatabaseManager::logState(const char* szEvent, StatusKind eKind,
+	const char* szScreen) // XANA: 12-21-2026 (Claude) szScreen: see logEvent
 {
 	int iImageBytes = 0;
 	unsigned int uiImageHash = 0;
@@ -943,7 +948,7 @@ void CvDatabaseManager::logState(const char* szEvent, StatusKind eKind)
 			uiImageHash = hashBytes(pImage, iImageBytes);
 		}
 	}
-	logEvent(szEvent, iImageBytes, uiImageHash, eKind);
+	logEvent(szEvent, iImageBytes, uiImageHash, eKind, szScreen);
 }
 
 /*	Whether the news has waited for STATUS_DELAY_UPDATES updates of the game.
@@ -1045,6 +1050,959 @@ int CvDatabaseManager::lastError() const
 }
 // XANA: 12-18-2026 Database status on screen (Claude)
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+
+// XANA: 12-21-2026 The archive file (Claude)
+/*	The archive file (docs/SQLiteGameDatabase.md): one file beside the
+	savegames that receives every game when its ending has been recorded.
+	Its tables and the statements of the copy are in
+	CvArchiveDatabaseSchema.h. A connection of its own, which lives for the
+	length of one call of archiveGame, opens the file and gets a copy of
+	the game's image as schema "game". Nothing here writes on the game's
+	connection, and whatever happens to the file, the game keeps its
+	database. */
+namespace
+{
+	/*	The most rows of one game that one table of the archive may hold,
+		and the longest text of a cell in bytes (a whole CvSQLCommand
+		carries no more text than that). A game beyond either is not
+		archived, and none is accepted from a file. */
+	const int MAX_RECORD_ROWS = 100000;
+	const int MAX_RECORD_TEXT_BYTES = 255;
+
+	/*	The record hash is the 64-bit FNV-1a of a byte stream (hashBytes at
+		the top of this file is the 32-bit function of the same family). It
+		is kept in two halves and computed with unsigned 32-bit arithmetic
+		only, which every compiler does alike. Written as 16 hexadecimal
+		digits, the high half first. */
+	struct RecordHash
+	{
+		unsigned int uiHigh;
+		unsigned int uiLow;
+	};
+
+	void startRecordHash(RecordHash& kHash)
+	{
+		// The offset basis of the 64-bit function, cbf29ce484222325
+		kHash.uiHigh = 0xcbf29ce4u;
+		kHash.uiLow = 0x84222325u;
+	}
+
+	/*	hash = (hash XOR byte) * 00000100000001b3, modulo 2^64. The prime
+		is 2^40 + 0x1b3. With hash = H * 2^32 + L, the low half of the
+		product is that of L * 0x1b3, put together from the two 16-bit halves
+		of L so that nothing exceeds 32 bits (uiA and uiB stay below 2^26);
+		the high half is H * 0x1b3, plus the carry of the low half, plus
+		L * 2^8 for the 2^40. The masks do nothing where unsigned int has 32
+		bits. Only the low 8 bits of uiByte count. */
+	void feedByte(RecordHash& kHash, unsigned int uiByte)
+	{
+		unsigned int const uiLow = (kHash.uiLow ^ (uiByte & 0xffu)) & 0xffffffffu;
+		unsigned int const uiA = (uiLow & 0xffffu) * 0x1b3u;
+		unsigned int const uiB = ((uiLow >> 16) & 0xffffu) * 0x1b3u + (uiA >> 16);
+		kHash.uiLow = ((uiB & 0xffffu) << 16) | (uiA & 0xffffu);
+		kHash.uiHigh = (kHash.uiHigh * 0x1b3u + (uiB >> 16) + (uiLow << 8)) & 0xffffffffu;
+	}
+
+	// Four bytes, the most significant first
+	void feedWord(RecordHash& kHash, unsigned int uiWord)
+	{
+		feedByte(kHash, uiWord >> 24);
+		feedByte(kHash, uiWord >> 16);
+		feedByte(kHash, uiWord >> 8);
+		feedByte(kHash, uiWord);
+	}
+
+	/*	The marks of the byte stream: the letters V, T, R, N, I and S. They
+		make the stream say where a table, a row and a cell begin and what
+		kind of value a cell holds, so that no two different records give
+		the same bytes: a value that moves to the next cell or row, a NULL
+		that becomes 0 or an empty text, a row that is missing. */
+	const unsigned int RECORD_MARK_VERSION = 0x56;
+	const unsigned int RECORD_MARK_TABLE = 0x54;
+	const unsigned int RECORD_MARK_ROW = 0x52;
+	const unsigned int RECORD_MARK_NULL = 0x4e;
+	const unsigned int RECORD_MARK_INTEGER = 0x49;
+	const unsigned int RECORD_MARK_TEXT = 0x53;
+
+	const char* const RECORD_UNREADABLE = "the record cannot be read";
+
+	/*	One cell of the row that pStatement is at: its mark, the number of
+		its bytes as a word, its bytes. NULL has none. An integer has 8, in
+		two's complement, the most significant first. A text has the bytes
+		that the file stores (UTF-8), whatever they are.
+		NULL if the cell has been taken, otherwise the reason: no game
+		writes a floating point number or a blob (only an edit by hand puts
+		one there), and no text is that long. The type is asked first and
+		nothing here converts a value, so 5, 5.0 and '5' stay three things. */
+	const char* feedCell(RecordHash& kHash, sqlite3_stmt* pStatement, int iColumn)
+	{
+		switch (sqlite3_column_type(pStatement, iColumn))
+		{
+		case SQLITE_NULL:
+			feedByte(kHash, RECORD_MARK_NULL);
+			feedWord(kHash, 0);
+			return NULL;
+		case SQLITE_INTEGER:
+		{
+			sqlite3_uint64 const uiValue = static_cast<sqlite3_uint64>(
+					sqlite3_column_int64(pStatement, iColumn));
+			feedByte(kHash, RECORD_MARK_INTEGER);
+			feedWord(kHash, 8);
+			feedWord(kHash, static_cast<unsigned int>(uiValue >> 32));
+			feedWord(kHash, static_cast<unsigned int>(uiValue & 0xffffffffu));
+			return NULL;
+		}
+		case SQLITE_TEXT:
+		{
+			const unsigned char* pText = sqlite3_column_text(pStatement, iColumn);
+			int const iBytes = sqlite3_column_bytes(pStatement, iColumn);
+			if (pText == NULL)
+				return "out of memory";
+			if (iBytes < 0 || iBytes > MAX_RECORD_TEXT_BYTES)
+				return "a text that is too long";
+			feedByte(kHash, RECORD_MARK_TEXT);
+			feedWord(kHash, static_cast<unsigned int>(iBytes));
+			for (int i = 0; i < iBytes; i++)
+				feedByte(kHash, pText[i]);
+			return NULL;
+		}
+		}
+		return "a cell that is neither an integer nor a text";
+	}
+
+	/*	One table of a game's record: the table's mark and its place in the
+		list, then each row's mark and cells. szSQL is a statement of
+		ArchiveDatabaseSchema::aRecordHash1. NULL, or the reason why the
+		table could not be taken. No more than MAX_RECORD_ROWS rows are
+		read, and one more to see that there are more. */
+	const char* feedTable(RecordHash& kHash, sqlite3* pArchive, const char* szSQL,
+		int iTable, int iArchiveID, int& iRows)
+	{
+		iRows = 0;
+		sqlite3_stmt* pStatement = NULL;
+		if (sqlite3_prepare_v2(pArchive, szSQL, -1, &pStatement, NULL) != SQLITE_OK ||
+			sqlite3_bind_int(pStatement, 1, iArchiveID) != SQLITE_OK ||
+			sqlite3_bind_int(pStatement, 2, MAX_RECORD_ROWS + 1) != SQLITE_OK)
+		{
+			sqlite3_finalize(pStatement);
+			return RECORD_UNREADABLE;
+		}
+		feedByte(kHash, RECORD_MARK_TABLE);
+		feedByte(kHash, static_cast<unsigned int>(iTable));
+		const char* szFailure = NULL;
+		int const iColumns = sqlite3_column_count(pStatement);
+		int iResult = sqlite3_step(pStatement);
+		while (iResult == SQLITE_ROW && szFailure == NULL)
+		{
+			iRows++;
+			if (iRows > MAX_RECORD_ROWS)
+				szFailure = "too many rows";
+			else
+			{
+				feedByte(kHash, RECORD_MARK_ROW);
+				for (int i = 0; i < iColumns && szFailure == NULL; i++)
+					szFailure = feedCell(kHash, pStatement, i);
+			}
+			if (szFailure == NULL)
+				iResult = sqlite3_step(pStatement);
+		}
+		if (szFailure == NULL && iResult != SQLITE_DONE)
+			szFailure = RECORD_UNREADABLE;
+		sqlite3_finalize(pStatement);
+		return szFailure;
+	}
+
+	/*	hashRecord knows one list of tables, ArchiveDatabaseSchema::aRecordHash1.
+		A DLL that writes records with a second list picks the list by the
+		version there, and keeps the first list for the games that have it. */
+	#if SQL_RECORD_HASH_VERSION != 1
+	#error hashRecord has no list of tables for this record hash version
+	#endif
+
+	/*	The record hash of the game iArchiveID, as 16 lowercase hexadecimal
+		digits and a NUL in szHash (17 characters), from the rows that
+		pArchive sees in the tables of the archive: the mark V and the hash
+		version as a word, then the tables of that version's list.
+		False, with the reason, if there is no hash to be had. */
+	bool hashRecord(sqlite3* pArchive, int iArchiveID, int iHashVersion,
+		char* szHash, const char*& szFailure)
+	{
+		szHash[0] = '\0';
+		szFailure = NULL;
+		// (one list so far; see above)
+		if (iHashVersion != 1)
+		{
+			szFailure = "a record hash version that this DLL does not know";
+			return false;
+		}
+		RecordHash kHash;
+		startRecordHash(kHash);
+		feedByte(kHash, RECORD_MARK_VERSION);
+		feedWord(kHash, static_cast<unsigned int>(iHashVersion));
+		for (int i = 0; i < ArchiveDatabaseSchema::iNumRecordHash1 && szFailure == NULL; i++)
+		{
+			int iRows = 0;
+			szFailure = feedTable(kHash, pArchive,
+					ArchiveDatabaseSchema::aRecordHash1[i], i, iArchiveID, iRows);
+			// The first table is Game, which has the game's one row
+			if (i == 0 && szFailure == NULL && iRows != 1)
+				szFailure = "no such game";
+		}
+		if (szFailure != NULL)
+			return false;
+		sprintf(szHash, "%08x%08x", kHash.uiHigh, kHash.uiLow);
+		return true;
+	}
+
+	/*	Runs a statement that returns no row. It takes iFirst as ?1 and, if
+		it has a second parameter, iSecond as ?2.
+		SQLITE_OK if it ran; otherwise a code other than that, and the
+		connection keeps SQLite's own for sqlite3_extended_errcode. */
+	int execWithInts(sqlite3* pDatabase, const char* szSQL, int iFirst, int iSecond)
+	{
+		sqlite3_stmt* pStatement = NULL;
+		int iResult = sqlite3_prepare_v2(pDatabase, szSQL, -1, &pStatement, NULL);
+		if (iResult == SQLITE_OK)
+			iResult = sqlite3_bind_int(pStatement, 1, iFirst);
+		if (iResult == SQLITE_OK && sqlite3_bind_parameter_count(pStatement) >= 2)
+			iResult = sqlite3_bind_int(pStatement, 2, iSecond);
+		if (iResult == SQLITE_OK)
+		{
+			iResult = sqlite3_step(pStatement);
+			if (iResult == SQLITE_DONE)
+				iResult = SQLITE_OK;
+			else if (iResult == SQLITE_ROW)
+				iResult = SQLITE_MISUSE; // (not a statement for this function)
+		}
+		sqlite3_finalize(pStatement); // (repeats the code of a failed step)
+		return iResult;
+	}
+
+	/*	Runs a statement that returns exactly one row with one integer,
+		which goes to iAnswer. The statement gets iValue as ?1 if it has a
+		parameter. False if SQLite fails (the connection then has its code),
+		if there is no row, or if the answer is not an integer. */
+	bool readInteger(sqlite3* pDatabase, const char* szSQL, int iValue,
+		sqlite3_int64& iAnswer)
+	{
+		iAnswer = 0;
+		sqlite3_stmt* pStatement = NULL;
+		bool bRead = false;
+		if (sqlite3_prepare_v2(pDatabase, szSQL, -1, &pStatement, NULL) == SQLITE_OK &&
+			(sqlite3_bind_parameter_count(pStatement) < 1 ||
+			sqlite3_bind_int(pStatement, 1, iValue) == SQLITE_OK) &&
+			sqlite3_step(pStatement) == SQLITE_ROW &&
+			sqlite3_column_type(pStatement, 0) == SQLITE_INTEGER)
+		{
+			iAnswer = sqlite3_column_int64(pStatement, 0);
+			bRead = (sqlite3_step(pStatement) == SQLITE_DONE);
+		}
+		sqlite3_finalize(pStatement);
+		return bRead;
+	}
+
+	/*	Whether the file has the game whose image is attached as "game",
+		and if so, its iArchiveID: 0 if that is no number that an int holds
+		(the DLL gives no game such a number, nor 0; a hand has been at the
+		file). False if SQLite fails. The file's tables have to be the
+		archive's (identifyArchive). */
+	bool findArchivedGame(sqlite3* pArchive, bool& bFound, int& iArchiveID)
+	{
+		bFound = false;
+		iArchiveID = 0;
+		sqlite3_stmt* pStatement = NULL;
+		if (sqlite3_prepare_v2(pArchive, ArchiveDatabaseSchema::szFindGame, -1,
+			&pStatement, NULL) != SQLITE_OK)
+		{
+			sqlite3_finalize(pStatement);
+			return false;
+		}
+		int const iResult = sqlite3_step(pStatement);
+		if (iResult == SQLITE_ROW)
+		{
+			bFound = true;
+			if (sqlite3_column_type(pStatement, 0) == SQLITE_INTEGER)
+			{
+				sqlite3_int64 const iID = sqlite3_column_int64(pStatement, 0);
+				if (iID >= -0x7fffffff && iID <= 0x7fffffff)
+					iArchiveID = static_cast<int>(iID);
+			}
+		}
+		sqlite3_finalize(pStatement);
+		return (iResult == SQLITE_ROW || iResult == SQLITE_DONE);
+	}
+
+	/*	How a call of archiveGame went, for the one event that reports it. */
+	struct ArchiveOutcome
+	{
+		/*	NULL: the game is in the file. Otherwise why it is not, in at
+			most 12 characters: the screen shows the reason after the event
+			and has no room for more. */
+		const char* szReason;
+		bool bBefore; // (no reason) The game was in the file already; nothing was written.
+		int iError; // SQLite's code, if SQLite was the cause; otherwise 0
+		int iArchiveID; // The game's number in the file; 0 if that is not known
+		char szHash[17]; // Its record hash, if this call has made it
+		/*	For the log: the step that failed, or what Windows said about
+			the path. A fixed text or numbers; no name and no path. */
+		char szDetail[64];
+	};
+
+	void startOutcome(ArchiveOutcome& kOutcome)
+	{
+		kOutcome.szReason = NULL;
+		kOutcome.bBefore = false;
+		kOutcome.iError = SQLITE_OK;
+		kOutcome.iArchiveID = 0;
+		kOutcome.szHash[0] = '\0';
+		kOutcome.szDetail[0] = '\0';
+	}
+
+	/*	The game is not in the file: why, SQLite's code if SQLite was the
+		cause, and what the log can add (NULL: nothing). Always false, so
+		that a function which returns "commit?" can return this call. */
+	bool notArchived(ArchiveOutcome& kOutcome, const char* szReason, int iError,
+		const char* szDetail)
+	{
+		kOutcome.szReason = szReason;
+		kOutcome.bBefore = false;
+		kOutcome.iError = iError;
+		kOutcome.szHash[0] = '\0';
+		sprintf(kOutcome.szDetail, "%.60s", szDetail != NULL ? szDetail : "");
+		return false;
+	}
+
+	/*	What a failed step is called if SQLite says that another connection
+		holds the file (after the busy timeout), and otherwise. */
+	const char* busyOr(int iError, const char* szOtherwise)
+	{
+		return ((iError & 0xFF) == SQLITE_BUSY ? "file busy" : szOtherwise);
+	}
+
+	/*	Copies the game whose image is attached to pArchive as "game" into
+		the tables of the archive, which are "main" there, and gives it its
+		record hash. The caller has switched foreign keys on, holds the
+		write transaction (BEGIN IMMEDIATE) and has made sure that the
+		tables are the archive's.
+		True: the game's rows are written, and the caller is to commit.
+		False: the caller is to roll back. Either the game was there
+		already (kOutcome.bBefore; nothing was written), or it is not
+		archived, and kOutcome says why:
+		"no ending": the image has no row in GameEnd; nothing was written.
+		"incomplete": the file did not get every row of the game, or a game
+		that this DLL recorded from its start lacks its settings, a name or
+		an end row (ArchiveDatabaseSchema::aCheckRows; the detail names the
+		check by its place in that list).
+		iGameSchemaVersion: the schema version of the image. */
+	bool copyGameToArchive(sqlite3* pArchive, int iGameSchemaVersion,
+		ArchiveOutcome& kOutcome)
+	{
+		bool bFound = false;
+		if (!findArchivedGame(pArchive, bFound, kOutcome.iArchiveID))
+		{
+			int const iError = sqlite3_extended_errcode(pArchive);
+			return notArchived(kOutcome, busyOr(iError, "unreadable"), iError,
+					"the look for the game");
+		}
+		if (bFound)
+		{
+			kOutcome.bBefore = true; // the first record of a game stays
+			return false;
+		}
+		/*	Above every number that any table of the file holds, so that rows
+			left behind by a hand cannot meet this game. */
+		sqlite3_int64 iHighest = 0;
+		if (!readInteger(pArchive, ArchiveDatabaseSchema::szHighestArchiveID, 0, iHighest))
+		{
+			// (Without a code from SQLite, the answer is no integer.)
+			int const iError = sqlite3_extended_errcode(pArchive);
+			return notArchived(kOutcome, iError != SQLITE_OK ? busyOr(iError, "unreadable") :
+					"no number", iError, "the highest number in the file");
+		}
+		if (iHighest < 0 || iHighest >= 0x7fffffff)
+		{
+			return notArchived(kOutcome, "no number", SQLITE_OK,
+					"the highest number in the file");
+		}
+		int const iNewID = static_cast<int>(iHighest) + 1;
+		if (execWithInts(pArchive, ArchiveDatabaseSchema::szCopyGame, iNewID,
+			iGameSchemaVersion) != SQLITE_OK)
+		{
+			return notArchived(kOutcome, "write failed", sqlite3_extended_errcode(pArchive),
+					"the game's row");
+		}
+		/*	The gate: one row for a game that has its ending, none otherwise.
+			Nothing else is copied unless that one row has gone in. A second
+			line of play can then never add its rows to the record of the
+			first: the statements below would not refuse them all. */
+		if (sqlite3_changes(pArchive) != 1)
+			return notArchived(kOutcome, "no ending", SQLITE_OK, NULL);
+		kOutcome.iArchiveID = iNewID;
+		for (int i = 0; i < ArchiveDatabaseSchema::iNumCopyRows; i++)
+		{
+			if (execWithInts(pArchive, ArchiveDatabaseSchema::aCopyRows[i],
+				iNewID, 0) != SQLITE_OK)
+			{
+				return notArchived(kOutcome, "write failed",
+						sqlite3_extended_errcode(pArchive), "the game's other rows");
+			}
+		}
+		// Every row has arrived, and a game of this DLL lacks nothing
+		for (int i = 0; i < ArchiveDatabaseSchema::iNumCheckRows; i++)
+		{
+			sqlite3_int64 iWrong = 0;
+			char szCheck[32];
+			sprintf(szCheck, "check %d", i);
+			if (!readInteger(pArchive, ArchiveDatabaseSchema::aCheckRows[i], iNewID, iWrong))
+			{
+				int const iError = sqlite3_extended_errcode(pArchive);
+				return notArchived(kOutcome, busyOr(iError, "unreadable"), iError, szCheck);
+			}
+			if (iWrong != 0)
+				return notArchived(kOutcome, "incomplete", SQLITE_OK, szCheck);
+		}
+		/*	The hash is made from what the file's own tables now hold, as a
+			reader will make it, not from the image. */
+		const char* szHashFailure = NULL;
+		char szHash[17];
+		if (!hashRecord(pArchive, iNewID, SQL_RECORD_HASH_VERSION, szHash, szHashFailure))
+		{
+			return notArchived(kOutcome, "no hash", sqlite3_extended_errcode(pArchive),
+					szHashFailure);
+		}
+		sqlite3_stmt* pStatement = NULL;
+		bool const bStored = (sqlite3_prepare_v2(pArchive, ArchiveDatabaseSchema::szStoreHash,
+				-1, &pStatement, NULL) == SQLITE_OK &&
+				sqlite3_bind_int(pStatement, 1, iNewID) == SQLITE_OK &&
+				// (szHash outlives the statement)
+				sqlite3_bind_text(pStatement, 2, szHash, 16, SQLITE_STATIC) == SQLITE_OK &&
+				sqlite3_bind_int(pStatement, 3, SQL_RECORD_HASH_VERSION) == SQLITE_OK &&
+				sqlite3_step(pStatement) == SQLITE_DONE);
+		sqlite3_finalize(pStatement);
+		if (!bStored || sqlite3_changes(pArchive) != 1)
+		{
+			return notArchived(kOutcome, "write failed", sqlite3_extended_errcode(pArchive),
+					"the record hash's place in the game's row");
+		}
+		std::memcpy(kOutcome.szHash, szHash, sizeof(szHash));
+		return true;
+	}
+
+	/*	How many bytes of a database file are looked at before SQLite may
+		read the file as a database: its header. */
+	const int ARCHIVE_HEADER_BYTES = 100;
+
+	/*	The size of the file behind "main" of pArchive and, if it has that
+		many, its first ARCHIVE_HEADER_BYTES bytes (pHeader has room for
+		them), through the connection's own file handle. No statement runs:
+		SQLite does not read the file as a database for this.
+		NULL, or why the file cannot be looked at: the connection has none
+		(a database in memory), or the file layer failed (iError). */
+	const char* lookAtArchiveFile(sqlite3* pArchive, sqlite3_int64& iFileBytes,
+		unsigned char* pHeader, int& iError)
+	{
+		iFileBytes = 0;
+		std::memset(pHeader, 0, static_cast<size_t>(ARCHIVE_HEADER_BYTES));
+		sqlite3_file* pFile = NULL;
+		iError = sqlite3_file_control(pArchive, "main", SQLITE_FCNTL_FILE_POINTER, &pFile);
+		if (iError != SQLITE_OK || pFile == NULL || pFile->pMethods == NULL)
+			return "not a file";
+		iError = pFile->pMethods->xFileSize(pFile, &iFileBytes);
+		if (iError == SQLITE_OK && iFileBytes >= ARCHIVE_HEADER_BYTES)
+			iError = pFile->pMethods->xRead(pFile, pHeader, ARCHIVE_HEADER_BYTES, 0);
+		return (iError == SQLITE_OK ? NULL : "unreadable");
+	}
+
+	/*	What the first bytes say of a file that is not empty: NULL if
+		SQLite may read it as a database of the archive's kind, otherwise
+		why not. Three of the questions that isImageHeaderPlausible asks of
+		an image. */
+	const char* judgeArchiveHeader(sqlite3_int64 iFileBytes, const unsigned char* pHeader)
+	{
+		if (iFileBytes < ARCHIVE_HEADER_BYTES ||
+			std::memcmp(pHeader, "SQLite format 3\0", 16) != 0)
+		{
+			return "not SQLite";
+		}
+		// Write and read version 1 (rollback journal), as for an image
+		if (pHeader[18] != 1 || pHeader[19] != 1)
+			return "WAL mode";
+		/*	Text encoding: UTF-8, or none yet (a database that never had a
+			table). With another one every later statement would fail: the
+			image is UTF-8, and one connection has one encoding. */
+		if (bigEndian(pHeader + 56, 4) > 1u)
+			return "UTF-16";
+		return NULL;
+	}
+
+	/*	Whether SQLite's file layer finds a file of this name (UTF-8) that
+		is not empty. False also if the layer cannot tell. */
+	bool isFileThere(const char* szName)
+	{
+		sqlite3_vfs* const pVfs = sqlite3_vfs_find(NULL);
+		int iFound = 0;
+		return (pVfs != NULL && pVfs->xAccess != NULL &&
+				pVfs->xAccess(pVfs, szName, SQLITE_ACCESS_EXISTS, &iFound) == SQLITE_OK &&
+				iFound != 0);
+	}
+
+	enum ArchiveIdentity { ARCHIVE_IS_OURS, ARCHIVE_IS_NOT_OURS, ARCHIVE_IS_UNREADABLE };
+
+	/*	Whose file "main" of pArchive is; for a file that is not empty (a
+		file of 0 bytes is a new archive, and nothing else is).
+		Ours: the application_id is the archive's, the user_version is that
+		of this DLL's tables or higher, and every table of this DLL's
+		archive version is there with every column, as the steps of
+		ArchiveDatabaseSchema make them on a database of their own (name,
+		type, NOT NULL and key of each column, in their order). What a
+		later version has added does not count: more tables, more columns
+		behind these, a higher user_version. Nor does anything else in the
+		file (a database browser's ANALYZE leaves a table sqlite_stat1).
+		Not ours: szWhich (64 characters) says which of the three it was.
+		Unreadable: SQLite failed, on the file or on the database that
+		holds the steps' tables for the comparison; iError is its code. */
+	ArchiveIdentity identifyArchive(sqlite3* pArchive, char* szWhich, int& iError)
+	{
+		szWhich[0] = '\0';
+		iError = SQLITE_OK;
+		sqlite3_int64 iApplication = 0;
+		sqlite3_int64 iVersion = 0;
+		if (!readInteger(pArchive, "PRAGMA main.application_id;", 0, iApplication) ||
+			!readInteger(pArchive, "PRAGMA main.user_version;", 0, iVersion))
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			return ARCHIVE_IS_UNREADABLE;
+		}
+		if (iApplication != SQL_ARCHIVE_APPLICATION_ID)
+		{
+			sprintf(szWhich, "application_id");
+			return ARCHIVE_IS_NOT_OURS;
+		}
+		// (A later DLL, with more steps, upgrades an older archive here.)
+		if (iVersion < SQL_ARCHIVE_SCHEMA_VERSION)
+		{
+			sprintf(szWhich, "user_version");
+			return ARCHIVE_IS_NOT_OURS;
+		}
+		sqlite3* pModel = NULL;
+		std::string szTables;
+		ArchiveIdentity eIdentity = ARCHIVE_IS_UNREADABLE;
+		if (sqlite3_open_v2(":memory:", &pModel,
+			SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK &&
+			runSchemaSteps(pModel, ArchiveDatabaseSchema::aSteps,
+			ArchiveDatabaseSchema::iNumSteps, 0, SQL_ARCHIVE_SCHEMA_VERSION) &&
+			queryText(pModel, "SELECT name FROM main.sqlite_schema "
+			"WHERE type = 'table' ORDER BY name;", szTables) && !szTables.empty())
+		{
+			eIdentity = ARCHIVE_IS_OURS;
+		}
+		// (queryText ends every row with a line break)
+		size_t iStart = 0;
+		while (eIdentity == ARCHIVE_IS_OURS)
+		{
+			size_t const iEnd = szTables.find('\n', iStart);
+			if (iEnd == std::string::npos)
+				break; // no table is left
+			std::string const szTable(szTables, iStart, iEnd - iStart);
+			iStart = iEnd + 1;
+			std::string const szSQL("PRAGMA main.table_info(" + szTable + ");");
+			std::string szExpected;
+			std::string szFound;
+			if (!queryText(pModel, szSQL.c_str(), szExpected) || szExpected.empty())
+				eIdentity = ARCHIVE_IS_UNREADABLE; // (iError follows below)
+			else if (!queryText(pArchive, szSQL.c_str(), szFound))
+			{
+				iError = sqlite3_extended_errcode(pArchive);
+				eIdentity = ARCHIVE_IS_UNREADABLE;
+			}
+			// The file's table begins with the columns of this DLL's
+			else if (szFound.compare(0, szExpected.length(), szExpected) != 0)
+			{
+				sprintf(szWhich, "table %.40s", szTable.c_str());
+				eIdentity = ARCHIVE_IS_NOT_OURS;
+			}
+		}
+		// (sqlite3_open_v2 can return a handle even on failure)
+		if (pModel != NULL)
+		{
+			if (eIdentity == ARCHIVE_IS_UNREADABLE && iError == SQLITE_OK)
+				iError = sqlite3_extended_errcode(pModel);
+			sqlite3_close(pModel);
+		}
+		// (no handle: there was no memory for one)
+		if (eIdentity == ARCHIVE_IS_UNREADABLE && iError == SQLITE_OK)
+			iError = SQLITE_NOMEM;
+		return eIdentity;
+	}
+
+	/*	The part of archiveGame that runs inside the write transaction,
+		when no other connection can change the file any more: whose file
+		it is, its tables if it is new, and the copy.
+		True: the caller is to commit. False: it is to roll back, and
+		kOutcome says what happened (see copyGameToArchive). */
+	bool archiveUnderLock(sqlite3* pArchive, ArchiveOutcome& kOutcome)
+	{
+		sqlite3_int64 iFileBytes = 0;
+		unsigned char aHeader[ARCHIVE_HEADER_BYTES];
+		int iError = SQLITE_OK;
+		const char* const szRefused = lookAtArchiveFile(pArchive, iFileBytes, aHeader, iError);
+		if (szRefused != NULL)
+			return notArchived(kOutcome, szRefused, iError, "the file's size");
+		/*	A new archive is a file of 0 bytes, and nothing else is: not a
+			database without tables, which another program has made, and
+			not a file whose first bytes are gone. (Nothing of this
+			transaction has reached the file yet.) */
+		if (iFileBytes == 0)
+		{
+			char szMarks[112];
+			sprintf(szMarks, "PRAGMA main.application_id = %d; PRAGMA main.user_version = %d;",
+					SQL_ARCHIVE_APPLICATION_ID, SQL_ARCHIVE_SCHEMA_VERSION);
+			if (!runSchemaSteps(pArchive, ArchiveDatabaseSchema::aSteps,
+				ArchiveDatabaseSchema::iNumSteps, 0, SQL_ARCHIVE_SCHEMA_VERSION) ||
+				sqlite3_exec(pArchive, szMarks, NULL, NULL, NULL) != SQLITE_OK)
+			{
+				return notArchived(kOutcome, "not created",
+						sqlite3_extended_errcode(pArchive), "the archive's tables");
+			}
+		}
+		else
+		{
+			char szWhich[64];
+			ArchiveIdentity const eIdentity = identifyArchive(pArchive, szWhich, iError);
+			if (eIdentity == ARCHIVE_IS_UNREADABLE)
+			{
+				return notArchived(kOutcome, busyOr(iError, "unreadable"), iError,
+						"the file's marks and tables");
+			}
+			if (eIdentity != ARCHIVE_IS_OURS)
+				return notArchived(kOutcome, "not ours", SQLITE_OK, szWhich);
+		}
+		/*	(The game's connection is at this DLL's schema version: a savegame
+			of an older one was upgraded when it was loaded.) */
+		return copyGameToArchive(pArchive, SQL_SCHEMA_VERSION, kOutcome);
+	}
+
+	/*	The work of CvDatabaseManager::archiveGame on its two connections:
+		pArchive, which the caller has opened on the file and closes
+		afterwards, whatever happens here, and pGame, the game's own, which
+		is read once and never written. szJournal: the name of the file with
+		"-journal" behind it. kOutcome says how it went.
+		The order matters at every step; see the comments. Nothing is
+		released here: the copy of the image belongs to pArchive from the
+		call that takes it, and closing pArchive rolls back what is open. */
+	void writeGameToArchive(sqlite3* pArchive, sqlite3* pGame, const char* szJournal,
+		bool bSecondChance, ArchiveOutcome& kOutcome)
+	{
+		/*	First of all: whatever a statement needs beside the tables (a
+			statement journal, should a copy grow large) stays in memory.
+			SQLite's file layer for temporary files has never run in this
+			build, and a folder for them need not exist. */
+		sqlite3_int64 iAnswer = 0;
+		if (sqlite3_exec(pArchive, "PRAGMA temp_store = MEMORY;", NULL, NULL, NULL) != SQLITE_OK ||
+			!readInteger(pArchive, "PRAGMA temp_store;", 0, iAnswer) || iAnswer != 2)
+		{
+			notArchived(kOutcome, "settings", sqlite3_extended_errcode(pArchive), "temp_store");
+			return;
+		}
+		/*	The file's first bytes, before SQLite reads the file as a
+			database: an empty file is a new archive; any other has to begin
+			as a database of the archive's kind does, or it is left alone. */
+		int iError = SQLITE_OK;
+		sqlite3_int64 iFileBytes = 0;
+		unsigned char aHeader[ARCHIVE_HEADER_BYTES];
+		const char* szRefused = lookAtArchiveFile(pArchive, iFileBytes, aHeader, iError);
+		if (szRefused == NULL && iFileBytes > 0 &&
+			judgeArchiveHeader(iFileBytes, aHeader) != NULL && isFileThere(szJournal))
+		{
+			/*	Not a database by its first bytes, but a journal lies beside
+				it: a write that died half-way can leave that (a first write
+				leaves a file whose bytes are not there yet). SQLite puts
+				such a file right at its first read, so it gets one, whatever
+				it answers, and the file is judged by what it says then. */
+			sqlite3_exec(pArchive, "SELECT count(*) FROM main.sqlite_schema;", NULL, NULL, NULL);
+			int const iRead = sqlite3_extended_errcode(pArchive);
+			if ((iRead & 0xFF) == SQLITE_BUSY)
+			{
+				notArchived(kOutcome, "file busy", iRead, "the recovery of a journal");
+				return;
+			}
+			szRefused = lookAtArchiveFile(pArchive, iFileBytes, aHeader, iError);
+		}
+		if (szRefused == NULL && iFileBytes > 0)
+			szRefused = judgeArchiveHeader(iFileBytes, aHeader);
+		if (szRefused != NULL)
+		{
+			notArchived(kOutcome, szRefused, iError, "the file's first bytes");
+			return;
+		}
+		/*	Foreign keys have to be switched on before the transaction
+			begins (inside one, the statement does nothing). A trigger or a
+			view that somebody has put into the file must not run in the
+			game. */
+		if (sqlite3_exec(pArchive, "PRAGMA foreign_keys = ON;", NULL, NULL, NULL) != SQLITE_OK ||
+			!readInteger(pArchive, "PRAGMA foreign_keys;", 0, iAnswer) || iAnswer != 1)
+		{
+			notArchived(kOutcome, "settings", sqlite3_extended_errcode(pArchive), "foreign_keys");
+			return;
+		}
+		int iTriggers = -1;
+		int iViews = -1;
+		if (sqlite3_db_config(pArchive, SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, &iTriggers) != SQLITE_OK ||
+			sqlite3_db_config(pArchive, SQLITE_DBCONFIG_ENABLE_VIEW, 0, &iViews) != SQLITE_OK ||
+			iTriggers != 0 || iViews != 0)
+		{
+			notArchived(kOutcome, "settings", sqlite3_extended_errcode(pArchive),
+					"triggers and views");
+			return;
+		}
+		/*	SQLite reads the file as a database here for the first time (the
+			tables of every database of the connection): another program's
+			lock or a damaged first page shows at this call. */
+		if (sqlite3_exec(pArchive, "ATTACH DATABASE ':memory:' AS game;", NULL, NULL, NULL) != SQLITE_OK)
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			notArchived(kOutcome, busyOr(iError, "unreadable"), iError, "ATTACH");
+			return;
+		}
+		sqlite3_int64 iBytes = 0;
+		// The only call on the game's connection: a copy of its buffer
+		unsigned char* const pImage = sqlite3_serialize(pGame, "main", &iBytes, 0);
+		if (pImage == NULL) // (sqlite3_deserialize would take NULL for an empty database)
+		{
+			notArchived(kOutcome, "no image", SQLITE_NOMEM, "sqlite3_serialize");
+			return;
+		}
+		/*	pImage is from sqlite3_malloc64. With FREEONCLOSE, SQLite owns it
+			from this call on and releases it, also when the call fails: it
+			is never released here. Not READONLY: BEGIN IMMEDIATE takes a
+			write lock on "game" too, and would fail. */
+		iError = sqlite3_deserialize(pArchive, "game", pImage, iBytes, iBytes,
+				SQLITE_DESERIALIZE_FREEONCLOSE);
+		if (iError != SQLITE_OK)
+		{
+			notArchived(kOutcome, "no image", iError, "sqlite3_deserialize");
+			return;
+		}
+		/*	A second chance looks for the game before it asks for the write
+			lock: when a savegame of an ended game is loaded, the game is in
+			the file already as a rule, and the load should neither wait for
+			a program that holds the file nor report a failure then. The
+			answer counts only for a file that is the archive's. Any other
+			answer, and a failed look, leave the decision to the locked
+			part below. */
+		if (bSecondChance && iFileBytes > 0)
+		{
+			char szWhich[64];
+			bool bFound = false;
+			int iArchiveID = 0;
+			int iLookError = SQLITE_OK;
+			if (identifyArchive(pArchive, szWhich, iLookError) == ARCHIVE_IS_OURS &&
+				findArchivedGame(pArchive, bFound, iArchiveID) && bFound)
+			{
+				kOutcome.bBefore = true;
+				kOutcome.iArchiveID = iArchiveID;
+				return;
+			}
+		}
+		/*	A file that the system does not let this user write is opened for
+			reading. (A second chance has had its look by now: that a game is
+			in the file can be said of such a file too.) */
+		if (sqlite3_db_readonly(pArchive, "main") != 0)
+		{
+			notArchived(kOutcome, "read-only", SQLITE_OK, NULL);
+			return;
+		}
+		// (After a BEGIN that failed, statements would write at once.)
+		if (sqlite3_exec(pArchive, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK ||
+			sqlite3_get_autocommit(pArchive) != 0)
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			notArchived(kOutcome, busyOr(iError, "no lock"), iError, "BEGIN IMMEDIATE");
+			return;
+		}
+		if (archiveUnderLock(pArchive, kOutcome))
+		{
+			if (sqlite3_exec(pArchive, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK)
+				return;
+			// (A program that is reading the file keeps the commit out.)
+			iError = sqlite3_extended_errcode(pArchive);
+			notArchived(kOutcome, busyOr(iError, "write failed"), iError, "COMMIT");
+		}
+		/*	Nothing of this transaction stays: the game was there already,
+			or it is not archived. (After some failures SQLite has rolled
+			back by itself.) */
+		if (sqlite3_get_autocommit(pArchive) == 0)
+			sqlite3_exec(pArchive, "ROLLBACK;", NULL, NULL, NULL);
+	}
+}
+
+/*	Copies the game's records into the archive file. For a game that has its
+	ending; bSecondChance: the ending was recorded earlier, and a savegame
+	of the ended game has been loaded. (Nothing calls this yet.)
+	A second connection, which lives for the length of this call, opens the
+	file and gets a copy of the game's image as schema "game". Nothing is
+	written on the game's connection, and a failure leaves the game as it
+	was: its records stay in the savegame.
+	One game ID, one record: the first ending of a game that reaches the
+	file stays, and a later call for the same game writes nothing.
+	One event says what became of it: szEvent, then "; archived",
+	"; archived before" or "; NOT archived: " and the reason in at most 12
+	characters, with SQLite's code if SQLite was the cause. The line in the
+	log adds, in parentheses, the game's number in the file and its record
+	hash, or the step that failed. News; a problem if the game is not in
+	the file; for the log only if a second chance finds the game there.
+	True if the game is in the file afterwards.
+	iBusyMilliseconds: how long a step waits for another program that holds
+	the file. The game's thread waits that long. */
+bool CvDatabaseManager::archiveGame(const char* szEvent, bool bSecondChance,
+	int iBusyMilliseconds)
+{
+	ArchiveOutcome kOutcome;
+	startOutcome(kOutcome);
+	if (!isValid())
+		notArchived(kOutcome, "no database", SQLITE_OK, NULL);
+	else if (GetCurrentThreadId() != m_uiOwnerThread)
+		notArchived(kOutcome, "wrong thread", SQLITE_OK, NULL);
+	// (inside a transaction the image is not whole; cf. saveImage)
+	else if (sqlite3_txn_state(m_sqlite->m_database, "main") != SQLITE_TXN_NONE)
+		notArchived(kOutcome, "transaction", SQLITE_OK, NULL);
+	else
+	{
+		// The path, and its two folders if they are not there yet
+		CvString szFailure;
+		CvString const szPath = getLocationForFile(szFailure, true);
+		if (szPath.empty())
+			notArchived(kOutcome, "no path", SQLITE_OK, szFailure.GetCString());
+		else
+		{
+			sqlite3* pArchive = NULL;
+			int const iOpened = sqlite3_open_v2(szPath.GetCString(), &pArchive,
+					SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+			if (iOpened != SQLITE_OK)
+			{
+				notArchived(kOutcome, "open failed", pArchive != NULL ?
+						sqlite3_extended_errcode(pArchive) : iOpened, NULL);
+			}
+			else
+			{
+				sqlite3_busy_timeout(pArchive, iBusyMilliseconds);
+				std::string szJournal(szPath.GetCString());
+				szJournal += "-journal";
+				writeGameToArchive(pArchive, m_sqlite->m_database, szJournal.c_str(),
+						bSecondChance, kOutcome);
+			}
+			/*	On every path: closing rolls back what is open and releases
+				the copy of the image.
+				(sqlite3_open_v2 can return a handle even on failure) */
+			if (pArchive != NULL && sqlite3_close(pArchive) != SQLITE_OK)
+			{
+				/*	(Only a statement that was not finalized keeps a connection
+					from closing, and this call leaves none.) */
+				FErrorMsg("The archive's connection did not close");
+			}
+		}
+	}
+	noteError(kOutcome.iError);
+	/*	What the screen gets, and what the log's line adds to it. The
+		screen keeps 60 characters of an event: the longest ending has 32
+		("game ended: RISE_FALL, turn 1500"), "; NOT archived: " has 16,
+		and a reason has at most 12. */
+	char szScreen[96];
+	char szLog[192];
+	if (kOutcome.szReason != NULL)
+	{
+		sprintf(szScreen, "%.60s; NOT archived: %.12s", szEvent, kOutcome.szReason);
+		if (kOutcome.szDetail[0] != '\0')
+			sprintf(szLog, "%s (%.60s)", szScreen, kOutcome.szDetail);
+		else sprintf(szLog, "%s", szScreen);
+	}
+	else
+	{
+		sprintf(szScreen, "%.60s; %s", szEvent, kOutcome.bBefore ? "archived before" : "archived");
+		if (kOutcome.szHash[0] != '\0')
+		{
+			sprintf(szLog, "%s (game %d of the file, record hash %.16s)", szScreen,
+					kOutcome.iArchiveID, kOutcome.szHash);
+		}
+		else if (kOutcome.iArchiveID != 0)
+			sprintf(szLog, "%s (game %d of the file)", szScreen, kOutcome.iArchiveID);
+		else sprintf(szLog, "%s", szScreen);
+	}
+	logState(szLog, kOutcome.szReason != NULL ? STATUS_PROBLEM :
+			((kOutcome.bBefore && bSecondChance) ? STATUS_LOG_ONLY : STATUS_NEWS), szScreen);
+	return (kOutcome.szReason == NULL);
+}
+
+/*	The record hash of the archived game iArchiveID: see hashRecord. Works
+	on any connection whose "main" is an archive file, inside or outside a
+	transaction, and writes nothing. */
+bool CvDatabaseManager::computeRecordHash(sqlite3* pArchive, int iArchiveID,
+	int iHashVersion, char* szHash, const char*& szFailure)
+{
+	return hashRecord(pArchive, iArchiveID, iHashVersion, szHash, szFailure);
+}
+
+/*	Whether the archived game iArchiveID still has the rows that it was
+	archived with: its hash is computed anew, by the list that the game's own
+	row names, and compared with the one in that row. If not, szFailure says
+	why; a reader leaves such a game out.
+	This tells of accidents and of casual edits. It is no lock: the recipe is
+	public, and whoever changes a row can compute the new hash as well. A
+	reader therefore still judges every cell by its type and its range.
+	Call it inside a transaction if the file may change meanwhile. A reader
+	of a file that others can edit should also lower its connection's
+	SQLITE_LIMIT_LENGTH first: a text beyond MAX_RECORD_TEXT_BYTES is
+	refused here, but only after SQLite has loaded it. */
+bool CvDatabaseManager::isRecordIntact(sqlite3* pArchive, int iArchiveID,
+	const char*& szFailure)
+{
+	szFailure = RECORD_UNREADABLE;
+	char szStored[17];
+	szStored[0] = '\0';
+	int iHashVersion = 0;
+	bool bStored = false;
+	sqlite3_stmt* pStatement = NULL;
+	if (sqlite3_prepare_v2(pArchive, ArchiveDatabaseSchema::szStoredHash, -1,
+		&pStatement, NULL) == SQLITE_OK &&
+		sqlite3_bind_int(pStatement, 1, iArchiveID) == SQLITE_OK)
+	{
+		int const iResult = sqlite3_step(pStatement);
+		if (iResult == SQLITE_DONE)
+			szFailure = "no such game";
+		else if (iResult == SQLITE_ROW)
+		{
+			szFailure = "no record hash";
+			if (sqlite3_column_type(pStatement, 0) == SQLITE_TEXT &&
+				sqlite3_column_type(pStatement, 1) == SQLITE_INTEGER)
+			{
+				const unsigned char* pText = sqlite3_column_text(pStatement, 0);
+				sqlite3_int64 const iVersion = sqlite3_column_int64(pStatement, 1);
+				if (pText != NULL && sqlite3_column_bytes(pStatement, 0) == 16 &&
+					iVersion >= 1 && iVersion <= 0x7fffffff)
+				{
+					std::memcpy(szStored, pText, 16);
+					szStored[16] = '\0';
+					iHashVersion = static_cast<int>(iVersion);
+					bStored = true;
+				}
+			}
+		}
+	}
+	sqlite3_finalize(pStatement);
+	if (!bStored)
+		return false;
+	char szNow[17];
+	if (!hashRecord(pArchive, iArchiveID, iHashVersion, szNow, szFailure))
+		return false;
+	if (std::memcmp(szNow, szStored, 17) != 0)
+	{
+		szFailure = "the record hash does not match";
+		return false;
+	}
+	szFailure = NULL;
+	return true;
+}
+// XANA: 12-21-2026 The archive file (Claude)
 
 // XANA: 12-16-2026 UTF-8 database connection (Claude)
 /*	SQLite takes the name of the database file as UTF-8. Windows takes and

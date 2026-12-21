@@ -657,12 +657,25 @@ database got a third table for the `LEFT JOIN`, and the closing line no
 longer says that none of the lines decides the check. **The new lines have
 run on the host only;** MSVC 7.1 has not built them.
 
+Step A12 added ten more, 64 in all, for what the write to the archive and
+its record hash do and no earlier line had
+([the archive file](#the-archive-file-build-a-step-a12)): a number beyond
+32 bits read whole and split into two halves, the bytes of a text, the
+hash's arithmetic with three published values of FNV-1a, `PRAGMA table_info`,
+and six shapes of statement (the highest key of several tables, the
+difference of two counts, `CASE` with `EXISTS`, a copy with `CASE` over a
+`CROSS JOIN` and a `LEFT JOIN`, an `UPDATE` from a subquery of the image,
+rows up to a bound number).
+
 ## Round 2, stage 2: decided, not built
 
-Stage 2 is the cross-save file. **No code writes or reads that file yet.**
-Build A is being built in steps; of the file's own code only the function
-that names it is there, and nothing calls it
-([the archive file's path](#the-archive-files-path-build-a-step-a2)). XANA
+Stage 2 is the cross-save file. **No game writes or reads that file yet.**
+Build A is being built in steps. Of the file's own code the function that
+names it is there
+([the archive file's path](#the-archive-files-path-build-a-step-a2)) and,
+since step A12, the function that writes a game into it
+([the archive file](#the-archive-file-build-a-step-a12)); nothing in the game
+calls them. XANA
 settled its design questions on December 21, 2026, after the
 [third run](#third-run-in-the-game-reported-december-21-2026); the table
 below holds the answers, and the points that a review from outside raised
@@ -1009,6 +1022,343 @@ Known and accepted:
 5. **Not compiled by MSVC 7.1 and never run on Windows.** The next
    Buildkite build is its first compiler; its first run is the first
    ending of a game once the archive's write calls it.
+<!-- XANA: 12-21-2026 The archive file (Claude) -->
+
+### The archive file (Build A, step A12)
+
+<!-- XANA: 12-21-2026 The archive file (Claude) -->
+In the code since December 21, 2026, and called by nothing in the game yet:
+`CvDatabaseManager::archiveGame(szEvent, bSecondChance, iBusyMilliseconds = 2000)`
+copies a game that has its ending into the archive file. The file's tables
+and every statement of the copy are in
+[`CvArchiveDatabaseSchema.h`](../CvGameCoreDLL/CvArchiveDatabaseSchema.h),
+a list of versioned steps like the game's own; the code is in
+`CvDatabaseManager.cpp`, above the Windows-specific part, so that the host
+tests compile it.
+
+| Mark of the file | Value |
+|---|---|
+| `application_id` | 1131824961, the bytes `CvGA` (`SQL_ARCHIVE_APPLICATION_ID`) |
+| `user_version` | 1 (`SQL_ARCHIVE_SCHEMA_VERSION`), the version of the last step |
+| Page size, text, journal | SQLite's own 4096 bytes, UTF-8, a rollback journal that is gone after each write |
+
+#### Tables of archive version 1
+
+Ten tables. `Game` is an ordinary table with a row number, `iArchiveID`,
+which is the order of arrival. The nine others are `WITHOUT ROWID` with a
+key that begins with `iArchiveID`, so the rows of one game lie together;
+every reference to a participant or a personality row is a foreign key of
+two columns inside the game. None is `STRICT`, none has a `CHECK`, a
+trigger or a view. A program needs SQLite 3.8.2 (2013) or later to open the
+file.
+
+| Table | Key after `iArchiveID` | Other columns | From the savegame's |
+|---|---|---|---|
+| `Game` | (the row number itself) | `szGameID` (unique), `szRulesetKey`, `iStartTurn`; `iEndTurn`, `szEndKey`, `szVictoryKey`, `iWinnerParticipantID`, `bExtended`, `iSessions`; `iModID`, `szModName`, `szSeries`, `szSeason`, the eight type keys of the settings, `iStartYear`, `szMapScriptName`, `iMapWidth`, `iMapHeight`, `iMaxTurns`, `bScenario`, `bUWAI`, `iMajorCivsAtStart`; `iGameSchemaVersion`, `szArchivedUTC`, `szRecordHash`, `iRecordHashVersion` | `Game`, `GameEnd`, `GameSettings` (NULL without a settings row) |
+| `GameOption`, `GameVictory` | `iOptionID`, `iVictoryID` | `szOptionKey`, `szVictoryKey` | the same |
+| `SchemaUpgrade` | `iToVersion` | `iFromVersion`, `iTurn` | the same |
+| `Participant` | `iParticipantID` | `iPlayerID`, `szLeaderKey`, `szCivKey`, `bHumanAtJoin`, `iParentParticipantID`, `iGeneration`, `iTurnJoined`; `szLeaderName`, `szCivName`; `iScore`, `bAlive`, `iTeamLeaderParticipantID`, `bAutoPlay` | `Participant`, `ParticipantName`, `ParticipantEnd` (NULL without such a row) |
+| `ParticipantPersonality` | `iPersonalityID` | `iParticipantID`, `iTurn`, `iWarsBefore`, `szLeaderKey`, `szPersonalityKey` | the same |
+| `ParticipantControl` | `iControlID` | `iParticipantID`, `iTurn`, `iWarsBefore`, `szControlKey` | the same |
+| `Contact` | `iParticipantID`, `iOtherParticipantID` | `iTurn`, `bInheritedWar` | the same |
+| `War` | `iWarID` | `iStartTurn`, `iDeclarerParticipantID`, `iTargetParticipantID`, `szCauseKey`, `szWarPlanKey`, `iSponsorParticipantID`, `iDeclarerUtility`, `iTargetUtility`; `iAgainstParticipantID`, `iDeclarerBaseUtility`, `iTargetBaseUtility`, `iDeclarerPersonalityID`, `iAgainstPersonalityID`; `iEndTurn`, `szEndKey`, `iLoserParticipantID` | `War` without its two team numbers, `WarEvaluation` (NULL for a war without one) |
+| `Elimination` | `iEliminationID` | `iTurn`, `iParticipantID`, `szCauseKey`, `iTakerParticipantID`, `iScore`, `bConfirmed` | the same |
+
+Not in the file: the savegame's working table `LastCityLoss`, the two team
+numbers of a war, and the `iSingleton` keys. `iGameSchemaVersion` is the
+schema version of the game's database when it was copied, which is this
+DLL's (3); whether the game began under an older one is what `SchemaUpgrade`
+says. `szArchivedUTC` is the moment of the write by this machine's clock
+(`2026-12-21 17:05:09`). IDs inside a game are the savegame's: `iWarsBefore`
+and the two personality columns of a war mean what they mean there.
+
+**Compatibility between archive versions** (decided before the first file
+exists): a later version may only add tables, or columns that allow `NULL`
+or have a default. It never changes or removes what version 1 has and never
+rewrites an archived game. In return this DLL writes into a file of any
+later version: it takes a file for an archive if the `application_id` is the
+archive's, the `user_version` is 1 or higher, and every table of version 1
+is there and begins with the columns of version 1 (name, type, `NOT NULL`
+and key, in their order, by `PRAGMA table_info` against the tables that the
+steps make). It never lowers the `user_version`. What else the file holds
+does not count; a database browser's `ANALYZE` leaves a table
+`sqlite_stat1`, for one.
+
+#### What a write does, in this order
+
+1. **Before any file.** The game has a database, the call is on the thread
+   that opened it, and the game's connection is not inside a transaction.
+   Then the path, with its two folders made if they are missing
+   ([step A2](#the-archive-files-path-build-a-step-a2)).
+2. **A second connection** opens the file (read-write, create) with the busy
+   timeout. It lives for this call and is closed on every way out; closing
+   rolls back whatever is open.
+3. **`PRAGMA temp_store = MEMORY`** first of all, read back.
+4. **The file's first bytes**, through the connection's own file handle,
+   before SQLite reads the file as a database. A file of 0 bytes is a new
+   archive. Any other has to begin with SQLite's 16 bytes, say "rollback
+   journal" (bytes 18 and 19) and UTF-8 or no encoding yet (bytes 56 to
+   59), or the file is left alone. One exception: if the first bytes are
+   not a database's and a journal lies beside the file, SQLite gets one read
+   first, because a write that died half-way leaves exactly that and SQLite
+   repairs it; the file is then judged by what it says afterwards.
+5. **Foreign keys on** (read back), **triggers and views off.**
+6. **The game's image is attached** as schema `game`: `ATTACH` of a memory
+   database, which is SQLite's first read of the file (a lock or a damaged
+   first page shows here), then `sqlite3_serialize` on the game's connection
+   (its only call there: a copy of the buffer) and `sqlite3_deserialize`
+   with `FREEONCLOSE`. SQLite owns the copy from that call on, also if the
+   call fails; nothing in this code releases it.
+7. **A second chance looks first, without a lock:** if the file is an
+   archive and has the game, that is the answer (`archived before`), and
+   nothing waits for another program. Any other result leaves the decision
+   to the next steps.
+8. A file that the system only lets this user read stops here (`read-only`).
+9. **`BEGIN IMMEDIATE`**, the write lock. From here on nobody else changes
+   the file.
+10. **Whose file is it?** Asked again under the lock. 0 bytes: a new archive;
+    the steps run and the two marks are set, in this same transaction. Any
+    other file has to be an archive by the rule above, or it is left alone
+    (`not ours`). A database without tables is not a new archive, nor is a
+    file whose first bytes are zero.
+11. **The game's own row first** (`Game`), under the number above the
+    highest that any table of the file holds. It is the gate: if the game ID
+    is in the file already, nothing is written (`archived before`); if the
+    statement did not write exactly one row, the game has no ending and
+    nothing else runs (`no ending`).
+12. **The other rows, in the order of the foreign keys:** options,
+    victories, upgrades, participants, the winner (an `UPDATE`, now that its
+    participant is there), personalities, control, contacts, wars,
+    eliminations. A savegame of the DLL of #46 that was played on holds rows
+    from after its ending; they are left out by turn: participants that
+    joined later, wars that began later, the end of a war that ended later,
+    later eliminations, contacts, personalities and changes of control.
+    Upgrade rows are not filtered. Rows of the ending's own turn cannot be
+    told apart and stay.
+13. **Counted before the commit:** each table of the file has as many rows
+    of the game as the image has under the same condition. And a game
+    without an upgrade row has its settings, and a name and an end row for
+    every participant: this DLL recorded it from its start, so anything
+    missing means that the recording went wrong, and the `LEFT JOIN`s of
+    the copy would hide it. Otherwise nothing is written (`incomplete`).
+14. **The record hash** is computed from the file's own rows and stored in
+    the game's row. Then `COMMIT`.
+
+The game is never changed: its image, its command counter and its digest
+are the same before and after, whatever the call answers.
+
+#### The one event of a call
+
+`<szEvent>; archived`, `<szEvent>; archived before` or
+`<szEvent>; NOT archived: <reason>`, with SQLite's result code where SQLite
+was the cause, and with the size and hash of the game's image like any state
+line. The screen keeps 60 characters of an event; the longest ending has 32
+(`game ended: RISE_FALL, turn 1500`), `; NOT archived: ` has 16, and no
+reason has more than 12. The line in `sqlite.log` adds in parentheses what
+the screen has no room for (`logEvent` takes the screen's text apart from
+the log's for this):
+
+```text
+game ended: VICTORY, turn 210; archived (game 3 of the file, record hash 5f78c56d9412a3f8): thread 3376 (...), SQLite error 0
+loaded an ended game; archived before (game 3 of the file): thread 3376 (...), SQLite error 0
+game ended: VICTORY, turn 210; NOT archived: file busy (BEGIN IMMEDIATE): thread 3376 (...), SQLite error 5
+game ended: RETIRED, turn 87; NOT archived: no path (folder 2, error 5): thread 3376 (...), SQLite error 0
+```
+
+Archived is news. Not archived is a problem. `archived before` is news at
+an ending and for the log only at a second chance, where it is the ordinary
+case.
+
+#### Every "NOT archived" reason, and what to do about it
+
+The game goes on in every case, and its records stay in its savegames.
+"Later" means: at a second chance, once step A14 has it (a savegame of the
+ended game is loaded).
+
+| Reason | In parentheses in the log | When | SQLite's code | What to do |
+|---|---|---|---|---|
+| `no database` | | The game has none (given up earlier, or not single player) | | Nothing: there is no record |
+| `wrong thread` | | Not the thread that opened the game's database | | Report it: no caller does this |
+| `transaction` | | The game's connection is inside a transaction | | Report it: no caller does this |
+| `no path` | what Windows said, as in [step A2](#the-archive-files-path-build-a-step-a2) | The path or its folders could not be had | | See the table there (`folder 2, error 5`: no right to make the folder) |
+| `open failed` | | SQLite could not open or create the file | 14 | Is `CvGameArchive.sqlite` a folder, or is its folder gone? |
+| `settings` | `temp_store`, `foreign_keys` or `triggers and views` | The connection could not be set up | as SQLite says | Report it |
+| `not a file` | `the file's first bytes` | The connection has no file behind it | | Report it (the host tests' `:memory:`) |
+| `unreadable` | the step: `the file's first bytes`, `the file's size`, `ATTACH`, `the file's marks and tables`, `the look for the game`, `the highest number in the file`, `check N` | The file layer or SQLite failed while reading | 11 damaged, 10 the disk, 7 no memory | 11: the file is damaged; move it away, a new one is made at the next ending |
+| `file busy` | the step: `ATTACH`, `the recovery of a journal`, `BEGIN IMMEDIATE`, `COMMIT` | Another program held the file for longer than the wait | 5 | Close the other program (a database browser with an unsaved change holds the write lock; one that is reading keeps the commit out); later |
+| `not SQLite` | `the file's first bytes` | The file is not empty and does not begin as a database does | | It is not the archive; move it away |
+| `WAL mode` | `the file's first bytes` | Somebody has switched the file to write-ahead logging | | `PRAGMA journal_mode = DELETE;` in a database browser, or move the file away |
+| `UTF-16` | `the file's first bytes` | The database is not UTF-8 | | It is not an archive of this DLL; move it away |
+| `no image` | `sqlite3_serialize` or `sqlite3_deserialize` | No memory for the copy of the game's image | 7 | Later |
+| `read-only` | | The system lets this user only read the file | | Change the file's rights (a second chance still finds a game that is in it) |
+| `no lock` | `BEGIN IMMEDIATE` | The write transaction did not begin, and not because of another program | as SQLite says | Report it |
+| `not created` | `the archive's tables` | A new file could not get its tables | as SQLite says (13 disk full) | Free space; later |
+| `not ours` | `application_id`, `user_version` or `table <name>` | A database that is no archive by the rule above | | Look at the file; move it away if the archive is to live there |
+| `no number` | `the highest number in the file` | A hand has put something that is no number, or 2147483647, into an `iArchiveID` | | Repair the column; no game can be added until then |
+| `no ending` | | The game's image has no row in `GameEnd` | | Nothing: no caller archives such a game |
+| `write failed` | the step: `the game's row`, `the game's other rows`, `the record hash's place in the game's row`, `COMMIT` | The file's tables or the disk refused a row | 787 a row names a participant that is not copied, 275 or 1299 a rule that somebody added to a table, 13 disk full, 10 the disk | 13: free space, later. 787: a game whose turn number went back; it cannot be archived |
+| `incomplete` | `check N`: 0 to 8 are the row counts of `GameOption`, `GameVictory`, `SchemaUpgrade`, `Participant`, `ParticipantPersonality`, `ParticipantControl`, `Contact`, `War`, `Elimination`; 9 is the rule about settings, names and end rows | The file did not get every row, or a game of this DLL lacks what it always records | | Report it with the savegame: the recording went wrong, or a table of the file drops rows |
+| `no hash` | why: `a text that is too long`, `too many rows`, `a cell that is neither an integer nor a text` | A row of the game is beyond what a record holds | | Only a savegame that a hand has changed gets here |
+
+A game that is refused for what its own rows are (`incomplete`, `no hash`,
+787) is refused at every attempt.
+
+#### The record hash
+
+Each game's row carries `szRecordHash`, 16 hexadecimal digits, and
+`iRecordHashVersion`, 1. A reader computes the hash anew from the game's
+rows and leaves the game out if it differs
+(`CvDatabaseManager::isRecordIntact`, on any connection whose `main` is an
+archive; `computeRecordHash` for the hash alone). The recipe of version 1,
+complete:
+
+- **The function** is 64-bit FNV-1a (offset basis `cbf29ce484222325`, prime
+  `100000001b3`) over a stream of bytes. The DLL computes it in two halves
+  with unsigned 32-bit arithmetic only.
+- **The stream** begins with the letter `V` and the hash version as four
+  bytes, the most significant first.
+- **Then each of the ten tables**, in the order of the table above (`Game`,
+  `GameOption`, `GameVictory`, `SchemaUpgrade`, `Participant`,
+  `ParticipantPersonality`, `ParticipantControl`, `Contact`, `War`,
+  `Elimination`): the letter `T` and one byte with the table's place, 0 to
+  9, also if the game has no row there.
+- **Then each row of the game in that table**, in the order of its key: the
+  letter `R`, then the row's cells.
+- **The cells** are all columns of the table in the table's own order,
+  without `iArchiveID`, and in `Game` also without `szArchivedUTC`,
+  `szSeries`, `szSeason`, `szRecordHash` and `iRecordHashVersion`. The two
+  labels can therefore be edited, and a game keeps its hash when its number
+  in a file changes.
+- **A cell** is `N` and four zero bytes for `NULL`; `I`, the number 8 as
+  four bytes, and the integer as 8 bytes in two's complement, the most
+  significant first; `S`, the number of bytes as four bytes, and the text's
+  bytes as the file has them (UTF-8).
+- **No hash at all**, and the check fails with the reason: a floating point
+  number or a blob in a covered cell, a text of more than 255 bytes, more
+  than 100,000 rows of the game in one table, no row in `Game`, a hash
+  version other than 1.
+
+Because every cell carries its kind and its length, and every row and table
+its mark, two different records never give the same stream. The hash shows
+accidents and casual edits. It is not a lock: whoever changes a row can
+compute the new hash with this recipe, so a reader still judges every cell
+by its type and range. A later DLL that archives more defines a second list
+under version 2 and keeps this one, and every game is checked by the list
+that its own row names. The test spells out the hashes of two fixed games
+(`c923c2e4fca59342`, a stream of 243 bytes, and `1562c61b86b76980`, 2,194
+bytes) and computes them three times: with the DLL's routine, with the
+test's own 64-bit arithmetic, and in Python with its own SQLite and whole
+numbers, from this description.
+
+#### Sizes and times (host, SQLite 3.55.0)
+
+| | Bytes |
+|---|---|
+| A new file with one game (4 participants, or 18) | 57,344: one page for each of the ten tables, one for the index of game IDs, one for SQLite's own list, and the rows |
+| With 2 games of 18 civs (153 contacts, 32 wars, 55 personality rows, 12 eliminations each) | 57,344 |
+| With 10 such games | 126,976 |
+| With 100 such games | 839,680: about 7.9 KB a game |
+| The image of such a game in the savegame, for comparison | 36,864 (28,672 when registered) |
+
+One write took 8 to 10 ms on the host with its file on a local disk, and
+100 record hashes were checked in 0.1 s. A write makes about 3,600
+allocations inside SQLite for a file that exists (5,300 at a second chance
+that does not find the game: the file is identified twice) and about 3,100
+for a new one.
+
+#### Tests
+
+[`tests/test_sqlite_archive.py`](../tests/test_sqlite_archive.py) builds
+the manager with the functions of `CvGame.cpp` that record a game, as the
+savegame test does, and works on real files in its temporary folder: a new
+file, a second game, the same game again (not a byte changes), a file of 0
+bytes, the same game in two files, a second chance, the first record of a
+game stays, the rows that a game writes on the turn of its ending; what the
+file holds of a game, column by column, spelled out
+and against the test's own reading of the game's tables; every reason of
+the table above that a file can cause, each with the file byte for byte as
+it was (text, short and zeroed files, WAL, UTF-16, other programs'
+databases, a table `Game` with the game's ID that is no archive's, tables
+that differ from the archive's in one place, every page of a file damaged
+in turn, numbers, a row left behind in each of the ten tables in turn, no
+ending, incomplete games, a long text, a foreign-key
+conflict that takes the game's row back, rows that a hand-made table
+drops); a trigger and a view that do not run, `ANALYZE`, a file of a later
+archive version; savegames of schema versions 1 and 2 and rows of every kind
+from after an ending; no statement needing temporary storage. **Another
+process** holds the write lock, an exclusive lock or a read transaction;
+two processes write at once, 40 times (two games into a file that one of
+them makes, the same game twice); a writer is killed at the moment before
+its write counts, on a new file and on a file with a game, and the next
+write recovers; while another process holds such a torn file, the reason is
+`file busy` (`the recovery of a journal`) and nothing is touched. In a
+process of its own, one call after another runs with a
+different allocation of SQLite failing (each of the first 300, then every
+second one; about 4,500 calls, and once every single one): no crash, nothing released twice or kept,
+SQLite error 7 with the file as it was, or the game archived all the same;
+no failure is told as a finding about the file or the game (`incomplete`,
+`not ours`, `no number`). The same for a file that has the archive's marks
+and the game's ID and is not an archive (about 1,700 calls, and 2,300 more
+with every small allocation counted, SQLite's own store of small blocks
+switched off): it is never taken for the archive.
+The record hash: the two fixed games, every covered cell of every table of
+two games changed (1,524 changes of a value, 365 swaps, rows deleted and
+added, all noticed and no other game touched), each of the 16 digits of a
+stored hash, `NULL` beside 0 beside an
+empty text, the bounds. The test also runs with AddressSanitizer and UBSan.
+
+99 deliberate breakages of the header and of the block, each in a copy of
+the sources, with the driver's rules for the text switched off: 98 made the
+compiled test fail by itself (every turn condition, the gate on the game's
+row, each test of the first bytes, the look without a lock, the image
+released twice or never, a connection left open, each part of the
+identification, the counts, each mark and length of the hash's stream).
+The one that passed was a branch that only spared a second wait in a rare
+race; the branch is gone. The driver's rules for the text hold what no run
+can show: every table named with its schema, the order of the write's
+steps, that nothing in the block releases memory, no reason longer than 12
+characters, and the frozen texts.
+
+`BuildSQLite/check-file.h` runs, as ten more checked lines, what this code
+asks of SQLite for the first time on the Windows compiler
+([above](#the-console-check-opens-a-file)).
+
+Known and accepted:
+
+1. **Not compiled by MSVC 7.1, never run on Windows, and nothing in the
+   game calls it yet.** What Windows' file layer does in `Documents`, beside
+   a virus scanner or a synchronizing program, is not known; a sharing
+   violation is expected to show as `open failed` or `write failed`.
+2. **The game's thread waits** for as long as another program holds the
+   file, up to the 2 seconds of the busy timeout, at one step; the call
+   stops at the first step that fails.
+3. **A game whose turn number went back** (Python can set it) can hold a
+   row with a turn above the ending's that an earlier row needs. The copy
+   then fails with 787 at every attempt.
+4. **SQLite's own repair is SQLite's.** A file that is not an archive, with
+   a journal of its name beside it, gets the one read of step 4 like any
+   other; SQLite then deletes a journal that is none and rolls back one
+   that is. Every program that opens such a file with SQLite does the same.
+5. **A failed first write leaves a file of 0 bytes,** which the next write
+   takes for a new archive.
+6. **What tells an archive's table is its columns,** not its other rules. A
+   table that a hand has rebuilt with a rule that drops or refuses rows
+   passes the identification; the counts of step 13 and the file's own
+   refusals keep such a game out.
+7. **`read-only` comes after the look** of a second chance: a game that is
+   in a file which may only be read is reported as `archived before`.
+8. **No memory** shows as the reason of the step it hit, with SQLite
+   error 7.
+9. **The writer sets no limit on the length of a cell;** it reads only its
+   own rows from the file's tables. A reader of files that others can edit
+   (Build B) should lower `SQLITE_LIMIT_LENGTH` on its connection: the hash
+   routine refuses a text beyond 255 bytes, but only after SQLite has loaded
+   it.
+10. **On the host a file of one byte counts as empty** (the Unix file layer
+    of SQLite reports it so); Windows' layer has no such rule.
+11. **The steps and hash list 1 are frozen in the test** by a hash of their
+    text. Until a DLL with them has been released they can still be
+    changed, with the two hashes; afterwards only by a new version.
 <!-- XANA: 12-21-2026 The archive file (Claude) -->
 
 ## Rules for code that uses the database
