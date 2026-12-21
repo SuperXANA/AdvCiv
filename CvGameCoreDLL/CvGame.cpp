@@ -6037,8 +6037,10 @@ void CvGame::recordCapitulation(int iVassalTeam, int iMasterTeam)
 	leaves its running state. Called by CvGame::setGameState with what the
 	game knows at that moment, as plain values:
 	bStateOver: the new state is GAMESTATE_OVER; otherwise the game goes
-	straight on in extended play, as it does when it ends during AI Auto
-	Play or under Autorun.
+	straight on in extended play, as it does at the turn limit under AI
+	Auto Play, or under Autorun. (XANA: 12-21-2026 (Claude) A victory under
+	AI Auto Play arrives as GAMESTATE_OVER: the victory event ends Auto
+	Play before CvGame::setWinner chooses the state.)
 	szVictoryKey: the XML type key of the victory, empty if nobody has won;
 	eWinner: the leader of the winning team.
 	iHumansAlive: CvGame::countHumanPlayersAlive, which counts the human

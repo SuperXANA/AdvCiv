@@ -1368,9 +1368,29 @@ def header():
   part=body.split(name,1)[1].split('\n\t};' if '[]' in name else ';\n',1)[0]
   return [''.join(re.findall(r'"((?:[^"\\]|\\.)*)"',m)) for m in re.findall(r'((?:"(?:[^"\\]|\\.)*"\s*)+)',part)]
  return body,pieces,[statements(name) for name in ['aSteps[] =','szFindGame =','szHighestArchiveID =','szCopyGame =','aCopyRows[] =','aCheckRows[] =','szStoreHash =','szStoredHash =','aRecordHash1[] =']]
+# XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
+def quoted(text):
+ """The quoted pieces of C++ source text as a compiler reads it: a comment mark inside a quoted piece begins no comment."""
+ pieces=[];i=0
+ while i<len(text):
+  if text.startswith('//',i): i=text.find('\n',i);i=len(text) if i<0 else i
+  elif text.startswith('/*',i): i=text.find('*/',i+2);i=len(text) if i<0 else i+2
+  elif text[i] in '"\'':
+   j=i+1
+   while j<len(text) and text[j]!=text[i]: j+=2 if text[j]=='\\' else 1
+   if text[i]=='"': pieces.append(text[i+1:j])
+   i=j+1
+  else: i+=1
+ return pieces
+# XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
 def static_checks():
  """The rules that the text of CvArchiveDatabaseSchema.h and of the block in CvDatabaseManager.cpp has to keep."""
  body,pieces,(steps,find,highest,game,rows,checks,store,stored,hash1)=header()
+ # XANA: 12-21-2026 (Claude) header() removes comments with patterns that do not know a quoted piece from code: a
+ # comment mark inside a quoted piece would hide what follows it from every rule here, the two frozen hashes
+ # included. So the quoted pieces that header() finds must be the ones that a compiler reads. (A comment on a
+ # statement is C++ text beside it.)
+ assert quoted((DLL/'CvArchiveDatabaseSchema.h').read_text())==pieces,'a comment mark inside a quoted piece of CvArchiveDatabaseSchema.h, which the frozen hashes would not see'
  assert body.count('"')==2*len(pieces) and '\\' not in ''.join(pieces)
  for piece in pieces: assert len(piece)<2000,'a quoted piece of %d characters'%len(piece)
  everything=steps+find+highest+game+rows+checks+store+stored+hash1

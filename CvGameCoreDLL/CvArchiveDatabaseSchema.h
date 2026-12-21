@@ -515,11 +515,46 @@ namespace ArchiveDatabaseSchema
 	/*	Record hash version 1: these tables in this order, these columns in
 		this order, the rows of the game in the order of their key. ?1 is
 		the game's iArchiveID, ?2 the largest number of rows that is read.
-		FROZEN: games in players' files carry hashes made from exactly this
-		list. A later DLL that archives more gets a new list under a new
-		version number and keeps this one, so that older games can still be
-		checked. Not covered: iArchiveID, szArchivedUTC, szSeries, szSeason,
-		szRecordHash, iRecordHashVersion. */
+		XANA: 12-21-2026 (Claude) The recipe, complete, so that this header
+		is enough to compute a game's hash anew (the DLL's routine is in
+		CvDatabaseManager.cpp: hashRecord, feedTable, feedCell):
+		-	The function is 64-bit FNV-1a over a stream of bytes. The hash
+			starts as cbf29ce484222325 (hexadecimal), and each byte of the
+			stream in turn makes it (hash XOR byte) times 100000001b3,
+			modulo 2 to the power of 64.
+		-	The hash is written as 16 hexadecimal digits, the most
+			significant first, with the letters a to f in lowercase.
+			szRecordHash holds exactly these 16 bytes, and a reader compares
+			them as bytes.
+		-	The stream begins with the letter V and the hash version, 1, as
+			four bytes, the most significant first.
+		-	Then, for each statement of this list in the list's order, also
+			for one that gives no row: the letter T and one byte with the
+			statement's place in the list, from 0 for Game to 9 for
+			Elimination.
+		-	Then, for each row that the statement gives, in the order in
+			which it gives them: the letter R, and the cells of the row in
+			the order of the statement's columns.
+		-	A cell, by the kind of value that the file stores (nothing is
+			converted). NULL: the letter N and four zero bytes. An integer:
+			the letter I, the number 8 as four bytes, and the value as eight
+			bytes in two's complement. A text: the letter S, the number of
+			its bytes as four bytes, and the bytes as the file has them
+			(UTF-8, nothing after them). Each number of four or eight bytes
+			has its most significant byte first.
+		-	The letters are single bytes, their ASCII codes: V 56, T 54,
+			R 52, N 4e, I 49, S 53 (hexadecimal).
+		-	There is no hash, and the check of the game fails, if a cell
+			holds another kind of value (a floating point number, a blob),
+			if a text has more than 255 bytes, if a statement gives more
+			than 100,000 rows (the DLL binds 100,001 as ?2 and so sees that
+			there are more), if the first statement does not give exactly
+			one row, or if the game's row names a hash version other than 1.
+		FROZEN, the list and the recipe: games in players' files carry
+		hashes made from exactly these. A later DLL that archives more gets
+		a new list under a new version number and keeps this one, so that
+		older games can still be checked. Not covered: iArchiveID,
+		szArchivedUTC, szSeries, szSeason, szRecordHash, iRecordHashVersion. */
 	const char* const aRecordHash1[] =
 	{
 		"SELECT szGameID, szRulesetKey, iStartTurn, iEndTurn, szEndKey, "

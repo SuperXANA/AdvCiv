@@ -162,7 +162,11 @@ namespace GameDatabaseSchema
 			a winner), RETIRED, RISE_FALL (a Rise and Fall game ending by its
 			own rules), OTHER.
 			bExtended: the game went straight on into extended play, as it
-			does when it ends during AI Auto Play.
+			does at the turn limit under AI Auto Play, or under Autorun.
+			XANA: 12-21-2026 (Claude) A victory under AI Auto Play is 0: the
+			Auto Play script ends Auto Play in the victory event, before
+			CvGame::setWinner chooses the game's new state. The column does
+			not mark games of Auto Play; ParticipantEnd.bAutoPlay does.
 			iSessions: how many times the game had been loaded, plus one. */
 		{ 2, "CREATE TABLE GameEnd ("
 				"iSingleton INTEGER NOT NULL PRIMARY KEY CHECK (iSingleton = 1) "

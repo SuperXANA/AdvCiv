@@ -3115,8 +3115,29 @@ def literals(text):
  """The quoted pieces of C++ source text, comments removed."""
  text=re.sub(r'/\*.*?\*/','',text,flags=re.S);text=re.sub(r'//[^\n]*','',text)
  return re.findall(r'"((?:[^"\\]|\\.)*)"',text)
+# XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
+def quoted(text):
+ """The quoted pieces of C++ source text as a compiler reads it: a comment mark inside a quoted piece begins no comment."""
+ pieces=[];i=0
+ while i<len(text):
+  if text.startswith('//',i): i=text.find('\n',i);i=len(text) if i<0 else i
+  elif text.startswith('/*',i): i=text.find('*/',i+2);i=len(text) if i<0 else i+2
+  elif text[i] in '"\'':
+   j=i+1
+   while j<len(text) and text[j]!=text[i]: j+=2 if text[j]=='\\' else 1
+   if text[i]=='"': pieces.append(text[i+1:j])
+   i=j+1
+  else: i+=1
+ return pieces
+# XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
 def static_checks():
  schema=(DLL/'CvGameDatabaseSchema.h').read_text()
+ # XANA: 12-21-2026 (Claude) The rules below, the hashes of the released steps among them, remove comments with
+ # patterns that do not know a quoted piece from code: a comment mark inside a quoted piece would hide what
+ # follows it from them, while SQLite keeps a statement's text as it is written and every savegame carries it.
+ # So the quoted pieces that those patterns leave must be the ones that a compiler reads. (A comment on a step
+ # is C++ text between the steps.)
+ assert quoted(schema)==literals(schema),'a comment mark inside a quoted piece of CvGameDatabaseSchema.h, which the hashes of the released steps would not see'
  production,examples=schema.split('#ifdef SQL_EXAMPLE_COMMANDS',1)
  # The example commands, their structs and their Python entry points exist only
  # inside "#ifdef SQL_EXAMPLE_COMMANDS" blocks: the DLL is built without them.

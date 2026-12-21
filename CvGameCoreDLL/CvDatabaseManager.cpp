@@ -1804,9 +1804,20 @@ namespace
 				return;
 			}
 		}
-		/*	A file that the system does not let this user write is opened for
-			reading. (A second chance has had its look by now: that a game is
-			in the file can be said of such a file too.) */
+		/*	SQLite has the file for reading only. (A second chance has had
+			its look by now: that a game is in the file can be said of such a
+			file too.)
+			XANA: 12-21-2026 (Claude) There are two ways to get here. The
+			system does not let this user write the file (the file's rights,
+			its read-only attribute). Or, on Windows, another program had the
+			file open at that moment and let others read it but not write
+			it, as a program that copies or synchronizes the folder may.
+			SQLite's Windows layer does not wait for such a program: when a
+			file that is there cannot be opened for writing, it opens it for
+			reading at once and does not try again (sqlite/os_win.c, winOpen;
+			read there, not seen on Windows). So this refusal need not say
+			anything about the file, and it can be over a moment later: the
+			next load of a savegame of the ended game tries again. */
 		if (sqlite3_db_readonly(pArchive, "main") != 0)
 		{
 			notArchived(kOutcome, "read-only", SQLITE_OK, NULL);
