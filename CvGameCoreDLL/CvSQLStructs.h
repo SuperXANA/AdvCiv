@@ -48,6 +48,17 @@ struct SQLGameData
 	bool recordEnding(int iTurn, const char* szEndKey, const char* szVictoryKey,
 			PlayerTypes eWinner, bool bExtended, int iSessions);
 	// XANA: 12-20-2026 War history in the game's database (Claude)
+	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+	/*	Notes that a savegame of schema version iFromVersion has been
+		upgraded to version iToVersion, on iTurn (table SchemaUpgrade).
+		Nothing is written, and the result is true, if the upgrade to that
+		version is on record already. False if the game has no database or
+		is not registered, the versions are not an upgrade, or the row is
+		refused. */
+	bool recordUpgrade(int iFromVersion, int iToVersion, int iTurn);
+	// Whether an upgrade to schema version iToVersion is on record
+	bool isUpgradeRecorded(int iToVersion);
+	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 };
 
 struct SQLParticipantData

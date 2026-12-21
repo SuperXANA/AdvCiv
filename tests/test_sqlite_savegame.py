@@ -24,6 +24,9 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   settings with the options and victories, the names, the personality
   revisions and the control rows, from CvGame::recordSettings,
   nameParticipants, recordPersonality and recordControl, cut out likewise;
+- what a loaded savegame of an older schema version gets on top of its
+  upgrade (CvGame::completeDatabase), and that a savegame of this version
+  gets no command at all;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -253,7 +256,7 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<info->szKey<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==16);   // XANA: 12-21-2026 (Claude) 8 until then
+ assert(NUM_SQLCOMMAND_TYPES==17);   // XANA: 12-21-2026 (Claude) 8 until then
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -1525,6 +1528,132 @@ static void olderVersions()
 }
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
+// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+// A savegame of an earlier schema version, loaded: what the game then adds to
+// its record (CvGame::completeDatabase, which CvGame::onAllGameDataRead calls
+// when a savegame has been read; the driver checks that text).
+static const char* const UPGRADES="SELECT iFromVersion || '>' || iToVersion || ':' || iTurn FROM SchemaUpgrade ORDER BY iToVersion;";
+// The players as they are when the savegame of OLD_ROWS is loaded on turn 150:
+// slot 0 is the human's, with AI Auto Play running; slot 1 has the personality
+// of leader E; the player of slot 2 is dead and its slot has not been used
+// again (what its flags say about who plays it is of no account); slot 3 is
+// the colony. Then a slot that has never had a player, a minor civ and the
+// barbarians.
+// (In the game the human's player is never on Auto Play when a savegame has
+// been read: a load ends Auto Play, see the comment of CvGame::recordControl.
+// The function is told what the players are like and does not ask why.)
+static void oldPlayers()
+{ g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(0,0,0,true,false,true));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+  g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,false));
+  g_testPlayers.push_back(CvPlayer(4,4,4,false,false,false));g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+  g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(4);g_testPlayers[2].m_bEverAlive=true;g_testPlayers[2].m_bHuman=true;g_game.m_iTurn=150;g_game.m_eGameState=GAMESTATE_ON; }
+static void completions()
+{
+ gameType(GAME_SP_NEW);defaultSettings();defineInt("SAVE_VERSION",14223);defineText("SQL_ARCHIVE_SEASON","S1");GC.getInitCore().m_szMapScriptName=L"Pangaea.py";SQLGameData game;
+ std::string const names="0:Alexander/Greece;1:Bj\xC3\xB6rn/Norv\xC3\xA8ge;2:\xE7\xA7\xA6\xE5\xA7\x8B\xE7\x9A\x87/China;3:Dido \xF0\x9F\x8E\xB2/\xE8\xBF\xA6\xE5\xA4\xAA\xE5\x9F\xBA";
+ std::string const settings="|14223|Test Mod|-|S1|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Pangaea.py|84|52|500|0|1|";
+ std::string longName;for(int k=0;k<63;k++) longName+="\xC3\xA9";                          // (the fifth leader's name, cut to 126 bytes)
+ // The manager knows which schema version the image had that it put in place: none for a new database.
+ newGame();assert(DB.getLoadedVersion()==0);
+ for(int v=1;v<SQL_SCHEMA_VERSION;v++)
+ { std::ostringstream row,said;row<<v<<">"<<SQL_SCHEMA_VERSION<<":150";said<<"savegame of schema version "<<v<<" completed: thread 1 (database opened by 1), game type 0, image ";
+   oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));assert(DB.getLoadedVersion()==v&&text(ROWS_OF_3)=="0:0:0:0:0:0:0:0:0:0:0:0");
+   // The game completes its record: the upgrade itself, a name for each
+   // participant, the settings as they are now (ten commands), and the first
+   // rows of those who still hold their slot: leader head and personality
+   // also for the dead one, and who plays the living one that the AI does
+   // not. All with the turn of the load. One line for the log says that the numbers
+   // of the savegame no longer hold; the screen is told nothing more.
+   int const asserts=g_iFailedAsserts;size_t const lines=gDLL->m_log.size();g_game.completeDatabase();assert(DB.isValid()&&g_iFailedAsserts==asserts);
+   assert(text(UPGRADES)==row.str()&&text(NAMES)==names&&text(SETTINGS)=="1"+settings+"3"&&text(OPTIONS).empty()&&text(VICTORIES).empty());
+   assert(text(REVISIONS)=="0:0:150:0:LEADER_A/LEADER_A;1:1:150:0:LEADER_B/LEADER_E;2:2:150:0:LEADER_C/LEADER_C;3:3:150:0:LEADER_D/LEADER_D"&&text(CONTROLS)=="0:0:150:0:AUTOPLAY");
+   assert(DB.getNumCommandsExecuted()==5+1+4+10+4+1&&DB.getCommandDigest()!=7u&&text(ROWS_OF_3)=="1:0:0:4:4:1:0:0:0:0:0:1");
+   assert(gDLL->m_log.size()==lines+1&&logged(said.str().c_str()));assert(debugOutput().back()==lastLog());
+   { std::ostringstream news;news<<"SQLite: loaded and upgraded from version "<<v<<". Database on: schema "<<ver()<<", game 0123456789abcdef, 4 participants, 25 commands.";assert(has(shown(false,true),news.str().c_str())); }
+   assert(text(PARTICIPANTS)==OLD_ROWS&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   // Once: told again, nothing is written. (The manager still says v: it is the data that tells.)
+   { Untouched done;g_game.completeDatabase();g_game.m_iTurn=151;g_game.completeDatabase();assert(done.still()&&DB.getLoadedVersion()==v); }
+   // Saved, the image is of this version: loaded a second time it gets no
+   // command at all, whatever the players are like by then. A change is told
+   // by CvPlayer's setters, not found at a load. (That holds also for the one
+   // change that no setter tells, Auto Play ended by the load itself, which is
+   // the case here: a known gap, see the comment of CvGame::recordControl.)
+   { FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());unsigned const digest=DB.getCommandDigest();
+     assert(load(out.bytes()));assert(logged("loaded: thread 1")&&DB.getLoadedVersion()==SQL_SCHEMA_VERSION);
+     Untouched loaded;g_game.m_iTurn=160;g_game.completeDatabase();g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(2);g_testPlayers[0].m_bHumanDisabled=false;g_testPlayers[0].m_bHuman=true;
+     g_testPlayers[2].m_bAlive=true;g_game.completeDatabase();assert(loaded.still()&&imageOf(raw())==image&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==25&&text(UPGRADES)==row.str()); }
+   // The old savegame itself, loaded once more, is upgraded once more: its image has no such row.
+   { oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));assert(DB.getLoadedVersion()==v&&text(UPGRADES).empty()); }
+   // The version is forgotten with the database: a refused image, the next new game, a game without a database.
+   assert(refused(withSql(imageOfVersion(v),"PRAGMA user_version = 99;"),"refused: version")&&DB.getLoadedVersion()==0);
+   assert(load(section(imageOfVersion(v),5,7u))&&DB.getLoadedVersion()==v);newGame();assert(DB.getLoadedVersion()==0);
+   assert(load(section(imageOfVersion(v),5,7u))&&DB.getLoadedVersion()==v);assert(DB.uninit()&&DB.getLoadedVersion()==0);
+   // A slot that has passed to another participant: the newest one gets the
+   // first rows, with what the player in the slot is like now. The former one
+   // gets its names, which go by the keys of its row, and nothing else. A
+   // player whose civilization is not that of its slot's newest row gets no row either.
+   { oldPlayers();g_testPlayers[2]=CvPlayer(2,4,4,true,true,false);g_testPlayers[3].m_eCiv=static_cast<CivilizationTypes>(0);
+     assert(load(section(withSql(imageOfVersion(v),"INSERT INTO Participant VALUES (4, 2, 'LEADER_E', 'CIVILIZATION_E', 0, 1, 1, 130);"),6,7u)));g_game.completeDatabase();
+     assert(text(REVISIONS)=="0:0:150:0:LEADER_A/LEADER_A;1:1:150:0:LEADER_B/LEADER_E;2:4:150:0:LEADER_E/LEADER_E"&&text(CONTROLS)=="0:0:150:0:AUTOPLAY;1:4:150:0:HUMAN");
+     assert(text("SELECT count(*) FROM ParticipantName;")=="5"&&text(SETTINGS)=="1"+settings+"3"&&DB.getNumCommandsExecuted()==6+1+5+10+3+2); }
+   // A game that has ended (and was played on; a later DLL records nothing
+   // after an ending): the upgrade, the names and the settings are still
+   // written, for they say what the record is. Nothing is added to the
+   // game's history: no personality, no control. The same if only the
+   // ending's row says so, or only the game's state, over or played on (a
+   // savegame of version 1 has no such row: a game that had ended under it is
+   // known by its state).
+   for(int how=0;how<4;how++)
+   { if(how<2&&v<2) continue;
+     oldPlayers();g_game.m_iTurn=300;g_game.m_eGameState=(how==0||how==3?GAMESTATE_EXTENDED:(how==1?GAMESTATE_ON:GAMESTATE_OVER));
+     std::ostringstream late;late<<v<<">"<<SQL_SCHEMA_VERSION<<":300";int const before=(how<2?11:5),people=(how<2?5:4);
+     assert(load(section(how<2?endedImageOfVersion(v):imageOfVersion(v),before,7u)));assert(game.isEnded()==(how<2));
+     g_game.completeDatabase();assert(DB.isValid()&&logged(said.str().c_str()));
+     assert(text(UPGRADES)==late.str()&&text(SETTINGS)=="1"+settings+"3"&&DB.getNumCommandsExecuted()==before+1+people+10);
+     { std::ostringstream rows;rows<<"1:0:0:"<<people<<":0:0:0:0:0:0:0:1";assert(text(ROWS_OF_3)==rows.str()); }
+     if(how<2) assert(text(NAMES)==names+";4:"+longName+"/England"&&text(WARS)==ENDED_WARS&&text(ENDING)==ENDED_ENDING&&text(PARTICIPANTS)==ENDED_ROWS);
+     { Untouched done;g_game.completeDatabase();assert(done.still()); }
+     g_game.m_eGameState=GAMESTATE_ON; }
+   // An upgrade that cannot be noted, and names that cannot be written: the game gives up its database.
+   { oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));assert(DB.exec("CREATE TRIGGER NoUpgrade BEFORE INSERT ON SchemaUpgrade BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+     int const failed=g_iFailedAsserts;g_game.completeDatabase();assert(g_iFailedAsserts==failed+1&&!DB.isValid()&&DB.m_sqlite==NULL);
+     assert(logged("given up: the upgrade of the savegame could not be recorded: thread 1"));
+     assert(has(shown(true,true),"SQLite: given up: the upgrade of the savegame could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
+   { oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));assert(DB.exec("CREATE TRIGGER NoName BEFORE INSERT ON ParticipantName BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+     int const failed=g_iFailedAsserts;g_game.completeDatabase();assert(g_iFailedAsserts==failed+1&&!DB.isValid());
+     assert(logged("given up: a participant's names could not be written: thread 1"));(void)shown(true,true); } }
+ // A savegame of this version lacks nothing: no command, whoever is alive and whatever anybody is like.
+ { defaultSettings();historyGame();g_game.m_iTurn=40;FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);
+   assert(load(out.bytes()));assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION);Untouched loaded;g_game.completeDatabase();
+   g_testPlayers[0].m_ePersonality=static_cast<LeaderHeadTypes>(3);g_testPlayers[1].m_bHuman=true;g_testPlayers[2].m_bAlive=true;g_testPlayers[2].m_bEverAlive=true;g_game.completeDatabase();assert(loaded.still()); }
+ // Names and settings go by what is there, not by the version: should a savegame of this version
+ // lack them (its image was changed by another program), they are written, and the line says so.
+ { historyGame();assert(DB.exec("DELETE FROM GameSettings; DELETE FROM ParticipantName WHERE iParticipantID = 2;"));FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);
+   assert(load(out.bytes()));int const before=DB.getNumCommandsExecuted();g_game.completeDatabase();assert(DB.getNumCommandsExecuted()==before+1+10&&text(UPGRADES).empty());
+   assert(logged(("savegame of schema version "+ver()+" completed: thread 1").c_str())&&text("SELECT count(*) FROM ParticipantName;")=="4"&&SQLSettingsData().isRecorded());(void)shown(false); }
+ // Nor does a new game: its registration has written everything, and no savegame has been upgraded.
+ { historyGame();assert(DB.getLoadedVersion()==0);Untouched fresh;g_game.completeDatabase();
+   g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(3);g_testPlayers[4].m_bHuman=true;g_game.completeDatabase();assert(fresh.still()); }
+ // Not registered, or no database: nothing.
+ { newGame();Untouched none;g_game.completeDatabase();assert(!game.recordUpgrade(1,2,0)&&!game.isUpgradeRecorded(2));assert(none.still()); }
+ { assert(DB.uninit());Untouched none;g_game.completeDatabase();assert(!game.recordUpgrade(1,2,0)&&!game.isUpgradeRecorded(2));assert(none.still()); }
+ // The record of an upgrade by itself: what is no upgrade is turned down
+ // before it becomes a command; an upgrade that is on record is not written again.
+ { historyGame();Untouched none;assert(!game.recordUpgrade(3,3,10)&&!game.recordUpgrade(4,3,10)&&!game.recordUpgrade(0,3,10)&&!game.recordUpgrade(-1,3,10)&&none.still());
+   assert(!game.isUpgradeRecorded(3)&&game.recordUpgrade(2,3,12)&&game.isUpgradeRecorded(3)&&!game.isUpgradeRecorded(2)&&!game.isUpgradeRecorded(4));
+   { Untouched again;assert(game.recordUpgrade(2,3,13)&&game.recordUpgrade(1,3,13)&&again.still()); }
+   assert(game.recordUpgrade(1,2,10)&&text(UPGRADES)=="1>2:10;2>3:12");
+   // What the function never sends, the table itself refuses: a second upgrade to a version, one
+   // that is none (from no version, from the same or a later one), a turn below 0, a text for a number.
+   { Untouched rows;const char* const bad[]={"INSERT INTO SchemaUpgrade VALUES (1, 3, 0);","INSERT INTO SchemaUpgrade VALUES (0, 4, 0);","INSERT INTO SchemaUpgrade VALUES (4, 4, 0);",
+       "INSERT INTO SchemaUpgrade VALUES (5, 4, 0);","INSERT INTO SchemaUpgrade VALUES (3, 4, -1);","INSERT INTO SchemaUpgrade VALUES (3, 4, 'now');","INSERT INTO SchemaUpgrade VALUES (NULL, 4, 0);"};
+     for(size_t k=0;k<sizeof(bad)/sizeof(bad[0]);k++) { int const rc=sqlite3_exec(raw(),bad[k],NULL,NULL,NULL);if((rc&0xFF)!=SQLITE_CONSTRAINT) { std::cerr<<bad[k]<<": "<<rc<<"\n";assert(false); } }
+     assert(rows.still()); } }
+ defaultSettings();assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"older savegames completed when they are loaded: passed\n";
+}
+// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -1573,7 +1702,7 @@ int main(int argc,char** argv)
  int const count=argc>1?std::atoi(argv[1]):400;
  records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
- fuzz(count);olderVersions();writeThisVersion();
+ fuzz(count);olderVersions();completions();writeThisVersion();   // XANA: 12-21-2026 (Claude) completions
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -1783,7 +1912,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # CvGame.h, and the new functions of CvPlayerAI and UWAI are declared as used.
  norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
  for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding',
-   'recordSettings','nameParticipants','recordPersonality','recordControl']:   # XANA: 12-21-2026 (Claude) this line
+   'recordSettings','nameParticipants','recordPersonality','recordControl','completeDatabase']:   # XANA: 12-21-2026 (Claude) this line
   decl=re.search(r'(?:bool|void) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER) const;\n' in (DLL/'UWAI.h').read_text()
@@ -1845,10 +1974,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   game_cpp[start:end].count('\tint const iParticipant = participantOf(kPlayer, bFirst);\n\tif (iParticipant < 0)\n\t\treturn;\n')==2)
  # In the cut block: the registration writes the settings after the participants, and a participant's row brings its name, its personality and its control.
  assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings();\n'
-  '\tif (DB.isValid())\n\t\tDB.logState("game registered", CvDatabaseManager::STATUS_NEWS);\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==1)
+  '\tif (DB.isValid())\n\t\tDB.logState("game registered", CvDatabaseManager::STATUS_NEWS);\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
  assert ('\t\tkPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()))\n\t{\n' in game_cpp[start:end] and
   '\t\tnameParticipants();\n\t\trecordPersonality(kPlayer, true);\n\t\trecordControl(kPlayer, true);\n' in game_cpp[start:end] and
-  game_cpp.count('recordPersonality(kPlayer, true);')==1 and game_cpp.count('recordControl(kPlayer, true);')==1 and game_cpp.count('nameParticipants();')==1)
+  game_cpp.count('recordPersonality(kPlayer, true);')==1 and game_cpp.count('recordControl(kPlayer, true);')==1 and game_cpp.count('nameParticipants();')==2)   # (the other one: completeDatabase)
  # A define that a mod's XML may lack is read without an assertion, which needs an include that no host test
  # would miss; and the three defines of the cross-save file are in the mod's XML, the labels as texts that say NONE.
  assert '#include "FVariableSystem.h"\n' in game_cpp[:game_cpp.index('void CvGame::')] and game_cpp[start:end].count('GC.getDefinesVarSystem()->GetVariable(szName);')==2
@@ -1880,6 +2009,35 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ('FVariableSystem const* getDefinesVarSystem() const { return m_VarSystem; }' in globals_h and 'CvMap& getMap() const { return *m_map; }' in globals_h and
   '#define NUM_GAMEOPTION_TYPES (GC.getNumGameOptions())' in globals_h and 'ModName const& getModName() const { return m_modName; }' in globals_h)
  # XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+ # XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+ # What a loaded game adds to its record: directly after the line that says what was read, and
+ # after the game's iterators have been brought up to date (the function goes through the players).
+ assert 'DllExport bool isAlive() const' in player_h
+ read=game_cpp[game_cpp.index('void CvGame::onAllGameDataRead()\n'):];read=read[:read.index('\n}\n')]
+ assert ('\tDB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);\n'
+  '\tcompleteDatabase(); // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)\n' in read and game_cpp.count('completeDatabase();')==1),'the call of CvGame::completeDatabase in CvGame::onAllGameDataRead'
+ assert read.index('\tGC.getAgents().gameStart(true); // advc.agent\n')<read.index('DB.logState("savegame read"')
+ # In the cut block: the upgrade first, then names and settings, then the first rows. Those only at the load
+ # that upgrades a savegame from before version 3 (the version that brought the two tables, not this DLL's
+ # version), only for a game that is running and has no ending, and for the dead as well as for the living.
+ done=game_cpp[game_cpp.index('void CvGame::completeDatabase()\n',start):end];done=done[:done.index('\n}\n')]
+ assert (done.index('recordUpgrade(iLoadedVersion, SQL_SCHEMA_VERSION, getGameTurn())')<done.index('\tnameParticipants();\n\trecordSettings();\n')<done.index('recordPersonality(*itPlayer, true);')
+  and '\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n\t\tgetGameState() == GAMESTATE_ON && !SQLGameData().isEnded())\n\t{\n'
+  '\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t{\n\t\t\trecordPersonality(*itPlayer, true);\n\t\t\tif (itPlayer->isAlive())\n\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n\t}\n' in done
+  and game_cpp.count('recordPersonality(*itPlayer, true);')==1 and game_cpp.count('recordControl(*itPlayer, true);')==1)
+ # The manager remembers the version of the image that it loaded, and forgets it with the database.
+ manager_cpp=(DLL/'CvDatabaseManager.cpp').read_text()
+ assert manager_cpp.count('m_iLoadedVersion = 0;')==2 and manager_cpp.count('m_iLoadedVersion = iVersion;')==1 and manager_cpp.count('m_iLoadedVersion')==3
+ gone=manager_cpp[manager_cpp.index('bool CvDatabaseManager::uninit()\n'):];gone=gone[:gone.index('\n}\n')];assert 'm_iLoadedVersion = 0;' in gone
+ loaded=manager_cpp[manager_cpp.index('bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)\n'):];loaded=loaded[:loaded.index('\n}\n')]
+ assert loaded.index('!writeSchemaToDatabase(iVersion)')<loaded.index('m_iLoadedVersion = iVersion;')<loaded.index('logEvent(szLoaded, iSize, uiHash, STATUS_NEWS);') and loaded.count('m_iLoadedVersion')==1
+ # The stand-ins are what the DLL has: the game's state, and an iterator that also lists the dead (not the barbarians).
+ assert '\tDllExport GameStateTypes getGameState() const' in real_game_h and re.search(r'enum GameStateTypes \{ GAMESTATE_ON, GAMESTATE_OVER, GAMESTATE_EXTENDED \};',part('STUB'))
+ assert 'ENUM_START(GameState, GAMESTATE)\n\tGAMESTATE_ON,\n\tGAMESTATE_OVER,\n\tGAMESTATE_EXTENDED,\n' in (DLL/'CvEnums.h').read_text()
+ assert '\tEVER_ALIVE,\n' in (DLL/'AgentPredicates.h').read_text() and '\tDO(EVER_ALIVE) \\\n' in (DLL/'AgentIterator.cpp').read_text()
+ assert ('\t\tif (!pPlayer->isEverAlive())\n\t\t\tcontinue;\n\t\tif (!pPlayer->isBarbarian())\n\t\t\tplayerSeqCache(CIV_EVER_ALIVE).push_back(pPlayer);\n' in (DLL/'CvAgents.cpp').read_text()
+  and '(eSTATUS == EVER_ALIVE && eRELATION == ANY_AGENT_RELATION) ?\n\t\t\tCvAgents::CIV_EVER_ALIVE :' in (DLL/'AgentIterator.h').read_text())
+ # XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.

@@ -70,6 +70,13 @@ private:
 		a database afterwards. */
 	void saveImage(FDataStreamBase* pStream);
 	bool loadImage(FDataStreamBase* pStream);
+	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+	/*	The schema version of the image that loadImage put in place, as
+		its savegame had it: lower than SQL_SCHEMA_VERSION if the image
+		has been upgraded since. 0 for a database that no savegame
+		brought (a new game), and when there is none. */
+	int getLoadedVersion() const { return m_iLoadedVersion; }
+	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	// XANA: 12-18-2026 Database status on screen (Claude)
 	/*	What logEvent does with an event besides writing its line to
@@ -126,6 +133,7 @@ private:
 	unsigned int m_uiCommandDigest;
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	unsigned long m_uiOwnerThread; // XANA: 12-16-2026 The thread that opened the database (Claude)
+	int m_iLoadedVersion; // XANA: 12-21-2026 (Claude) See getLoadedVersion
 	// XANA: 12-18-2026 Database status on screen (Claude)
 	/*	The latest event that the player has not been told about yet. Not
 		part of the savegame and not part of the database. */

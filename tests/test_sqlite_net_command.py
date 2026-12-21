@@ -91,6 +91,7 @@ enum GameSpeedTypes { NO_GAMESPEED=-1, TEST_GAMESPEED_MIN=INT_MIN, TEST_GAMESPEE
 enum CalendarTypes { NO_CALENDAR=-1, TEST_CALENDAR_MIN=INT_MIN, TEST_CALENDAR_MAX=INT_MAX };
 enum VictoryTypes { NO_VICTORY=-1, TEST_VICTORY_MIN=INT_MIN, TEST_VICTORY_MAX=INT_MAX };
 enum GameOptionTypes { NO_GAMEOPTION=-1, GAMEOPTION_RISE_FALL, TEST_GAMEOPTION_1, TEST_GAMEOPTION_2, TEST_GAMEOPTION_3, TEST_GAMEOPTION_4, NUM_GAMEOPTION_TYPES };
+enum GameStateTypes { GAMESTATE_ON, GAMESTATE_OVER, GAMESTATE_EXTENDED }; // (as in CvEnums.h)
 struct TestInfo { const char* m_szType; const wchar_t* m_szName; TestInfo():m_szType(NULL),m_szName(NULL) {} const char* getType()const{return m_szType;}
  const wchar_t* getDescription(unsigned=0)const{return m_szName;} };
 // A civilization also has a short description, and that is what the game's record takes; its description is another
@@ -198,21 +199,26 @@ GAME_H=r'''
 // two CvGame functions that tests/test_sqlite_savegame.py takes from CvGame.cpp.
 class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; CivilizationTypes m_eCiv; bool m_bAlive,m_bHuman,m_bHumanDisabled,m_bMajor;
  LeaderHeadTypes m_ePersonality; // XANA: 12-21-2026 (Claude) whose personality its AI has: its own leader's, unless a test says otherwise
+ bool m_bEverAlive; // XANA: 12-21-2026 (Claude) alive now or earlier: a dead player's object stays until its slot is used again
  CvPlayer(int id,int leader,int civ,bool alive,bool human,bool disabled,bool major=true):m_eID(static_cast<PlayerTypes>(id)),m_eLeader(static_cast<LeaderHeadTypes>(leader)),
-  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)) {}
+  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)),m_bEverAlive(alive) {}
  PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
- bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} LeaderHeadTypes getPersonalityType()const{return m_ePersonality;} };
+ bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} LeaderHeadTypes getPersonalityType()const{return m_ePersonality;}
+ bool isAlive()const{return m_bAlive;} };
 extern std::vector<CvPlayer> g_testPlayers;
 // XANA: 12-18-2026 (Claude) For CvGame::showDatabaseStatus
 inline CvPlayer& GET_PLAYER(PlayerTypes ePlayer) { for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_eID==ePlayer) return g_testPlayers[i]; std::abort(); }
 // MAJOR_CIV: alive, not the barbarians, not a minor civ (AgentPredicates.h)
-enum TestAgentStatus { MAJOR_CIV };
-template<TestAgentStatus eStatus> class PlayerIter { size_t m_i; void skip() { while(m_i<g_testPlayers.size()&&!(g_testPlayers[m_i].m_bAlive&&g_testPlayers[m_i].m_bMajor)) m_i++; } public:
+// XANA: 12-21-2026 (Claude) EVER_ALIVE: alive now or earlier, minor civs included (in the DLL: not the barbarians)
+enum TestAgentStatus { MAJOR_CIV, EVER_ALIVE };
+template<TestAgentStatus eStatus> class PlayerIter { size_t m_i;
+ bool listed()const { CvPlayer const& k=g_testPlayers[m_i]; return eStatus==EVER_ALIVE ? (k.m_bEverAlive||k.m_bAlive) : (k.m_bAlive&&k.m_bMajor); }
+ void skip() { while(m_i<g_testPlayers.size()&&!listed()) m_i++; } public:
  PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];}
  CvPlayer* operator->()const{return &g_testPlayers[m_i];} }; // XANA: 12-21-2026 (Claude) (this line)
 class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22),
   // XANA: 12-21-2026 (Claude) The settings of the game that the tests play
-  m_eHandicap(static_cast<HandicapTypes>(1)),m_eAIHandicap(static_cast<HandicapTypes>(2)),m_eStartEra(static_cast<EraTypes>(0)),m_eGameSpeed(static_cast<GameSpeedTypes>(1)),
+  m_eGameState(GAMESTATE_ON),m_eHandicap(static_cast<HandicapTypes>(1)),m_eAIHandicap(static_cast<HandicapTypes>(2)),m_eStartEra(static_cast<EraTypes>(0)),m_eGameSpeed(static_cast<GameSpeedTypes>(1)),
   m_eCalendar(static_cast<CalendarTypes>(0)),m_iStartYear(-4000),m_iMaxTurns(500),m_bScenario(false),m_uiOptions(0),m_uiVictories(0),
   m_bFinalInitialized(true),m_bMultiPlayer(false),m_bInBetweenTurns(false),m_bRiseFall(false) {}
  PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;}
@@ -223,6 +229,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // XANA: 12-21-2026 (Claude) Settings, names, personality and control: declared as in CvGame.h, and what they ask the game
  void recordSettings(); void nameParticipants();
  void recordPersonality(CvPlayer const& kPlayer, bool bFirst = false); void recordControl(CvPlayer const& kPlayer, bool bFirst = false);
+ void completeDatabase(); GameStateTypes m_eGameState; GameStateTypes getGameState()const{return m_eGameState;} // (for a loaded savegame)
  HandicapTypes m_eHandicap,m_eAIHandicap; EraTypes m_eStartEra; GameSpeedTypes m_eGameSpeed; CalendarTypes m_eCalendar; int m_iStartYear,m_iMaxTurns; bool m_bScenario;
  unsigned m_uiOptions,m_uiVictories; // one bit per option that is on (but see m_bRiseFall) and per victory that is valid
  HandicapTypes getHandicapType()const{return m_eHandicap;} HandicapTypes getAIHandicap()const{return m_eAIHandicap;} EraTypes getStartEra()const{return m_eStartEra;}

@@ -5452,7 +5452,9 @@ namespace
 		CvPlayer::initInGame), and a dead one not at all.
 		bListed: the caller answers for the second test. It has just
 		written kPlayer's row (recordParticipant), or it goes through the
-		players when a savegame has been read, when nobody is being set up. */
+		players when a savegame has been read, when nobody is being set up
+		(completeDatabase; a dead player still stands for its participant
+		there). */
 	int participantOf(CvPlayer const& kPlayer, bool bListed)
 	{
 		for (PlayerIter<MAJOR_CIV> itPlayer; !bListed && itPlayer.hasNext(); ++itPlayer)
@@ -5589,7 +5591,8 @@ void CvGame::nameParticipants()
 	so arrives here too. The setter also runs for a player that has no row
 	of its own yet: see participantOf.
 	bFirst: not a change but a participant's first row, written by
-	recordParticipant with the participant's row. No line for the log then.
+	recordParticipant with the participant's row, or by completeDatabase
+	for a savegame from before the table. No line for the log then.
 	A key that a command does not take is stored as NULL: it must not cost
 	the game its database. */
 void CvGame::recordPersonality(CvPlayer const& kPlayer, bool bFirst)
@@ -5668,6 +5671,70 @@ void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
 	}
 }
 // XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+
+// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+/*	What the record of a loaded game lacks because its savegame is from
+	before schema version 3. Called when a savegame has been read
+	(CvGame::onAllGameDataRead): the players are there, and the game's
+	iterators are up to date. A savegame of this version lacks nothing and
+	gets no command, so that its image, its command counter and its digest
+	stay those of the save.
+	-	The upgrade itself is noted, once (table SchemaUpgrade): what the
+		older version did not record is missing in this game up to this turn.
+	-	Names and settings, if the game has none. They are not history: they
+		say what the rows that are there are called and how the game is set
+		up (as it is now). Also for a game that has ended.
+	-	The first rows of personality and control, as recordParticipant
+		writes them when a participant joins, with this turn: leader head
+		and personality for every participant that still holds its slot,
+		dead or alive (the object of a dead player keeps its civilization,
+		leader and personality until its slot is used again); who plays it
+		for the living only (nobody plays the dead, and what their flags
+		say after a load is the EXE's business; the human's player is
+		never on AI Auto Play here, see recordControl). Only at the load that
+		upgrades the savegame from before these tables, and only while the
+		game is running: nothing is added to the history of a game that has
+		ended. A participant whose slot has passed to another one gets no row.
+	What is written here changes the counter and the digest: after an
+	upgrade they are no longer those of the savegame. One line in the log
+	says so. */
+void CvGame::completeDatabase()
+{
+	if (!DB.isValid() || !SQLGameData().isRegistered())
+		return;
+	int const iCommands = DB.getNumCommandsExecuted();
+	int const iLoadedVersion = DB.getLoadedVersion();
+	if (iLoadedVersion > 0 && iLoadedVersion < SQL_SCHEMA_VERSION &&
+		!SQLGameData().recordUpgrade(iLoadedVersion, SQL_SCHEMA_VERSION, getGameTurn()))
+	{
+		giveUpHistory("given up: the upgrade of the savegame could not be recorded");
+		return;
+	}
+	nameParticipants();
+	recordSettings();
+	/*	(The 3 is the version that brought the two tables, not this DLL's
+		version: a later DLL must not write first rows into a savegame of
+		version 3.) */
+	if (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&
+		getGameState() == GAMESTATE_ON && !SQLGameData().isEnded())
+	{
+		for (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
+		{
+			recordPersonality(*itPlayer, true);
+			if (itPlayer->isAlive())
+				recordControl(*itPlayer, true);
+		}
+	}
+	/*	(The contacts that the teams of an older savegame have made go here:
+		step A8 of Build A, CvTeam::getHasMetTurn.) */
+	if (DB.isValid() && DB.getNumCommandsExecuted() != iCommands)
+	{
+		char szEvent[96];
+		sprintf(szEvent, "savegame of schema version %d completed", iLoadedVersion);
+		DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+	}
+}
+// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 
 namespace
 {
@@ -10094,6 +10161,7 @@ void CvGame::onAllGameDataRead()
 		XANA: 12-18-2026 (Claude) With the image as it is now: the numbers of
 		the "loaded" line, unless something has changed the database since. */
 	DB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);
+	completeDatabase(); // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 	// <advc.250a> Cf. CvInitCore::read
 	if (m_uiSaveFlag <= 1)
 	{

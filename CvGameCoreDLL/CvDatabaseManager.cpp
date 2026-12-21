@@ -153,6 +153,7 @@ CvDatabaseManager::CvDatabaseManager() : m_sqlite(NULL), m_bDoCache(false), m_bS
 	m_uiSaveThread(0)
 {
 	m_szStatusEvent[0] = m_szStatusGame[0] = '\0'; // XANA: 12-18-2026 (Claude)
+	m_iLoadedVersion = 0; // XANA: 12-21-2026 (Claude)
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	resetCommandDigest();
 	// XANA: 12-14-2026 SQL command net message (Claude)
@@ -340,6 +341,7 @@ bool CvDatabaseManager::uninit()
 		digest that were saved with the image, so a loaded game continues
 		with the numbers of its save. */
 	resetCommandDigest();
+	m_iLoadedVersion = 0; // XANA: 12-21-2026 (Claude) Whatever comes next is not that savegame's image
 	// XANA: 12-14-2026 SQL command net message (Claude)
 	++m_iTransactionGeneration;
 	m_bTransactionOpen = false;
@@ -755,6 +757,7 @@ bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)
 	}
 	m_iCommandsExecuted = iCommands;
 	m_uiCommandDigest = uiDigest;
+	m_iLoadedVersion = iVersion; // XANA: 12-21-2026 (Claude) For CvGame::completeDatabase
 	refreshTransactionState();
 	char szLoaded[48];
 	if (iVersion < SQL_SCHEMA_VERSION)

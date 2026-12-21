@@ -80,6 +80,10 @@ enum SQLCommandTypes
 	// Who plays a participant (table ParticipantControl): CvGame::recordControl
 	SQLCOMMAND_PARTICIPANT_CONTROL_ADD,
 	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+	// A savegame of an older schema version has been upgraded (table SchemaUpgrade): CvGame::completeDatabase
+	SQLCOMMAND_SCHEMA_UPGRADE_ADD,
+	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

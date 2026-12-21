@@ -116,6 +116,32 @@ bool SQLGameData::recordEnding(int iTurn, const char* szEndKey, const char* szVi
 }
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
+// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+// One row: an aggregate without GROUP BY
+bool SQLGameData::isUpgradeRecorded(int iToVersion)
+{
+	SQLiteStatement kStatement("SchemaUpgradeIsRecorded",
+			"SELECT count(*) FROM SchemaUpgrade WHERE iToVersion = :iToVersion;");
+	return (kStatement.bind(":iToVersion", iToVersion) && kStatement.next() &&
+			kStatement.getInt(0) > 0);
+}
+
+bool SQLGameData::recordUpgrade(int iFromVersion, int iToVersion, int iTurn)
+{
+	if (!DB.isValid() || !isRegistered() || iFromVersion < 1 || iFromVersion >= iToVersion)
+		return false;
+	/*	A read before the write, as in SQLParticipantData::setParent: it
+		gives the same answer on every machine. */
+	if (isUpgradeRecorded(iToVersion))
+		return true;
+	CvSQLCommand kCommand(SQLCOMMAND_SCHEMA_UPGRADE_ADD);
+	kCommand.addInt(iFromVersion); // :iFromVersion
+	kCommand.addInt(iToVersion); // :iToVersion
+	kCommand.addInt(iTurn); // :iTurn
+	return kCommand.execute();
+}
+// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+
 bool SQLParticipantData::add(PlayerTypes ePlayer, const char* szLeaderKey,
 	const char* szCivKey, bool bHumanAtJoin, int iTurn)
 {

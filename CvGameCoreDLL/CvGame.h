@@ -527,6 +527,7 @@ public:
 	void recordPersonality(CvPlayer const& kPlayer, bool bFirst = false);
 	void recordControl(CvPlayer const& kPlayer, bool bFirst = false);
 	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+	void completeDatabase(); // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 	bool isRecordingHistory() const;
 	void giveUpHistory(const char* szEvent);

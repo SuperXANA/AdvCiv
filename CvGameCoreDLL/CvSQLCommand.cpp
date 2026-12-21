@@ -367,6 +367,23 @@ namespace
 			}
 		}
 		// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+		// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+		,
+		// SQLCOMMAND_SCHEMA_UPGRADE_ADD
+		// A second upgrade to the same version fails: the caller looks first
+		{
+			"SchemaUpgradeAdd",
+			"INSERT INTO SchemaUpgrade (iFromVersion, iToVersion, iTurn) "
+			"VALUES (:iFromVersion, :iToVersion, :iTurn);",
+			false,
+			3,
+			{
+				{ ":iFromVersion", SQLPARAM_INT },
+				{ ":iToVersion", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET
