@@ -643,7 +643,9 @@ image; UTF-8 text of 2, 3 and 4 bytes a character, read back byte for byte;
 a reader opened without `CREATE` (a missing file gives 14 and none is made,
 it reads while the other connection writes, a write under `query_only`
 gives 8); sums by group with `temp_store` in memory; and how long the busy
-timeout waits. 49 lines begin with `file ` (23 in #46). Two lines of #46
+timeout waits. 50 lines begin with `file ` (23 in #46; 49 with step A1,
+and one that step A6 added for a read of the game's own connection,
+`NOT IN` with a subquery). Two lines of #46
 read differently: `image` has 5120 bytes, not 4096, because the memory
 database got a third table for the `LEFT JOIN`, and the closing line no
 longer says that none of the lines decides the check. **The new lines have

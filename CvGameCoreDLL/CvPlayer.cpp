@@ -743,14 +743,26 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 // for changing whether this player is human or not
 void CvPlayer::setIsHuman(bool bNewValue, /* advc.127c: */ bool bUpdateAI)
 {
+	bool const bWasHumanDisabled = m_bDisableHuman; // XANA: 12-21-2026 (Claude) For the game's record, below
 	// <advc.706> Make sure that these are consistent
 	if (!bNewValue)
 		m_bDisableHuman = false; // </advc.706>
+	// XANA: 12-21-2026 Who plays a participant, in the game's database (Claude)
+	/*	The line above has ended AI Auto Play for this player. That is a
+		change of who plays it, although isHuman has been off all along and
+		the function returns in the next line. */
+	if (bWasHumanDisabled && !m_bDisableHuman)
+		GC.getGame().recordControl(*this);
+	// XANA: 12-21-2026 Who plays a participant, in the game's database (Claude)
 	if (bNewValue == isHuman())
 		return;
 
 	GC.getInitCore().setSlotStatus(getID(), bNewValue ? SS_TAKEN :
 			SS_COMPUTER); // or SS_OPEN for multiplayer?
+	// XANA: 12-21-2026 Who plays a participant, in the game's database (Claude)
+	// (setSlotStatus has updated isHuman; the record takes only what is new)
+	GC.getGame().recordControl(*this);
+	// XANA: 12-21-2026 Who plays a participant, in the game's database (Claude)
 	// advc.opt (needs to be done before checking the alerts)
 	GET_TEAM(getTeam()).updateLeaderID();
 	// <advc.210> Only human players need alerts
@@ -2493,6 +2505,9 @@ void CvPlayer::setHumanDisabled(bool bNewVal)
 	m_bDisableHuman = bNewVal;
 	m_bAutoPlayJustEnded = true;
 	updateHuman();
+	// XANA: 12-21-2026 Who plays a participant, in the game's database (Claude)
+	GC.getGame().recordControl(*this);
+	// XANA: 12-21-2026 Who plays a participant, in the game's database (Claude)
 	AI().AI_setHuman(!bNewVal);
 	if (isActive())
 	{
@@ -9295,6 +9310,9 @@ void CvPlayer::setPersonalityType(LeaderHeadTypes eNewValue)
 {
 	m_ePersonalityType = eNewValue;
 	AI().AI_updatePersonality(); // advc.104
+	// XANA: 12-21-2026 Leader heads and personalities in the game's database (Claude)
+	GC.getGame().recordPersonality(*this);
+	// XANA: 12-21-2026 Leader heads and personalities in the game's database (Claude)
 }
 
 

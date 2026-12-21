@@ -80,7 +80,36 @@ enum WarPlanTypes { NO_WARPLAN=-1, WARPLAN_ATTACKED_RECENT, WARPLAN_ATTACKED, WA
  WARPLAN_LIMITED, WARPLAN_TOTAL, WARPLAN_DOGPILE, NUM_WARPLAN_TYPES };
 #define MIN_INT INT_MIN
 typedef unsigned int uint;
-struct TestInfo { const char* m_szType; const char* getType()const{return m_szType;} };
+// XANA: 12-21-2026 (Claude) What CvGame::recordSettings and nameParticipants ask. The types of the settings, as CvEnums.h names
+// them; an info also has a name (the leader's description, the civilization's short description), which is wide text.
+enum HandicapTypes { NO_HANDICAP=-1, TEST_HANDICAP_MIN=INT_MIN, TEST_HANDICAP_MAX=INT_MAX };
+enum WorldSizeTypes { NO_WORLDSIZE=-1, TEST_WORLDSIZE_MIN=INT_MIN, TEST_WORLDSIZE_MAX=INT_MAX };
+enum ClimateTypes { NO_CLIMATE=-1, TEST_CLIMATE_MIN=INT_MIN, TEST_CLIMATE_MAX=INT_MAX };
+enum SeaLevelTypes { NO_SEALEVEL=-1, TEST_SEALEVEL_MIN=INT_MIN, TEST_SEALEVEL_MAX=INT_MAX };
+enum EraTypes { NO_ERA=-1, TEST_ERA_MIN=INT_MIN, TEST_ERA_MAX=INT_MAX };
+enum GameSpeedTypes { NO_GAMESPEED=-1, TEST_GAMESPEED_MIN=INT_MIN, TEST_GAMESPEED_MAX=INT_MAX };
+enum CalendarTypes { NO_CALENDAR=-1, TEST_CALENDAR_MIN=INT_MIN, TEST_CALENDAR_MAX=INT_MAX };
+enum VictoryTypes { NO_VICTORY=-1, TEST_VICTORY_MIN=INT_MIN, TEST_VICTORY_MAX=INT_MAX };
+enum GameOptionTypes { NO_GAMEOPTION=-1, GAMEOPTION_RISE_FALL, TEST_GAMEOPTION_1, TEST_GAMEOPTION_2, TEST_GAMEOPTION_3, TEST_GAMEOPTION_4, NUM_GAMEOPTION_TYPES };
+struct TestInfo { const char* m_szType; const wchar_t* m_szName; TestInfo():m_szType(NULL),m_szName(NULL) {} const char* getType()const{return m_szType;}
+ const wchar_t* getDescription(unsigned=0)const{return m_szName;} };
+// A civilization also has a short description, and that is what the game's record takes; its description is another
+// text. (A leader has no short description, in the DLL as here.)
+struct TestCivInfo : TestInfo { const wchar_t* m_szShortName; TestCivInfo():m_szShortName(NULL) {} const wchar_t* getShortDescription(unsigned=0)const{return m_szShortName;} };
+// An XML define, as FVariableSystem.h has it: of one type, found by name or not at all. (In the DLL the number and
+// the text share their bytes. Here each has its own, so that a test can tell which one was read.)
+enum eVariableType { FVARTYPE_INT, FVARTYPE_STRING };
+struct FVariable { eVariableType m_eType; int m_iValue; char* m_szValue; };
+struct TestDefines { std::map<std::string,FVariable> m_variables;
+ FVariable const* GetVariable(char const* szVariable)const { std::map<std::string,FVariable>::const_iterator it=m_variables.find(szVariable); return it==m_variables.end()?NULL:&it->second; } };
+// Whether UWAI is in charge of the AI's wars (the DLL has a macro of this name)
+struct TestUWAI { bool m_bEnabled; TestUWAI():m_bEnabled(true) {} bool isEnabled(bool bInBackground=false)const { return m_bEnabled&&!bInBackground; } };
+inline TestUWAI& getUWAI() { static TestUWAI kUWAI; return kUWAI; }
+struct TestMap { WorldSizeTypes m_eWorldSize; ClimateTypes m_eClimate; SeaLevelTypes m_eSeaLevel; int m_iWidth,m_iHeight;
+ TestMap():m_eWorldSize(static_cast<WorldSizeTypes>(1)),m_eClimate(static_cast<ClimateTypes>(0)),m_eSeaLevel(static_cast<SeaLevelTypes>(1)),m_iWidth(84),m_iHeight(52) {}
+ WorldSizeTypes getWorldSize()const{return m_eWorldSize;} ClimateTypes getClimate()const{return m_eClimate;} SeaLevelTypes getSeaLevel()const{return m_eSeaLevel;}
+ int getGridWidth()const{return m_iWidth;} int getGridHeight()const{return m_iHeight;} };
+// XANA: 12-21-2026 (Claude)
 struct FILETIME { unsigned long dwLowDateTime; unsigned long dwHighDateTime; };
 void GetSystemTimeAsFileTime(FILETIME* pTime);
 // XANA: 12-16-2026 What CvGame::registerInDatabase needs (Claude)
@@ -124,9 +153,13 @@ struct TestMod { CvString getFullPath()const{return ".";} const char* getName()c
 // XANA: 12-16-2026 The game type that CvDatabaseManager asks for (Claude)
 enum GameType { GAME_NONE=-1, GAME_SP_NEW, GAME_SP_SCENARIO, GAME_SP_LOAD, GAME_MP_NEW, GAME_MP_SCENARIO, GAME_MP_LOAD,
  GAME_HOTSEAT_NEW, GAME_HOTSEAT_SCENARIO, GAME_HOTSEAT_LOAD, GAME_PBEM_NEW, GAME_PBEM_SCENARIO, GAME_PBEM_LOAD, GAME_REPLAY, NUM_GAMETYPES };
-struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;} };
+struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;}
+ // XANA: 12-21-2026 (Claude) For CvGame::recordSettings: the name is handed out by value, as CvInitCore does; a scenario is known by the game type
+ std::wstring m_szMapScriptName; std::wstring getMapScriptName()const{return m_szMapScriptName;}
+ bool getScenario()const{return m_eType==GAME_SP_SCENARIO||m_eType==GAME_MP_SCENARIO||m_eType==GAME_HOTSEAT_SCENARIO||m_eType==GAME_PBEM_SCENARIO;} };
 // XANA: 12-18-2026 (Claude) What CvGame::showDatabaseStatus needs: the screen's messages
-class CvWString : public std::wstring { public: CvWString() {} CvWString(const std::string& s):std::wstring(s.begin(),s.end()) {} };
+class CvWString : public std::wstring { public: CvWString() {} CvWString(const std::string& s):std::wstring(s.begin(),s.end()) {}
+ CvWString(const std::wstring& s):std::wstring(s) {} }; // XANA: 12-21-2026 (Claude) (this line)
 enum InterfaceMessageTypes { MESSAGE_TYPE_INFO, MESSAGE_TYPE_DISPLAY_ONLY, MESSAGE_TYPE_MAJOR_EVENT, MESSAGE_TYPE_MINOR_EVENT, MESSAGE_TYPE_CHAT };
 enum ColorTypes { NO_COLOR=-1, TEST_COLOR_OTHER, TEST_COLOR_WARNING, TEST_COLOR_HIGHLIGHT };
 struct TestMessage { PlayerTypes m_ePlayer; bool m_bForce; int m_iLength; std::string m_szText; InterfaceMessageTypes m_eType; ColorTypes m_eColor; };
@@ -143,7 +176,12 @@ struct TestGlobals { TestMod getModName()const{return TestMod();} CvGame& getGam
  ColorTypes getColorType(const char* szType)const { return std::strcmp(szType,"WARNING_TEXT")==0?TEST_COLOR_WARNING:std::strcmp(szType,"HIGHLIGHT_TEXT")==0?TEST_COLOR_HIGHLIGHT:TEST_COLOR_OTHER; }
  static bool& testGraphics() { static bool bInitialized=true; return bInitialized; }
  bool IsGraphicsInitialized()const { return testGraphics(); }
- TestInfo getInfo(LeaderHeadTypes eLeader)const; TestInfo getInfo(CivilizationTypes eCiv)const; }; extern TestGlobals GC;
+ TestInfo getInfo(LeaderHeadTypes eLeader)const; TestCivInfo getInfo(CivilizationTypes eCiv)const;
+ // XANA: 12-21-2026 (Claude) The infos of the settings and their numbers (defined by the test that uses them), the map, the XML defines
+ TestInfo getInfo(HandicapTypes e)const; TestInfo getInfo(WorldSizeTypes e)const; TestInfo getInfo(ClimateTypes e)const; TestInfo getInfo(SeaLevelTypes e)const;
+ TestInfo getInfo(EraTypes e)const; TestInfo getInfo(GameSpeedTypes e)const; TestInfo getInfo(CalendarTypes e)const; TestInfo getInfo(VictoryTypes e)const;
+ TestInfo getInfo(GameOptionTypes e)const; int getNumLeaderHeadInfos()const; int getNumCivilizationInfos()const; int getNumVictoryInfos()const;
+ TestMap& getMap()const { static TestMap kMap; return kMap; } TestDefines* getDefinesVarSystem()const { static TestDefines kDefines; return &kDefines; } }; extern TestGlobals GC;
 struct FakeDLL { void sendMessageData(CvMessageData* pData);
  // XANA: 12-16-2026 The lines that CvDatabaseManager writes to sqlite.log (Claude)
  std::vector<std::string> m_log;
@@ -159,25 +197,38 @@ GAME_H=r'''
 // XANA: 12-16-2026 (Claude) Players, and the iterator over those alive, for the
 // two CvGame functions that tests/test_sqlite_savegame.py takes from CvGame.cpp.
 class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; CivilizationTypes m_eCiv; bool m_bAlive,m_bHuman,m_bHumanDisabled,m_bMajor;
+ LeaderHeadTypes m_ePersonality; // XANA: 12-21-2026 (Claude) whose personality its AI has: its own leader's, unless a test says otherwise
  CvPlayer(int id,int leader,int civ,bool alive,bool human,bool disabled,bool major=true):m_eID(static_cast<PlayerTypes>(id)),m_eLeader(static_cast<LeaderHeadTypes>(leader)),
-  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major) {}
+  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)) {}
  PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
- bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} };
+ bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} LeaderHeadTypes getPersonalityType()const{return m_ePersonality;} };
 extern std::vector<CvPlayer> g_testPlayers;
 // XANA: 12-18-2026 (Claude) For CvGame::showDatabaseStatus
 inline CvPlayer& GET_PLAYER(PlayerTypes ePlayer) { for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_eID==ePlayer) return g_testPlayers[i]; std::abort(); }
-enum GameOptionTypes { GAMEOPTION_RISE_FALL };
 // MAJOR_CIV: alive, not the barbarians, not a minor civ (AgentPredicates.h)
 enum TestAgentStatus { MAJOR_CIV };
 template<TestAgentStatus eStatus> class PlayerIter { size_t m_i; void skip() { while(m_i<g_testPlayers.size()&&!(g_testPlayers[m_i].m_bAlive&&g_testPlayers[m_i].m_bMajor)) m_i++; } public:
- PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];} };
+ PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];}
+ CvPlayer* operator->()const{return &g_testPlayers[m_i];} }; // XANA: 12-21-2026 (Claude) (this line)
 class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22),
+  // XANA: 12-21-2026 (Claude) The settings of the game that the tests play
+  m_eHandicap(static_cast<HandicapTypes>(1)),m_eAIHandicap(static_cast<HandicapTypes>(2)),m_eStartEra(static_cast<EraTypes>(0)),m_eGameSpeed(static_cast<GameSpeedTypes>(1)),
+  m_eCalendar(static_cast<CalendarTypes>(0)),m_iStartYear(-4000),m_iMaxTurns(500),m_bScenario(false),m_uiOptions(0),m_uiVictories(0),
   m_bFinalInitialized(true),m_bMultiPlayer(false),m_bInBetweenTurns(false),m_bRiseFall(false) {}
  PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;}
  // XANA: 12-16-2026 (Claude) Declared as in CvGame.h; the bodies come from CvGame.cpp
  int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
  int getStartTurn()const{return m_iStartTurn;} std::pair<uint,uint> getInitialRandSeed()const{return std::make_pair(m_uiMapSeed,m_uiSyncSeed);}
  void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
+ // XANA: 12-21-2026 (Claude) Settings, names, personality and control: declared as in CvGame.h, and what they ask the game
+ void recordSettings(); void nameParticipants();
+ void recordPersonality(CvPlayer const& kPlayer, bool bFirst = false); void recordControl(CvPlayer const& kPlayer, bool bFirst = false);
+ HandicapTypes m_eHandicap,m_eAIHandicap; EraTypes m_eStartEra; GameSpeedTypes m_eGameSpeed; CalendarTypes m_eCalendar; int m_iStartYear,m_iMaxTurns; bool m_bScenario;
+ unsigned m_uiOptions,m_uiVictories; // one bit per option that is on (but see m_bRiseFall) and per victory that is valid
+ HandicapTypes getHandicapType()const{return m_eHandicap;} HandicapTypes getAIHandicap()const{return m_eAIHandicap;} EraTypes getStartEra()const{return m_eStartEra;}
+ GameSpeedTypes getGameSpeedType()const{return m_eGameSpeed;} CalendarTypes getCalendar()const{return m_eCalendar;} int getStartYear()const{return m_iStartYear;}
+ int getMaxTurns()const{return m_iMaxTurns;} bool isScenario()const{return m_bScenario;}
+ bool isVictoryValid(VictoryTypes e)const{return e>=0&&e<32&&((m_uiVictories>>e)&1u)!=0;}
  // XANA: 12-20-2026 (Claude) The history of the game: declared as in CvGame.h
  bool isRecordingHistory() const; void giveUpHistory(const char* szEvent);
  void recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam, int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
@@ -189,7 +240,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;
  bool isFinalInitialized()const{return m_bFinalInitialized;} bool isGameMultiPlayer()const{return m_bMultiPlayer;}
- bool isInBetweenTurns()const{return m_bInBetweenTurns;} bool isOption(GameOptionTypes)const{return m_bRiseFall;} };
+ bool isInBetweenTurns()const{return m_bInBetweenTurns;}
+ bool isOption(GameOptionTypes e)const{return e==GAMEOPTION_RISE_FALL?m_bRiseFall:(e>=0&&e<NUM_GAMEOPTION_TYPES&&((m_uiOptions>>e)&1u)!=0);} }; // XANA: 12-21-2026 (Claude) per option
 #endif
 '''
 CONTROL_H=r'''

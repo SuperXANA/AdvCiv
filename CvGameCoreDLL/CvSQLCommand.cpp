@@ -202,6 +202,171 @@ namespace
 			}
 		}
 		// XANA: 12-20-2026 War history in the game's database (Claude)
+		// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+		/*	(Each row from here on has its comma in the line before it, as the
+			example rows have: a row that is added later changes no line.) */
+		,
+		// SQLCOMMAND_SETTINGS_ADD
+		/*	The one row of table GameSettings; a second one fails. Eight
+			values are the most that a command takes, and two texts the most
+			that always fit its 255 bytes: the labels, bUWAI and the type keys
+			follow in commands of their own. An empty text is stored as NULL.
+			iMajorCivsAtStart is counted here, from the rows of table
+			Participant: those without a parent that joined on the first
+			turn on which anyone joined. */
+		{
+			"SettingsAdd",
+			"INSERT INTO GameSettings (iSingleton, iModID, szModName, szMapScriptName, "
+			"iMapWidth, iMapHeight, iStartYear, iMaxTurns, bScenario, iMajorCivsAtStart) "
+			"VALUES (1, :iModID, nullif(:szModName, ''), nullif(:szMapScriptName, ''), "
+			":iMapWidth, :iMapHeight, :iStartYear, :iMaxTurns, :bScenario, "
+			"(SELECT count(*) FROM Participant WHERE iParentParticipantID IS NULL "
+			"AND iTurnJoined = (SELECT min(iTurnJoined) FROM Participant)));",
+			false,
+			8,
+			{
+				{ ":iModID", SQLPARAM_INT },
+				{ ":szModName", SQLPARAM_TEXT },
+				{ ":szMapScriptName", SQLPARAM_TEXT },
+				{ ":iMapWidth", SQLPARAM_INT },
+				{ ":iMapHeight", SQLPARAM_INT },
+				{ ":iStartYear", SQLPARAM_INT },
+				{ ":iMaxTurns", SQLPARAM_INT },
+				{ ":bScenario", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SETTINGS_SET_LABELS
+		/*	The two labels of the settings row, and whether UWAI was in
+			charge. The labels are free text and may have been cut, which a
+			type key never is; hence not SQLCOMMAND_SETTINGS_SET_KEY. An
+			empty label and the word NONE are stored as NULL. */
+		{
+			"SettingsSetLabels",
+			"UPDATE GameSettings SET "
+			"szSeries = nullif(nullif(:szSeries, ''), 'NONE'), "
+			"szSeason = nullif(nullif(:szSeason, ''), 'NONE'), "
+			"bUWAI = :bUWAI;",
+			false,
+			3,
+			{
+				{ ":szSeries", SQLPARAM_TEXT },
+				{ ":szSeason", SQLPARAM_TEXT },
+				{ ":bUWAI", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SETTINGS_SET_KEY
+		/*	One type key of the settings row. :iSetting is a
+			SQLSettingKeyTypes (CvSQLStructs.h), in the order of the lines
+			below. An empty key is stored as NULL. */
+		{
+			"SettingsSetKey",
+			"UPDATE GameSettings SET "
+			"szHandicapKey = CASE :iSetting WHEN 0 THEN nullif(:szKey, '') ELSE szHandicapKey END, "
+			"szAIHandicapKey = CASE :iSetting WHEN 1 THEN nullif(:szKey, '') ELSE szAIHandicapKey END, "
+			"szWorldSizeKey = CASE :iSetting WHEN 2 THEN nullif(:szKey, '') ELSE szWorldSizeKey END, "
+			"szClimateKey = CASE :iSetting WHEN 3 THEN nullif(:szKey, '') ELSE szClimateKey END, "
+			"szSeaLevelKey = CASE :iSetting WHEN 4 THEN nullif(:szKey, '') ELSE szSeaLevelKey END, "
+			"szStartEraKey = CASE :iSetting WHEN 5 THEN nullif(:szKey, '') ELSE szStartEraKey END, "
+			"szGameSpeedKey = CASE :iSetting WHEN 6 THEN nullif(:szKey, '') ELSE szGameSpeedKey END, "
+			"szCalendarKey = CASE :iSetting WHEN 7 THEN nullif(:szKey, '') ELSE szCalendarKey END;",
+			false,
+			2,
+			{
+				{ ":iSetting", SQLPARAM_INT },
+				{ ":szKey", SQLPARAM_TEXT }
+			}
+		}
+		,
+		// SQLCOMMAND_GAME_OPTION_ADD
+		// The next row of the list: rows are never deleted, so their number is the next ID
+		{
+			"GameOptionAdd",
+			"INSERT INTO GameOption (iOptionID, szOptionKey) "
+			"VALUES ((SELECT count(*) FROM GameOption), :szOptionKey);",
+			false,
+			1,
+			{
+				{ ":szOptionKey", SQLPARAM_TEXT }
+			}
+		}
+		,
+		// SQLCOMMAND_GAME_VICTORY_ADD
+		{
+			"GameVictoryAdd",
+			"INSERT INTO GameVictory (iVictoryID, szVictoryKey) "
+			"VALUES ((SELECT count(*) FROM GameVictory), :szVictoryKey);",
+			false,
+			1,
+			{
+				{ ":szVictoryKey", SQLPARAM_TEXT }
+			}
+		}
+		,
+		// SQLCOMMAND_PARTICIPANT_NAME_ADD
+		/*	The participant is named by its ID, not by its slot: a subquery
+			that finds nobody would give NULL, and SQLite turns a NULL
+			integer primary key into the next free row number. An empty name
+			is stored as NULL. */
+		{
+			"ParticipantNameAdd",
+			"INSERT INTO ParticipantName (iParticipantID, szLeaderName, szCivName) "
+			"VALUES (:iParticipantID, nullif(:szLeaderName, ''), nullif(:szCivName, ''));",
+			false,
+			3,
+			{
+				{ ":iParticipantID", SQLPARAM_INT },
+				{ ":szLeaderName", SQLPARAM_TEXT },
+				{ ":szCivName", SQLPARAM_TEXT }
+			}
+		}
+		,
+		// SQLCOMMAND_PARTICIPANT_PERSONALITY_ADD
+		/*	The next row of table ParticipantPersonality: a participant's
+			leader head and personality as they are now, with the number of
+			wars on record. The participant is given by its ID; whose row a
+			slot's newest row is, the caller has found out before
+			(CvGame::recordPersonality). An empty key is stored as NULL.
+			Whether the row says anything new is the caller's question as
+			well (SQLParticipantData::setPersonality): a command that
+			changes nothing would still count as a command. */
+		{
+			"ParticipantPersonalityAdd",
+			"INSERT INTO ParticipantPersonality (iPersonalityID, iParticipantID, iTurn, "
+			"iWarsBefore, szLeaderKey, szPersonalityKey) VALUES ("
+			"(SELECT count(*) FROM ParticipantPersonality), :iParticipantID, :iTurn, "
+			"(SELECT count(*) FROM War), nullif(:szLeaderKey, ''), "
+			"nullif(:szPersonalityKey, ''));",
+			false,
+			4,
+			{
+				{ ":iParticipantID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szLeaderKey", SQLPARAM_TEXT },
+				{ ":szPersonalityKey", SQLPARAM_TEXT }
+			}
+		}
+		,
+		// SQLCOMMAND_PARTICIPANT_CONTROL_ADD
+		/*	The next row of table ParticipantControl, like the row above:
+			who plays a participant from now on (HUMAN, AUTOPLAY or AI). The
+			caller writes only a change (SQLParticipantData::setControl). */
+		{
+			"ParticipantControlAdd",
+			"INSERT INTO ParticipantControl (iControlID, iParticipantID, iTurn, "
+			"iWarsBefore, szControlKey) VALUES ("
+			"(SELECT count(*) FROM ParticipantControl), :iParticipantID, :iTurn, "
+			"(SELECT count(*) FROM War), :szControlKey);",
+			false,
+			3,
+			{
+				{ ":iParticipantID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szControlKey", SQLPARAM_TEXT }
+			}
+		}
+		// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET

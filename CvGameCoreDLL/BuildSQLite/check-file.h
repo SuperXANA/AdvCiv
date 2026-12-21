@@ -33,6 +33,10 @@
    reads while the other connection writes, query_only, sums by group, and
    how long the busy timeout waits. */
 /* XANA: 12-21-2026 The archive file (Claude) */
+/* XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+   One line more, for a read that the game's own connection makes since
+   that day and no build of this library has run: NOT IN with a subquery
+   ("the lowest key that another table lacks"). */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -498,6 +502,7 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
     int here, there; /* what the file layer says of the file, and of "none" */
     int changes[3], autocommit[3];
     /* XANA: 12-21-2026 The archive file (Claude) */
+    int lowest[2]; /* XANA: 12-21-2026 (Claude) for the line about the lowest key */
     /* The folder of the executable; the current folder if it has none. */
     if (exe != 0 && strlen(exe) < 600) {
         for (i = 0; exe[i] != 0; i++) {
@@ -663,6 +668,24 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
         file_say("the file layer about the file", 0, said);
         FILE_CHECK(here == 1 && there == 0);
         /* XANA: 12-21-2026 The archive file (Claude) */
+        /* XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) */
+        /* What the game asks when it gives its participants their names
+           (CvSQLStructs.cpp, queryUnnamedAfter): the lowest key above a
+           number that another table does not have. Both keys are INTEGER
+           PRIMARY KEYs, as there. In the image, war 0 has no end and war 1
+           has one. 10 is added so that no answer looks like the -1 that
+           file_number gives for a statement that does not run. */
+        lowest[0] = file_number(a, "SELECT 10 + ifnull(min(iWarID), -1) "
+            "FROM game.War WHERE iWarID > -1 AND iWarID NOT IN "
+            "(SELECT iWarID FROM game.WarEnd);");
+        lowest[1] = file_number(a, "SELECT 10 + ifnull(min(iWarID), -1) "
+            "FROM game.War WHERE iWarID > 0 AND iWarID NOT IN "
+            "(SELECT iWarID FROM game.WarEnd);");
+        sprintf(said, "above -1: %d, above 0: %d (expected 10, 9)",
+            lowest[0], lowest[1]);
+        file_say("the lowest key that another table lacks", 0, said);
+        FILE_CHECK(lowest[0] == 10 && lowest[1] == 9);
+        /* XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) */
         /* A second connection reads what the first one wrote */
         rc = sqlite3_open_v2(path, &b, SQLITE_OPEN_READWRITE, 0);
         file_say("second connection", rc, "");

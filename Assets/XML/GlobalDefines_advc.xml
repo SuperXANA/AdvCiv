@@ -1397,4 +1397,37 @@
 		<iDefineIntVal>1000</iDefineIntVal>
 	</Define>
 
+	<!-- XANA: 12-21-2026 (Claude) Two labels that a single-player game stores
+		 in its database when it is set up, and that go with the game into
+		 the cross-save file (My Games\CvGameArchive\CvGameArchive.sqlite)
+		 when the game ends: a series of games, e.g. a tournament or a
+		 story, and a season within it. Free text for whoever reads that
+		 file; the DLL does nothing else with it. Plain ASCII, at most 127
+		 characters: any other character is stored as a question mark, and a
+		 longer text is cut. (Never more than 255 characters: that is all the
+		 room the game has when it reads a text from this file.) NONE means
+		 no label. A game keeps the labels it
+		 was set up with; changing them here affects later games only.
+		 (A savegame from before the labels existed gets the labels that are
+		 set when it is loaded.) Use DefineTextVal: a number in iDefineIntVal
+		 counts as no label. -->
+	<Define>
+		<DefineName>SQL_ARCHIVE_SERIES</DefineName>
+		<DefineTextVal>NONE</DefineTextVal>
+	</Define>
+	<Define>
+		<DefineName>SQL_ARCHIVE_SEASON</DefineName>
+		<DefineTextVal>NONE</DefineTextVal>
+	</Define>
+	<!-- XANA: 12-21-2026 (Claude) Set to 1 (recommended) to have each
+		 single-player game written to the cross-save file when it ends.
+		 With 0, nothing is written and the folder CvGameArchive is not
+		 created. A game that ended while this was 0 can still be written
+		 later: load a savegame made after its ending while this is 1.
+		 A missing entry counts as 1. -->
+	<Define>
+		<DefineName>SQL_ARCHIVE_WRITE</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
+
 </Civ4Defines>

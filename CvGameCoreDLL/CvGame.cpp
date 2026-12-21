@@ -31,6 +31,8 @@
 // XANA: 10-04-2025 Data Storage Interface for Advanced Civ
 #include "CvDatabaseManager.h"
 // XANA: 10-04-2025 Data Storage Interface for Advanced Civ
+// XANA: 12-21-2026 (Claude) For XML defines that a mod's XML may lack (CvGame::recordSettings)
+#include "FVariableSystem.h"
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
 	(Won't matter so long as CvGame is a singleton class.) */
@@ -5288,6 +5290,8 @@ void CvGame::registerInDatabase()
 		diplomacy, and a barbarian row would match every game in the archive. */
 	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 		recordParticipant(*itPlayer);
+	// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count
+	recordSettings();
 	if (DB.isValid())
 		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS);
 }
@@ -5306,11 +5310,21 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 	if (SQLParticipantData().add(kPlayer.getID(),
 		GC.getInfo(kPlayer.getLeaderType()).getType(),
 		GC.getInfo(kPlayer.getCivilizationType()).getType(),
-		kPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()) ||
-		!SQLGameData().isRegistered())
+		kPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()))
 	{
+		// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+		/*	With its row: what the participant is called, whose face and
+			personality it has, and who plays it if that is not the AI.
+			(CvPlayer's setters told the game before the row existed, when
+			the newest row of the slot could be a former holder's.) */
+		nameParticipants();
+		recordPersonality(kPlayer, true);
+		recordControl(kPlayer, true);
+		// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 		return;
 	}
+	if (!SQLGameData().isRegistered())
+		return;
 	/*	The game is registered and a player that takes part has no row (the
 		database is full, or a type key is not UTF-8). From now on, a slot
 		could name the wrong participant: its dead former holder, as the
@@ -5345,6 +5359,315 @@ void CvGame::giveUpHistory(const char* szEvent)
 	DB.logEvent(szEvent, 0, 0, CvDatabaseManager::STATUS_PROBLEM);
 	DB.uninit();
 }
+
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+namespace
+{
+	/*	The number or the text of an XML define that a mod's XML may lack.
+		Never an assertion: GC.getDefineINT and GC.getDefineSTRING assert
+		when the entry is missing, and FVariableSystem::GetValue asserts, in
+		a Debug build, when the entry is of another type than the one asked
+		for; in every build it then hands out the entry's bytes as if they
+		were of that type. Hence GetVariable and a look at the type.
+		(Needs FVariableSystem.h, which this file includes for these two.) */
+	// iDefault if there is no such entry, or if it is not a whole number (iDefineIntVal)
+	int defineInt(const char* szName, int iDefault)
+	{
+		FVariable const* const pVariable = GC.getDefinesVarSystem()->GetVariable(szName);
+		if (pVariable == NULL || pVariable->m_eType != FVARTYPE_INT)
+			return iDefault;
+		return pVariable->m_iValue;
+	}
+	// NULL if there is no such entry, or if it is not a text (DefineTextVal)
+	const char* defineText(const char* szName)
+	{
+		FVariable const* const pVariable = GC.getDefinesVarSystem()->GetVariable(szName);
+		if (pVariable == NULL || pVariable->m_eType != FVARTYPE_STRING)
+			return NULL;
+		return pVariable->m_szValue;
+	}
+
+	/*	The XML type key of a type, as a text for a command. Empty (stored
+		as NULL, or left out of a list) for NO_..., for a type without a
+		key, and for a key that a command does not take. */
+	template<typename EnumType>
+	CvString typeKey(EnumType eType)
+	{
+		if (eType < 0)
+			return CvString();
+		return SQLText::key(GC.getInfo(eType).getType());
+	}
+
+	/*	The name of a file: what follows the last separator of a path. (The
+		map script's name is not known to come with a folder; if it ever
+		does, the folder could hold the name of the Windows profile.) */
+	const wchar_t* fileName(const wchar_t* szPath)
+	{
+		const wchar_t* szName = szPath;
+		for (const wchar_t* pChar = szPath; *pChar != 0; pChar++)
+		{
+			if ((*pChar == L'\\' || *pChar == L'/') && pChar[1] != 0)
+				szName = pChar + 1;
+		}
+		return szName;
+	}
+
+	// The leader whose XML type key is szKey; NO_LEADER if the XML has none such
+	LeaderHeadTypes leaderOfKey(CvString const& szKey)
+	{
+		for (int i = 0; !szKey.empty() && i < GC.getNumLeaderHeadInfos(); i++)
+		{
+			LeaderHeadTypes const eLeader = static_cast<LeaderHeadTypes>(i);
+			const char* const szType = GC.getInfo(eLeader).getType();
+			if (szType != NULL && szKey.compare(szType) == 0)
+				return eLeader;
+		}
+		return NO_LEADER;
+	}
+	// The same for a civilization
+	CivilizationTypes civOfKey(CvString const& szKey)
+	{
+		for (int i = 0; !szKey.empty() && i < GC.getNumCivilizationInfos(); i++)
+		{
+			CivilizationTypes const eCiv = static_cast<CivilizationTypes>(i);
+			const char* const szType = GC.getInfo(eCiv).getType();
+			if (szType != NULL && szKey.compare(szType) == 0)
+				return eCiv;
+		}
+		return NO_CIVILIZATION;
+	}
+
+	/*	The participant that kPlayer is: the newest row of its slot, if that
+		row is kPlayer's own; -1 otherwise. A slot can have had another
+		holder, and a player is set up in a slot before recordParticipant
+		gives it its row (CvGame::addPlayer and CvPlayer::initInGame set
+		its personality on the way): the newest row of the slot is then
+		the former holder's. Two tests tell:
+		The row has kPlayer's civilization. A colony never gets the
+		civilization of a player that has been alive
+		(CvPlayer::getSplitEmpireLeaders), but Python can add a player
+		with any civilization. Hence also:
+		The game's iterators list kPlayer. They list a player only once it
+		has joined (CvAgents::colonyCreated follows recordParticipant in
+		CvPlayer::initInGame), and a dead one not at all.
+		bListed: the caller answers for the second test. It has just
+		written kPlayer's row (recordParticipant), or it goes through the
+		players when a savegame has been read, when nobody is being set up. */
+	int participantOf(CvPlayer const& kPlayer, bool bListed)
+	{
+		for (PlayerIter<MAJOR_CIV> itPlayer; !bListed && itPlayer.hasNext(); ++itPlayer)
+			bListed = (itPlayer->getID() == kPlayer.getID());
+		if (!bListed || kPlayer.getCivilizationType() == NO_CIVILIZATION)
+			return -1;
+		SQLParticipantData kParticipants;
+		int const iParticipant = kParticipants.query(kPlayer.getID());
+		if (iParticipant < 0)
+			return -1;
+		CvString const szCivKey = SQLText::key(
+				GC.getInfo(kPlayer.getCivilizationType()).getType());
+		if (szCivKey.empty() ||
+			szCivKey.compare(kParticipants.queryCivKey(iParticipant)) != 0)
+		{
+			return -1;
+		}
+		return iParticipant;
+	}
+
+	/*	Who plays kPlayer, as a key for table ParticipantControl. AI Auto
+		Play comes first: isHuman is off while it runs the human's player. */
+	const char* controlKey(CvPlayer const& kPlayer)
+	{
+		return (kPlayer.isHumanDisabled() ? "AUTOPLAY" : (kPlayer.isHuman() ? "HUMAN" : "AI"));
+	}
+}
+
+/*	The row of table GameSettings and the two lists, from the game as it is
+	now. Once per game: at the end of the registration (after the
+	participants, which the row counts), or when a savegame from before the
+	table existed has been read. Not history: it says how the game is set
+	up, so it does not ask isRecordingHistory.
+	A type key that a command does not take is stored as NULL or left out
+	of its list; it must not cost the game its database. */
+void CvGame::recordSettings()
+{
+	if (!DB.isValid() || !SQLGameData().isRegistered())
+		return;
+	SQLSettingsData kSettings;
+	if (kSettings.isRecorded())
+		return;
+	// (A copy: CvInitCore hands the name out by value)
+	CvWString const szMapScript = GC.getInitCore().getMapScriptName();
+	/*	The mod's ID is the number by which replays tell mods apart. A
+		scenario: CvInitCore knows from the start of the game, this class
+		once the EXE has got to CvGame::initFreeState. */
+	bool bWritten = kSettings.add(defineInt("SAVE_VERSION", 0),
+			GC.getModName().getName(), fileName(szMapScript.c_str()),
+			GC.getMap().getGridWidth(), GC.getMap().getGridHeight(),
+			getStartYear(), getMaxTurns(),
+			isScenario() || GC.getInitCore().getScenario());
+	/*	The two labels as the XML has them now, and whether UWAI is in
+		charge. (A second command: the first has its eight values.) */
+	bWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),
+			defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));
+	CvString aszKeys[NUM_SQLSETTING_KEYS];
+	aszKeys[SQLSETTING_HANDICAP] = typeKey(getHandicapType());
+	aszKeys[SQLSETTING_AI_HANDICAP] = typeKey(getAIHandicap());
+	aszKeys[SQLSETTING_WORLD_SIZE] = typeKey(GC.getMap().getWorldSize());
+	aszKeys[SQLSETTING_CLIMATE] = typeKey(GC.getMap().getClimate());
+	aszKeys[SQLSETTING_SEA_LEVEL] = typeKey(GC.getMap().getSeaLevel());
+	aszKeys[SQLSETTING_START_ERA] = typeKey(getStartEra());
+	aszKeys[SQLSETTING_GAME_SPEED] = typeKey(getGameSpeedType());
+	aszKeys[SQLSETTING_CALENDAR] = typeKey(getCalendar());
+	for (int i = 0; bWritten && i < NUM_SQLSETTING_KEYS; i++)
+		bWritten = kSettings.setKey(static_cast<SQLSettingKeyTypes>(i), aszKeys[i]);
+	// The options that are on and the victories that are valid, in the order of the XML
+	for (int i = 0; bWritten && i < NUM_GAMEOPTION_TYPES; i++)
+	{
+		GameOptionTypes const eOption = static_cast<GameOptionTypes>(i);
+		CvString const szKey = typeKey(eOption);
+		if (isOption(eOption) && !szKey.empty())
+			bWritten = kSettings.addOption(szKey);
+	}
+	for (int i = 0; bWritten && i < GC.getNumVictoryInfos(); i++)
+	{
+		VictoryTypes const eVictory = static_cast<VictoryTypes>(i);
+		CvString const szKey = typeKey(eVictory);
+		if (isVictoryValid(eVictory) && !szKey.empty())
+			bWritten = kSettings.addVictory(szKey);
+	}
+	if (!bWritten)
+		giveUpHistory("given up: the game's settings could not be written");
+}
+
+/*	A row in table ParticipantName for every participant that has none:
+	the names that the XML gives to the leader and civilization keys of its
+	row, in the game's language. By key and not by player, so that a
+	participant whose slot has another holder by now is named as well, and
+	nobody gets a name that a player typed. A key that the XML does not
+	know (any more) gets a row without that name.
+	Called when a participant has been added, and when a savegame from
+	before the table existed has been read. Not history, like the settings.
+	The loop goes over the rows that are there, not from 0 to the highest
+	ID: a savegame can hold any ID. */
+void CvGame::nameParticipants()
+{
+	if (!DB.isValid() || !SQLGameData().isRegistered())
+		return;
+	SQLParticipantData kParticipants;
+	int iLast = -1;
+	for (;;)
+	{
+		int const iParticipant = kParticipants.queryUnnamedAfter(iLast);
+		if (iParticipant <= iLast)
+			break; // none left
+		iLast = iParticipant;
+		LeaderHeadTypes const eLeader = leaderOfKey(
+				kParticipants.queryLeaderKey(iParticipant));
+		CivilizationTypes const eCiv = civOfKey(
+				kParticipants.queryCivKey(iParticipant));
+		const wchar_t* szLeaderName = NULL;
+		const wchar_t* szCivName = NULL;
+		if (eLeader != NO_LEADER)
+			szLeaderName = GC.getInfo(eLeader).getDescription();
+		if (eCiv != NO_CIVILIZATION)
+			szCivName = GC.getInfo(eCiv).getShortDescription();
+		if (!kParticipants.addNames(iParticipant, szLeaderName, szCivName))
+		{
+			giveUpHistory("given up: a participant's names could not be written");
+			return;
+		}
+	}
+}
+
+/*	The leader head and the personality of kPlayer, in table
+	ParticipantPersonality: the XML type keys of CvPlayer::getLeaderType and
+	of the leader whose personality the AI has
+	(CvPlayer::getPersonalityType), with the turn. A row is written only if
+	the newest row of kPlayer's participant says something else.
+	CvPlayer::setPersonalityType calls this at every change; a change of
+	the leader head (CvPlayer::changeLeader) sets the personality anew and
+	so arrives here too. The setter also runs for a player that has no row
+	of its own yet: see participantOf.
+	bFirst: not a change but a participant's first row, written by
+	recordParticipant with the participant's row. No line for the log then.
+	A key that a command does not take is stored as NULL: it must not cost
+	the game its database. */
+void CvGame::recordPersonality(CvPlayer const& kPlayer, bool bFirst)
+{
+	if (!isRecordingHistory())
+		return;
+	int const iParticipant = participantOf(kPlayer, bFirst);
+	if (iParticipant < 0)
+		return;
+	LeaderHeadTypes const eLeader = kPlayer.getLeaderType();
+	LeaderHeadTypes const ePersonality = kPlayer.getPersonalityType();
+	int const iLeaders = GC.getNumLeaderHeadInfos();
+	const char* const szLeaderKey = ((eLeader > NO_LEADER && eLeader < iLeaders) ?
+			GC.getInfo(eLeader).getType() : NULL);
+	const char* const szKey = ((ePersonality > NO_LEADER && ePersonality < iLeaders) ?
+			GC.getInfo(ePersonality).getType() : NULL);
+	SQLParticipantData kParticipants;
+	int const iBefore = (bFirst ? -1 : kParticipants.queryNewestPersonality());
+	if (!kParticipants.setPersonality(iParticipant, szLeaderKey, szKey, getGameTurn()))
+	{
+		giveUpHistory("given up: a participant's personality could not be written");
+		return;
+	}
+	if (bFirst)
+		return;
+	// A change: a line for sqlite.log and the debugger; not for the screen
+	int const iNewest = kParticipants.queryNewestPersonality();
+	if (iNewest != iBefore)
+	{
+		char szEvent[96];
+		sprintf(szEvent, "personality %d: slot %d, turn %d", iNewest,
+				static_cast<int>(kPlayer.getID()), getGameTurn());
+		DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+	}
+}
+
+/*	Who plays kPlayer, in table ParticipantControl: a person (HUMAN), AI
+	Auto Play in the human's place (AUTOPLAY), or the AI, with the turn. A
+	row is written only for a change; a participant without a row is played
+	by the AI. CvPlayer::setHumanDisabled and CvPlayer::setIsHuman call this
+	when they have changed who plays the player: when Auto Play is switched
+	on or off, and when the human's seat passes to another player.
+	Whose row is written, and bFirst: as in recordPersonality. A row on the
+	turn of the row before it is a span of no turns (Auto Play that is
+	started on the first turn).
+	Not told, a known gap: a savegame that was written while Auto Play ran
+	is loaded with Auto Play off. CvPlayer::read does not restore the flag,
+	CvGame::onAllGameDataRead sets the game's counter to 0, and neither
+	setter is called. The newest row then says AUTOPLAY while a person
+	plays, and Auto Play started again is no change for the record. */
+void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
+{
+	if (!isRecordingHistory())
+		return;
+	int const iParticipant = participantOf(kPlayer, bFirst);
+	if (iParticipant < 0)
+		return;
+	const char* const szControlKey = controlKey(kPlayer);
+	SQLParticipantData kParticipants;
+	int const iBefore = (bFirst ? -1 : kParticipants.queryNewestControl());
+	if (!kParticipants.setControl(iParticipant, szControlKey, getGameTurn()))
+	{
+		giveUpHistory("given up: a participant's control could not be written");
+		return;
+	}
+	if (bFirst)
+		return;
+	// A change: a line for sqlite.log and the debugger; not for the screen
+	int const iNewest = kParticipants.queryNewestControl();
+	if (iNewest != iBefore)
+	{
+		char szEvent[96];
+		sprintf(szEvent, "control %d: slot %d, turn %d, %.20s", iNewest,
+				static_cast<int>(kPlayer.getID()), getGameTurn(), szControlKey);
+		DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+	}
+}
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 
 namespace
 {

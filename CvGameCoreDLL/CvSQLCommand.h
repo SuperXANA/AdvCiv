@@ -64,6 +64,22 @@ enum SQLCommandTypes
 	// How the game ended (table GameEnd): CvGame::recordEnding
 	SQLCOMMAND_GAME_END,
 	// XANA: 12-20-2026 War history in the game's database (Claude)
+	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+	/*	How the game was set up (tables GameSettings, GameOption and
+		GameVictory): CvGame::recordSettings. One row, written by the first
+		of these and completed by the next two. */
+	SQLCOMMAND_SETTINGS_ADD,
+	SQLCOMMAND_SETTINGS_SET_LABELS,
+	SQLCOMMAND_SETTINGS_SET_KEY,
+	SQLCOMMAND_GAME_OPTION_ADD,
+	SQLCOMMAND_GAME_VICTORY_ADD,
+	// What a participant is called (table ParticipantName): CvGame::nameParticipants
+	SQLCOMMAND_PARTICIPANT_NAME_ADD,
+	// A participant's leader head and personality (table ParticipantPersonality): CvGame::recordPersonality
+	SQLCOMMAND_PARTICIPANT_PERSONALITY_ADD,
+	// Who plays a participant (table ParticipantControl): CvGame::recordControl
+	SQLCOMMAND_PARTICIPANT_CONTROL_ADD,
+	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

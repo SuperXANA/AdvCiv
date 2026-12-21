@@ -1026,6 +1026,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  more=[('an empty file','rc=0 writable=1, a file that was never made: writable=0 '),('switch triggers and views off','rc=0 triggers=0 views=0 '),
    ('rows changed','rc=0 game=1 wars=2, a copy of no row=0 '),('autocommit around the transaction','rc=0 before=1 inside=0 after=1 '),
    ('the file layer about the file','rc=0 exists=1, a file that was never made: exists=0 '),
+   ('the lowest key that another table lacks','rc=0 above -1: 10, above 0: 9 '), # XANA: 12-21-2026 (Claude) a read of the game's connection: NOT IN with a subquery
    ('first bytes before any statement','rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
    ('the rows of the LEFT JOIN','rc=0 5 to NULL, 87 to 120 '),('the wait for that answer','rc=0 busy_timeout=200, half of it or more=1 '),
    ('three more tables','rc=0 foreign_keys=1 '),('a UNIQUE column','rc=0 changes=1, the same value again: rc=19 extended=2067 '),

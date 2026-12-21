@@ -75,8 +75,108 @@ struct SQLParticipantData
 	int queryTurnJoined(int iParticipantID);
 	// The participant that joined last; -1 if there is none
 	int queryNewest();
+	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+	/*	What a participant is called (table ParticipantName): the names of
+		its leader and of its civilization as the game has them, wide. They
+		are stored as UTF-8, cut between two characters to what a command
+		takes; NULL or an empty text is stored as NULL. False if the
+		participant has its names already or does not exist. */
+	bool addNames(int iParticipantID, const wchar_t* szLeaderName,
+			const wchar_t* szCivName);
+	/*	The lowest participant ID above iAfter that has no names yet; -1
+		if there is none. */
+	int queryUnnamedAfter(int iAfter);
+	// The XML type keys in a participant's row; empty if it does not exist
+	CvString queryLeaderKey(int iParticipantID);
+	CvString queryCivKey(int iParticipantID);
+	/*	The leader head and the personality of a participant (table
+		ParticipantPersonality): a new row with iTurn, unless the newest
+		row of that participant has both keys already. Then nothing is
+		written, no command is issued, and the result is true.
+		szLeaderKey: the XML type key of the leader head;
+		szPersonalityKey: that of the leader whose personality it is.
+		NULL, an empty text or a text that a command does not take is
+		stored as NULL (a key is never cut).
+		False if there is no such participant or the row is refused. */
+	bool setPersonality(int iParticipantID, const char* szLeaderKey,
+			const char* szPersonalityKey, int iTurn);
+	// Whether the newest row of a participant has these two keys (empty: no key)
+	bool isPersonality(int iParticipantID, const CvString& szLeaderKey,
+			const CvString& szPersonalityKey);
+	// The newest personality row of a participant; -1 if it has none
+	int queryPersonality(int iParticipantID);
+	// The personality row that was written last; -1 if there is none
+	int queryNewestPersonality();
+	/*	Who plays a participant (table ParticipantControl): a new row with
+		iTurn, unless szControlKey is what holds for that participant
+		already. Then nothing is written, no command is issued, and the
+		result is true. A participant without a row is played by the AI.
+		szControlKey: HUMAN, AUTOPLAY or AI.
+		False if there is no such participant or the row is refused. */
+	bool setControl(int iParticipantID, const char* szControlKey, int iTurn);
+	// What holds for a participant: the key of its newest row, or AI if it has none
+	CvString queryControl(int iParticipantID);
+	// The control row that was written last; -1 if there is none
+	int queryNewestControl();
+	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 };
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+struct SQLText
+{
+	/*	An XML type key as it is, or empty if there is none or a command
+		would refuse it: more bytes than a text of a command has, or not
+		well-formed UTF-8. A key is never cut: half a key names nothing. */
+	static CvString key(const char* szType);
+};
+
+// The type keys of the settings row; the numbers are those in SQLCOMMAND_SETTINGS_SET_KEY
+enum SQLSettingKeyTypes
+{
+	SQLSETTING_HANDICAP,
+	SQLSETTING_AI_HANDICAP,
+	SQLSETTING_WORLD_SIZE,
+	SQLSETTING_CLIMATE,
+	SQLSETTING_SEA_LEVEL,
+	SQLSETTING_START_ERA,
+	SQLSETTING_GAME_SPEED,
+	SQLSETTING_CALENDAR,
+	NUM_SQLSETTING_KEYS
+};
+
+/*	How the game was set up (tables GameSettings, GameOption and
+	GameVictory). The writes are CvSQLCommands run with execute(), like those
+	above: call them only from code that every machine runs at the same
+	point of the game. Plain values; CvGame::recordSettings gathers them. */
+struct SQLSettingsData
+{
+	// Whether the game has its settings row
+	bool isRecorded();
+	/*	Writes the one row of table GameSettings, without its labels, bUWAI
+		and its type keys. szModName: a narrow string of the game; printable
+		ASCII is kept, any other byte becomes '?'. szMapScriptName: wide,
+		stored as UTF-8. Both are cut to what a command takes, and NULL or
+		an empty text is stored as NULL. False if the game has no database,
+		is not registered, has the row already, or a value is refused. */
+	bool add(int iModID, const char* szModName, const wchar_t* szMapScriptName,
+			int iMapWidth, int iMapHeight, int iStartYear, int iMaxTurns, bool bScenario);
+	/*	The two labels of the settings row (the XML defines
+		SQL_ARCHIVE_SERIES and SQL_ARCHIVE_SEASON, as the game's narrow
+		strings; NULL for none) and whether UWAI was in charge. Of a label,
+		printable ASCII is kept, any other byte becomes '?', and it is cut
+		to what a command takes. An empty label and the word NONE are
+		stored as NULL. False unless the settings row exists. */
+	bool setLabels(const char* szSeries, const char* szSeason, bool bUWAI);
+	/*	One type key of the settings row; an empty key is stored as NULL.
+		False unless the settings row exists and eSetting is one of the
+		eight. */
+	bool setKey(SQLSettingKeyTypes eSetting, const CvString& szKey);
+	// The next row of table GameOption or GameVictory; an empty key is refused
+	bool addOption(const CvString& szOptionKey);
+	bool addVictory(const CvString& szVictoryKey);
+};
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 
 // XANA: 12-20-2026 War history in the game's database (Claude)
 /*	The wars between major civs (table War). The writes are CvSQLCommands

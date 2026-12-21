@@ -19,6 +19,11 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - CvGame::registerInDatabase and recordParticipant, cut out of CvGame.cpp and
   run against stand-ins for the players, the leader and civilization infos
   and the system clock;
+- what a game writes when it registers, and when a participant's leader
+  head, personality or control changes (XANA: 12-21-2026 (Claude)): the
+  settings with the options and victories, the names, the personality
+  revisions and the control rows, from CvGame::recordSettings,
+  nameParticipants, recordPersonality and recordControl, cut out likewise;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -29,7 +34,7 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   every read in CvSQLStructs.cpp that can return several rows has an ORDER BY.
 
 This is not a Civ4 DLL build and not an in-game test. CvGame::write and read
-and the two calls in CvPlayer.cpp are not compiled here, and when the EXE
+and the calls in CvPlayer.cpp are not compiled here, and when the EXE
 calls setFinalInitialized is outside its reach.
 
 Run from the repository root: python3 tests/test_sqlite_savegame.py
@@ -64,10 +69,55 @@ FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
 // The stand-ins that the two functions from CvGame.cpp see
 std::vector<CvPlayer> g_testPlayers;
-static const char* const LEADERS[]={"LEADER_A","LEADER_B","LEADER_C","LEADER_D","LEADER_E","LEADER_\xC9"}; // (the last is Latin-1, not UTF-8)
-static const char* const CIVS[]={"CIVILIZATION_A","CIVILIZATION_B","CIVILIZATION_C","CIVILIZATION_D","CIVILIZATION_E","CIVILIZATION_F"};
-TestInfo TestGlobals::getInfo(LeaderHeadTypes e)const { TestInfo i;i.m_szType=LEADERS[e];return i; }
-TestInfo TestGlobals::getInfo(CivilizationTypes e)const { TestInfo i;i.m_szType=CIVS[e];return i; }
+// XANA: 12-21-2026 (Claude) A seventh leader and civilization, whose keys have 128 bytes: one more than a command takes
+static const char* const LEADERS[]={"LEADER_A","LEADER_B","LEADER_C","LEADER_D","LEADER_E","LEADER_\xC9", // (the sixth is Latin-1, not UTF-8)
+  "LEADER_LONG_01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345"};
+static const char* const CIVS[]={"CIVILIZATION_A","CIVILIZATION_B","CIVILIZATION_C","CIVILIZATION_D","CIVILIZATION_E","CIVILIZATION_F",
+  "CIVILIZATION_LONG_01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+  "CIVILIZATION_H"};   // (an eighth: the leaders and the civilizations differ in number, as they do in the game)
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+// What the leaders and civilizations are called (CvInfoBase::getDescription,
+// CvCivilizationInfo::getShortDescription): wide text, as the game has it. In
+// UTF-8 the second leader's name has a character of two bytes, the third's
+// has three of three bytes, the fourth's has one of four (two units here, as
+// on Windows), and the fifth's has 200 bytes, more than a command takes.
+static const wchar_t NAME_2[]={'B','j',0xF6,'r','n',0};
+static const wchar_t NAME_3[]={0x79E6,0x59CB,0x7687,0};
+static const wchar_t NAME_4[]={'D','i','d','o',' ',static_cast<wchar_t>(0xD83C),static_cast<wchar_t>(0xDFB2),0};
+static const std::wstring NAME_LONG(100,static_cast<wchar_t>(0xE9));
+static const wchar_t CIV_2[]={'N','o','r','v',0xE8,'g','e',0};
+static const wchar_t CIV_3[]={0x8FE6,0x592A,0x57FA,0};
+static const wchar_t* const LEADER_NAMES[]={L"Alexander",NAME_2,NAME_3,NAME_4,NAME_LONG.c_str(),L"Latin",L"Long"};
+static const wchar_t* const CIV_NAMES[]={L"Greece",CIV_2,L"China",CIV_3,L"England",NULL,L"Long",L"Persia"};   // (the sixth has no name)
+static const int NUM_LEADERS=static_cast<int>(sizeof(LEADERS)/sizeof(LEADERS[0])),NUM_CIVS=static_cast<int>(sizeof(CIVS)/sizeof(CIVS[0]));
+// (The DLL's infos assert the index as well, and then read beyond their array.)
+TestInfo TestGlobals::getInfo(LeaderHeadTypes e)const { assert(e>=0&&e<NUM_LEADERS);TestInfo i;i.m_szType=LEADERS[e];i.m_szName=LEADER_NAMES[e];return i; }
+// (The record takes a civilization's short description. Its description is another text, which no row may hold.)
+TestCivInfo TestGlobals::getInfo(CivilizationTypes e)const { assert(e>=0&&e<NUM_CIVS);TestCivInfo i;i.m_szType=CIVS[e];i.m_szName=L"the description of a civilization";i.m_szShortName=CIV_NAMES[e];return i; }
+int TestGlobals::getNumLeaderHeadInfos()const { return NUM_LEADERS; }
+int TestGlobals::getNumCivilizationInfos()const { return NUM_CIVS; }
+// The type keys of the settings. Not const: a test can give a type another key, or none.
+static const char* g_handicapKeys[]={"HANDICAP_SETTLER","HANDICAP_NOBLE","HANDICAP_DEITY"};
+static const char* g_worldKeys[]={"WORLDSIZE_DUEL","WORLDSIZE_STANDARD"};
+static const char* g_climateKeys[]={"CLIMATE_TEMPERATE","CLIMATE_ARID"};
+static const char* g_seaLevelKeys[]={"SEALEVEL_LOW","SEALEVEL_MEDIUM"};
+static const char* g_eraKeys[]={"ERA_ANCIENT","ERA_CLASSICAL"};
+static const char* g_speedKeys[]={"GAMESPEED_QUICK","GAMESPEED_NORMAL"};
+static const char* g_calendarKeys[]={"CALENDAR_DEFAULT","CALENDAR_SEASONS"};
+static const char* g_victoryKeys[]={"VICTORY_SCORE","VICTORY_TIME","VICTORY_CONQUEST","VICTORY_DOMINATION"};
+static const char* g_optionKeys[NUM_GAMEOPTION_TYPES]={"GAMEOPTION_RISE_FALL","GAMEOPTION_AGGRESSIVE_AI","GAMEOPTION_NO_BARBARIANS","GAMEOPTION_RANDOM_PERSONALITIES","GAMEOPTION_NO_EVENTS"};
+template<size_t N> static TestInfo keyInfo(const char* (&keys)[N],int e) { assert(e>=0&&e<static_cast<int>(N));TestInfo i;i.m_szType=keys[e];return i; }
+TestInfo TestGlobals::getInfo(HandicapTypes e)const { return keyInfo(g_handicapKeys,e); }
+TestInfo TestGlobals::getInfo(WorldSizeTypes e)const { return keyInfo(g_worldKeys,e); }
+TestInfo TestGlobals::getInfo(ClimateTypes e)const { return keyInfo(g_climateKeys,e); }
+TestInfo TestGlobals::getInfo(SeaLevelTypes e)const { return keyInfo(g_seaLevelKeys,e); }
+TestInfo TestGlobals::getInfo(EraTypes e)const { return keyInfo(g_eraKeys,e); }
+TestInfo TestGlobals::getInfo(GameSpeedTypes e)const { return keyInfo(g_speedKeys,e); }
+TestInfo TestGlobals::getInfo(CalendarTypes e)const { return keyInfo(g_calendarKeys,e); }
+TestInfo TestGlobals::getInfo(VictoryTypes e)const { return keyInfo(g_victoryKeys,e); }
+TestInfo TestGlobals::getInfo(GameOptionTypes e)const { return keyInfo(g_optionKeys,e); }
+int TestGlobals::getNumVictoryInfos()const { return static_cast<int>(sizeof(g_victoryKeys)/sizeof(g_victoryKeys[0])); }
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 static FILETIME g_clock={1000,2000};
 void GetSystemTimeAsFileTime(FILETIME* pTime) { *pTime=g_clock; }
 typedef std::string Bytes;
@@ -195,8 +245,15 @@ static void records()
    assert(tail!=NULL&&*tail=='\0');assert(!sqlite3_stmt_readonly(s));
    assert(sqlite3_bind_parameter_count(s)==info->iNumParams);
    for(int j=0;j<info->iNumParams;j++) assert(sqlite3_bind_parameter_index(s,info->aParams[j].szName)>0);
-   sqlite3_finalize(s);assert(!info->bNetwork); }
- assert(NUM_SQLCOMMAND_TYPES==8);
+   sqlite3_finalize(s);assert(!info->bNetwork);
+   // XANA: 12-21-2026 (Claude) No command needs a table or an index that SQLite makes for
+   // the length of the statement, or a sorter: the temp store is a part of the library that
+   // the game's connection does not use. (A co-routine needs none of these.)
+   { std::string const explain=std::string("EXPLAIN ")+info->szSQL;sqlite3_stmt* e=NULL;rc=sqlite3_prepare_v2(raw(),explain.c_str(),-1,&e,NULL);assert(rc==SQLITE_OK);int opcodes=0;
+     while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
+       if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<info->szKey<<": "<<op<<"\n";assert(false); } }
+     sqlite3_finalize(e);assert(opcodes>5); } }
+ assert(NUM_SQLCOMMAND_TYPES==16);   // XANA: 12-21-2026 (Claude) 8 until then
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -235,10 +292,14 @@ static void gameSetup()
  assert(id==SQLGameData::makeGameID(2000,1000,11,22).c_str());                              // clock high, clock low, map seed, sync seed
  assert(text("SELECT szGameID || ':' || szRulesetKey || ':' || iStartTurn FROM Game;")==id+":" SQL_RULESET_KEY ":5");
  assert(text(PARTICIPANTS)=="0:0:LEADER_A:CIVILIZATION_A:1:-:0:5;1:1:LEADER_B:CIVILIZATION_B:0:-:0:5;2:3:LEADER_D:CIVILIZATION_D:1:-:0:5;3:4:LEADER_E:CIVILIZATION_E:0:-:0:5");
- assert(DB.getNumCommandsExecuted()==5);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant|War 1|4|0, ")!=std::string::npos);
+ // XANA: 12-21-2026 (Claude) 25 commands, 5 until then: the game; a row, a name and a personality for each of the
+ // four; who plays the two that the AI does not; the settings in ten (no option is on, no victory valid).
+ assert(DB.getNumCommandsExecuted()==25);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant|War 1|4|0, ")!=std::string::npos);
+ // The image of the registered game: 28 pages, as many as an empty database of schema version 3 has (9 pages under version 2).
+ assert(imageOf(raw()).size()==28*1024);
  // Called again (it is not, but a savegame brings its rows along): nothing changes.
  { int const asserts=g_iFailedAsserts;Bytes const image=imageOf(raw());g_game.registerInDatabase();
-   assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==5&&g_iFailedAsserts==asserts); }
+   assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==25&&g_iFailedAsserts==asserts); }
  // A colony joins on turn 90 in the slot that was free, and gets its parent.
  g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);g_game.m_iTurn=90;g_game.recordParticipant(g_testPlayers[2]);
  assert(SQLParticipantData().setParent(static_cast<PlayerTypes>(2),static_cast<PlayerTypes>(1),90));
@@ -473,7 +534,7 @@ static void statusOnScreen()
  // A new game: the registration is the news that the screen shows.
  newGame();g_game.m_iTurn=0;g_game.m_iStartTurn=0;g_game.registerInDatabase();
  std::string const id=SQLGameData().queryGameID().c_str();assert(id.size()==16);
- std::string const on=" Database on: schema "+ver()+", game "+id+", 2 participants, 3 commands.";
+ std::string const on=" Database on: schema "+ver()+", game "+id+", 2 participants, 18 commands.";   // XANA: 12-21-2026 (Claude) 3 until then
  assert(shown(false)=="SQLite: game registered."+on+nowSaid());
  assert(silent());
  Bytes const image=imageOf(raw());
@@ -654,7 +715,7 @@ static void historyGame()
   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,true));
   g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
-  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==5);(void)shown(false); }
+  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==25);(void)shown(false); }
 // The call for a war that a team declared directly, with a plan for total war
 static void declare(int from,int on) { g_game.recordWar(P(from),P(on),from,on,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT); }
 // What must not be written is not: no command, no log line, no failed assertion, the same bytes.
@@ -673,7 +734,7 @@ static void wars()
  { g_game.m_bFinalInitialized=false;Untouched early;assert(!g_game.isRecordingHistory());declare(0,1);assert(early.still());g_game.m_bFinalInitialized=true; }
  // A war: one command, one row, one line for the log and the debugger, nothing for the screen.
  declare(0,1);
- assert(text(WARS)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-");assert(DB.getNumCommandsExecuted()==6);
+ assert(text(WARS)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-");assert(DB.getNumCommandsExecuted()==25+1);
  assert(logged("war 0: slot 0 on 1, turn 5, DIRECT TOTAL, utility none|none: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
  { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
    Bytes const image=imageOf(raw());assert(size==static_cast<int>(image.size())&&hash==fnv(image)); }
@@ -693,7 +754,7 @@ static void wars()
    const int plans[]={NO_WARPLAN,WARPLAN_ATTACKED_RECENT,WARPLAN_ATTACKED,WARPLAN_PREPARING_LIMITED,WARPLAN_PREPARING_TOTAL,WARPLAN_LIMITED,WARPLAN_TOTAL,WARPLAN_DOGPILE,NUM_WARPLAN_TYPES,-7};
    for(int i=0;i<10;i++) { g_game.recordWar(P(4),P(0),4,0,true,false,false,NO_PLAYER,static_cast<WarPlanTypes>(plans[i]),MIN_INT,MIN_INT);
      std::ostringstream q;q<<"SELECT szWarPlanKey FROM War WHERE iWarID = "<<(6+i)<<";";assert(text(q.str().c_str())==keys[i]); } }
- assert(text("SELECT count(*) FROM War;")=="16"&&DB.getNumCommandsExecuted()==5+16);
+ assert(text("SELECT count(*) FROM War;")=="16"&&DB.getNumCommandsExecuted()==25+16);
  // Not recorded: a side without a participant (a free slot, a minor civ, the
  // barbarians, nobody), one side twice, one team twice, no team.
  { Untouched skipped;
@@ -867,7 +928,7 @@ static void endings()
  { historyGame();g_game.m_iTurn=210;end(cases[0],3);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
    assert(logged("game ended: VICTORY, turn 210: thread 1 (database opened by 1)"));
    std::string const id=SQLGameData().queryGameID().c_str();
-   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210. Database on: schema "+ver()+", game "+id+", 4 participants, 6 commands."+nowSaid());
+   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210. Database on: schema "+ver()+", game "+id+", 4 participants, 26 commands."+nowSaid());
    // The first ending is the ending: what follows (extended play, a second
    // "victory", retiring from it) writes nothing.
    { Untouched ended;g_game.m_iTurn=300;end(cases[1]);end(cases[4]);end(cases[6]);assert(ended.still()); }
@@ -896,6 +957,445 @@ static void endings()
  std::cout<<"the ending of the game: passed\n";
 }
 // XANA: 12-20-2026 War history in the game's database (Claude)
+
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+// What a game writes when it registers, and when a participant's leader head,
+// personality or control changes: CvGame::recordSettings, nameParticipants,
+// recordPersonality and recordControl as CvGame.cpp has them. (CvPlayer's
+// setters call the last two; the driver checks that text.)
+static const char* const SETTINGS="SELECT iSingleton || '|' || iModID || '|' || ifnull(szModName, '-') || '|' || ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-')"
+  " || '|' || ifnull(szHandicapKey, '-') || '|' || ifnull(szAIHandicapKey, '-') || '|' || ifnull(szWorldSizeKey, '-') || '|' || ifnull(szClimateKey, '-') || '|' || ifnull(szSeaLevelKey, '-')"
+  " || '|' || ifnull(szStartEraKey, '-') || '|' || ifnull(szGameSpeedKey, '-') || '|' || ifnull(szCalendarKey, '-') || '|' || iStartYear || '|' || ifnull(szMapScriptName, '-')"
+  " || '|' || iMapWidth || '|' || iMapHeight || '|' || iMaxTurns || '|' || bScenario || '|' || ifnull(bUWAI, '-') || '|' || iMajorCivsAtStart FROM GameSettings;";
+static const char* const OPTIONS="SELECT iOptionID || ':' || szOptionKey FROM GameOption ORDER BY iOptionID;";
+static const char* const VICTORIES="SELECT iVictoryID || ':' || szVictoryKey FROM GameVictory ORDER BY iVictoryID;";
+static const char* const NAMES="SELECT iParticipantID || ':' || ifnull(szLeaderName, '-') || '/' || ifnull(szCivName, '-') FROM ParticipantName ORDER BY iParticipantID;";
+static const char* const REVISIONS="SELECT iPersonalityID || ':' || iParticipantID || ':' || iTurn || ':' || iWarsBefore || ':' || ifnull(szLeaderKey, '-') || '/' || ifnull(szPersonalityKey, '-') FROM ParticipantPersonality ORDER BY iPersonalityID;";
+static const char* const CONTROLS="SELECT iControlID || ':' || iParticipantID || ':' || iTurn || ':' || iWarsBefore || ':' || szControlKey FROM ParticipantControl ORDER BY iControlID;";
+static const char* const LABELS="SELECT ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-') || '|' || ifnull(bUWAI, '-') FROM GameSettings;";
+// The XML defines that the game finds. (A number has a text beside it and a
+// text a number: what is not of the type asked for must not be read.)
+static std::map<std::string,std::string> g_defineTexts;
+static void defineText(const char* name,const char* value) { std::string& s=g_defineTexts[name];s=value;FVariable v;v.m_eType=FVARTYPE_STRING;v.m_iValue=987654;v.m_szValue=const_cast<char*>(s.c_str());GC.getDefinesVarSystem()->m_variables[name]=v; }
+static void defineInt(const char* name,int value) { static char notText[]="NOT A TEXT";FVariable v;v.m_eType=FVARTYPE_INT;v.m_iValue=value;v.m_szValue=notText;GC.getDefinesVarSystem()->m_variables[name]=v; }
+static void undefine(const char* name) { GC.getDefinesVarSystem()->m_variables.erase(name); }
+static void person(size_t index,int leader) { g_testPlayers[index].m_ePersonality=static_cast<LeaderHeadTypes>(leader); }
+static void head(size_t index,int leader) { g_testPlayers[index].m_eLeader=static_cast<LeaderHeadTypes>(leader); }
+// Who plays the player at index: a person, AI Auto Play in the human's place (isHuman is off then), or neither
+static void seat(size_t index,bool human,bool autoPlay) { g_testPlayers[index].m_bHuman=human;g_testPlayers[index].m_bHumanDisabled=autoPlay; }
+static const char* const KEY_128="ERA_LONG_01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678";
+// The game of the tests as it is set up by default: see the constructor of the stand-in for CvGame.
+static void defaultSettings()
+{ CvGame const fresh;g_game.m_eHandicap=fresh.m_eHandicap;g_game.m_eAIHandicap=fresh.m_eAIHandicap;g_game.m_eStartEra=fresh.m_eStartEra;g_game.m_eGameSpeed=fresh.m_eGameSpeed;
+  g_game.m_eCalendar=fresh.m_eCalendar;g_game.m_iStartYear=fresh.m_iStartYear;g_game.m_iMaxTurns=fresh.m_iMaxTurns;g_game.m_bScenario=false;g_game.m_uiOptions=0;g_game.m_uiVictories=0;g_game.m_bRiseFall=false;
+  GC.getMap()=TestMap();GC.getInitCore().m_szMapScriptName.clear();getUWAI().m_bEnabled=true;
+  undefine("SAVE_VERSION");undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON"); }
+// The game of historyGame once more, with the settings that the test has made: how many commands its registration takes depends on them.
+static void settingsGame() { newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();(void)shown(false); }
+static void settings()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLSettingsData set;
+ assert(std::strlen(KEY_128)==128&&std::strlen(LEADERS[6])==128&&std::strlen(CIVS[6])==128);
+ // A registered game holds how it was set up: one row, every setting in its
+ // column. The mod's ID is the define SAVE_VERSION; the labels are NULL without
+ // their defines; UWAI is in charge; four major civs at the start.
+ defineInt("SAVE_VERSION",14223);GC.getInitCore().m_szMapScriptName=L"Pangaea.py";
+ { int const asserts=g_iFailedAsserts;historyGame();assert(g_iFailedAsserts==asserts); }
+ assert(text(SETTINGS)=="1|14223|Test Mod|-|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Pangaea.py|84|52|500|0|1|4");
+ assert(text(OPTIONS).empty()&&text(VICTORIES).empty()&&set.isRecorded());
+ assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // Once: told again, or registered again, nothing is written, whatever the game is like by then.
+ { Untouched kept;g_game.m_iMaxTurns=7;g_game.m_uiOptions=6;defineText("SQL_ARCHIVE_SERIES","later");g_game.recordSettings();g_game.registerInDatabase();assert(kept.still()); }
+ // Every setting with another value: each lands in its own column. A scenario
+ // is known to the game or to CvInitCore; no turn limit is 0; UWAI not in charge.
+ { defaultSettings();defineInt("SAVE_VERSION",303);defineText("SQL_ARCHIVE_SERIES","Winter Cup");defineText("SQL_ARCHIVE_SEASON","2026/27 (b)");getUWAI().m_bEnabled=false;
+   g_game.m_eHandicap=static_cast<HandicapTypes>(0);g_game.m_eAIHandicap=static_cast<HandicapTypes>(1);g_game.m_eStartEra=static_cast<EraTypes>(1);g_game.m_eGameSpeed=static_cast<GameSpeedTypes>(0);
+   g_game.m_eCalendar=static_cast<CalendarTypes>(1);g_game.m_iStartYear=1200;g_game.m_iMaxTurns=0;g_game.m_bScenario=true;
+   GC.getMap().m_eWorldSize=static_cast<WorldSizeTypes>(0);GC.getMap().m_eClimate=static_cast<ClimateTypes>(1);GC.getMap().m_eSeaLevel=static_cast<SeaLevelTypes>(0);GC.getMap().m_iWidth=40;GC.getMap().m_iHeight=24;
+   // (The map script's name is not known to come with a folder; if it does, the folder is left out.)
+   GC.getInitCore().m_szMapScriptName=L"Mods\\Test Mod\\PrivateMaps/Earth18Civs.CivBeyondSwordWBSave";
+   historyGame();
+   assert(text(SETTINGS)=="1|303|Test Mod|Winter Cup|2026/27 (b)|HANDICAP_SETTLER|HANDICAP_NOBLE|WORLDSIZE_DUEL|CLIMATE_ARID|SEALEVEL_LOW|ERA_CLASSICAL|GAMESPEED_QUICK|CALENDAR_SEASONS|1200|Earth18Civs.CivBeyondSwordWBSave|40|24|0|1|0|4");
+   g_game.m_bScenario=false;historyGame();assert(text("SELECT bScenario FROM GameSettings;")=="0");
+   gameType(GAME_SP_SCENARIO);historyGame();assert(text("SELECT bScenario FROM GameSettings;")=="1");gameType(GAME_SP_NEW); }
+ // The options that are on and the victories that are valid, one row each, in the order of the XML.
+ { defaultSettings();g_game.m_bRiseFall=true;g_game.m_uiOptions=(1u<<2)|(1u<<4);g_game.m_uiVictories=(1u<<0)|(1u<<2)|(1u<<3);int const before=25;settingsGame();
+   assert(text(OPTIONS)=="0:GAMEOPTION_RISE_FALL;1:GAMEOPTION_NO_BARBARIANS;2:GAMEOPTION_NO_EVENTS"&&text(VICTORIES)=="0:VICTORY_SCORE;1:VICTORY_CONQUEST;2:VICTORY_DOMINATION");
+   assert(DB.getNumCommandsExecuted()==before+3+3);
+   // All of them.
+   g_game.m_uiOptions=~0u;g_game.m_uiVictories=~0u;settingsGame();assert(text("SELECT (SELECT count(*) FROM GameOption) || ':' || (SELECT count(*) FROM GameVictory);")=="5:4"); }
+ // A setting that the game does not have (NO_...), a type without a key, and
+ // a key that a command would refuse (128 bytes, or not UTF-8): NULL in the
+ // row, or left out of the list. Never cut, and it costs nothing: no failed
+ // assertion, the database kept.
+ { defaultSettings();int const asserts=g_iFailedAsserts;
+   g_game.m_eHandicap=NO_HANDICAP;g_game.m_eAIHandicap=NO_HANDICAP;g_game.m_eStartEra=NO_ERA;g_game.m_eGameSpeed=NO_GAMESPEED;g_game.m_eCalendar=NO_CALENDAR;
+   GC.getMap().m_eWorldSize=NO_WORLDSIZE;GC.getMap().m_eClimate=NO_CLIMATE;GC.getMap().m_eSeaLevel=NO_SEALEVEL;historyGame();
+   assert(text(SETTINGS)=="1|0|Test Mod|-|-|-|-|-|-|-|-|-|-|-4000|-|84|52|500|0|1|4"&&DB.getNumCommandsExecuted()==25);     // (no SAVE_VERSION either: 0, and no assertion)
+   defaultSettings();const char* const era=g_eraKeys[0];const char* const speed=g_speedKeys[1];const char* const calendar=g_calendarKeys[0];
+   g_eraKeys[0]=KEY_128;g_speedKeys[1]="GAMESPEED_\xC9";g_calendarKeys[0]=NULL;
+   const char* const option=g_optionKeys[2];const char* const option4=g_optionKeys[4];const char* const victory=g_victoryKeys[1];g_optionKeys[2]=KEY_128;g_optionKeys[4]=NULL;g_victoryKeys[1]="VICTORY_\xC9";
+   g_game.m_uiOptions=(1u<<1)|(1u<<2)|(1u<<3)|(1u<<4);g_game.m_uiVictories=(1u<<0)|(1u<<1)|(1u<<2);settingsGame();
+   assert(text(SETTINGS)=="1|0|Test Mod|-|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|-|-|-|-4000|-|84|52|500|0|1|4");
+   assert(text(OPTIONS)=="0:GAMEOPTION_AGGRESSIVE_AI;1:GAMEOPTION_RANDOM_PERSONALITIES"&&text(VICTORIES)=="0:VICTORY_SCORE;1:VICTORY_CONQUEST");
+   assert(g_iFailedAsserts==asserts&&DB.isValid());
+   g_eraKeys[0]=era;g_speedKeys[1]=speed;g_calendarKeys[0]=calendar;g_optionKeys[2]=option;g_optionKeys[4]=option4;g_victoryKeys[1]=victory; }
+ // The map script's name is display text: UTF-8, cut between two characters to what a command takes.
+ { defaultSettings();std::wstring name(L"Kart");name+=static_cast<wchar_t>(0xE4);name+=L" ";name+=static_cast<wchar_t>(0x4E16);name+=static_cast<wchar_t>(0xD83C);name+=static_cast<wchar_t>(0xDFB2);
+   GC.getInitCore().m_szMapScriptName=name;historyGame();assert(text("SELECT szMapScriptName FROM GameSettings;")=="Kart\xC3\xA4 \xE4\xB8\x96\xF0\x9F\x8E\xB2");
+   GC.getInitCore().m_szMapScriptName=std::wstring(L"folder/")+std::wstring(90,static_cast<wchar_t>(0xE4));int const asserts=g_iFailedAsserts;historyGame();
+   assert(text("SELECT length(szMapScriptName) || ':' || length(CAST(szMapScriptName AS BLOB)) FROM GameSettings;")=="63:126"&&g_iFailedAsserts==asserts);
+   // (Nothing follows the last separator: the name is what stands before it, with it. Never no name where there is one.)
+   GC.getInitCore().m_szMapScriptName=L"Maps/Inland_Sea/";historyGame();assert(text("SELECT szMapScriptName FROM GameSettings;")=="Inland_Sea/");
+   GC.getInitCore().m_szMapScriptName=L"\\";historyGame();assert(text("SELECT szMapScriptName FROM GameSettings;")=="\\"); }
+ // The labels: free text of the game's narrow strings. Printable ASCII stays,
+ // any other byte is a question mark, a long text is cut to what a command
+ // takes. NONE (the word itself) and an empty text are no label. Never refused.
+ { defaultSettings();defineText("SQL_ARCHIVE_SERIES","NONE");defineText("SQL_ARCHIVE_SEASON","");historyGame();assert(text(LABELS)=="-|-|1");
+   defineText("SQL_ARCHIVE_SERIES","");defineText("SQL_ARCHIVE_SEASON","NONE");historyGame();assert(text(LABELS)=="-|-|1");
+   defineText("SQL_ARCHIVE_SERIES","none");defineText("SQL_ARCHIVE_SEASON","NONE ");historyGame();assert(text(LABELS)=="none|NONE |1");
+   defineText("SQL_ARCHIVE_SERIES","S\xE9rie d'\xC3\xA9t\xE9\t1");defineText("SQL_ARCHIVE_SEASON",std::string(200,'s').c_str());
+   int const asserts=g_iFailedAsserts;historyGame();assert(g_iFailedAsserts==asserts&&DB.isValid());
+   std::string const cut="SELECT length(szSeason) || ':' || (szSeason = '"+std::string(127,'s')+"') FROM GameSettings;";
+   assert(text("SELECT szSeries FROM GameSettings;")=="S?rie d'??t??1"&&text(cut.c_str())=="127:1");
+   // A define of the other type is as good as none: a number where a text belongs is no label, a text where the mod's ID belongs is 0.
+   defineInt("SQL_ARCHIVE_SERIES",3);defineText("SQL_ARCHIVE_SEASON","S3");defineText("SAVE_VERSION","14223");historyGame();
+   assert(text(LABELS)=="-|S3|1"&&text("SELECT iModID FROM GameSettings;")=="0"&&g_iFailedAsserts==asserts); }
+ // The functions by themselves. The row needs a registered game and is written once.
+ { defaultSettings();assert(DB.uninit());Untouched none;assert(!set.isRecorded()&&!set.add(1,"m",L"s",1,1,1,1,false)&&!set.setLabels("a","b",true)&&!set.setKey(SQLSETTING_HANDICAP,"H"));assert(none.still()); }
+ { newGame();Untouched setup;assert(!set.add(1,"m",L"s",1,1,1,1,false)&&!set.setLabels("a","b",true)&&!set.setKey(SQLSETTING_HANDICAP,"H"));g_game.recordSettings();assert(setup.still());
+   assert(SQLGameData().registerGame("0123456789abcdef","m",0));
+   // The folder's name is a narrow string of the game; no name at all is NULL.
+   assert(set.add(7,"M\xF6""d\t1",NULL,3,4,-5,6,true)&&text(SETTINGS)=="1|7|M?d?1|-|-|-|-|-|-|-|-|-|-|-5|-|3|4|6|1|-|0");                // (the row before its other commands; nobody has joined)
+   { Untouched once;assert(!set.add(8,"m",L"s",1,1,1,1,false));assert(once.still()); }
+   assert(set.setLabels(NULL,"B",false)&&text(LABELS)=="-|B|0"&&set.setLabels("A",NULL,true)&&text(LABELS)=="A|-|1");
+   // Each key number has its column; a number that is none of the eight is turned down before it is a command.
+   const char* const columns[]={"szHandicapKey","szAIHandicapKey","szWorldSizeKey","szClimateKey","szSeaLevelKey","szStartEraKey","szGameSpeedKey","szCalendarKey"};
+   assert(NUM_SQLSETTING_KEYS==8);
+   for(int k=0;k<NUM_SQLSETTING_KEYS;k++)
+   { std::ostringstream key;key<<"KEY_"<<k;assert(set.setKey(static_cast<SQLSettingKeyTypes>(k),key.str().c_str()));
+     std::string const q=std::string("SELECT ")+columns[k]+" FROM GameSettings;";assert(text(q.c_str())==key.str()); }
+   assert(text(SETTINGS)=="1|7|M?d?1|A|-|KEY_0|KEY_1|KEY_2|KEY_3|KEY_4|KEY_5|KEY_6|KEY_7|-5|-|3|4|6|1|1|0");
+   assert(set.setKey(SQLSETTING_CLIMATE,"")&&text("SELECT ifnull(szClimateKey, '-') FROM GameSettings;")=="-");
+   assert(text(SETTINGS)=="1|7|M?d?1|A|-|KEY_0|KEY_1|KEY_2|-|KEY_4|KEY_5|KEY_6|KEY_7|-5|-|3|4|6|1|1|0");                                  // (a key that is set leaves the seven others as they are)
+   { Untouched bad;assert(!set.setKey(static_cast<SQLSettingKeyTypes>(-1),"X")&&!set.setKey(NUM_SQLSETTING_KEYS,"X")&&!set.setKey(static_cast<SQLSettingKeyTypes>(1000),"X"));assert(bad.still()); }
+   // The lists number their rows; an empty key is refused by the table.
+   assert(set.addOption("A")&&set.addOption("B")&&set.addVictory("V")&&text(OPTIONS)=="0:A;1:B"&&text(VICTORIES)=="0:V");
+   int const asserts=g_iFailedAsserts;assert(!set.addOption("")&&!set.addVictory("")&&g_iFailedAsserts==asserts&&text(OPTIONS)=="0:A;1:B"); }
+ // A folder without a name and a map script without one are NULL, not an empty text.
+ { newGame();assert(SQLGameData().registerGame("0123456789abcdef","m",0)&&set.add(1,"",L"",1,1,1,1,false));
+   assert(text("SELECT typeof(szModName) || typeof(szMapScriptName) FROM GameSettings;")=="nullnull"); }
+ // A key of 127 bytes is the longest that a command takes, and is stored whole. The function that
+ // judges a key, by itself: NULL and an empty key are no key, 128 bytes are too many.
+ { defaultSettings();std::string const key127(KEY_128,127);const char* const world=g_worldKeys[1];g_worldKeys[1]=key127.c_str();int const asserts=g_iFailedAsserts;historyGame();
+   assert(text("SELECT szWorldSizeKey FROM GameSettings;")==key127&&g_iFailedAsserts==asserts);g_worldKeys[1]=world;
+   assert(SQLText::key(key127.c_str())==key127.c_str()&&SQLText::key(KEY_128).empty()&&SQLText::key(NULL).empty()&&SQLText::key("").empty()&&SQLText::key("KEY_\xC9").empty()); }
+ // iMajorCivsAtStart: the participants without a parent that joined on the first turn on which anyone
+ // joined. Not a colony of that very turn, and not one who joined later (a savegame from before the
+ // settings existed gets its row at a load, long after the start).
+ { defaultSettings();historyGame();g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[2]);assert(SQLParticipantData().setParent(P(2),P(1),5));
+   assert(DB.exec("DELETE FROM GameSettings;"));g_game.recordSettings();assert(text("SELECT iMajorCivsAtStart FROM GameSettings;")=="4");
+   assert(DB.exec("UPDATE Participant SET iTurnJoined = 7 WHERE iParticipantID = 3; DELETE FROM GameSettings;"));
+   g_game.m_iTurn=90;g_game.recordSettings();assert(text("SELECT iMajorCivsAtStart FROM GameSettings;")=="3");
+   // (The first turn on which anyone joined need not be the game's start turn. Five now: slot 2 has a player.)
+   newGame();g_game.m_iStartTurn=0;g_game.m_iTurn=37;g_game.registerInDatabase();(void)shown(false);
+   assert(text("SELECT (SELECT iStartTurn FROM Game) || ':' || (SELECT min(iTurnJoined) FROM Participant) || ':' || iMajorCivsAtStart FROM GameSettings;")=="0:37:5"); }
+ // A settings row that cannot be written although everything is in place (a
+ // trigger stands in for a full database): the game gives up its database.
+ // The same for each of the commands that follow the row.
+ { const char* const triggers[]={"CREATE TRIGGER NoSettings BEFORE INSERT ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoLabels BEFORE UPDATE OF bUWAI ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoKey BEFORE UPDATE OF szCalendarKey ON GameSettings WHEN NEW.szCalendarKey IS NOT NULL BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoOption BEFORE INSERT ON GameOption BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoVictory BEFORE INSERT ON GameVictory BEGIN SELECT RAISE(ABORT, 'refused'); END;"};
+   defaultSettings();g_game.m_uiOptions=2;g_game.m_uiVictories=1;
+   for(int k=0;k<5;k++)
+   { newGame();assert(DB.exec(triggers[k]));int const asserts=g_iFailedAsserts;g_game.registerInDatabase();assert(g_iFailedAsserts==asserts+1);
+     assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: the game's settings could not be written: thread 1"));
+     assert(has(shown(true),"SQLite: given up: the game's settings could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); } }
+ defaultSettings();assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the settings of the game, its options and victories: passed\n";
+}
+static void names()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLParticipantData who;
+ std::string longName;for(int k=0;k<63;k++) longName+="\xC3\xA9";                          // 100 letters of two bytes, cut to 126 bytes
+ // A registered game holds what its participants are called: the XML's name
+ // of each leader and civilization, as UTF-8, whatever the bytes per character.
+ historyGame();
+ std::string const first="0:Alexander/Greece;1:Bj\xC3\xB6rn/Norv\xC3\xA8ge;2:Dido \xF0\x9F\x8E\xB2/\xE8\xBF\xA6\xE5\xA4\xAA\xE5\x9F\xBA;3:"+longName+"/England";
+ assert(text(NAMES)==first);
+ assert(text("SELECT length(szLeaderName) || ':' || length(CAST(szLeaderName AS BLOB)) FROM ParticipantName ORDER BY iParticipantID;")=="9:9;5:6;6:9;63:126");
+ { Untouched named;g_game.nameParticipants();g_game.registerInDatabase();assert(named.still()); }
+ // One who joins later is named with its row. In a slot that has had a holder,
+ // both keep their own names: the names go by the keys in each one's row.
+ { g_game.m_iTurn=90;g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);int const before=DB.getNumCommandsExecuted();g_game.recordParticipant(g_testPlayers[2]);
+   assert(DB.getNumCommandsExecuted()==before+3);                                                   // (a row, a name, a personality; the AI plays it)
+   g_testPlayers[1].m_bAlive=false;g_testPlayers[1]=CvPlayer(1,0,2,true,false,false);g_game.recordParticipant(g_testPlayers[1]);assert(who.query(P(1))==5);
+   assert(text(NAMES)==first+";4:\xE7\xA7\xA6\xE5\xA7\x8B\xE7\x9A\x87/China;5:Alexander/China");
+   assert(who.queryLeaderKey(1)=="LEADER_B"&&who.queryCivKey(1)=="CIVILIZATION_B"&&who.queryLeaderKey(5)=="LEADER_A"&&who.queryCivKey(5)=="CIVILIZATION_C"&&who.queryLeaderKey(9).empty()&&who.queryCivKey(-1).empty()); }
+ // A key that the XML does not know (any more), the key of another kind of
+ // info, and a civilization without a name: a row without that name.
+ { g_game.m_iTurn=95;assert(who.add(P(7),"LEADER_GONE","CIVILIZATION_F",false,95)&&who.add(P(8),"CIVILIZATION_A","LEADER_A",false,95)&&who.add(P(9),"LEADER_D","HANDICAP_NOBLE",false,95));
+   int const before=DB.getNumCommandsExecuted();int const asserts=g_iFailedAsserts;g_game.nameParticipants();assert(DB.getNumCommandsExecuted()==before+3&&g_iFailedAsserts==asserts);
+   assert(text("SELECT iParticipantID || ':' || ifnull(szLeaderName, '-') || '/' || ifnull(szCivName, '-') FROM ParticipantName WHERE iParticipantID > 5 ORDER BY iParticipantID;")=="6:-/-;7:-/-;8:Dido \xF0\x9F\x8E\xB2/-");
+   assert(who.queryUnnamedAfter(-1)==-1&&who.queryUnnamedAfter(5)==-1);
+   { Untouched named;g_game.nameParticipants();assert(named.still()); } }
+ // The last civilization of the XML, which has more civilizations than leaders here, is found like any other.
+ { historyGame();assert(who.add(P(7),"LEADER_E","CIVILIZATION_H",false,5));g_game.nameParticipants();
+   assert(text("SELECT szLeaderName || '/' || szCivName FROM ParticipantName WHERE iParticipantID = 4;")==longName+"/Persia"); }
+ // The names by themselves: wide text in, UTF-8 out; nobody twice, and nobody who is not there.
+ { historyGame();int const asserts=g_iFailedAsserts;assert(!who.addNames(0,L"again",L"again")&&!who.addNames(99,L"nobody",L"nowhere")&&g_iFailedAsserts==asserts&&text(NAMES)==first);
+   assert(who.add(P(7),"LEADER_A","CIVILIZATION_A",false,5)&&who.queryUnnamedAfter(-1)==4&&who.queryUnnamedAfter(3)==4&&who.queryUnnamedAfter(4)==-1);
+   assert(who.addNames(4,NULL,L"")&&text("SELECT typeof(szLeaderName) || typeof(szCivName) FROM ParticipantName WHERE iParticipantID = 4;")=="nullnull"); }
+ // A savegame can hold any participant ID: the loop goes over the rows that
+ // are there. (An ID below 0 is not named; the game makes none.)
+ { historyGame();assert(DB.exec("INSERT INTO Participant VALUES (2000000000, 9, 'LEADER_A', 'CIVILIZATION_A', 0, NULL, 0, 5), (2147483647, 10, 'LEADER_B', 'CIVILIZATION_B', 0, NULL, 0, 5), (-5, 11, 'LEADER_C', 'CIVILIZATION_C', 0, NULL, 0, 5);"));
+   int const before=DB.getNumCommandsExecuted();g_game.nameParticipants();assert(DB.isValid()&&DB.getNumCommandsExecuted()==before+2);
+   assert(text("SELECT iParticipantID || ':' || szLeaderName FROM ParticipantName WHERE iParticipantID NOT BETWEEN 0 AND 3 ORDER BY iParticipantID;")=="2000000000:Alexander;2147483647:Bj\xC3\xB6rn");
+   { Untouched named;g_game.nameParticipants();assert(named.still()); } }
+ // Without a database, and before the game has its row: nothing.
+ { assert(DB.uninit());Untouched none;g_game.nameParticipants();assert(!who.addNames(0,L"a",L"b"));assert(g_iFailedAsserts==none.asserts&&gDLL->m_log.size()==none.lines); }
+ { newGame();Untouched setup;g_game.nameParticipants();assert(setup.still()); }
+ // Names that cannot be written although everything is in place: the game gives up its database.
+ { newGame();assert(DB.exec("CREATE TRIGGER NoName BEFORE INSERT ON ParticipantName BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;g_game.registerInDatabase();assert(g_iFailedAsserts==asserts+1&&!DB.isValid()&&DB.m_sqlite==NULL);
+   assert(logged("given up: a participant's names could not be written: thread 1"));
+   assert(has(shown(true),"SQLite: given up: a participant's names could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the names of the participants: passed\n";
+}
+static void personalities()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLParticipantData who;
+ // At the registration every participant gets its row: its leader head and
+ // its personality, the start turn, and no war on record before it.
+ historyGame();std::string const first="0:0:5:0:LEADER_A/LEADER_A;1:1:5:0:LEADER_B/LEADER_B;2:2:5:0:LEADER_D/LEADER_D;3:3:5:0:LEADER_E/LEADER_E";
+ assert(text(REVISIONS)==first);
+ assert(who.queryNewestPersonality()==3&&who.queryPersonality(0)==0&&who.queryPersonality(3)==3&&who.queryPersonality(4)==-1&&who.queryPersonality(-1)==-1);
+ assert(who.isPersonality(1,"LEADER_B","LEADER_B")&&!who.isPersonality(1,"LEADER_B","LEADER_E")&&!who.isPersonality(1,"LEADER_E","LEADER_B")&&!who.isPersonality(1,"LEADER_B","")&&!who.isPersonality(1,"","LEADER_B")
+   &&!who.isPersonality(9,"","")&&!who.isPersonality(9,"LEADER_B","LEADER_B"));
+ // Random Personalities: the AI in slot 1 has the face of leader B and the personality of leader E.
+ { newGame();person(1,4);g_game.registerInDatabase();(void)shown(false);
+   assert(text(REVISIONS)=="0:0:5:0:LEADER_A/LEADER_A;1:1:5:0:LEADER_B/LEADER_E;2:2:5:0:LEADER_D/LEADER_D;3:3:5:0:LEADER_E/LEADER_E");
+   assert(text("SELECT szLeaderKey FROM Participant WHERE iParticipantID = 1;")=="LEADER_B"); }
+ // A change (CvPlayer::setPersonalityType tells the game): one command, one
+ // row with the turn, one line for the log and the debugger, nothing for the screen.
+ historyGame();
+ { g_game.m_iTurn=60;person(1,2);int const before=DB.getNumCommandsExecuted();g_game.recordPersonality(g_testPlayers[1]);
+   assert(DB.getNumCommandsExecuted()==before+1&&text(REVISIONS)==first+";4:1:60:0:LEADER_B/LEADER_C");
+   assert(logged("personality 4: slot 1, turn 60: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent()); }
+ // A change that changes nothing writes nothing: told again on this turn or a later one, no command, no row, no line.
+ { Untouched same;g_game.recordPersonality(g_testPlayers[1]);g_game.m_iTurn=61;g_game.recordPersonality(g_testPlayers[1]);g_game.recordPersonality(g_testPlayers[0]);
+   g_game.recordPersonality(g_testPlayers[3]);g_game.recordPersonality(g_testPlayers[4]);assert(same.still()); }
+ // There and back on one turn: two rows. The newest row of a participant is what holds.
+ { person(0,3);g_game.recordPersonality(g_testPlayers[0]);person(0,0);g_game.recordPersonality(g_testPlayers[0]);
+   assert(text("SELECT iPersonalityID || ':' || iTurn || ':' || szPersonalityKey FROM ParticipantPersonality WHERE iParticipantID = 0 ORDER BY iPersonalityID;")=="0:5:LEADER_A;5:61:LEADER_D;6:61:LEADER_A");
+   assert(who.isPersonality(0,"LEADER_A","LEADER_A")&&!who.isPersonality(0,"LEADER_A","LEADER_D")&&who.queryPersonality(0)==6&&who.queryNewestPersonality()==6); }
+ // The leader head changes in place (CvPlayer::changeLeader sets the
+ // personality anew, and the setter tells the game) while the personality
+ // stays, as Random Personalities can pick it: a row. Table Participant keeps
+ // the leader that the participant joined with.
+ { historyGame();g_game.m_iTurn=20;head(1,2);int const before=DB.getNumCommandsExecuted();g_game.recordPersonality(g_testPlayers[1]);
+   assert(DB.getNumCommandsExecuted()==before+1&&text(REVISIONS)==first+";4:1:20:0:LEADER_C/LEADER_B");
+   assert(logged("personality 4: slot 1, turn 20: thread 1")&&text("SELECT szLeaderKey FROM Participant WHERE iParticipantID = 1;")=="LEADER_B");
+   assert(who.isPersonality(1,"LEADER_C","LEADER_B")&&!who.isPersonality(1,"LEADER_B","LEADER_B")&&!who.isPersonality(1,"LEADER_C","LEADER_C")&&!who.isPersonality(1,"","LEADER_B")&&!who.isPersonality(1,"LEADER_C",""));
+   { Untouched same;g_game.recordPersonality(g_testPlayers[1]);assert(same.still()); }
+   // Both at once, and the head alone back again.
+   head(1,3);person(1,3);g_game.recordPersonality(g_testPlayers[1]);head(1,1);g_game.recordPersonality(g_testPlayers[1]);
+   assert(text(REVISIONS)==first+";4:1:20:0:LEADER_C/LEADER_B;5:1:20:0:LEADER_D/LEADER_D;6:1:20:0:LEADER_B/LEADER_D");
+   // A leader head or a personality without a key that a command takes (none
+   // at all, a number beyond the leaders, a key that is not UTF-8 or has 128
+   // bytes) is NULL: no failed assertion, the database kept. NULL again is no change.
+   int const asserts=g_iFailedAsserts;head(1,5);g_game.recordPersonality(g_testPlayers[1]);
+   { Untouched none;head(1,-1);g_game.recordPersonality(g_testPlayers[1]);head(1,7);g_game.recordPersonality(g_testPlayers[1]);head(1,1000000);g_game.recordPersonality(g_testPlayers[1]);
+     head(1,6);g_game.recordPersonality(g_testPlayers[1]);head(1,INT_MIN);g_game.recordPersonality(g_testPlayers[1]);assert(none.still()); }
+   head(1,1);person(1,6);g_game.recordPersonality(g_testPlayers[1]);
+   { Untouched none;person(1,-1);g_game.recordPersonality(g_testPlayers[1]);person(1,5);g_game.recordPersonality(g_testPlayers[1]);person(1,NUM_LEADERS);g_game.recordPersonality(g_testPlayers[1]);assert(none.still()); }
+   assert(DB.isValid()&&g_iFailedAsserts==asserts&&text(REVISIONS)==first+";4:1:20:0:LEADER_C/LEADER_B;5:1:20:0:LEADER_D/LEADER_D;6:1:20:0:LEADER_B/LEADER_D;7:1:20:0:-/LEADER_D;8:1:20:0:LEADER_B/-");
+   assert(who.isPersonality(1,"LEADER_B","")); }
+ // iWarsBefore: how many wars were on record when the row was written. It
+ // orders a change against every war of the game, also on one turn.
+ { historyGame();g_game.m_iTurn=30;declare(0,1);person(4,0);g_game.recordPersonality(g_testPlayers[4]);declare(1,4);declare(4,0);person(4,1);g_game.recordPersonality(g_testPlayers[4]);
+   assert(text("SELECT iPersonalityID || ':' || iTurn || ':' || iWarsBefore || ':' || szPersonalityKey FROM ParticipantPersonality WHERE iParticipantID = 3 ORDER BY iPersonalityID;")=="3:5:0:LEADER_E;4:30:1:LEADER_A;5:30:3:LEADER_B");
+   assert(text("SELECT group_concat(iWarID, ',') FROM (SELECT iWarID FROM War WHERE iWarID < (SELECT iWarsBefore FROM ParticipantPersonality WHERE iPersonalityID = 4) ORDER BY iWarID);")=="0");
+   // A war that has ended still counts: the number is that of the rows of table War, not of the wars that are running.
+   g_game.m_iTurn=31;g_game.recordWarEnd(0,1,false);person(4,2);g_game.recordPersonality(g_testPlayers[4]);
+   assert(text("SELECT iTurn || ':' || iWarsBefore || ':' || (SELECT count(*) FROM War WHERE iEndTurn IS NULL) FROM ParticipantPersonality WHERE iPersonalityID = 6;")=="31:3:2"); }
+ // The function by itself: true and no command for the two keys that hold,
+ // one command if either differs; false if there is no such participant.
+ { historyGame();Untouched same;assert(who.setPersonality(0,"LEADER_A","LEADER_A",99)&&!who.setPersonality(4,"LEADER_A","LEADER_A",99)&&!who.setPersonality(-1,"LEADER_A","LEADER_A",99));assert(same.still());
+   int const before=DB.getNumCommandsExecuted();
+   assert(who.setPersonality(0,NULL,"LEADER_A",21)&&who.setPersonality(0,LEADERS[6],"LEADER_A",22)&&who.setPersonality(0,"","LEADER_A",23)&&who.setPersonality(0,"LEADER_A","LEADER_A",24)&&who.setPersonality(0,"LEADER_A",NULL,25));
+   assert(DB.getNumCommandsExecuted()==before+3&&text("SELECT iTurn || ':' || ifnull(szLeaderKey, '-') || '/' || ifnull(szPersonalityKey, '-') FROM ParticipantPersonality WHERE iParticipantID = 0 ORDER BY iPersonalityID;")=="5:LEADER_A/LEADER_A;21:-/LEADER_A;24:LEADER_A/LEADER_A;25:LEADER_A/-"); }
+ // Whose row a slot's newest row is. A player that the game's iterators do not
+ // list is not spoken for: a dead one, a minor civ, the barbarians, a slot
+ // without a player, and a player that is being set up in a slot. Slot 1's
+ // holder dies; a colony is set up there with another personality
+ // (CvGame::addPlayer and CvPlayer::initInGame set it before the newcomer has
+ // its row). The dead holder's rows stay as they are.
+ { historyGame();g_game.m_iTurn=70;std::string const before=text(REVISIONS);
+   g_testPlayers[1].m_bAlive=false;
+   { Untouched dead;person(1,0);g_game.recordPersonality(g_testPlayers[1]);assert(dead.still()); }                       // (addPlayer, on the slot's old player)
+   CvPlayer colony(1,4,4,true,false,false);colony.m_ePersonality=static_cast<LeaderHeadTypes>(3);
+   { Untouched early;g_game.recordPersonality(colony);assert(early.still()); }                                            // (initInGame: alive, not listed yet)
+   { Untouched others;g_game.recordPersonality(g_testPlayers[5]);g_game.recordPersonality(g_testPlayers[6]);g_game.recordPersonality(CvPlayer(9,0,0,true,false,false));
+     g_game.recordPersonality(g_testPlayers[2]);assert(others.still()); }
+   // The newcomer's row, and with it its name and its personality, on the turn of joining; no line for these.
+   int const commands=DB.getNumCommandsExecuted();size_t const lines=gDLL->m_log.size();
+   g_game.recordParticipant(colony);g_testPlayers[1]=colony;
+   assert(DB.getNumCommandsExecuted()==commands+3&&gDLL->m_log.size()==lines);
+   assert(who.query(P(1))==4&&text(REVISIONS)==before+";4:4:70:0:LEADER_E/LEADER_D"&&who.queryPersonality(1)==1&&who.queryPersonality(4)==4);
+   // From now on the slot speaks for the newcomer.
+   g_game.m_iTurn=71;person(1,1);g_game.recordPersonality(g_testPlayers[1]);assert(text(REVISIONS)==before+";4:4:70:0:LEADER_E/LEADER_D;5:4:71:0:LEADER_E/LEADER_B");
+   assert(logged("personality 5: slot 1, turn 71: thread 1")); }
+ // Python adds a player to slot 1 with the CIVILIZATION of the slot's dead
+ // holder (CvGame::addPlayer takes any): neither the slot's old player object
+ // nor the newcomer before its row is listed by the game. Nothing is written.
+ { historyGame();g_game.m_iTurn=70;g_testPlayers[1].m_bAlive=false;std::string const before=text(REVISIONS);
+   { Untouched old;head(1,3);person(1,4);g_game.recordPersonality(g_testPlayers[1]);assert(old.still()); }
+   CvPlayer newcomer(1,3,1,true,false,false);newcomer.m_ePersonality=static_cast<LeaderHeadTypes>(0);
+   { Untouched early;g_game.recordPersonality(newcomer);assert(early.still()); }
+   g_game.recordParticipant(newcomer);g_testPlayers[1]=newcomer;assert(who.query(P(1))==4&&text(REVISIONS)==before+";4:4:70:0:LEADER_D/LEADER_A"); }
+ // A player that the game lists, in a slot whose newest row has another
+ // civilization (the civilization was changed in place, CvPlayer::changeCiv,
+ // or the row is a former holder's): the row is not that player's, and
+ // nothing is written. Nor for a living major civ without any row
+ // (WorldBuilder brought it to life).
+ { historyGame();g_game.m_iTurn=71;g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(2);Untouched other;person(4,0);g_game.recordPersonality(g_testPlayers[4]);g_game.recordPersonality(g_testPlayers[4],true);
+   g_testPlayers[4].m_eCiv=NO_CIVILIZATION;g_game.recordPersonality(g_testPlayers[4]);g_game.recordPersonality(g_testPlayers[4],true);
+   g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(6);g_game.recordPersonality(g_testPlayers[4]);                                    // (a key that a command would refuse names nobody)
+   g_testPlayers[2].m_bAlive=true;person(2,0);g_game.recordPersonality(g_testPlayers[2]);g_game.recordPersonality(g_testPlayers[2],true);g_testPlayers[2].m_bAlive=false;assert(other.still());
+   g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(4);g_game.recordPersonality(g_testPlayers[4]);assert(text("SELECT iTurn || ':' || szPersonalityKey FROM ParticipantPersonality WHERE iPersonalityID = 4;")=="71:LEADER_A"); }
+ assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // Not while the game is not recording: no database, its setup (no row of the game), before final initialization.
+ { assert(DB.uninit());Untouched none;g_game.recordPersonality(g_testPlayers[0]);g_game.recordPersonality(g_testPlayers[0],true);assert(!who.setPersonality(0,"LEADER_A","LEADER_B",1));assert(none.still()); }
+ { newGame();Untouched setup;person(0,2);g_game.recordPersonality(g_testPlayers[0]);g_game.recordPersonality(g_testPlayers[0],true);assert(!who.setPersonality(0,"LEADER_A","LEADER_A",1));assert(setup.still()); }
+ { historyGame();g_game.m_bFinalInitialized=false;Untouched early;person(0,2);g_game.recordPersonality(g_testPlayers[0]);assert(early.still());g_game.m_bFinalInitialized=true; }
+ // Saved, changed, loaded: the personalities of the save; the change again gives the same bytes.
+ { historyGame();g_game.m_iTurn=30;FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);Bytes const then=imageOf(raw());
+   person(4,0);g_game.recordPersonality(g_testPlayers[4]);Bytes const on=imageOf(raw());unsigned const digest=DB.getCommandDigest();
+   assert(load(save.bytes()));assert(imageOf(raw())==then);g_game.recordPersonality(g_testPlayers[4]);assert(imageOf(raw())==on&&DB.getCommandDigest()==digest); }
+ // A row that cannot be written although everything is in place: the game gives up its database.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoPersonality BEFORE INSERT ON ParticipantPersonality BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;person(1,3);g_game.recordPersonality(g_testPlayers[1]);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a participant's personality could not be written: thread 1"));
+   assert(has(shown(true),"SQLite: given up: a participant's personality could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+   { Untouched gone;g_game.recordPersonality(g_testPlayers[1]);assert(gone.still()); } }
+ // The same for the row of one who joins.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoPersonality BEFORE INSERT ON ParticipantPersonality BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;g_testPlayers[2]=CvPlayer(2,2,2,true,true,false);g_game.recordParticipant(g_testPlayers[2]);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid());assert(logged("given up: a participant's personality could not be written: thread 1"));(void)shown(true); }
+ // A participant whose leader or civilization key a command refuses still
+ // costs the game its database: no cut key, no invented one, and nothing lands
+ // on the slot's former holder. Here a colony in slot 1 whose key has 128 bytes.
+ for(int which=0;which<2;which++)
+ { historyGame();g_game.m_iTurn=70;g_testPlayers[1].m_bAlive=false;CvPlayer colony(1,which==0?6:2,which==0?2:6,true,true,false);
+   int const asserts=g_iFailedAsserts;g_game.recordParticipant(colony);assert(g_iFailedAsserts==asserts+2&&!DB.isValid()&&DB.m_sqlite==NULL);   // (the refused command, and the giving up)
+   assert(logged("given up: a participant's row could not be written: thread 1"));(void)shown(true); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"leader heads and personalities: passed\n";
+}
+static void controls()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLParticipantData who;
+ // At the registration, a row for each participant that the AI does not play:
+ // the human (slot 0), and the human of a game in AI Auto Play (slot 3, participant 2).
+ historyGame();std::string const first="0:0:5:0:HUMAN;1:2:5:0:AUTOPLAY";
+ assert(text(CONTROLS)==first);
+ assert(who.queryControl(0)=="HUMAN"&&who.queryControl(1)=="AI"&&who.queryControl(2)=="AUTOPLAY"&&who.queryControl(3)=="AI"&&who.queryControl(99)=="AI"&&who.queryNewestControl()==1);
+ // AI Auto Play from the game's first turn: the human's row of the
+ // registration, and a second row on the same turn when Auto Play starts
+ // (CvPlayer::setHumanDisabled tells the game). One command, one line for the
+ // log and the debugger, nothing for the screen.
+ { g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(0,0,0,true,true,false));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+   newGame();g_game.m_iStartTurn=0;g_game.m_iTurn=0;g_game.registerInDatabase();(void)shown(false);assert(text(CONTROLS)=="0:0:0:0:HUMAN");
+   // (isHuman is off while Auto Play runs the player. Should it ever not be: Auto Play is what counts.)
+   seat(0,true,true);int const before=DB.getNumCommandsExecuted();g_game.recordControl(g_testPlayers[0]);seat(0,false,true);
+   assert(DB.getNumCommandsExecuted()==before+1&&text(CONTROLS)=="0:0:0:0:HUMAN;1:0:0:0:AUTOPLAY");
+   assert(logged("control 1: slot 0, turn 0, AUTOPLAY: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());
+   // (During Auto Play the screen is given major events only, and the log line is none.)
+   assert(!DB.isStatusPending());
+   // A change that changes nothing writes nothing.
+   { Untouched same;g_game.recordControl(g_testPlayers[0]);g_game.m_iTurn=9;g_game.recordControl(g_testPlayers[0]);g_game.recordControl(g_testPlayers[1]);assert(same.still()); }
+   // Auto Play ends 40 turns later: the human plays again.
+   g_game.m_iTurn=40;seat(0,true,false);g_game.recordControl(g_testPlayers[0]);assert(text(CONTROLS)=="0:0:0:0:HUMAN;1:0:0:0:AUTOPLAY;2:0:40:0:HUMAN");
+   assert(logged("control 2: slot 0, turn 40, HUMAN: thread 1")&&who.queryControl(0)=="HUMAN"&&who.queryNewestControl()==2);
+   // The human's seat passes to another civ (CvGame::changeHumanPlayer; the
+   // host of Auto Play is conquered, Rise & Fall): the one is the AI's from
+   // now on, the other a person's. The AI gets a row only as a change.
+   g_game.m_iTurn=50;seat(0,false,false);g_game.recordControl(g_testPlayers[0]);seat(1,true,false);g_game.recordControl(g_testPlayers[1]);
+   assert(text(CONTROLS)=="0:0:0:0:HUMAN;1:0:0:0:AUTOPLAY;2:0:40:0:HUMAN;3:0:50:0:AI;4:1:50:0:HUMAN"&&who.queryControl(0)=="AI"&&who.queryControl(1)=="HUMAN");
+   { Untouched same;g_game.recordControl(g_testPlayers[0]);g_game.recordControl(g_testPlayers[1]);assert(same.still()); }
+   // The new seat on Auto Play at once: two rows of one turn. And iWarsBefore, as for the personalities.
+   declare(0,1);seat(1,false,true);g_game.recordControl(g_testPlayers[1]);
+   assert(text("SELECT iControlID || ':' || iTurn || ':' || iWarsBefore || ':' || szControlKey FROM ParticipantControl WHERE iParticipantID = 1 ORDER BY iControlID;")=="4:50:0:HUMAN;5:50:1:AUTOPLAY");
+   // (A war that has ended still counts.)
+   g_game.recordWarEnd(0,1,false);seat(1,true,false);g_game.recordControl(g_testPlayers[1]);
+   assert(text("SELECT iWarsBefore || ':' || szControlKey || ':' || (SELECT count(*) FROM War WHERE iEndTurn IS NULL) FROM ParticipantControl WHERE iControlID = 6;")=="1:HUMAN:0");
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
+ // The function by itself: true and no command for what holds (the AI for one
+ // without a row), a command for a change; false if there is no such participant or no key.
+ { historyGame();Untouched same;assert(who.setControl(0,"HUMAN",9)&&who.setControl(1,"AI",9)&&who.setControl(2,"AUTOPLAY",9)&&!who.setControl(4,"HUMAN",9)&&!who.setControl(-1,"AI",9)&&!who.setControl(0,NULL,9));assert(same.still());
+   int const before=DB.getNumCommandsExecuted();assert(who.setControl(1,"HUMAN",9)&&who.setControl(1,"AI",9)&&who.setControl(1,"AI",10));
+   assert(DB.getNumCommandsExecuted()==before+2&&text(CONTROLS)==first+";2:1:9:0:HUMAN;3:1:9:0:AI");
+   int const asserts=g_iFailedAsserts;assert(!who.setControl(0,"",9)&&g_iFailedAsserts==asserts&&text(CONTROLS)==first+";2:1:9:0:HUMAN;3:1:9:0:AI"); }   // (an empty key: refused by the table)
+ // Whose row a slot's newest row is, as for the personalities. Slot 0's holder
+ // (the human) dies, and another player is set up in the slot: what its
+ // setters tell the game before it has its row lands on nobody.
+ { historyGame();g_game.m_iTurn=70;g_testPlayers[0].m_bAlive=false;
+   { Untouched dead;seat(0,false,false);g_game.recordControl(g_testPlayers[0]);seat(0,true,false);g_game.recordControl(g_testPlayers[0]);assert(dead.still()); }
+   CvPlayer newcomer(0,1,2,true,false,true);
+   { Untouched early;g_game.recordControl(newcomer);newcomer.m_bHumanDisabled=false;g_game.recordControl(newcomer);assert(early.still()); }
+   { Untouched others;g_game.recordControl(g_testPlayers[5]);g_game.recordControl(g_testPlayers[6]);g_game.recordControl(CvPlayer(9,0,0,true,true,false));g_game.recordControl(g_testPlayers[2]);assert(others.still()); }
+   // A newcomer that the AI plays (a colony) gets no row; one that a person plays gets its row with its participant, and no line.
+   int const commands=DB.getNumCommandsExecuted();size_t const lines=gDLL->m_log.size();g_game.recordParticipant(newcomer);g_testPlayers[0]=newcomer;
+   assert(DB.getNumCommandsExecuted()==commands+3&&gDLL->m_log.size()==lines&&who.query(P(0))==4&&text(CONTROLS)==first);
+   g_testPlayers[1].m_bAlive=false;CvPlayer joiner(1,2,3,true,true,false);g_game.recordParticipant(joiner);g_testPlayers[1]=joiner;
+   assert(DB.getNumCommandsExecuted()==commands+7&&gDLL->m_log.size()==lines&&who.query(P(1))==5&&text(CONTROLS)==first+";2:5:70:0:HUMAN");
+   // From now on the slots speak for the newcomers: participant 0's rows stay as they are.
+   g_game.m_iTurn=71;seat(0,true,false);g_game.recordControl(g_testPlayers[0]);seat(1,false,true);g_game.recordControl(g_testPlayers[1]);
+   assert(text(CONTROLS)==first+";2:5:70:0:HUMAN;3:4:71:0:HUMAN;4:5:71:0:AUTOPLAY"&&who.queryControl(0)=="HUMAN"&&who.queryControl(4)=="HUMAN"&&who.queryControl(5)=="AUTOPLAY");
+   assert(logged("control 4: slot 1, turn 71, AUTOPLAY: thread 1")); }                                                    // (the line names the slot, not the participant, which is 5)
+ // A listed player in a slot whose newest row has another civilization, and a living major civ without a row: nothing.
+ { historyGame();g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(2);Untouched other;seat(4,true,false);g_game.recordControl(g_testPlayers[4]);g_game.recordControl(g_testPlayers[4],true);
+   g_testPlayers[2].m_bAlive=true;seat(2,true,false);g_game.recordControl(g_testPlayers[2]);g_game.recordControl(g_testPlayers[2],true);g_testPlayers[2].m_bAlive=false;assert(other.still()); }
+ // What the functions above never send, the tables themselves refuse (another program that changes the
+ // image is the only way in): a row for nobody, an empty key, an ID that is taken, a turn or a number
+ // of wars below 0, a text where a number belongs, a flag that is neither 0 nor 1, a second settings row.
+ { historyGame();Untouched rows;
+   const char* const bad[]={"INSERT INTO ParticipantPersonality VALUES (9, 77, 5, 0, 'LEADER_A', 'LEADER_A');","INSERT INTO ParticipantPersonality VALUES (9, 0, 5, 0, '', 'LEADER_A');",
+     "INSERT INTO ParticipantPersonality VALUES (9, 0, 5, 0, 'LEADER_A', '');","INSERT INTO ParticipantPersonality VALUES (0, 0, 5, 0, NULL, NULL);","INSERT INTO ParticipantPersonality VALUES (9, 0, -1, 0, NULL, NULL);",
+     "INSERT INTO ParticipantPersonality VALUES (9, 0, 5, -1, NULL, NULL);","INSERT INTO ParticipantPersonality VALUES (9, 0, 'five', 0, NULL, NULL);",
+     "INSERT INTO ParticipantControl VALUES (9, 77, 5, 0, 'HUMAN');","INSERT INTO ParticipantControl VALUES (9, 0, 5, 0, NULL);","INSERT INTO ParticipantControl VALUES (9, 0, 5, 0, '');",
+     "INSERT INTO ParticipantControl VALUES (0, 0, 5, 0, 'AI');","INSERT INTO ParticipantControl VALUES (9, 0, -1, 0, 'AI');","INSERT INTO ParticipantControl VALUES (9, 0, 5, -1, 'AI');",
+     "INSERT INTO ParticipantName VALUES (77, 'a', 'b');","INSERT INTO ParticipantName VALUES (0, 'a', 'b');","INSERT INTO GameOption VALUES (0, NULL);","INSERT INTO GameOption VALUES (0, '');","INSERT INTO GameVictory VALUES (0, '');",
+     "UPDATE GameSettings SET bScenario = 2;","UPDATE GameSettings SET bUWAI = 2;","UPDATE GameSettings SET iMajorCivsAtStart = -1;","UPDATE GameSettings SET iSingleton = 2;","UPDATE GameSettings SET iModID = NULL;",
+     "UPDATE GameSettings SET iMapWidth = 'wide';","INSERT INTO GameSettings (iSingleton, iModID, iStartYear, iMapWidth, iMapHeight, iMaxTurns, bScenario, iMajorCivsAtStart) VALUES (1, 0, 0, 0, 0, 0, 0, 0);"};
+   for(size_t k=0;k<sizeof(bad)/sizeof(bad[0]);k++) { int const rc=sqlite3_exec(raw(),bad[k],NULL,NULL,NULL);if((rc&0xFF)!=SQLITE_CONSTRAINT) { std::cerr<<bad[k]<<": "<<rc<<"\n";assert(false); } }
+   assert(rows.still()); }
+ // Not while the game is not recording: no database, its setup, before final initialization.
+ { assert(DB.uninit());Untouched none;g_game.recordControl(g_testPlayers[0]);g_game.recordControl(g_testPlayers[0],true);assert(!who.setControl(0,"HUMAN",1));assert(none.still()); }
+ { newGame();Untouched setup;g_game.recordControl(g_testPlayers[0]);g_game.recordControl(g_testPlayers[0],true);assert(!who.setControl(0,"HUMAN",1));assert(setup.still()); }
+ { historyGame();g_game.m_bFinalInitialized=false;Untouched early;seat(0,false,true);g_game.recordControl(g_testPlayers[0]);assert(early.still());g_game.m_bFinalInitialized=true; }
+ // Saved, changed, loaded: the rows of the save; the change again gives the same bytes.
+ { historyGame();g_game.m_iTurn=30;FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);Bytes const then=imageOf(raw());
+   seat(0,false,true);g_game.recordControl(g_testPlayers[0]);Bytes const on=imageOf(raw());unsigned const digest=DB.getCommandDigest();
+   assert(load(save.bytes()));assert(imageOf(raw())==then);g_game.recordControl(g_testPlayers[0]);assert(imageOf(raw())==on&&DB.getCommandDigest()==digest); }
+ // A row that cannot be written although everything is in place: the game
+ // gives up its database, for a change and for one who joins.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoControl BEFORE INSERT ON ParticipantControl BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;seat(0,false,true);g_game.recordControl(g_testPlayers[0]);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a participant's control could not be written: thread 1"));
+   assert(has(shown(true),"SQLite: given up: a participant's control could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+   { Untouched gone;g_game.recordControl(g_testPlayers[0]);assert(gone.still()); } }
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoControl BEFORE INSERT ON ParticipantControl BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;g_testPlayers[2]=CvPlayer(2,2,2,true,true,false);g_game.recordParticipant(g_testPlayers[2]);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid());assert(logged("given up: a participant's control could not be written: thread 1"));(void)shown(true); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"who plays a participant: passed\n";
+}
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 
 // Damaged copies of a good image, each with a matching hash. Either the
 // loader refuses the copy, or the game can use it: the commands below run
@@ -1071,7 +1571,9 @@ int main(int argc,char** argv)
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
- records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();fuzz(count);olderVersions();writeThisVersion();
+ records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
+ settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
+ fuzz(count);olderVersions();writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -1280,12 +1782,104 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # The stand-in declarations of the new CvGame functions are those of the real
  # CvGame.h, and the new functions of CvPlayerAI and UWAI are declared as used.
  norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
- for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding']:
+ for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding',
+   'recordSettings','nameParticipants','recordPersonality','recordControl']:   # XANA: 12-21-2026 (Claude) this line
   decl=re.search(r'(?:bool|void) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER) const;\n' in (DLL/'UWAI.h').read_text()
  player_cpp=(DLL/'CvPlayer.cpp').read_text()
  assert 'GC.getGame().recordParticipant(*this);' in player_cpp and 'SQLParticipantData().setParent(getID(), eParent, GC.getGame().getGameTurn());' in player_cpp
+ # XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+ # No host test compiles CvPlayer.cpp: the text of its three hooks is all that can be checked here.
+ # Personalities. The setter is the one place that changes a personality in a running game (reset and
+ # read assign the member), and it tells the game's record once the AI has taken the change.
+ TAG_P='\t// XANA: 12-21-2026 Leader heads and personalities in the game\'s database (Claude)\n'
+ TAG_C='\t// XANA: 12-21-2026 Who plays a participant, in the game\'s database (Claude)\n'
+ assert ('void CvPlayer::setPersonalityType(LeaderHeadTypes eNewValue)\n{\n\tm_ePersonalityType = eNewValue;\n\tAI().AI_updatePersonality(); // advc.104\n'
+  +TAG_P+'\tGC.getGame().recordPersonality(*this);\n'+TAG_P+'}\n' in player_cpp),'the call of CvGame::recordPersonality in CvPlayer::setPersonalityType'
+ assert player_cpp.count('recordPersonality(')==1 and len(re.findall(r'm_ePersonalityType\s*=[^=]',player_cpp))==3,'a new place that sets a personality: tell the game\'s record'
+ # A change of the leader head reaches the record through that setter: the new leader is in place before it is called.
+ lead=player_cpp[player_cpp.index('void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,'):];lead=lead[:lead.index('\n}\n')]
+ assert lead.index('GC.getInitCore().setLeader(getID(), eNewLeader);')<lead.index('\tchangePersonalityType();\n') and lead.count('changePersonalityType();')==1
+ # Control. Who plays a player is two flags, which change in two functions: setHumanDisabled (AI Auto Play
+ # on or off) tells the game once both flags are up to date, and only if the flag has changed.
+ assert ('void CvPlayer::setHumanDisabled(bool bNewVal)\n{\n\tif (bNewVal == m_bDisableHuman)\n\t\treturn;\n\tm_bDisableHuman = bNewVal;\n\tm_bAutoPlayJustEnded = true;\n\tupdateHuman();\n'
+  +TAG_C+'\tGC.getGame().recordControl(*this);\n'+TAG_C+'\tAI().AI_setHuman(!bNewVal);\n' in player_cpp),'the call of CvGame::recordControl in CvPlayer::setHumanDisabled'
+ # setIsHuman (the human's seat passes to another player) tells the game in two places: where it has ended Auto
+ # Play for a player and then returns because isHuman was off already, and where the slot's status has changed.
+ assert ('void CvPlayer::setIsHuman(bool bNewValue, /* advc.127c: */ bool bUpdateAI)\n{\n'
+  '\tbool const bWasHumanDisabled = m_bDisableHuman; // XANA: 12-21-2026 (Claude) For the game\'s record, below\n'
+  '\t// <advc.706> Make sure that these are consistent\n\tif (!bNewValue)\n\t\tm_bDisableHuman = false; // </advc.706>\n'+TAG_C in player_cpp and
+  '\tif (bWasHumanDisabled && !m_bDisableHuman)\n\t\tGC.getGame().recordControl(*this);\n'+TAG_C+'\tif (bNewValue == isHuman())\n\t\treturn;\n\n'
+  '\tGC.getInitCore().setSlotStatus(getID(), bNewValue ? SS_TAKEN :\n\t\t\tSS_COMPUTER); // or SS_OPEN for multiplayer?\n'+TAG_C in player_cpp and
+  '\tGC.getGame().recordControl(*this);\n'+TAG_C+'\t// advc.opt (needs to be done before checking the alerts)\n' in player_cpp),'the calls of CvGame::recordControl in CvPlayer::setIsHuman'
+ assert player_cpp.count('recordControl(')==3
+ # The flags are written nowhere else in a running game: m_bDisableHuman in reset, in changeCiv (there and
+ # back) and in the two functions above (and once inside a comment), m_bHuman in updateHuman, which
+ # CvInitCore::setSlotStatus calls. A new place that changes who plays a player has to tell the game's record.
+ assert len(re.findall(r'm_bDisableHuman\s*=[^=]',player_cpp))==6 and len(re.findall(r'm_bHuman\s*=[^=]',player_cpp))==3,'a new place that changes who plays a player: tell the game\'s record'
+ # A known gap, held here so that it is not forgotten: one change of control passes neither function. A savegame
+ # does not hold m_bDisableHuman (CvPlayer::read begins with reset, which clears it, and reads no such flag), and
+ # CvGame ends AI Auto Play at a load without a call of setHumanDisabled. A savegame that was written under Auto
+ # Play is therefore loaded with a person playing, while the newest row of the record still says AUTOPLAY.
+ assert 'void CvPlayer::read(FDataStreamBase* pStream)\n{\n\treset();\n' in player_cpp and '\tm_bDisableHuman = false; // bbai\n\tm_bAutoPlayJustEnded = false; // advc.127\n' in player_cpp
+ assert ('\tpStream->Read(&m_iAIAutoPlay);\n\t// <advc.127> allGameDataRead will handle it properly\n\tif (m_iAIAutoPlay != 0)\n\t\tm_iAIAutoPlay = -1; // </advc.127>\n' in game_cpp and
+  '\t\t(m_iAIAutoPlay != 0 && !isNetworkMultiPlayer()))\n\t{\n\t\tm_iAIAutoPlay = 0; // </advc.127>\n' in game_cpp)
+ assert '\t\tm_aeSlotStatus[eID] = eSlotStatus;\n\t\tif(CvPlayer::areStaticsInitialized())\n\t\t\tGET_PLAYER(eID).updateHuman();\n' in (DLL/'CvInitCore.cpp').read_text()
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  if path.name!='CvPlayer.cpp': assert not re.search(r'm_ePersonalityType\s*=[^=]|m_bDisableHuman\s*=[^=]|m_bHuman\s*=[^=]',path.read_text(errors='replace')),path.name
+ # What the game relies on to leave a former holder's rows alone (participantOf in the cut block): a player
+ # that is set up in a slot sets its personality before it has its row, the game's iterators list it only
+ # after it has that row, and a colony never has the civilization of a player that has been alive.
+ joins=player_cpp[player_cpp.index('void CvPlayer::initInGame(PlayerTypes eID)\n'):player_cpp.index('void CvPlayer::initAlerts(')]
+ assert joins.index('\tif (!initOtherData())')<joins.index('GC.getGame().recordParticipant(*this);')<joins.index('GC.getAgents().colonyCreated(getID());')
+ assert '\tsetAlive(true);\n\tchangePersonalityType(); // advc.003q: Use BBAI subroutine\n' in player_cpp
+ assert '\telse if (bEverAlive && getParent() == NO_PLAYER) // Colonies are handled by initInGame\n\t{\n\t\tGC.getAgents().playerRevived(getID());' in player_cpp
+ assert game_cpp.index('\tGET_PLAYER(eNewPlayer).changePersonalityType();\n')<game_cpp.index('\tGET_PLAYER(eNewPlayer).initInGame(eNewPlayer);\n')
+ split=player_cpp[player_cpp.index('bool CvPlayer::getSplitEmpireLeaders(CivLeaderArray& kLeaders) const\n'):];split=split[:split.index('\n}\n')]
+ assert ('\t\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t\t{\n\t\t\t\tif (itPlayer->getCivilizationType() == eLoopCivilization)\n'
+  '\t\t\t\t{\n\t\t\t\t\tbValid = false;\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t}\n\t\t\tif (!bValid)\n\t\t\t\tcontinue;\n' in split)
+ assert ('\t\tfor (PlayerIter<MAJOR_CIV> itPlayer; !bListed && itPlayer.hasNext(); ++itPlayer)\n\t\t\tbListed = (itPlayer->getID() == kPlayer.getID());\n'
+  '\t\tif (!bListed || kPlayer.getCivilizationType() == NO_CIVILIZATION)\n\t\t\treturn -1;\n' in game_cpp[start:end] and
+  'szCivKey.compare(kParticipants.queryCivKey(iParticipant)) != 0)' in game_cpp[start:end] and
+  game_cpp[start:end].count('\tint const iParticipant = participantOf(kPlayer, bFirst);\n\tif (iParticipant < 0)\n\t\treturn;\n')==2)
+ # In the cut block: the registration writes the settings after the participants, and a participant's row brings its name, its personality and its control.
+ assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings();\n'
+  '\tif (DB.isValid())\n\t\tDB.logState("game registered", CvDatabaseManager::STATUS_NEWS);\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==1)
+ assert ('\t\tkPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()))\n\t{\n' in game_cpp[start:end] and
+  '\t\tnameParticipants();\n\t\trecordPersonality(kPlayer, true);\n\t\trecordControl(kPlayer, true);\n' in game_cpp[start:end] and
+  game_cpp.count('recordPersonality(kPlayer, true);')==1 and game_cpp.count('recordControl(kPlayer, true);')==1 and game_cpp.count('nameParticipants();')==1)
+ # A define that a mod's XML may lack is read without an assertion, which needs an include that no host test
+ # would miss; and the three defines of the cross-save file are in the mod's XML, the labels as texts that say NONE.
+ assert '#include "FVariableSystem.h"\n' in game_cpp[:game_cpp.index('void CvGame::')] and game_cpp[start:end].count('GC.getDefinesVarSystem()->GetVariable(szName);')==2
+ assert ('defineText("SQL_ARCHIVE_SERIES"),\n\t\t\tdefineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));' in game_cpp[start:end] and 'kSettings.add(defineInt("SAVE_VERSION", 0),' in game_cpp[start:end]
+  and '\t\t\tisScenario() || GC.getInitCore().getScenario());\n' in game_cpp[start:end])
+ xml=(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_bytes().decode('ascii')
+ assert '\n' not in xml.replace('\r\n',''),'GlobalDefines_advc.xml has Windows line endings'
+ for label in ['SQL_ARCHIVE_SERIES','SQL_ARCHIVE_SEASON']:
+  assert '\t<Define>\r\n\t\t<DefineName>%s</DefineName>\r\n\t\t<DefineTextVal>NONE</DefineTextVal>\r\n\t</Define>\r\n'%label in xml,label
+ assert '\t<Define>\r\n\t\t<DefineName>SQL_ARCHIVE_WRITE</DefineName>\r\n\t\t<iDefineIntVal>1</iDefineIntVal>\r\n\t</Define>\r\n' in xml
+ for name in ['SQL_ARCHIVE_SERIES','SQL_ARCHIVE_SEASON','SQL_ARCHIVE_WRITE','SAVE_VERSION']: assert xml.count('<DefineName>%s</DefineName>'%name)==1,name
+ # The stand-ins are what the DLL has: the variable's members and the names of its types, UWAI's accessor,
+ # the players' accessors, the infos' names, and the accessors of the settings.
+ var_h=(DLL/'FVariableSystem.h').read_text()
+ assert ('FVariable const* GetVariable(char const* szVariable) const;' in var_h and '\tFVARTYPE_INT,' in var_h and '\tFVARTYPE_STRING,' in var_h and
+  'int\t\t\tm_iValue;' in var_h and 'char*\t\tm_szValue;' in var_h and 'eVariableType\tm_eType;' in var_h)
+ assert 'bool isEnabled(bool bInBackground = false) const;' in (DLL/'UWAI.h').read_text() and '#define getUWAI() GC.AI_getGame().uwai()' in (DLL/'UWAI.h').read_text()
+ player_h=(DLL/'CvPlayer.h').read_text();globals_h=(DLL/'CvGlobals.h').read_text();real_game_h=(DLL/'CvGame.h').read_text()
+ assert ('LeaderHeadTypes getPersonalityType() const { return m_ePersonalityType; }' in player_h and '\tDllExport LeaderHeadTypes getLeaderType() const' in player_h and
+  '\t\treturn GC.getInitCore().getLeader(getID());\n' in player_h and 'DllExport bool isHuman() const { return m_bHuman; }' in player_h and
+  '\tbool isHumanDisabled() /* advc.127: */ const // and exposed to Python\n\t{\n\t\treturn m_bDisableHuman;\n' in player_h)
+ assert 'DllExport wchar const* getDescription(uint uiForm = 0) const;' in (DLL/'CvInfo_Base.h').read_text() and 'DllExport const wchar* getShortDescription(uint uiForm = 0);' in (DLL/'CvInfo_Civilization.h').read_text()
+ assert 'typedef wchar_t\t\t\t\twchar;' in (DLL/'IntegerTraits.h').read_text()
+ for decl in ['HandicapTypes getHandicapType() const','HandicapTypes getAIHandicap() const','EraTypes getStartEra() const','CalendarTypes getCalendar() const','GameSpeedTypes getGameSpeedType() const',
+   'int getStartYear() const','int getMaxTurns() const','bool isScenario() const','bool isOption(GameOptionTypes eIndex) const','bool isVictoryValid(VictoryTypes eVictory) const']: assert decl in real_game_h,decl
+ map_h=(DLL/'CvMap.h').read_text();init_h=(DLL/'CvInitCore.h').read_text()
+ for decl in ['WorldSizeTypes getWorldSize() const','ClimateTypes getClimate() const','SeaLevelTypes getSeaLevel() const','int getGridWidth() const','int getGridHeight() const']: assert decl in map_h,decl
+ assert 'DllExport CvWString getMapScriptName() const;' in init_h and 'bool getScenario() const;' in init_h and 'char const* getName() const { return m_sName.c_str(); }' in (DLL/'ModName.h').read_text()
+ assert ('FVariableSystem const* getDefinesVarSystem() const { return m_VarSystem; }' in globals_h and 'CvMap& getMap() const { return *m_map; }' in globals_h and
+  '#define NUM_GAMEOPTION_TYPES (GC.getNumGameOptions())' in globals_h and 'ModName const& getModName() const { return m_modName; }' in globals_h)
+ # XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.

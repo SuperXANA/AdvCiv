@@ -194,6 +194,229 @@ int SQLParticipantData::queryParent(int iParticipantID)
 }
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+bool SQLParticipantData::addNames(int iParticipantID, const wchar_t* szLeaderName,
+	const wchar_t* szCivName)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_NAME_ADD);
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	// Display text: UTF-8, cut between two characters to what a command takes
+	kCommand.addText(CvSQLCommand::utf8FromWide(szLeaderName)); // :szLeaderName
+	kCommand.addText(CvSQLCommand::utf8FromWide(szCivName)); // :szCivName
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+int SQLParticipantData::queryUnnamedAfter(int iAfter)
+{
+	SQLiteStatement kStatement("ParticipantUnnamedAfter",
+			"SELECT ifnull(min(iParticipantID), -1) FROM Participant "
+			"WHERE iParticipantID > :iAfter AND iParticipantID NOT IN "
+			"(SELECT iParticipantID FROM ParticipantName);");
+	if (kStatement.bind(":iAfter", iAfter) && kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+// At most one row: the participant ID is the primary key
+CvString SQLParticipantData::queryLeaderKey(int iParticipantID)
+{
+	SQLiteStatement kStatement("ParticipantLeaderKey",
+			"SELECT szLeaderKey FROM Participant WHERE iParticipantID = :iParticipantID;");
+	if (kStatement.bind(":iParticipantID", iParticipantID) && kStatement.next())
+		return kStatement.getText(0);
+	return CvString();
+}
+
+// At most one row: the participant ID is the primary key
+CvString SQLParticipantData::queryCivKey(int iParticipantID)
+{
+	SQLiteStatement kStatement("ParticipantCivKey",
+			"SELECT szCivKey FROM Participant WHERE iParticipantID = :iParticipantID;");
+	if (kStatement.bind(":iParticipantID", iParticipantID) && kStatement.next())
+		return kStatement.getText(0);
+	return CvString();
+}
+
+bool SQLParticipantData::setPersonality(int iParticipantID, const char* szLeaderKey,
+	const char* szPersonalityKey, int iTurn)
+{
+	if (queryTurnJoined(iParticipantID) < 0)
+		return false; // no such participant
+	CvString const szLeader = SQLText::key(szLeaderKey);
+	CvString const szKey = SQLText::key(szPersonalityKey);
+	/*	A read before the write, as in setParent: it gives the same answer
+		on every machine, so every machine issues the command or none does.
+		Not left to the statement: a command that changes nothing would
+		still be counted and hashed, and a savegame that lacks nothing has
+		to load without a command. */
+	if (isPersonality(iParticipantID, szLeader, szKey))
+		return true;
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_PERSONALITY_ADD);
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addText(szLeader); // :szLeaderKey
+	kCommand.addText(szKey); // :szPersonalityKey
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+bool SQLParticipantData::isPersonality(int iParticipantID, const CvString& szLeaderKey,
+	const CvString& szPersonalityKey)
+{
+	SQLiteStatement kStatement("ParticipantPersonalityIs",
+			"SELECT count(*) FROM ParticipantPersonality WHERE iPersonalityID = "
+			"(SELECT max(iPersonalityID) FROM ParticipantPersonality "
+			"WHERE iParticipantID = :iParticipantID) "
+			"AND ifnull(szLeaderKey, '') = :szLeaderKey "
+			"AND ifnull(szPersonalityKey, '') = :szPersonalityKey;");
+	return (kStatement.bind(":iParticipantID", iParticipantID) &&
+			kStatement.bind(":szLeaderKey", szLeaderKey) &&
+			kStatement.bind(":szPersonalityKey", szPersonalityKey) &&
+			kStatement.next() && kStatement.getInt(0) > 0);
+}
+
+// One row: an aggregate without GROUP BY
+int SQLParticipantData::queryPersonality(int iParticipantID)
+{
+	SQLiteStatement kStatement("ParticipantPersonalityOf",
+			"SELECT ifnull(max(iPersonalityID), -1) FROM ParticipantPersonality "
+			"WHERE iParticipantID = :iParticipantID;");
+	if (kStatement.bind(":iParticipantID", iParticipantID) && kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+// One row: an aggregate without GROUP BY
+int SQLParticipantData::queryNewestPersonality()
+{
+	SQLiteStatement kStatement("ParticipantPersonalityNewest",
+			"SELECT ifnull(max(iPersonalityID), -1) FROM ParticipantPersonality;");
+	if (kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+bool SQLParticipantData::setControl(int iParticipantID, const char* szControlKey, int iTurn)
+{
+	if (szControlKey == NULL || queryTurnJoined(iParticipantID) < 0)
+		return false; // no such participant
+	// A read before the write, as in setPersonality: only a change is a command
+	if (queryControl(iParticipantID).compare(szControlKey) == 0)
+		return true;
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_CONTROL_ADD);
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addText(szControlKey); // :szControlKey
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY (over the one newest row, or none)
+CvString SQLParticipantData::queryControl(int iParticipantID)
+{
+	SQLiteStatement kStatement("ParticipantControlOf",
+			"SELECT ifnull(max(szControlKey), 'AI') FROM ParticipantControl "
+			"WHERE iControlID = (SELECT max(iControlID) FROM ParticipantControl "
+			"WHERE iParticipantID = :iParticipantID);");
+	if (kStatement.bind(":iParticipantID", iParticipantID) && kStatement.next())
+		return kStatement.getText(0);
+	return CvString("AI");
+}
+
+// One row: an aggregate without GROUP BY
+int SQLParticipantData::queryNewestControl()
+{
+	SQLiteStatement kStatement("ParticipantControlNewest",
+			"SELECT ifnull(max(iControlID), -1) FROM ParticipantControl;");
+	if (kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+
+CvString SQLText::key(const char* szType)
+{
+	if (szType == NULL)
+		return CvString();
+	CvString const szKey(szType);
+	int const iLength = static_cast<int>(szKey.length());
+	if (iLength > MAX_SQLCOMMAND_TEXT_LENGTH ||
+		!CvSQLCommand::isWellFormedUTF8(szKey.c_str(), iLength))
+	{
+		return CvString(); // not a text that a command takes
+	}
+	return szKey;
+}
+
+// One row: an aggregate without GROUP BY
+bool SQLSettingsData::isRecorded()
+{
+	SQLiteStatement kStatement("SettingsIsRecorded",
+			"SELECT count(*) FROM GameSettings;");
+	return (kStatement.next() && kStatement.getInt(0) > 0);
+}
+
+bool SQLSettingsData::add(int iModID, const char* szModName,
+	const wchar_t* szMapScriptName, int iMapWidth, int iMapHeight, int iStartYear,
+	int iMaxTurns, bool bScenario)
+{
+	if (!DB.isValid() || !SQLGameData().isRegistered() || isRecorded())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_SETTINGS_ADD);
+	// Same order as the parameters in the command table
+	kCommand.addInt(iModID); // :iModID
+	/*	The folder's name is a narrow string of the game (ANSI code page):
+		what is printable ASCII. The map script's name is wide: UTF-8. */
+	kCommand.addText(CvSQLCommand::asciiFromNarrow(szModName)); // :szModName
+	kCommand.addText(CvSQLCommand::utf8FromWide(szMapScriptName)); // :szMapScriptName
+	kCommand.addInt(iMapWidth); // :iMapWidth
+	kCommand.addInt(iMapHeight); // :iMapHeight
+	kCommand.addInt(iStartYear); // :iStartYear
+	kCommand.addInt(iMaxTurns); // :iMaxTurns
+	kCommand.addInt(bScenario ? 1 : 0); // :bScenario
+	return kCommand.execute();
+}
+
+bool SQLSettingsData::setLabels(const char* szSeries, const char* szSeason, bool bUWAI)
+{
+	if (!DB.isValid() || !isRecorded())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_SETTINGS_SET_LABELS);
+	/*	Free text from the game's narrow strings (the ANSI code page):
+		what is printable ASCII, cut to what a command takes. */
+	kCommand.addText(CvSQLCommand::asciiFromNarrow(szSeries)); // :szSeries
+	kCommand.addText(CvSQLCommand::asciiFromNarrow(szSeason)); // :szSeason
+	kCommand.addInt(bUWAI ? 1 : 0); // :bUWAI
+	return kCommand.execute();
+}
+
+bool SQLSettingsData::setKey(SQLSettingKeyTypes eSetting, const CvString& szKey)
+{
+	/*	(The statement would take any number, change nothing for one that it
+		does not know, and report success.) */
+	int const iSetting = static_cast<int>(eSetting);
+	if (iSetting < 0 || iSetting >= NUM_SQLSETTING_KEYS || !DB.isValid() || !isRecorded())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_SETTINGS_SET_KEY);
+	kCommand.addInt(iSetting); // :iSetting
+	kCommand.addText(szKey); // :szKey
+	return kCommand.execute();
+}
+
+bool SQLSettingsData::addOption(const CvString& szOptionKey)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_GAME_OPTION_ADD);
+	kCommand.addText(szOptionKey); // :szOptionKey
+	return kCommand.execute();
+}
+
+bool SQLSettingsData::addVictory(const CvString& szVictoryKey)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_GAME_VICTORY_ADD);
+	kCommand.addText(szVictoryKey); // :szVictoryKey
+	return kCommand.execute();
+}
+// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+
 // XANA: 12-20-2026 War history in the game's database (Claude)
 bool SQLWarData::add(int iTurn, PlayerTypes eDeclarer, PlayerTypes eTarget,
 	int iDeclarerTeam, int iTargetTeam, const char* szCauseKey,
