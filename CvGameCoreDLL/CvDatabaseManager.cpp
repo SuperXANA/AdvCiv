@@ -106,13 +106,17 @@ namespace
 	const char* const SCHEMA_QUERY =
 			"SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name;";
 
-	/*	Runs the steps of CvGameDatabaseSchema.h that belong to the versions
-		after iFromVersion, up to iToVersion. No transaction of its own. */
-	bool runSchemaSteps(sqlite3* pDatabase, int iFromVersion, int iToVersion)
+	/*	Runs those of the iNumSteps steps at pSteps that belong to the
+		versions after iFromVersion, up to iToVersion. No transaction of its
+		own.
+		XANA: 12-21-2026 (Claude) The steps are a parameter, so that the
+		archive file's steps (stage 2) can be run by the same code. */
+	bool runSchemaSteps(sqlite3* pDatabase, GameDatabaseSchema::Step const* pSteps,
+		int iNumSteps, int iFromVersion, int iToVersion)
 	{
-		for (int i = 0; i < GameDatabaseSchema::iNumSteps; i++)
+		for (int i = 0; i < iNumSteps; i++)
 		{
-			GameDatabaseSchema::Step const& kStep = GameDatabaseSchema::aSteps[i];
+			GameDatabaseSchema::Step const& kStep = pSteps[i];
 			if (kStep.iVersion > iFromVersion && kStep.iVersion <= iToVersion &&
 				sqlite3_exec(pDatabase, kStep.szSQL, NULL, NULL, NULL) != SQLITE_OK)
 			{
@@ -130,7 +134,8 @@ namespace
 		sqlite3* pDatabase = NULL;
 		bool const bBuilt = (sqlite3_open_v2(":memory:", &pDatabase,
 				SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK &&
-				runSchemaSteps(pDatabase, 0, iVersion) &&
+				runSchemaSteps(pDatabase, GameDatabaseSchema::aSteps,
+				GameDatabaseSchema::iNumSteps, 0, iVersion) &&
 				queryText(pDatabase, SCHEMA_QUERY, szSchema));
 		// (sqlite3_open_v2 can return a handle even on failure)
 		if (pDatabase != NULL && sqlite3_close(pDatabase) != SQLITE_OK)
@@ -473,8 +478,8 @@ bool CvDatabaseManager::writeSchemaToDatabase(int iFromVersion)
 	{
 		return false;
 	}
-	bool bInstalled = runSchemaSteps(m_sqlite->m_database, iFromVersion,
-			SQL_SCHEMA_VERSION);
+	bool bInstalled = runSchemaSteps(m_sqlite->m_database, GameDatabaseSchema::aSteps,
+			GameDatabaseSchema::iNumSteps, iFromVersion, SQL_SCHEMA_VERSION);
 	if (bInstalled)
 	{
 		// user_version is transactional: it is set only if all of the above succeeded
