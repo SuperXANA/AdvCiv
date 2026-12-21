@@ -753,16 +753,14 @@ static std::string archived(const char* sql)
   std::string s;bool const ok=textOf(db,sql,s);assert(ok);rc=sqlite3_close(db);assert(rc==SQLITE_OK);return s; }
 // The size and the hash of the game's image as a line of the log has them
 static std::string imageSaid(const std::string& line) { size_t const from=line.find(", image "),to=line.find(", commands ");assert(from!=std::string::npos&&to!=std::string::npos);return line.substr(from,to-from); }
-// The game has just recorded its ending, and the archive file (which had no game) has it as its game 1: the last
-// line of the log says so, with the same image as the line before it, which is the ending's. Table by table the
-// file holds what the game's database holds: the row of the game with its ending and its settings, every
-// participant with its names and with what it had at the end, and every other row. (A game of this DLL has no row
-// from after its ending, so nothing is left out.) The file is sound, and the record hash is the one of these rows.
-static void archiveHasGame()
-{ size_t const n=gDLL->m_log.size();assert(n>=2);
-  if(!has(lastLog(),"; archived (game 1 of the file, record hash ")) { std::cerr<<lastLog()<<"\n";assert(false); }
-  assert(gDLL->m_log[n-2].find("sqlite.log: game ended: ")==0&&imageSaid(lastLog())==imageSaid(gDLL->m_log[n-2]));
-  { std::string const ending=gDLL->m_log[n-2].substr(12,gDLL->m_log[n-2].find(": thread ")-12);assert(lastLog().find("sqlite.log: "+ending+"; archived (game 1 of the file, record hash ")==0); }
+// The archive file (which had no game) has the game of the database as its game 1, and the last line of the log
+// says so. Table by table the file holds what the game's database holds: the row of the game with its ending and
+// its settings, every participant with its names and with what it had at the end, and every other row. (A game
+// of this DLL has no row from after its ending, so nothing is left out.) The file is sound, and the record hash
+// is the one of these rows, as the log's line has it.
+// XANA: 12-21-2026 (Claude) (step A14: apart from archiveHasGame, for a game that is archived when it is loaded)
+static void fileHasGame()
+{ if(!has(lastLog(),"; archived (game 1 of the file, record hash ")) { std::cerr<<lastLog()<<"\n";assert(false); }
   struct Rows { const char* columns;const char* game;const char* file; };
   const Rows rows[]={
     { "g.szGameID || ':' || g.szRulesetKey || ':' || g.iStartTurn || ':' || iEndTurn || ':' || szEndKey || ':' || ifnull(szVictoryKey, '-') || ':' || ifnull(iWinnerParticipantID, '-') || ':' || bExtended || ':' || iSessions",
@@ -795,6 +793,14 @@ static void archiveHasGame()
     bool const intact=CvDatabaseManager::isRecordIntact(db,1,failure);assert(intact);
     std::string hash;bool const read=textOf(db,"SELECT szRecordHash FROM Game;",hash);assert(read&&has(lastLog(),("record hash "+hash+")").c_str()));
     rc=sqlite3_close(db);assert(rc==SQLITE_OK); } }
+// The game has just recorded its ending: the line before the last is the ending's, the last one the archive's, which
+// begins with it and gives the same image; and the file has the game.
+static void archiveHasGame()
+{ size_t const n=gDLL->m_log.size();assert(n>=2);
+  if(!has(lastLog(),"; archived (game 1 of the file, record hash ")) { std::cerr<<lastLog()<<"\n";assert(false); }
+  assert(gDLL->m_log[n-2].find("sqlite.log: game ended: ")==0&&imageSaid(lastLog())==imageSaid(gDLL->m_log[n-2]));
+  { std::string const ending=gDLL->m_log[n-2].substr(12,gDLL->m_log[n-2].find(": thread ")-12);assert(lastLog().find("sqlite.log: "+ending+"; archived (game 1 of the file, record hash ")==0); }
+  fileHasGame(); }
 // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 // A registered game on turn 5: slots 0 (the human), 1, 3 (the human of a game
 // in AI Auto Play) and 4 hold participants 0 to 3; slot 2 is free, 5 is a
@@ -2642,6 +2648,134 @@ static void standings()
 }
 // XANA: 12-21-2026 The ending in the game's database (Claude)
 
+// XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
+// CvGame::archiveIfEnded as CvGame.cpp has it: an ended game whose savegame is loaded gets a second chance to go
+// into the archive file. What CvGame::onAllGameDataRead does for the game's record once a savegame has been read
+// (the function itself is not compiled here; the driver checks its text): the record is completed, then the chance.
+static bool readSavegame(const Bytes& bytes) { bool const ok=load(bytes);g_game.completeDatabase();g_game.archiveIfEnded();return ok; }
+static Bytes savegame() { FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);return save.bytes(); }
+static void fileOf(const Bytes& bytes) { std::ofstream out(ARCHIVE,std::ios::binary);out.write(bytes.data(),static_cast<std::streamsize>(bytes.size()));out.close();assert(out.good()); }
+static void secondChances()
+{
+ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_WRITE");testDatabasePath=ARCHIVE;
+ const Facts victory={ true,"VICTORY_CONQUEST",4,1,false,false,false,"" },retired={ true,"",-1,1,false,true,false,"" };
+ Bytes const notes("somebody's notes, not a database");
+ // The retry. A game ends while the archive's place is taken by another file: a problem, and the game is saved. That
+ // savegame is loaded while the other file is still there: the same problem, one line, one request for the path.
+ // It is loaded again when the file is gone: the game is archived, which is news; the file has the game as it
+ // ended. Nothing of it is written on the game's connection: image, command counter and digest are the savegame's.
+ { historyGame();g_game.m_iTurn=210;fileOf(notes);finishGame(victory);
+   assert(logged("game ended: VICTORY, turn 210; NOT archived: not SQLite (the file's first bytes): thread 1 (database opened by 1)"));(void)shown(true);
+   Bytes const save=savegame(),image=imageOf(raw());int const commands=DB.getNumCommandsExecuted();unsigned const digest=DB.getCommandDigest();g_game.m_iTurn=214;
+   { assert(load(save));g_game.completeDatabase();assert(logged("loaded: thread 1"));
+     size_t const lines=gDLL->m_log.size();int const lookups=g_iPathLookups,folders=g_iPathFolders,asserts=g_iFailedAsserts;g_game.archiveIfEnded();
+     assert(gDLL->m_log.size()==lines+1&&logged("loaded an ended game; NOT archived: not SQLite (the file's first bytes): thread 1 (database opened by 1)"));
+     assert(g_iPathLookups==lookups+1&&g_iPathFolders==folders+1&&g_iFailedAsserts==asserts&&bytesOf(ARCHIVE)==notes&&DB.isValid());
+     assert(shown(true).find("SQLite: loaded an ended game; NOT archived: not SQLite. Database on: schema "+ver()+", game ")==0); }
+   noArchive();
+   { assert(load(save));g_game.completeDatabase();size_t const lines=gDLL->m_log.size();int const lookups=g_iPathLookups;g_game.archiveIfEnded();
+     assert(gDLL->m_log.size()==lines+1&&logged("loaded an ended game; archived (game 1 of the file, record hash ")&&g_iPathLookups==lookups+1);
+     assert(imageSaid(lastLog())==imageSaid(gDLL->m_log[lines-1]));                                   // (the image of the "loaded" line)
+     fileHasGame();assert(archived("SELECT szEndKey || iEndTurn || szVictoryKey || iWinnerParticipantID FROM Game;")=="VICTORY210VICTORY_CONQUEST3");
+     assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==commands&&DB.getCommandDigest()==digest);
+     assert(shown(false).find("SQLite: loaded an ended game; archived. Database on: schema "+ver()+", game ")==0); }
+   // Loaded once more, and again in a later session: the file has the game. That is the ordinary case and a line
+   // for the log only: the screen gets the news of the load, and not a byte of the file changes.
+   Bytes const file=bytesOf(ARCHIVE);
+   for(int again=0;again<2;again++)
+   { assert(load(save));g_game.completeDatabase();size_t const lines=gDLL->m_log.size();int const lookups=g_iPathLookups;g_game.archiveIfEnded();
+     assert(gDLL->m_log.size()==lines+1&&logged("loaded an ended game; archived before (game 1 of the file): thread 1 (database opened by 1)")&&g_iPathLookups==lookups+1);
+     assert(bytesOf(ARCHIVE)==file&&imageOf(raw())==image&&DB.getNumCommandsExecuted()==commands&&DB.getCommandDigest()==digest);
+     assert(shown(false).find("SQLite: loaded. Database on: schema "+ver()+", game ")==0&&silent()); }
+   // Told twice at one load, it asks twice and changes nothing. And the whole of what the game does at a load, in one go.
+   { g_game.archiveIfEnded();g_game.archiveIfEnded();assert(bytesOf(ARCHIVE)==file&&logged("loaded an ended game; archived before (game 1 of the file): thread 1"));
+     assert(readSavegame(save)&&logged("loaded an ended game; archived before (game 1 of the file): thread 1")&&bytesOf(ARCHIVE)==file); } }
+ // An installation that writes no archive (SQL_ARCHIVE_WRITE 0), and the savegame of a game that ended there: one
+ // line for the log, nothing on screen but the load's news. Nobody asks for the path, whether the file is
+ // missing (it is not made) or there (it is not opened; here it is no database, which nobody finds out).
+ // With the switch on again, the same savegame is archived: the game ended where no archive was written.
+ { defineInt("SQL_ARCHIVE_WRITE",0);historyGame();g_game.m_iTurn=210;finishGame(victory);Bytes const save=savegame();(void)silent();
+   for(int there=0;there<2;there++)
+   { if(there) fileOf(notes);else noArchive();
+     assert(load(save));g_game.completeDatabase();size_t const lines=gDLL->m_log.size();int const lookups=g_iPathLookups,folders=g_iPathFolders;g_game.archiveIfEnded();
+     assert(gDLL->m_log.size()==lines+1&&logged("loaded an ended game; not archived: SQL_ARCHIVE_WRITE is 0: thread 1 (database opened by 1)"));
+     assert(g_iPathLookups==lookups&&g_iPathFolders==folders&&(there?bytesOf(ARCHIVE)==notes:!isFile(ARCHIVE))&&!isFile((std::string(ARCHIVE)+"-journal").c_str()));
+     assert(shown(false).find("SQLite: loaded. Database on: schema ")==0&&silent()); }
+   undefine("SQL_ARCHIVE_WRITE");noArchive();assert(readSavegame(save));
+   assert(logged("loaded an ended game; archived (game 1 of the file, record hash "));fileHasGame();(void)shown(false); }
+ // A victory that the file did not get (no path that day), saved; then a savegame from before the victory is
+ // loaded and the game is retired, which is archived: the first record of this game ID to arrive. When the
+ // savegame of the victory is loaded afterwards, the file has the game: "archived before", for the log only,
+ // and the file keeps the retirement byte for byte. The savegame keeps its victory.
+ { historyGame();g_game.m_iTurn=200;Bytes const before=savegame();int lookups=g_iPathLookups;
+   // (The savegame of a game that is running: loaded, nobody asks for the archive.)
+   { assert(load(before));g_game.completeDatabase();size_t const lines=gDLL->m_log.size();g_game.archiveIfEnded();assert(gDLL->m_log.size()==lines&&g_iPathLookups==lookups&&!isFile(ARCHIVE)); }
+   g_game.m_iTurn=210;testDatabasePath="";finishGame(victory);assert(logged("game ended: VICTORY, turn 210; NOT archived: no path (test: no path): thread 1"));
+   Bytes const won=savegame();testDatabasePath=ARCHIVE;assert(!isFile(ARCHIVE));(void)shown(true);
+   assert(readSavegame(before)&&!SQLGameData().isEnded());g_game.m_iTurn=205;g_game.m_eGameState=GAMESTATE_ON;finishGame(retired);archiveHasGame();
+   assert(archived("SELECT szEndKey || iEndTurn FROM Game;")=="RETIRED205");Bytes const file=bytesOf(ARCHIVE);(void)shown(false);
+   assert(load(won));g_game.completeDatabase();size_t const lines=gDLL->m_log.size();lookups=g_iPathLookups;g_game.archiveIfEnded();
+   assert(gDLL->m_log.size()==lines+1&&logged("loaded an ended game; archived before (game 1 of the file): thread 1 (database opened by 1)")&&g_iPathLookups==lookups+1);
+   assert(bytesOf(ARCHIVE)==file&&archived("SELECT count(*) || szEndKey || iEndTurn FROM Game;")=="1RETIRED205"&&text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:1");
+   assert(shown(false).find("SQLite: loaded. Database on: schema ")==0&&silent()); }
+ // The file has another game: the loaded one becomes its game 2, and the first is as it was.
+ { historyGame();g_game.m_iTurn=210;finishGame(retired);archiveHasGame();Bytes const first=bytesOf(ARCHIVE);
+   g_clock.dwLowDateTime=2001;historyGame();g_clock.dwLowDateTime=2000;g_game.m_iTurn=180;testDatabasePath="";finishGame(victory);testDatabasePath=ARCHIVE;
+   Bytes const save=savegame();fileOf(first);assert(readSavegame(save));
+   assert(logged("loaded an ended game; archived (game 2 of the file, record hash ")&&shown(false).find("SQLite: loaded an ended game; archived. Database on: schema ")==0);
+   assert(archived("SELECT group_concat(iArchiveID || szEndKey || iEndTurn, ',') FROM (SELECT * FROM Game ORDER BY iArchiveID);")=="1RETIRED210,2VICTORY180");
+   assert(archived("SELECT count(DISTINCT szGameID) || ':' || (SELECT count(*) FROM Participant WHERE iArchiveID = 1) || ':' || (SELECT count(*) FROM Participant WHERE iArchiveID = 2) FROM Game;")=="2:4:4");
+   assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty());
+   { sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);const char* failure="";
+     bool const intact=CvDatabaseManager::isRecordIntact(db,1,failure)&&CvDatabaseManager::isRecordIntact(db,2,failure);assert(intact);rc=sqlite3_close(db);assert(rc==SQLITE_OK); } }
+ // Only a game that has its ending on record, whatever the game's state says. Nothing, and no request for the
+ // path, for: a game without a database; the setup of a game (no row of the game); a running game whose state
+ // says "over"; a savegame of schema version 1 of a game that had ended (it has no row of an ending).
+ { int const lookups=g_iPathLookups;noArchive();
+   { assert(DB.uninit());Untouched none;g_game.archiveIfEnded();assert(none.still()); }
+   { newGame();Untouched setup;g_game.archiveIfEnded();assert(setup.still()); }
+   { historyGame();g_game.m_iTurn=210;g_game.m_eGameState=GAMESTATE_OVER;Untouched running;g_game.archiveIfEnded();assert(running.still());g_game.m_eGameState=GAMESTATE_ON; }
+   { oldPlayers();g_game.m_eGameState=GAMESTATE_EXTENDED;assert(load(section(imageOfVersion(1),5,7u)));g_game.completeDatabase();
+     Untouched old;g_game.archiveIfEnded();assert(old.still()&&!SQLGameData().isEnded());g_game.m_eGameState=GAMESTATE_ON; }
+   // (The row of an ending without the game's row does not get this far: such an image is refused when it is
+   // loaded, and the game has no database.)
+   { historyGame();g_game.m_iTurn=210;defineInt("SQL_ARCHIVE_WRITE",0);finishGame(victory);undefine("SQL_ARCHIVE_WRITE");
+     Bytes const image=withSql(imageOf(raw()),"PRAGMA foreign_keys = OFF; DELETE FROM GameSettings; DELETE FROM Game;");
+     assert(!load(section(image,30,7u))&&!DB.isValid());g_game.completeDatabase();Untouched refusedImage;g_game.archiveIfEnded();assert(refusedImage.still()); }
+   assert(g_iPathLookups==lookups&&!isFile(ARCHIVE)); }
+ // And for a game whose ending is on record while its state says "running" (the row tells): archived.
+ { historyGame();g_game.m_iTurn=210;defineInt("SQL_ARCHIVE_WRITE",0);finishGame(victory);undefine("SQL_ARCHIVE_WRITE");g_game.m_eGameState=GAMESTATE_ON;
+   g_game.archiveIfEnded();assert(logged("loaded an ended game; archived (game 1 of the file, record hash "));fileHasGame();(void)shown(false); }
+ // A savegame of an earlier schema version of a game that had ended and was played on (version 2 and later:
+ // the first with an ending). The game completes its record first: the note of the upgrade, names, settings.
+ // Then the file takes it, without the rows from after its ending (the colony of turn 220 and its war of turn
+ // 225), and with the note of the upgrade. Without the completion the file refuses it, as it refuses every
+ // record without settings that does not say it was upgraded: hence the order in CvGame::onAllGameDataRead.
+ for(int v=2;v<SQL_SCHEMA_VERSION;v++)
+ { oldPlayers();g_game.m_iTurn=300;g_game.m_eGameState=GAMESTATE_EXTENDED;noArchive();
+   assert(load(section(endedImageOfVersion(v),11,7u)));g_game.archiveIfEnded();
+   assert(logged("loaded an ended game; NOT archived: incomplete (check 9): thread 1 (database opened by 1)")&&bytesOf(ARCHIVE).empty());(void)shown(true,true);
+   noArchive();assert(readSavegame(section(endedImageOfVersion(v),11,7u)));
+   assert(logged("loaded an ended game; archived (game 1 of the file, record hash ")&&shown(false,true).find("SQLite: loaded an ended game; archived. Database on: schema "+ver()+", game 0123456789abcdef, 5 participants, ")==0);
+   std::ostringstream expect;expect<<"0123456789abcdef:"<<SQL_SCHEMA_VERSION<<":210:VICTORY:VICTORY_CONQUEST:0:1:2|"<<SQL_SCHEMA_VERSION<<">"<<v<<">300|4|2|Alexander";
+   assert(archived("SELECT g.szGameID || ':' || g.iGameSchemaVersion || ':' || g.iEndTurn || ':' || g.szEndKey || ':' || g.szVictoryKey || ':' || g.iWinnerParticipantID || ':' || g.bExtended || ':' || g.iSessions"
+     " || '|' || (SELECT group_concat(iToVersion || '>' || iFromVersion || '>' || iTurn, ',') FROM SchemaUpgrade) || '|' || (SELECT count(*) FROM Participant) || '|' || (SELECT count(*) FROM War)"
+     " || '|' || (SELECT szLeaderName FROM Participant WHERE iParticipantID = 0) FROM Game AS g;")==expect.str());
+   assert(archived("SELECT max(iTurnJoined) || ':' || (SELECT max(iStartTurn) FROM War) || ':' || (SELECT count(*) FROM Participant WHERE szLeaderName IS NULL OR iScore IS NOT NULL) FROM Participant;")=="120:200:0");
+   assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty());
+   // (The game's own database keeps all of it.)
+   assert(text(PARTICIPANTS)==ENDED_ROWS&&text(WARS)==ENDED_WARS&&text(ENDING)==ENDED_ENDING);
+   std::cout<<"an ended game of schema version "<<v<<", archived when it is loaded: the file has "<<bytesOf(ARCHIVE).size()<<" bytes\n";
+   // A completion that fails gives up the database, and then nothing is archived.
+   oldPlayers();g_game.m_iTurn=300;g_game.m_eGameState=GAMESTATE_EXTENDED;noArchive();int const lookups=g_iPathLookups;
+   assert(load(section(endedImageOfVersion(v),11,7u)));assert(DB.exec("CREATE TRIGGER NoUpgrade BEFORE INSERT ON SchemaUpgrade BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   g_game.completeDatabase();assert(!DB.isValid());size_t const lines=gDLL->m_log.size();g_game.archiveIfEnded();assert(gDLL->m_log.size()==lines&&g_iPathLookups==lookups&&!isFile(ARCHIVE));(void)shown(true,true); }
+ g_game.m_eGameState=GAMESTATE_ON;noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";   // (the tests that follow write no archive)
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"a second chance when an ended game is loaded: passed\n";
+}
+// XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -2695,6 +2829,7 @@ int main(int argc,char** argv)
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
  contacts();evaluations();eliminations();standings();   // XANA: 12-21-2026 (Claude)
+ secondChances();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -2957,15 +3092,30 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\t\tsprintf(szOff, "%.60s; not archived: SQL_ARCHIVE_WRITE is 0", szEvent);\n'
   '\t\tDB.logState(szOff, CvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n'
   '\tDB.archiveGame(szEvent, bSecondChance);\n}\n'),'CvGame::archiveRecord'
- calls=[0,0,0]
+ calls=[0,0,0,0]
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   code=code_of(path.read_text(errors='replace'))
-  for i,what in enumerate([r'\barchiveGame\(',r'SQL_ARCHIVE_WRITE',r'\barchiveRecord\(']):
+  for i,what in enumerate([r'\barchiveGame\(',r'SQL_ARCHIVE_WRITE',r'\barchiveRecord\(',r'\barchiveIfEnded\(']):
    found=len(re.findall(what,code));calls[i]+=found
    assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.cpp'] if i==0 else ['CvGame.cpp'] if i==1 else ['CvGame.h','CvGame.cpp']),(path.name,what)
- # (declared, defined, called once; the switch: asked once, named once in the log's line; declared, defined, called once)
- assert calls==[3,2,3],calls
+ # (declared, defined, called once; the switch: asked once, named once in the log's line; declared, defined, called
+ # at the ending and, XANA: 12-21-2026 (Claude) since step A14, at the second chance; that one: declared, defined, called once)
+ assert calls==[3,2,4,3],calls
  # XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+ # XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
+ # CvGame::archiveIfEnded has its own condition (a database, the game's row, the ending's row; not the game's state
+ # and not "recording") and goes through archiveRecord, which asks the switch. CvGame::onAllGameDataRead calls it
+ # directly after the completion of the record, which comes after the line "savegame read". (That function is not
+ # compiled here: its text is all that can be checked.)
+ chance=game_cpp[game_cpp.index('void CvGame::archiveIfEnded()\n',start):end];chance=chance[:chance.index('\n}\n')+3]
+ assert chance==('void CvGame::archiveIfEnded()\n{\n\tif (!DB.isValid())\n\t\treturn;\n\tSQLGameData kGameData;\n'
+  '\tif (!kGameData.isRegistered() || !kGameData.isEnded())\n\t\treturn;\n\tarchiveRecord("loaded an ended game", true);\n}\n'),'CvGame::archiveIfEnded'
+ read=game_cpp[game_cpp.index('void CvGame::onAllGameDataRead()\n'):];read=read[:read.index('\n}\n')]
+ assert ('\tcompleteDatabase(); // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)\n'
+  '\tarchiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)\n' in read),'the second chance in CvGame::onAllGameDataRead'
+ assert read.index('DB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);')<read.index('\tcompleteDatabase();')<read.index('\tarchiveIfEnded();')
+ assert code_of(read).count('archiveIfEnded(')==1 and code_of(read).count('completeDatabase(')==1 and 'archiveIfEnded' not in code_of(game_cpp[:start]+game_cpp[end:]).replace(code_of(read),'')
+ # XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
  # The stand-in declarations of the new CvGame functions are those of the real
  # CvGame.h, and the new functions of CvPlayerAI and UWAI are declared as used.
  norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
@@ -2975,7 +3125,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'personalityOnRecord',   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the line after the next
    'recordLastCityLoss','recordElimination',   # XANA: 12-21-2026 (Claude) eliminations
    'isAwaitingEnding','autoPlayHost','recordFinalStandings',   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the line after the next
-   'archiveRecord']:   # XANA: 12-21-2026 (Claude) the archive file
+   'archiveRecord','archiveIfEnded']:   # XANA: 12-21-2026 (Claude) the archive file
   decl=re.search(r'(?:bool|void|int|PlayerTypes) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility

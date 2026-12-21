@@ -51,8 +51,11 @@ to E12 and the rules for a save hook) and
   December 21, 2026 (Build A, step A13) a single-player game writes its
   record into `My Games\CvGameArchive\CvGameArchive.sqlite` when its ending
   is recorded, unless `SQL_ARCHIVE_WRITE` is 0
-  ([the call](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13));
-  nothing reads the file yet. It is stage 2 of Round 2:
+  ([the call](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)),
+  and an ended game that is not in the file gets a second chance whenever
+  one of its savegames is loaded
+  ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14));
+  nothing reads the file for the game yet. It is stage 2 of Round 2:
   [decided, not built](#round-2-stage-2-decided-not-built) lists what XANA has settled for it.
 - **The savegame format is now `uiFlag` 29**, on top of the flag-28 base of
   AdvCiv 1.14. A branch that is still at flag 27 needs the flag-28 change
@@ -681,7 +684,10 @@ step A12 the function that writes a game into it
 ([the archive file](#the-archive-file-build-a-step-a12)), and since step
 A13 the call: a single-player game is written into the file when its
 ending is recorded
-([the game is archived](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)).
+([the game is archived](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)),
+and since step A14 again when a savegame of an ended game is loaded and the
+file does not have the game
+([a second chance](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
 XANA
 settled its design questions on December 21, 2026, after the
 [third run](#third-run-in-the-game-reported-december-21-2026); the table
@@ -1181,8 +1187,9 @@ case.
 #### Every "NOT archived" reason, and what to do about it
 
 The game goes on in every case, and its records stay in its savegames.
-"Later" means: at a second chance, once step A14 has it (a savegame of the
-ended game is loaded).
+"Later" means: at a second chance, when a savegame of the ended game is
+loaded
+([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
 
 | Reason | In parentheses in the log | When | SQLite's code | What to do |
 |---|---|---|---|---|
@@ -1328,6 +1335,28 @@ can show: every table named with its schema, the order of the write's
 steps, that nothing in the block releases memory, no reason longer than 12
 characters, and the frozen texts.
 
+A second round, by a verifier: 104 other single changes to the header, the
+block, `CvGame::archiveRecord`, `CvGame::archiveIfEnded` and the console
+check. Nine passed every test as it was then. Seven have a test now (they
+are in the list above): a recovery that meets a lock reported as
+`not SQLite`; a failed read reported as `no number` or as `incomplete`; a
+stored hash compared by half its digits; and three ways in which a file was
+taken for the archive when memory ran out while it was being identified.
+One, views left on, is held by a rule for the text: no run can show it,
+because a view cannot stand in for a table of the archive (the
+identification compares `NOT NULL` and the key, which the columns of a view
+lack). One is left: SQLite's "busy" told by its plain code 5 alone, which
+changes nothing for a file with a rollback journal (the longer codes come
+with write-ahead logging). The rules for the text also hold what the
+compiled test does not show: `temp_store` and the read-back of the foreign
+keys, the image attached to a database in memory, the default wait of 2
+seconds, the read for a journal only where one lies, and that every
+function of SQLite which the block calls is one that the console check
+makes in the MSVC build, or that older code of the DLL makes. (For that
+rule `sqlite3_close_v2` went. It was called where `sqlite3_close` fails,
+which only a statement that was not finalized can cause, and it lets go of
+nothing then either.)
+
 `BuildSQLite/check-file.h` runs, as ten more checked lines, what this code
 asks of SQLite for the first time on the Windows compiler
 ([above](#the-console-check-opens-a-file)).
@@ -1340,7 +1369,9 @@ Known and accepted:
    violation is expected to show as `open failed` or `write failed`.
 2. **The game's thread waits** for as long as another program holds the
    file, up to the 2 seconds of the busy timeout, at one step; the call
-   stops at the first step that fails.
+   stops at the first step that fails. (The look of a second chance is no
+   such step: if it meets a lock, the write lock is waited for after it.
+   See [step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14).)
 3. **A game whose turn number went back** (Python can set it) can hold a
    row with a turn above the ending's that an earlier row needs. The copy
    then fails with 787 at every attempt.
@@ -1507,16 +1538,165 @@ Known and accepted:
    in the file. That is the rule of the file (one record per game ID, the
    first one stays); the news says `archived before`.
 5. **A game whose write failed is not tried again by this step.** Its
-   record is in every savegame written after the ending; the second chance
-   on loading such a savegame is step A14. The autosave of the turn of the
-   ending is normally older than the ending
-   ([above](#what-the-review-of-the-first-plan-found), point 1).
+   record is in every savegame written after the ending; loading such a
+   savegame gives it its second chance
+   ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+   The autosave of the turn of the ending is normally older than the
+   ending ([above](#what-the-review-of-the-first-plan-found), point 1).
 6. **A game that had ended before this DLL** (a savegame of an ended game
    from the DLL of #46) is not archived by this step either: its ending is
-   on record, so nothing records one again.
+   on record, so nothing records one again. Step A14 archives it when it
+   is loaded.
 7. **A savegame does not say whether its game was archived.** Nothing is
    written on the game's connection; the file is asked.
 <!-- XANA: 12-21-2026 The game is archived when its ending is recorded (Claude) -->
+
+### A second chance when an ended game is loaded (Build A, step A14)
+
+<!-- XANA: 12-21-2026 A second chance when an ended game is loaded (Claude) -->
+Since December 21, 2026 an ended game whose record is not in the archive
+file gets a second chance whenever one of its savegames is loaded.
+`CvGame::onAllGameDataRead` calls the new `CvGame::archiveIfEnded()`
+directly after `completeDatabase()` (step A7), which comes after the log's
+line `savegame read`.
+
+`archiveIfEnded` has a condition of its own, because an ended game is no
+longer "recording" (`isRecordingHistory`, `isAwaitingEnding`):
+
+| Asked | If not |
+|---|---|
+| The game has a database | Nothing happens (not single player, a refused image, or given up by the completion) |
+| The game has its row in table `Game` | Nothing |
+| The game has its row in table `GameEnd` | Nothing: a game that is running, or one that had ended under schema version 1, which recorded no ending |
+
+The game's state is not asked: the row of the ending tells. Then
+`archiveRecord("loaded an ended game", true)` asks `SQL_ARCHIVE_WRITE` as
+at an ending, before anything looks for a path, and with 0 writes
+`loaded an ended game; not archived: SQL_ARCHIVE_WRITE is 0` into the log
+and nothing else. Otherwise `CvDatabaseManager::archiveGame` runs as a
+second chance: it looks for the game in the file first, without waiting
+for a lock (step 7 of [the write](#what-a-write-does-in-this-order)).
+
+| Event | On screen | When |
+|---|---|---|
+| `loaded an ended game; archived before` | Nothing: the line is for the log only (it adds the game's number in the file), and the screen keeps the news of the load | The ordinary case: the file has the game, from its ending or from an earlier load. Not a byte of the file changes. |
+| `loaded an ended game; archived` | news | The write at the ending had failed, or the game ended where no archive was written (`SQL_ARCHIVE_WRITE` 0, or a DLL from before step A13), and the file takes it now. |
+| `loaded an ended game; NOT archived: <reason>` | a problem | As at an ending: [the reasons and what to do](#every-not-archived-reason-and-what-to-do-about-it). The savegame can be loaded again later. |
+
+Nothing is written on the game's connection: the image, the command
+counter and the digest stay those of the savegame.
+
+Which savegame gives the chance: any that was written after the ending (an
+autosave of extended play or of AI Auto Play running on, a save by hand,
+BUG's "Create End Save"). The autosave of the turn of the ending is
+normally older than the ending
+([above](#what-the-review-of-the-first-plan-found), point 1): loaded, it is
+the savegame of a running game, and nothing is asked.
+
+**The first record of a game ID to arrive stays.** A victory that the file
+did not get, saved; then a savegame from before the victory is loaded and
+the game retired, which is archived. When the savegame of the victory is
+loaded afterwards, the answer is `archived before`, and the file keeps the
+retirement. The savegame keeps its victory.
+
+**A savegame of an earlier schema version** (the DLL of #46: an ended game,
+perhaps played on) is completed first: the note of its upgrade, names,
+settings. Then the file takes it, with the rows up to the turn of its
+ending; what that DLL recorded in extended play (a colony, its wars) stays
+out. Without the completion the file refuses such a record as `incomplete`
+(check 9: no settings, and nothing says that it was upgraded). That is why
+the call comes after `completeDatabase()`.
+
+#### Sizes and times (host, SQLite 3.55.0)
+
+| | |
+|---|---|
+| The look for a game that a file of 100 games (839,680 bytes) has | 1.5 to 2.3 ms, and the file is byte for byte as it was |
+| A second chance that writes | as a write at an ending: 6 to 10 ms |
+| The archive file after the test's savegame of schema version 2 has been archived (4 participants, 2 wars, one upgrade row) | 57,344 bytes |
+
+#### Tests
+
+[`tests/test_sqlite_savegame.py`](../tests/test_sqlite_savegame.py) compiles
+`CvGame::archiveIfEnded` as `CvGame.cpp` has it and does what
+`onAllGameDataRead` does for the record (the savegame is read, the record
+completed, then the chance), on a real file:
+
+- **The retry:** a game ends while another file is in the archive's place
+  (`not SQLite`), and is saved. Loaded with that file still there: the same
+  problem, one line, one request for the path. Loaded when the file is
+  gone: `archived` as news, the file's rows against the game's tables, the
+  record hash, and image, counter and digest as in the savegame. Loaded
+  twice more: `archived before` for the log only, the screen shows
+  `loaded`, the file byte for byte.
+- **The switch off:** one log line, no request for the path, for a file
+  that is missing (none is made) and for one that is there (not opened).
+  The same savegame with the switch on again is archived.
+- **A victory that failed to archive, and a retirement of the same game ID
+  that arrives first:** `archived before`, the file keeps the retirement.
+- **Another game in the file:** the loaded one becomes game 2; both records
+  are intact by their hashes.
+- **Nothing, and no request for the path:** no database, the setup of a
+  game, a running game (also one whose state says "over"), a savegame of a
+  running game, a savegame of schema version 1 of a game that had ended.
+  Conversely a game with its ending on record and the state "running" is
+  archived.
+- **A savegame of schema version 2 of an ended game that was played on:**
+  refused as `incomplete` before the completion, archived after it without
+  the rows from after the ending and with the upgrade's row. A completion
+  that gives up the database: nothing is archived.
+- The driver checks the text: the function's body, and that
+  `onAllGameDataRead` calls it once, directly after `completeDatabase()`
+  and after the line `savegame read`, and that nothing else calls it.
+
+`tests/test_sqlite_archive.py` times the look (above); the second chance of
+`archiveGame` itself, with other processes holding the file and with memory
+running out, is tested there since step A12.
+
+12 deliberate breakages of the function, each in a copy of the sources
+with the driver's rules for the text switched off: 10 are caught by the
+compiled test (the call as an ending's, another event text, the ending not
+asked, only a game without an ending, the game's state asked as well, only
+a game that is recording or that awaits its ending, the switch not asked,
+no call, no condition). Two change nothing that a test could see, and the
+driver's rule for the function's text holds them: without the question for
+a database the next question answers "no" where there is none, and
+without the question for the game's row the ending's row cannot be there
+(an image with an ending and no game is refused when it is loaded). Six
+breakages of the hook are caught by the driver's rules for the text: the
+call missing, before the completion, before the line `savegame read`,
+twice, a second caller, a second place that asks the switch.
+
+Known and accepted:
+
+1. **Every load of an ended game opens the archive file once.** Normally
+   that is the look of about 2 ms. A program that holds the write lock
+   (a database browser with an unsaved change) does not delay a game that
+   the file has; a game that the file lacks waits for that lock for up to
+   2 seconds and reports `file busy`, and so does every load while another
+   program holds the file exclusively. If another program takes the file
+   exclusively in the moment between SQLite's first read and the look, the
+   look waits without an answer and the write lock is waited for after it:
+   two waits of up to 2 seconds (read from the code; no test times it).
+2. **A record that the file refuses for what its rows are** (`incomplete`,
+   `no hash`, a foreign-key conflict) is refused at every load of its
+   savegames, with the same problem on screen each time.
+3. **A game that ended under schema version 1** has no ending on record
+   and is never archived.
+4. **With `SQL_ARCHIVE_WRITE` 0 every load of an ended game writes one
+   line into the log.**
+5. **The chance comes only at a load:** not when the game is left and not
+   at later saves ([decisions](#decisions-of-december-21-2026), "A write
+   that fails").
+6. **Not compiled by MSVC 7.1 and not run in a game.**
+   `CvGame::onAllGameDataRead` is compiled by no host test; whether the EXE
+   has set the game's type by then (the database of a loaded game is valid
+   only in single player) is known from the runs of stage 1, where
+   `savegame read` shows it.
+7. **A savegame of the DLL of #46 goes into the file with the rows of the
+   ending's own turn,** including any that were written after the ending
+   on that turn: they cannot be told apart.
+<!-- XANA: 12-21-2026 A second chance when an ended game is loaded (Claude) -->
 
 ## Rules for code that uses the database
 

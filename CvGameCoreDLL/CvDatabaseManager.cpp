@@ -1839,7 +1839,8 @@ namespace
 /*	Copies the game's records into the archive file. For a game that has its
 	ending: CvGame::recordEnding calls this, through CvGame::archiveRecord,
 	when it has recorded the ending. bSecondChance: the ending was recorded
-	earlier, and a savegame of the ended game has been loaded.
+	earlier, and a savegame of the ended game has been loaded
+	(CvGame::archiveIfEnded).
 	A second connection, which lives for the length of this call, opens the
 	file and gets a copy of the game's image as schema "game". Nothing is
 	written on the game's connection, and a failure leaves the game as it

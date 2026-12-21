@@ -38,10 +38,11 @@ temporary folder:
   in CvDatabaseManager.cpp.
 
 This is not a Civ4 DLL build and not an in-game test: MSVC 7.1 has not
-compiled this code, and Windows' file layer has not run it. The call of
-archiveGame at a game's ending (CvGame::archiveRecord) is tested in
-tests/test_sqlite_savegame.py; here its switch is off, and every call is
-the test's own.
+compiled this code, and Windows' file layer has not run it. The calls of
+archiveGame at a game's ending and when an ended game is loaded
+(CvGame::archiveRecord, CvGame::archiveIfEnded) are tested in
+tests/test_sqlite_savegame.py; here their switch is off, and every call
+is the test's own.
 
 Run from the repository root: python3 tests/test_sqlite_archive.py
 SQLITE_TEST_LIBRARY may name a prebuilt SQLite 3.55.0 static library.
@@ -505,8 +506,8 @@ static void retire() { g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStan
 // switch for the archive, which CvGame::archiveRecord asks when a game has
 // recorded its ending. With 0 an ending of this test adds one line to the
 // log and writes no file: every call of archiveGame here is the test's own.
-// What the game does at its ending with the switch on is tested in
-// tests/test_sqlite_savegame.py.)
+// What the game does with the switch on, at its ending and when an ended
+// game is loaded, is tested in tests/test_sqlite_savegame.py.)
 static void settings()
 { defineInt("SAVE_VERSION",14223);defineText("SQL_ARCHIVE_SERIES","League");defineText("SQL_ARCHIVE_SEASON","NONE");defineInt("SQL_ARCHIVE_WRITE",0);
   g_game.m_uiOptions=(1u<<1)|(1u<<4);g_game.m_uiVictories=(1u<<2)|(1u<<3);GC.getInitCore().m_szMapScriptName=L"Fractal.py";GC.getInitCore().m_eType=GAME_SP_NEW; }
@@ -1251,6 +1252,11 @@ static void testSizes()
 	std::printf("sizes: a file with one game of 18 civs (rows %s; its image has %d bytes) %d bytes, with 2 games %d, with 10 games %d, with 100 games %d: %d bytes a game; one write takes %.1f ms\n",
 	  rows.c_str(),static_cast<int>(imageOf(raw()).size()),sizes[1],sizes[2],sizes[10],sizes[100],(sizes[100]-sizes[10])/90,seconds*10.0);
 	{ double const start=now();int const games=allIntact(file);std::printf("sizes: %d record hashes checked in %.0f ms\n",games,(now()-start)*1000.0); }
+	// XANA: 12-21-2026 (Claude) (step A14) What the load of an ended game costs when the file has the game, which
+	// is the ordinary case: the look of a second chance, here for the last of the 100 games; not a byte changes.
+	{ Bytes const before=fileBytes(file);double look=0;
+	  for(int k=0;k<20;k++) { Result const r=archive("loaded an ended game",true);assert(r.in&&is(r.said,"loaded an ended game; archived before (game 100 of the file)")&&r.kind=="log");look+=r.seconds; }
+	  assert(fileBytes(file)==before);std::printf("sizes: the look of a second chance for a game that the file of 100 games has takes %.1f ms\n",look*50.0); }
 }
 
 // ---- memory that runs out -------------------------------------------------

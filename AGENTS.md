@@ -44,9 +44,11 @@ without an error or an assertion. The hooks in
 compiled by no host test.
 
 The cross-save file is Round 2, stage 2. Its design questions were settled
-on December 21, 2026. No code reads that file yet; since Build A, step A13
-a single-player game writes its record into it when its ending is
-recorded, unless `SQL_ARCHIVE_WRITE` is 0 (host-tested only).
+on December 21, 2026. No code reads that file for the game yet; since
+Build A, step A13 a single-player game writes its record into it when its
+ending is recorded, and since step A14 again when a savegame of an ended
+game is loaded and the file lacks the game, unless `SQL_ARCHIVE_WRITE` is 0
+(host-tested only).
 [Decided, not built](docs/SQLiteGameDatabase.md#round-2-stage-2-decided-not-built)
 has the decisions (a fixed folder `Documents\My Games\CvGameArchive`, game
 settings, display names in UTF-8, personalities, contacts between civs, a
@@ -58,8 +60,9 @@ Build A (everything that writes) is being built.
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
 [`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns; that
-function names the cross-save file, and since Build A, step A13 a game
-that records its ending calls it (through `archiveGame`; see
+function names the cross-save file, and since Build A, steps A13 and A14
+a game that records its ending, and an ended game that is loaded, call it
+(through `archiveGame`; see
 [the call](docs/SQLiteGameDatabase.md#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)).
 Since
 December 21, 2026 (Build A, step A2) it builds the fixed folder and the new

@@ -6043,6 +6043,38 @@ void CvGame::archiveRecord(const char* szEvent, bool bSecondChance)
 	DB.archiveGame(szEvent, bSecondChance);
 }
 // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+
+// XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
+/*	The second chance of a game's record. Called when a savegame has been
+	read and its record completed (CvGame::onAllGameDataRead, after
+	completeDatabase: a savegame from before schema version 3 goes into the
+	file with its names, its settings and the note of its upgrade, and the
+	file refuses it without them).
+	For a game that has its ending on record: the write at its ending may
+	have failed, or the game ended where no archive was written (the switch,
+	or a DLL from before the archive). The condition is this function's own.
+	Such a game is no longer "recording" (isRecordingHistory,
+	isAwaitingEnding), and it is the row of the ending that tells, not the
+	game's state: a game that is running, and one that had ended before
+	endings were recorded, are left alone.
+	The file is asked for the game first, without waiting for a lock
+	(bSecondChance in CvDatabaseManager::archiveGame). "archived before" is
+	the ordinary answer and a line for the log only; newly archived is
+	news, and a refusal is a problem. Nothing is written on the game's
+	connection: the image, the command counter and the digest stay those of
+	the savegame.
+	SQL_ARCHIVE_WRITE is asked as at the ending (archiveRecord), before
+	anything looks for a path. */
+void CvGame::archiveIfEnded()
+{
+	if (!DB.isValid())
+		return;
+	SQLGameData kGameData;
+	if (!kGameData.isRegistered() || !kGameData.isEnded())
+		return;
+	archiveRecord("loaded an ended game", true);
+}
+// XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
@@ -10558,6 +10590,7 @@ void CvGame::onAllGameDataRead()
 		the "loaded" line, unless something has changed the database since. */
 	DB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);
 	completeDatabase(); // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+	archiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
 	// <advc.250a> Cf. CvInitCore::read
 	if (m_uiSaveFlag <= 1)
 	{

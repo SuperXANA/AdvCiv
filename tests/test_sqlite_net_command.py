@@ -268,7 +268,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // XANA: 12-21-2026 (Claude) The ending: declared as in CvGame.h
  bool isAwaitingEnding() const; PlayerTypes autoPlayHost() const; void recordFinalStandings(PlayerTypes eAutoPlayHost);
  // XANA: 12-21-2026 (Claude) The archive file: declared as in CvGame.h
- void archiveRecord(const char* szEvent, bool bSecondChance);
+ void archiveRecord(const char* szEvent, bool bSecondChance); void archiveIfEnded();
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;
