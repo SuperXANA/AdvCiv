@@ -514,6 +514,32 @@ namespace
 			}
 		}
 		// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+		// XANA: 12-21-2026 The ending in the game's database (Claude)
+		,
+		// SQLCOMMAND_PARTICIPANT_END_ADD
+		/*	A participant's row of table ParticipantEnd; a second one fails.
+			The participant is given by its ID, as in
+			SQLCOMMAND_PARTICIPANT_NAME_ADD. The leader of its team is
+			given as a player slot; one without a participant (-1: nobody)
+			gives NULL. A command cannot carry NULL: -1 for the Auto Play
+			flag stands for "no value" and is stored as NULL. */
+		{
+			"ParticipantEndAdd",
+			"INSERT INTO ParticipantEnd (iParticipantID, iScore, bAlive, "
+			"iTeamLeaderParticipantID, bAutoPlay) VALUES (:iParticipantID, :iScore, "
+			":bAlive, (SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iTeamLeaderPlayerID), nullif(:bAutoPlay, -1));",
+			false,
+			5,
+			{
+				{ ":iParticipantID", SQLPARAM_INT },
+				{ ":iScore", SQLPARAM_INT },
+				{ ":bAlive", SQLPARAM_INT },
+				{ ":iTeamLeaderPlayerID", SQLPARAM_INT },
+				{ ":bAutoPlay", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-21-2026 The ending in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET

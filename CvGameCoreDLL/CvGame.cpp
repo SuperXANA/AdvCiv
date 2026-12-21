@@ -567,6 +567,7 @@ void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 	m_bDebugModeCache = false;
 	m_bFinalInitialized = false;
 	m_bRetiring = false; // XANA: 12-20-2026 War history in the game's database (Claude)
+	m_eAutoPlayHost = NO_PLAYER; // XANA: 12-21-2026 The ending in the game's database (Claude)
 	m_bPbemTurnSent = false;
 	m_bHotPbemBetweenTurns = false;
 	m_bPlayerOptionsSent = false;
@@ -5309,6 +5310,14 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 {
 	if (!DB.isValid())
 		return;
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	/*	A player joins the record only while the game is recording: not
+		after the ending and not in a game that is not running (a colony
+		of extended play gets no row; the record holds the game as it
+		ended). Nor before the game is registered, as before. */
+	if (!isRecordingHistory())
+		return;
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
 	if (SQLParticipantData().add(kPlayer.getID(),
 		GC.getInfo(kPlayer.getLeaderType()).getType(),
 		GC.getInfo(kPlayer.getCivilizationType()).getType(),
@@ -5346,8 +5355,29 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 	wars then, and a scenario's wars are not declarations of this game. */
 bool CvGame::isRecordingHistory() const
 {
-	return (DB.isValid() && isFinalInitialized() && SQLGameData().isRegistered());
+	/*	XANA: 12-21-2026 (Claude) And the game is running and has no ending
+		on record: nothing is recorded after the ending, so that the
+		database holds the game as it ended. The state is asked as well as
+		the record: a savegame of a game that had ended before it had table
+		GameEnd has no such row. (Until then: the first line alone.) The
+		ending itself is written when the state has changed, by functions
+		that ask isAwaitingEnding instead. */
+	return (DB.isValid() && isFinalInitialized() && SQLGameData().isRegistered() &&
+			getGameState() == GAMESTATE_ON && !SQLGameData().isEnded());
 }
+
+// XANA: 12-21-2026 The ending in the game's database (Claude)
+/*	Whether the game's database is waiting for the game's ending: as
+	isRecordingHistory, but for the game's state. The functions that write
+	the ending ask this (recordFinalStandings, recordEnding, and
+	recordElimination for a death that is not confirmed):
+	CvGame::setGameState calls them when it has changed the state. */
+bool CvGame::isAwaitingEnding() const
+{
+	return (DB.isValid() && isFinalInitialized() && SQLGameData().isRegistered() &&
+			!SQLGameData().isEnded());
+}
+// XANA: 12-21-2026 The ending in the game's database (Claude)
 
 /*	A command that writes the game's history has failed although everything
 	that it needs was there (the database is full, or there is no memory).
@@ -5963,7 +5993,7 @@ void CvGame::recordCapitulation(int iVassalTeam, int iMasterTeam)
 void CvGame::recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner,
 	int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions)
 {
-	if (!isRecordingHistory())
+	if (!isAwaitingEnding()) // XANA: 12-21-2026 (Claude) was isRecordingHistory, which needs a running game now
 		return;
 	SQLGameData kGameData;
 	if (kGameData.isEnded())
@@ -6128,7 +6158,8 @@ void CvGame::recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bo
 	no participant (the barbarians, a minor civ). */
 void CvGame::recordElimination(CvPlayer const& kPlayer, bool bConfirmed)
 {
-	if (!isRecordingHistory())
+	// XANA: 12-21-2026 (Claude) A row that is not confirmed belongs to the ending (was: isRecordingHistory for both)
+	if (bConfirmed ? !isRecordingHistory() : !isAwaitingEnding())
 		return;
 	int const iParticipant = SQLParticipantData().query(kPlayer.getID());
 	if (iParticipant < 0)
@@ -6160,6 +6191,89 @@ void CvGame::recordElimination(CvPlayer const& kPlayer, bool bConfirmed)
 	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
 }
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
+// XANA: 12-21-2026 The ending in the game's database (Claude)
+/*	The player that AI Auto Play runs in the human's place at present
+	(CvPlayer::isHumanDisabled); NO_PLAYER if it runs nobody's.
+	CvGame::setWinner asks just before it reports a victory: see there. */
+PlayerTypes CvGame::autoPlayHost() const
+{
+	for (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
+	{
+		if (itPlayer->isHumanDisabled())
+			return itPlayer->getID();
+	}
+	return NO_PLAYER;
+}
+
+/*	What each participant has when the game ends: one row in table
+	ParticipantEnd for every row of table Participant. Called by
+	CvGame::setGameState the first time the game leaves its running state,
+	before recordEnding writes the ending itself.
+	First the deaths that the game has not got round to. The game tests for
+	a victory before it looks who has died (CvGame::update: doTurn, then
+	testAlive), and the conquest victory counts cities: a player that has
+	lost its last city can be alive when the game ends, if it is the
+	human's player with AI Auto Play running it (CvPlayer::acquireCity does
+	not kill that one). A living major civ without a city gets its row in
+	table Elimination here, marked as not confirmed, if the note of its
+	last city explains it (recordElimination).
+	Then the participant that holds each slot: the score that the game has
+	stored for its player (CvGame::getPlayerScore; up to one update old),
+	0 for a dead player, whose stored score need not be 0 yet; whether the
+	player is alive, as the game has it (also for one of the unconfirmed
+	deaths above); the leader of its team, by which every member of a
+	winning team is found; and whether AI Auto Play ran it.
+	eAutoPlayHost: the player that AI Auto Play ran when CvGame::setWinner
+	was about to report a victory, NO_PLAYER if none or if the game ends
+	another way. What CvPlayer::isHumanDisabled says at this moment counts
+	as well: a game that is retired from or lost has no such note.
+	Last, the participants that are left: their slot has passed to a later
+	participant (or the game has no player for it). They have nothing at
+	this moment: score 0, not alive, nothing in the last two columns. */
+void CvGame::recordFinalStandings(PlayerTypes eAutoPlayHost)
+{
+	if (!isAwaitingEnding())
+		return;
+	// (recordElimination looks whether the player has a city, and a note)
+	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
+		recordElimination(*itPlayer, false);
+	if (!DB.isValid())
+		return; // (given up over one of these)
+	SQLParticipantData kParticipants;
+	for (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
+	{
+		CvPlayer const& kPlayer = *itPlayer;
+		int const iParticipant = kParticipants.query(kPlayer.getID());
+		if (iParticipant < 0)
+			continue;
+		bool const bAlive = kPlayer.isAlive();
+		if (!kParticipants.addEnd(iParticipant,
+			bAlive ? getPlayerScore(kPlayer.getID()) : 0, bAlive,
+			GET_TEAM(kPlayer.getTeam()).getLeaderID(),
+			kPlayer.getID() == eAutoPlayHost || kPlayer.isHumanDisabled()))
+		{
+			giveUpHistory("given up: a participant's end could not be recorded");
+			return;
+		}
+	}
+	/*	(Over the rows that are there, not from 0 to the highest ID: a
+		savegame can hold any ID.) */
+	int iLast = -1;
+	for (;;)
+	{
+		int const iParticipant = kParticipants.queryWithoutEndAfter(iLast);
+		if (iParticipant <= iLast)
+			break; // none left
+		iLast = iParticipant;
+		if (!kParticipants.addEndOfFormer(iParticipant))
+		{
+			giveUpHistory("given up: a participant's end could not be recorded");
+			return;
+		}
+	}
+}
+// XANA: 12-21-2026 The ending in the game's database (Claude)
 
 // XANA: 12-18-2026 Database status on screen (Claude)
 /*	Tells the human player what has become of the game's database, in two
@@ -6420,6 +6534,14 @@ void CvGame::setWinner(TeamTypes eNewWinner, VictoryTypes eNewVictory)
 		return;
 	m_eWinner = eNewWinner;
 	m_eVictory = eNewVictory;
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	/*	Whose player AI Auto Play runs, for the game's record of its ending
+		(setGameState, called below). Noted here because the victory event
+		that follows ends AI Auto Play (Python: AIAutoPlay.py, onVictory):
+		by the time the ending is recorded, CvPlayer::isHumanDisabled says
+		that nobody's player is run by it. For this call only. */
+	m_eAutoPlayHost = autoPlayHost();
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
 	// advc.707: Handled by RiseFall::prepareForExtendedGame
 	if (!isOption(GAMEOPTION_RISE_FALL))
 	{	// AI_AUTO_PLAY_MOD, 07/09/08, jdog5000:
@@ -6447,6 +6569,7 @@ void CvGame::setWinner(TeamTypes eNewWinner, VictoryTypes eNewVictory)
 	// AI_AUTO_PLAY_MOD, 07/09/08, jdog5000 (commented out)
 	//CvEventReporter::getInstance().victory(eNewWinner, eNewVictory);
 	gDLL->UI().setDirty(Soundtrack_DIRTY_BIT, true);
+	m_eAutoPlayHost = NO_PLAYER; // XANA: 12-21-2026 The ending in the game's database (Claude)
 }
 
 
@@ -6463,6 +6586,13 @@ void CvGame::setGameState(GameStateTypes eNewValue)
 		end-game screens, with the winner that setWinner has just set. */
 	if (bFirstEnding)
 	{
+		// XANA: 12-21-2026 The ending in the game's database (Claude)
+		/*	First what each participant has at this moment, and the deaths
+			that the game has not got round to; then the ending itself.
+			The Auto Play host is the one that setWinner has noted, if it
+			is the caller. */
+		recordFinalStandings(m_eAutoPlayHost);
+		// XANA: 12-21-2026 The ending in the game's database (Claude)
 		TeamTypes const eWinner = getWinner();
 		VictoryTypes const eVictory = getVictory();
 		recordEnding(eNewValue == GAMESTATE_OVER,

@@ -158,6 +158,9 @@ bool SQLParticipantData::add(PlayerTypes ePlayer, const char* szLeaderKey,
 
 bool SQLParticipantData::setParent(PlayerTypes ePlayer, PlayerTypes eParent, int iTurn)
 {
+	// XANA: 12-21-2026 (Claude) Nothing is added to the record of a game that has its ending
+	if (SQLGameData().isEnded())
+		return false;
 	/*	Reads before the write. They give the same answers on every machine,
 		so every machine issues the command or none does. (Before the game
 		is registered, nobody has a row.) */
@@ -358,6 +361,48 @@ int SQLParticipantData::queryNewestControl()
 		return kStatement.getInt(0);
 	return -1;
 }
+
+// XANA: 12-21-2026 The ending in the game's database (Claude)
+bool SQLParticipantData::addEnd(int iParticipantID, int iScore, bool bAlive,
+	PlayerTypes eTeamLeader, bool bAutoPlay)
+{
+	if (queryTurnJoined(iParticipantID) < 0)
+		return false; // no such participant
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_END_ADD);
+	// Same order as the parameters in the command table
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	kCommand.addInt(iScore); // :iScore
+	kCommand.addInt(bAlive ? 1 : 0); // :bAlive
+	kCommand.addInt(eTeamLeader); // :iTeamLeaderPlayerID
+	kCommand.addInt(bAutoPlay ? 1 : 0); // :bAutoPlay
+	return kCommand.execute();
+}
+
+bool SQLParticipantData::addEndOfFormer(int iParticipantID)
+{
+	if (queryTurnJoined(iParticipantID) < 0)
+		return false; // no such participant
+	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_END_ADD);
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	kCommand.addInt(0); // :iScore
+	kCommand.addInt(0); // :bAlive
+	kCommand.addInt(NO_PLAYER); // :iTeamLeaderPlayerID (nobody)
+	kCommand.addInt(-1); // :bAutoPlay (no value)
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+int SQLParticipantData::queryWithoutEndAfter(int iAfter)
+{
+	SQLiteStatement kStatement("ParticipantWithoutEndAfter",
+			"SELECT ifnull(min(iParticipantID), -1) FROM Participant "
+			"WHERE iParticipantID > :iAfter AND iParticipantID NOT IN "
+			"(SELECT iParticipantID FROM ParticipantEnd);");
+	if (kStatement.bind(":iAfter", iAfter) && kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+// XANA: 12-21-2026 The ending in the game's database (Claude)
 
 CvString SQLText::key(const char* szType)
 {

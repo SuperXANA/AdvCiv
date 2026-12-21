@@ -99,6 +99,10 @@ enum SQLCommandTypes
 	SQLCOMMAND_LAST_CITY_LOSS_SET,
 	SQLCOMMAND_ELIMINATION_ADD,
 	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	// What a participant has when the game ends (table ParticipantEnd): CvGame::recordFinalStandings
+	SQLCOMMAND_PARTICIPANT_END_ADD,
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

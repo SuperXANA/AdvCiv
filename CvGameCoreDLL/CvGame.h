@@ -557,6 +557,11 @@ public:
 	void recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest);
 	void recordElimination(CvPlayer const& kPlayer, bool bConfirmed = true);
 	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	bool isAwaitingEnding() const;
+	PlayerTypes autoPlayHost() const;
+	void recordFinalStandings(PlayerTypes eAutoPlayHost);
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>
@@ -1092,6 +1097,7 @@ protected:
 	bool m_bDebugModeCache;
 	bool m_bFinalInitialized;
 	bool m_bRetiring; // XANA: 12-20-2026 (Claude) Only inside CvGame::retire. Not saved.
+	PlayerTypes m_eAutoPlayHost; // XANA: 12-21-2026 (Claude) Only inside CvGame::setWinner. Not saved.
 	bool m_bPbemTurnSent;
 	bool m_bHotPbemBetweenTurns;
 	bool m_bPlayerOptionsSent;

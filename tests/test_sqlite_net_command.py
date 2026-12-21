@@ -197,14 +197,17 @@ GAME_H=r'''
 #define TEST_GAME_H
 // XANA: 12-16-2026 (Claude) Players, and the iterator over those alive, for the
 // two CvGame functions that tests/test_sqlite_savegame.py takes from CvGame.cpp.
+// XANA: 12-21-2026 (Claude) The numbers of the teams, with the limits as in CvEnums.h: a player has a team (below).
+enum TeamTypes { NO_TEAM=-1, BARBARIAN_TEAM=18, MAX_CIV_TEAMS=BARBARIAN_TEAM, MAX_TEAMS, TEST_TEAM_MIN=INT_MIN, TEST_TEAM_MAX=INT_MAX };
 class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; CivilizationTypes m_eCiv; bool m_bAlive,m_bHuman,m_bHumanDisabled,m_bMajor;
  LeaderHeadTypes m_ePersonality; // XANA: 12-21-2026 (Claude) whose personality its AI has: its own leader's, unless a test says otherwise
  bool m_bEverAlive; // XANA: 12-21-2026 (Claude) alive now or earlier: a dead player's object stays until its slot is used again
  int m_iCities; // XANA: 12-21-2026 (Claude) how many cities it has: one while it is alive, unless a test says otherwise
+ int m_iTeam; // XANA: 12-21-2026 (Claude) its team: the one with the number of its slot, unless a test says otherwise
  CvPlayer(int id,int leader,int civ,bool alive,bool human,bool disabled,bool major=true):m_eID(static_cast<PlayerTypes>(id)),m_eLeader(static_cast<LeaderHeadTypes>(leader)),
   m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)),m_bEverAlive(alive),
-  m_iCities(alive?1:0) {}
- int getNumCities()const{return m_iCities;}
+  m_iCities(alive?1:0),m_iTeam(id) {}
+ int getNumCities()const{return m_iCities;} TeamTypes getTeam()const{return static_cast<TeamTypes>(m_iTeam);}
  PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
  bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} LeaderHeadTypes getPersonalityType()const{return m_ePersonality;}
  bool isAlive()const{return m_bAlive;} };
@@ -220,8 +223,7 @@ template<TestAgentStatus eStatus> class PlayerIter { size_t m_i;
  PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];}
  CvPlayer* operator->()const{return &g_testPlayers[m_i];} }; // XANA: 12-21-2026 (Claude) (this line)
 // XANA: 12-21-2026 (Claude) Teams, as far as CvGame::recordContact asks them (CvTeam.h): alive, a major civ, the slot of the
-// leader, the turn of each contact (-1: not met), and at war or not. The limits as in CvEnums.h.
-enum TeamTypes { NO_TEAM=-1, BARBARIAN_TEAM=18, MAX_CIV_TEAMS=BARBARIAN_TEAM, MAX_TEAMS, TEST_TEAM_MIN=INT_MIN, TEST_TEAM_MAX=INT_MAX };
+// leader, the turn of each contact (-1: not met), and at war or not. (The limits: see TeamTypes above.)
 class CvTeam { public: bool m_bAlive,m_bMajor; PlayerTypes m_eLeader; int m_aiHasMetTurn[MAX_TEAMS]; bool m_abAtWar[MAX_TEAMS];
  CvTeam():m_bAlive(false),m_bMajor(true),m_eLeader(NO_PLAYER) { for(int i=0;i<MAX_TEAMS;i++) { m_aiHasMetTurn[i]=-1;m_abAtWar[i]=false; } }
  bool isAlive()const{return m_bAlive;} bool isMajorCiv()const{return m_bMajor;} PlayerTypes getLeaderID()const{return m_eLeader;}
@@ -263,6 +265,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // XANA: 12-21-2026 (Claude) Eliminations: declared as in CvGame.h; and the scores that the game has stored, by slot (0 unless a test says otherwise)
  void recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest); void recordElimination(CvPlayer const& kPlayer, bool bConfirmed = true);
  std::map<int,int> m_scores; int getPlayerScore(PlayerTypes ePlayer)const { std::map<int,int>::const_iterator it=m_scores.find(ePlayer); return it==m_scores.end()?0:it->second; }
+ // XANA: 12-21-2026 (Claude) The ending: declared as in CvGame.h
+ bool isAwaitingEnding() const; PlayerTypes autoPlayHost() const; void recordFinalStandings(PlayerTypes eAutoPlayHost);
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

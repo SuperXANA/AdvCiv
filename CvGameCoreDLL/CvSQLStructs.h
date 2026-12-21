@@ -130,6 +130,23 @@ struct SQLParticipantData
 	// The control row that was written last; -1 if there is none
 	int queryNewestControl();
 	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	/*	What a participant has when the game ends (table ParticipantEnd):
+		the score that the game has stored for it, whether its player is
+		alive, the leader of its team (a player slot; NO_PLAYER, or a slot
+		without a participant, names nobody), and whether AI Auto Play was
+		running its player in the human's place. For the participant that
+		holds its slot. False if it has its row already, there is no such
+		participant, or the row is refused. */
+	bool addEnd(int iParticipantID, int iScore, bool bAlive, PlayerTypes eTeamLeader,
+			bool bAutoPlay);
+	/*	The same for a participant whose slot has passed to another one:
+		score 0, not alive, and no value in the last two columns. */
+	bool addEndOfFormer(int iParticipantID);
+	/*	The lowest participant ID above iAfter that has no row in table
+		ParticipantEnd; -1 if there is none. */
+	int queryWithoutEndAfter(int iAfter);
+	// XANA: 12-21-2026 The ending in the game's database (Claude)
 };
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 

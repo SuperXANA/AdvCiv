@@ -36,6 +36,10 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - the deaths of participants (XANA: 12-21-2026 (Claude)): the note of a
   last city that changes its owner and the row of an elimination, from
   CvGame::recordLastCityLoss and recordElimination;
+- the ending (XANA: 12-21-2026 (Claude)): what each participant has then
+  and the deaths that the game has not confirmed
+  (CvGame::recordFinalStandings), whose player AI Auto Play ran
+  (autoPlayHost), and that nothing is recorded afterwards;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -266,7 +270,20 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<info->szKey<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==21);   // XANA: 12-21-2026 (Claude) 8 until then
+ // XANA: 12-21-2026 (Claude) Nor does any read of CvSQLStructs.cpp: the same four, for every SELECT
+ // that the file holds (the driver writes their texts into test_reads.h; a read is not in the command table).
+ { static const char* const reads[]={
+#include "test_reads.h"
+   };
+   size_t const count=sizeof(reads)/sizeof(reads[0]);assert(count>=20);
+   for(size_t k=0;k<count;k++)
+   { std::string const explain=std::string("EXPLAIN ")+reads[k];sqlite3_stmt* e=NULL;
+     if(sqlite3_prepare_v2(raw(),explain.c_str(),-1,&e,NULL)!=SQLITE_OK) { std::cerr<<reads[k]<<": "<<sqlite3_errmsg(raw())<<"\n";assert(false); }
+     int opcodes=0;
+     while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
+       if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<reads[k]<<": "<<op<<"\n";assert(false); } }
+     sqlite3_finalize(e);assert(opcodes>5); } }
+ assert(NUM_SQLCOMMAND_TYPES==22);   // XANA: 12-21-2026 (Claude) 8 until then
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -728,6 +745,7 @@ static void historyGame()
   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,true));
   g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+  g_game.m_eGameState=GAMESTATE_ON;   // XANA: 12-21-2026 (Claude) the game is running, whatever the test before has left
   newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==25);(void)shown(false); }
 // The call for a war that a team declared directly, with a plan for total war
 static void declare(int from,int on) { g_game.recordWar(P(from),P(on),from,on,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT); }
@@ -945,11 +963,13 @@ static void endings()
    // The first ending is the ending: what follows (extended play, a second
    // "victory", retiring from it) writes nothing.
    { Untouched ended;g_game.m_iTurn=300;end(cases[1]);end(cases[4]);end(cases[6]);assert(ended.still()); }
-   // Wars go on being recorded in extended play; the ending stays as it is.
-   declare(0,1);g_game.recordWarEnd(0,1,false);assert(text("SELECT count(*) FROM War;")=="1"&&text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
+   // XANA: 12-21-2026 (Claude) Nothing is recorded after the ending: the database holds the game as it
+   // ended. (Until that day these two lines held that wars went on being recorded in extended play.)
+   { Untouched after;assert(!g_game.isRecordingHistory());declare(0,1);g_game.recordWarEnd(0,1,false);assert(after.still()); }
+   assert(text("SELECT count(*) FROM War;")=="0"&&text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
    // A savegame of the finished game carries the ending: loaded, the game has ended already.
    FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(SQLGameData().isEnded());
-   { Untouched loaded;end(cases[4]);assert(loaded.still());
+   { Untouched loaded;end(cases[4]);declare(0,1);assert(loaded.still()&&!g_game.isRecordingHistory());   // XANA: 12-21-2026 (Claude) nor a war
      assert(!SQLGameData().recordEnding(300,"OTHER","",NO_PLAYER,false,1));assert(loaded.still()); } }
  // The winner's slot has had two holders: the one who holds it now has won.
  { historyGame();g_game.m_iTurn=90;g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));assert(SQLParticipantData().query(P(1))==4);
@@ -2185,6 +2205,267 @@ static void eliminations()
 }
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
 
+// XANA: 12-21-2026 The ending in the game's database (Claude)
+// What each participant has when the game ends, the deaths that the game has
+// not got round to by then, and the stop: CvGame::recordFinalStandings and
+// recordEnding as CvGame::setGameState calls them the first time the game
+// leaves its running state, CvGame::autoPlayHost as CvGame::setWinner asks it
+// just before the victory event, and CvGame::isRecordingHistory afterwards.
+// (setWinner and setGameState are not compiled here; the driver checks their text.)
+static const char* const ENDS="SELECT iParticipantID || ':' || iScore || ':' || bAlive || ':' || ifnull(iTeamLeaderParticipantID, '-') || ':' || ifnull(bAutoPlay, '-') FROM ParticipantEnd ORDER BY iParticipantID;";
+// A registered game of four on turn 5 in which AI Auto Play runs the human's
+// player (slot 0); the AI plays slots 1, 3 and 4. Each is a team by itself
+// (see teams), and the game has stored a score for each. Participants 0 to 3.
+static void autoPlayGame()
+{ g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(0,0,0,true,false,true));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+  g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,false));g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
+  g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+  teams();g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;g_game.m_scores[5]=11;
+  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==24);(void)shown(false,true); }
+// What CvGame::setWinner and CvGame::setGameState do for the game's record
+// when the team that the player in slot leader leads wins. setWinner notes
+// whose player AI Auto Play runs and then reports the victory; the Auto Play
+// script ends Auto Play in that event (CvPlayer::setHumanDisabled tells the
+// game's record). setGameState changes the state and, the first time, writes
+// the standings with that note and then the ending.
+static void win(int leader)
+{ PlayerTypes const host=g_game.autoPlayHost();
+  for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_bHumanDisabled) { seat(i,true,false);g_game.recordControl(g_testPlayers[i]); }
+  assert(g_game.autoPlayHost()==NO_PLAYER);g_game.m_eGameState=GAMESTATE_OVER;
+  g_game.recordFinalStandings(host);g_game.recordEnding(true,"VICTORY_CONQUEST",P(leader),1,false,false,false,1); }
+// The same for an ending without a winner: no note
+static void finish(const Facts& f) { g_game.m_eGameState=(f.over?GAMESTATE_OVER:GAMESTATE_EXTENDED);g_game.recordFinalStandings(NO_PLAYER);end(f); }
+// Everything that the game's hooks can tell the record, three turns on: wars
+// between slots that hold participants, the end of a war, a first contact
+// (teams 1 and 3), a personality and who plays slot 1, its last city and its
+// death, a colony in a slot that was free and one in slot 1, each with its
+// parent. True if none of it was written. (In a game that is recording all
+// of it is written, bar the end of a war that is not running.)
+static bool silentRecord()
+{ Untouched nothing;int const turn=g_game.m_iTurn;g_game.m_iTurn=turn+3;
+  declare(0,1);declare(3,1);g_game.recordWarEnd(0,1,false);g_game.recordWarEndOfTeam(1,3,false);g_game.recordCapitulation(1,0);
+  g_testTeams[1].m_aiHasMetTurn[3]=-1;g_testTeams[3].m_aiHasMetTurn[1]=-1;meet(1,3);g_game.recordContact(T(3),T(1));g_game.recordContacts();
+  CvPlayer changed=g_testPlayers[1];changed.m_ePersonality=static_cast<LeaderHeadTypes>(0);changed.m_bHuman=true;g_game.recordPersonality(changed);g_game.recordControl(changed);
+  g_game.recordLastCityLoss(P(1),P(0),true);CvPlayer dying=g_testPlayers[1];dying.m_iCities=0;g_game.recordElimination(dying);
+  // (A colony of extended play gets no row, and so no parent; a slot that had a holder keeps standing for that one.)
+  CvPlayer colony(7,2,2,true,false,false);g_game.recordParticipant(colony);bool const parent=SQLParticipantData().setParent(P(7),P(1),g_game.m_iTurn);
+  CvPlayer second(1,4,4,true,false,false);g_game.recordParticipant(second);bool const parent2=SQLParticipantData().setParent(P(1),P(0),g_game.m_iTurn);
+  bool const ok=(!g_game.isRecordingHistory()&&g_game.personalityOnRecord(P(0))==-1&&!parent&&!parent2&&nothing.still());g_game.m_iTurn=turn;return ok; }
+static void standings()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLParticipantData who;
+ // A victory during AI Auto Play. Just before the event AI Auto Play runs the
+ // human's player; the event ends that; on entering setGameState it runs
+ // nobody's. The rows are written with what was noted before the event: one
+ // per participant, with the score that the game has stored, alive, the
+ // leader of its team (each is its own), and the flag for the human's
+ // participant. Four commands, no line; then the ending as before.
+ { autoPlayGame();g_game.m_iTurn=210;assert(g_game.isAwaitingEnding()&&g_game.isRecordingHistory());
+   PlayerTypes const host=g_game.autoPlayHost();assert(host==P(0));
+   seat(0,true,false);g_game.recordControl(g_testPlayers[0]);assert(logged("control 1: slot 0, turn 210, HUMAN: thread 1"));
+   assert(g_game.autoPlayHost()==NO_PLAYER);g_game.m_eGameState=GAMESTATE_OVER;assert(g_game.isAwaitingEnding()&&!g_game.isRecordingHistory());
+   int const before=DB.getNumCommandsExecuted();size_t const lines=gDLL->m_log.size();int const asserts=g_iFailedAsserts;
+   g_game.recordFinalStandings(host);
+   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0");
+   assert(DB.getNumCommandsExecuted()==before+4&&gDLL->m_log.size()==lines&&g_iFailedAsserts==asserts&&text(ENDING).empty()&&g_game.isAwaitingEnding());
+   g_game.recordEnding(true,"VICTORY_CONQUEST",P(4),1,false,false,false,1);
+   assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:1"&&DB.getNumCommandsExecuted()==before+5&&logged("game ended: VICTORY, turn 210: thread 1")&&!g_game.isAwaitingEnding());
+   // (The control rows say the same, to the turn: Auto Play from the registration to the turn of the victory.)
+   assert(text(CONTROLS)=="0:0:5:0:AUTOPLAY;1:0:210:0:HUMAN");
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   // The standings are written once, with the first ending.
+   { Untouched again;g_game.recordFinalStandings(host);g_game.recordFinalStandings(NO_PLAYER);win(1);assert(again.still()); } }
+ // Without that note the rows would say that a person played the game: the flag is gone by then.
+ { autoPlayGame();g_game.m_iTurn=210;seat(0,true,false);g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(NO_PLAYER);
+   assert(text(ENDS)=="0:900:1:0:0;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"); }
+ // An ending without a winner has no note (Retire, a defeat, the turn limit:
+ // no victory event): what holds at that moment. Here Auto Play still runs.
+ { autoPlayGame();g_game.m_iTurn=210;const Facts time={ false,"",-1,1,true,false,false,"" };finish(time);
+   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"&&text(ENDING)=="1:210:TIME:-:-:1:1"&&g_game.autoPlayHost()==P(0)); }
+ // Whose player AI Auto Play runs, by itself: nobody's; the one whose flag is
+ // set; not a player that the game does not have (a slot that was never used).
+ { autoPlayGame();assert(g_game.autoPlayHost()==P(0));seat(0,true,false);assert(g_game.autoPlayHost()==NO_PLAYER);seat(3,false,true);assert(g_game.autoPlayHost()==P(3));
+   seat(3,false,false);seat(2,false,true);assert(g_game.autoPlayHost()==NO_PLAYER);seat(2,false,false);
+   // (A player that has died and still has the flag is found: the standings go through the same players.)
+   seat(1,false,true);g_testPlayers[1].m_bAlive=false;assert(g_game.autoPlayHost()==P(1));g_testPlayers[1].m_bAlive=true;seat(1,false,false);
+   Untouched read;(void)g_game.autoPlayHost();(void)g_game.isAwaitingEnding();assert(read.still()); }
+ // The dead are written as 0: the game need not have updated its scores since
+ // a death (a human player who is conquered: the game ends in the same
+ // update). And a player that is alive is alive, with or without a city.
+ { teams();historyGame();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;g_game.m_iTurn=120;
+   g_testPlayers[0].m_bAlive=false;g_testPlayers[0].m_iCities=0;g_testPlayers[4].m_iCities=0;
+   const Facts defeat={ true,"",-1,0,false,false,false,"" };finish(defeat);
+   assert(text(ENDS)=="0:0:0:0:0;1:321:1:1:0;2:456:1:2:1;3:789:1:3:0"&&text(ENDING)=="1:120:DEFEAT:-:-:0:1"&&text(ELIMINATIONS).empty()); }
+ // A civ that was brought back to life and died again has two rows in table
+ // Elimination and one row here: dead, 0. One that was brought back and lives
+ // has its death on record and is alive at the end, with a score.
+ { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);die(1);loseLastCity(3,4,false);die(3);
+   g_game.m_iTurn=130;revive(1,0);g_game.m_scores[1]=40;die(1);revive(3,2);g_game.m_scores[3]=50;g_game.m_iTurn=210;win(4);
+   assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1;1:100:2:CEDED:3:456:1;2:130:1:OTHER:-:40:1"&&text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:50:1:2:0;3:789:1:3:0"); }
+ // A team of two wins: its leader is named as the winner, and each member's
+ // row names the leader of its team. So every member of the winning team is
+ // found. A team whose leader has no participant, or that has none: nobody is named.
+ { autoPlayGame();g_testPlayers[4].m_iTeam=3;g_testTeams[4]=CvTeam();g_testTeams[1].m_eLeader=P(9);g_testPlayers[0].m_iTeam=12;g_game.m_iTurn=250;win(3);
+   assert(text(ENDS)=="0:900:1:-:1;1:321:1:-:0;2:456:1:2:0;3:789:1:2:0"&&text(ENDING)=="1:250:VICTORY:VICTORY_CONQUEST:2:0:1");
+   assert(text("SELECT group_concat(iParticipantID, ',') FROM (SELECT iParticipantID FROM ParticipantEnd WHERE iTeamLeaderParticipantID = (SELECT iWinnerParticipantID FROM GameEnd) ORDER BY iParticipantID);")=="2,3"); }
+ // A slot that a colony has taken over, and the colony wins. One row per
+ // participant row: the colony has what the slot's player has; the former
+ // holder of the slot has nothing at this moment, and no value in the last
+ // two columns. With a savegame between the colony's birth and the ending,
+ // loaded, the same bytes.
+ { Bytes images[2];
+   for(int saved=0;saved<2;saved++)
+   { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);die(1);
+     g_game.m_iTurn=120;g_testPlayers[1]=CvPlayer(1,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[1]);assert(who.setParent(P(1),P(4),120)&&who.query(P(1))==4);g_game.m_scores[1]=77;
+     if(saved) { FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));(void)shown(false,true); }
+     g_game.m_iTurn=200;win(1);
+     assert(text(ENDS)=="0:900:1:0:1;1:0:0:-:-;2:456:1:2:0;3:789:1:3:0;4:77:1:4:0"&&text(ENDING)=="1:200:VICTORY:VICTORY_CONQUEST:4:0:1");
+     assert(text("SELECT (SELECT count(*) FROM Participant) || ':' || (SELECT count(*) FROM ParticipantEnd) || ':' || (SELECT count(*) FROM ParticipantEnd WHERE bAutoPlay IS NULL AND iTeamLeaderParticipantID IS NULL);")=="5:5:1");
+     assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1"&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+     images[saved]=imageOf(raw()); }
+   assert(images[0]==images[1]); }
+ // A participant for whose slot the game has no player (here: a row that
+ // came with a savegame), and a participant with any ID: a row like a
+ // former holder's. (An ID below 0 gets none; the game makes no such ID.)
+ { autoPlayGame();assert(who.add(P(9),"LEADER_C","CIVILIZATION_C",false,5));
+   assert(DB.exec("INSERT INTO Participant VALUES (2000000000, 10, 'LEADER_A', 'CIVILIZATION_A', 0, NULL, 0, 5), (-5, 11, 'LEADER_B', 'CIVILIZATION_B', 0, NULL, 0, 5);"));
+   g_game.m_iTurn=210;int const before=DB.getNumCommandsExecuted();win(4);assert(DB.isValid()&&DB.getNumCommandsExecuted()==before+1+6+1);
+   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0;4:0:0:-:-;2000000000:0:0:-:-"); }
+ // A death that the game has not got round to. The game tests for a victory
+ // before it looks who has died, and the conquest victory counts cities. The
+ // last rival of slot 4 is the human's player, which AI Auto Play runs: it
+ // loses its last city to slot 4 and is not killed in that call. When the
+ // game is next updated (a savegame may have been written in between), slot
+ // 4 has won. The death gets its row with the ending: cause and taker from
+ // the note, the score of the moment, not confirmed. In the standings the
+ // player is alive, as the game has it. With and without the savegame: the same bytes.
+ { Bytes images[2];
+   for(int saved=0;saved<2;saved++)
+   { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);die(1);g_game.m_iTurn=110;loseLastCity(3,4,true);die(3);
+     g_game.m_iTurn=150;loseLastCity(0,4,true);assert(text(NOTES)=="0:150:CONQUERED:3;1:100:CONQUERED:3;2:110:CONQUERED:3");
+     if(saved) { FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));(void)shown(false,true); }
+     g_game.m_iTurn=151;int const before=DB.getNumCommandsExecuted();size_t const lines=gDLL->m_log.size();win(4);
+     assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1;1:110:2:CONQUERED:3:456:1;2:151:0:CONQUERED:3:900:0");
+     assert(text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:0:0:2:0;3:789:1:3:0"&&text(ENDING)=="1:151:VICTORY:VICTORY_CONQUEST:3:0:1");
+     // (the end of Auto Play, the death, the four, the ending; three lines: control, elimination, game ended)
+     assert(DB.getNumCommandsExecuted()==before+1+1+4+1&&gDLL->m_log.size()==lines+3);
+     assert(gDLL->m_log[lines+1].find("sqlite.log: elimination 2: slot 0, turn 151, CONQUERED by participant 3, not confirmed: thread 1")==0);
+     // (The death is written before the standings: its line counts two commands, the end of Auto Play and itself.)
+     { int commands=-1;assert(std::sscanf(gDLL->m_log[lines+1].c_str()+gDLL->m_log[lines+1].find(", commands "),", commands %d",&commands)==1&&commands==before+2); }
+     assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+     // Then the game looks who has died (CvGame::testAlive, CvPlayer::setAlive): the record has ended.
+     { Untouched after;die(0);assert(after.still()); }
+     images[saved]=imageOf(raw()); }
+   assert(images[0]==images[1]); }
+ // Only a death that the note of a last city explains is written with the
+ // ending: not for a living player without a city that has no note (it never
+ // had a city, or its last one was destroyed), whose note is too old, or
+ // that has a city again. Nor for one that is dead, a minor civ or the barbarians.
+ { autoPlayGame();g_game.m_iTurn=100;g_testPlayers[1].m_iCities=0;loseLastCity(3,4,true);g_game.m_iTurn=102;loseLastCity(4,1,false);g_testPlayers[4].m_iCities=1;
+   g_testPlayers[5].m_iCities=0;g_testPlayers[6].m_iCities=0;g_testPlayers[2].m_iCities=0;int const before=DB.getNumCommandsExecuted();win(4);
+   assert(text(ELIMINATIONS).empty()&&text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"&&DB.getNumCommandsExecuted()==before+1+4+1); }
+ // A dead player gets no such row, whatever its note says: here one that the
+ // game declared dead while it had a city again (its death is OTHER, and the
+ // note of its last city is of that turn and unused). Its death is on record
+ // as the game declared it, and that is all.
+ { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);g_testPlayers[1].m_iCities=1;die(1);assert(text(ELIMINATIONS)=="0:100:1:OTHER:-:321:1"&&text(NOTES)=="1:100:CONQUERED:3");
+   { CvString cause;int taker=-1;assert(SQLEliminationData().queryNote(1,101,cause,taker)); }                           // (the note could be used)
+   g_game.m_iTurn=101;int const before=DB.getNumCommandsExecuted();win(4);
+   assert(text(ELIMINATIONS)=="0:100:1:OTHER:-:321:1"&&text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:456:1:2:0;3:789:1:3:0"&&DB.getNumCommandsExecuted()==before+1+4+1); }
+ // Nothing is recorded after the ending: the database holds the game as it
+ // ended. Wars, their ends, contacts, personalities, control, last cities,
+ // deaths, a colony and its parent, the standings, a second ending. The same
+ // when the savegame of the ended game has been loaded, and when the game
+ // then completes its record (it lacks nothing).
+ { autoPlayGame();g_game.m_iTurn=60;declare(0,1);assert(!silentRecord());                          // (while the game records, the same calls do write)
+   autoPlayGame();g_game.m_iTurn=60;declare(0,1);meet(0,4);g_game.m_iTurn=210;win(4);
+   Bytes const ended=imageOf(raw());assert(silentRecord());
+   { Untouched again;win(1);const Facts retire={ true,"",-1,1,false,true,false,"" };finish(retire);assert(again.still()); }
+   FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(imageOf(raw())==ended);(void)shown(false);
+   assert(silentRecord());{ Untouched loaded;g_game.completeDatabase();win(1);assert(loaded.still()); }
+   // (Not by the game's state alone: the ending's row says it, whatever the state is.)
+   g_game.m_eGameState=GAMESTATE_ON;assert(silentRecord()&&!g_game.isAwaitingEnding()); }
+ // A player that has joined on the turn of the ending, before it, and has no
+ // parent: it gets none afterwards. (The record of a colony's parent looks
+ // for the newest participant, joined on this turn and without a parent.)
+ { autoPlayGame();g_game.m_iTurn=210;g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[2]);assert(who.query(P(2))==4);
+   win(4);Untouched after;assert(!who.setParent(P(2),P(0),210)&&who.queryParent(4)==-1);assert(after.still()); }
+ // A game that is not running and has no ending on record: a savegame of a
+ // game that had ended before the DLL that wrote it recorded endings (schema
+ // version 1), played on in extended play. When it has been loaded, the game
+ // completes its record with names and settings, and that is all: nothing of
+ // extended play is recorded. (An ending cannot follow either:
+ // CvGame::setGameState takes the first change away from the running state
+ // for the ending, and that change is long past.)
+ for(int v=1;v<SQL_SCHEMA_VERSION;v++)
+ { for(int state=0;state<2;state++)
+   { oldTeams();g_game.m_eGameState=(state==0?GAMESTATE_EXTENDED:GAMESTATE_OVER);assert(load(section(imageOfVersion(v),5,7u)));
+     g_game.completeDatabase();assert(DB.getNumCommandsExecuted()==5+1+4+10&&!SQLGameData().isEnded());(void)shown(false,true);
+     assert(silentRecord()&&g_game.isAwaitingEnding()&&text("SELECT (SELECT count(*) FROM War) || ':' || (SELECT count(*) FROM Contact) || ':' || (SELECT count(*) FROM Elimination);")=="0:0:0"); }
+   // (The same savegame of a game that is running: the same calls do write.)
+   oldTeams();assert(load(section(imageOfVersion(v),5,7u)));g_game.completeDatabase();(void)shown(false,true);assert(g_game.isRecordingHistory()&&!silentRecord()); }
+ g_game.m_eGameState=GAMESTATE_ON;
+ // Who joins: once the game is registered, only while it is recording. (Before the
+ // registration nobody is added: the registration adds everyone who is alive then.)
+ { autoPlayGame();g_game.m_bFinalInitialized=false;Untouched early;g_game.recordParticipant(CvPlayer(2,2,2,true,false,false));assert(early.still());g_game.m_bFinalInitialized=true;
+   g_game.recordParticipant(CvPlayer(2,2,2,true,false,false));assert(who.query(P(2))==4); }
+ // Not while there is nothing to end: no database, the setup of a game (no
+ // row of the game), before final initialization.
+ { autoPlayGame();assert(DB.uninit());Untouched none;assert(!g_game.isAwaitingEnding());win(4);assert(none.still());g_game.m_eGameState=GAMESTATE_ON; }
+ { autoPlayGame();newGame();Untouched setup;assert(!g_game.isAwaitingEnding());win(4);assert(!who.addEnd(0,1,true,P(0),false)&&!who.addEndOfFormer(0)&&who.queryWithoutEndAfter(-1)==-1);assert(setup.still());g_game.m_eGameState=GAMESTATE_ON; }
+ { autoPlayGame();g_game.m_bFinalInitialized=false;Untouched early;assert(!g_game.isAwaitingEnding());win(4);assert(early.still());g_game.m_bFinalInitialized=true;g_game.m_eGameState=GAMESTATE_ON; }
+ // The functions by themselves: a row per participant, once; who has none yet.
+ { autoPlayGame();int const asserts=g_iFailedAsserts;assert(who.queryWithoutEndAfter(-1)==0&&who.queryWithoutEndAfter(0)==1&&who.queryWithoutEndAfter(3)==-1);
+   assert(who.addEnd(1,-7,false,P(4),true)&&who.addEndOfFormer(3)&&who.queryWithoutEndAfter(-1)==0&&who.queryWithoutEndAfter(0)==2&&who.queryWithoutEndAfter(2)==-1);
+   assert(text(ENDS)=="1:-7:0:3:1;3:0:0:-:-");
+   assert(!who.addEnd(1,5,true,P(0),false)&&!who.addEndOfFormer(3)&&!who.addEnd(9,5,true,P(0),false)&&!who.addEndOfFormer(-1)&&text(ENDS)=="1:-7:0:3:1;3:0:0:-:-"&&g_iFailedAsserts==asserts);
+   assert(who.addEnd(0,INT_MAX,true,NO_PLAYER,false)&&who.addEnd(2,INT_MIN,true,P(9),true)&&text(ENDS)=="0:2147483647:1:-:0;1:-7:0:3:1;2:-2147483648:1:-:1;3:0:0:-:-");
+   // What the functions never send, the table itself refuses: a row for nobody, a second row, no score,
+   // flags that are neither 0 nor 1, a leader that is not there, a text where a number belongs. (Not
+   // refused: NULL for the participant, which SQLite turns into the next free row number. Hence the
+   // command names its participant by ID, and the function looks whether there is one.)
+   { assert(who.add(P(7),"LEADER_A","CIVILIZATION_A",false,5));Untouched rows;
+     const char* const bad[]={"INSERT INTO ParticipantEnd VALUES (77, 0, 0, NULL, NULL);","INSERT INTO ParticipantEnd VALUES (0, 0, 0, NULL, NULL);","INSERT INTO ParticipantEnd VALUES (4, NULL, 0, NULL, NULL);",
+       "INSERT INTO ParticipantEnd VALUES (4, 0, 2, NULL, NULL);","INSERT INTO ParticipantEnd VALUES (4, 0, NULL, NULL, NULL);","INSERT INTO ParticipantEnd VALUES (4, 0, 0, NULL, 2);",
+       "INSERT INTO ParticipantEnd VALUES (4, 0, 0, 77, NULL);","INSERT INTO ParticipantEnd VALUES (4, 'none', 0, NULL, NULL);"};
+     for(size_t k=0;k<sizeof(bad)/sizeof(bad[0]);k++) { int const rc=sqlite3_exec(raw(),bad[k],NULL,NULL,NULL);if((rc&0xFF)!=SQLITE_CONSTRAINT) { std::cerr<<bad[k]<<": "<<rc<<"\n";assert(false); } }
+     assert(rows.still()); }
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
+ // A row that cannot be written although everything is in place (a trigger
+ // stands in for a full database): the game gives up its database, and has
+ // no ending either. For a holder's row, a former holder's row, and a death.
+ { const char* const triggers[]={"CREATE TRIGGER NoEnd BEFORE INSERT ON ParticipantEnd WHEN NEW.bAutoPlay IS NOT NULL BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoEnd BEFORE INSERT ON ParticipantEnd WHEN NEW.bAutoPlay IS NULL BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoDeath BEFORE INSERT ON Elimination BEGIN SELECT RAISE(ABORT, 'refused'); END;"};
+   for(int k=0;k<3;k++)
+   { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);g_testPlayers[1].m_bAlive=false;g_testPlayers[1]=CvPlayer(1,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[1]);
+     loseLastCity(3,4,true);assert(DB.exec(triggers[k]));
+     int const asserts=g_iFailedAsserts;win(4);assert(g_iFailedAsserts==asserts+1&&!DB.isValid()&&DB.m_sqlite==NULL);
+     assert(logged(k<2?"given up: a participant's end could not be recorded: thread 1":"given up: an elimination could not be recorded: thread 1"));
+     assert(has(shown(true),k<2?"SQLite: given up: a participant's end could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).":"SQLite: given up: an elimination could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+     { Untouched gone;win(1);assert(gone.still()&&!g_game.isAwaitingEnding()); } } }
+ // A whole game of 18 civs, for its size: every pair has met (153 contacts),
+ // 32 wars with an evaluation, 40 changes of personality, 12 civs conquered
+ // one after the other, and a victory. What the game's image holds then.
+ { g_testPlayers.clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();
+   for(int i=0;i<18;i++) { g_testPlayers.push_back(CvPlayer(i,i%5,i%5,true,false,i==0));g_testTeams[i].m_bAlive=true;g_testTeams[i].m_eLeader=P(i);g_game.m_scores[i]=1000+i; }
+   newGame();g_game.m_iStartTurn=0;g_game.m_iTurn=0;g_game.registerInDatabase();Bytes const registered=imageOf(raw());
+   for(int i=0;i<18;i++) for(int j=i+1;j<18;j++) { g_game.m_iTurn=1+i+j;meet(i,j); }
+   for(int k=0;k<40;k++) { g_game.m_iTurn=50+k;person(static_cast<size_t>(k%18),(k+1+k%18)%5);g_game.recordPersonality(g_testPlayers[k%18]); }
+   for(int k=0;k<32;k++) { int const a=k%18,b=(k*7+5)%18;if(a==b) continue;g_game.m_iTurn=100+k;
+     g_game.recordWar(P(a),P(b),a,b,true,false,false,NO_PLAYER,WARPLAN_TOTAL,40-k,-k,P(b),40-k,-k,g_game.personalityOnRecord(P(a)),g_game.personalityOnRecord(P(b))); }
+   for(int k=1;k<=12;k++) { g_game.m_iTurn=200+k;loseLastCity(static_cast<size_t>(k),17,true);die(static_cast<size_t>(k)); }
+   g_game.m_iTurn=300;win(17);assert(DB.isValid());
+   std::string const rows=text("SELECT (SELECT count(*) FROM Contact) || ' contacts, ' || (SELECT count(*) FROM War) || ' wars, ' || (SELECT count(*) FROM WarEvaluation) || ' evaluations, ' || (SELECT count(*) FROM ParticipantPersonality) || ' personality rows, '"
+     " || (SELECT count(*) FROM Elimination) || ' eliminations, ' || (SELECT count(*) FROM ParticipantEnd) || ' end rows';");
+   assert(rows.find("153 contacts, ")==0&&rows.find(" 12 eliminations, 18 end rows")!=std::string::npos&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   std::cout<<"a game of 18 civs: image "<<registered.size()<<" bytes registered, "<<imageOf(raw()).size()<<" bytes ended, with "<<rows<<", after "<<DB.getNumCommandsExecuted()<<" commands\n"; }
+ g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
+ std::cout<<"the standings at the ending, and the stop after it: passed\n";
+}
+// XANA: 12-21-2026 The ending in the game's database (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -2234,7 +2515,7 @@ int main(int argc,char** argv)
  records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
- contacts();evaluations();eliminations();   // XANA: 12-21-2026 (Claude)
+ contacts();evaluations();eliminations();standings();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -2320,7 +2601,8 @@ def static_checks():
  # A shipped version is frozen: savegames carry the exact text of its steps.
  # (Steps after the example block count too: that is where later ones go.)
  SHIPPED={1:(3,'596e849e61ad3957aa995fd0d3b9f7628dcb5084de41a1a10c9c85600d8310f9'),
-          2:(2,'3b472d6640149c637c584fc41e1071c6f38cf8d33e1a52d8ff3f9a4a265acb37')}   # XANA: 12-20-2026 (Claude) tables War and GameEnd
+          2:(2,'3b472d6640149c637c584fc41e1071c6f38cf8d33e1a52d8ff3f9a4a265acb37'),   # XANA: 12-20-2026 (Claude) tables War and GameEnd
+          3:(12,'652fcebca99be773add32b07cf2b6bd73653f203316df2825bda212635e82ae5')}   # XANA: 12-21-2026 (Claude) the twelve tables of Build A (frozen with step A11, the last that fills them)
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()
@@ -2344,10 +2626,10 @@ def static_checks():
           or re.search(r'\bFROM\s+Participant\s+WHERE\s+iParticipantID\s*=\s*:\w+\s*;',r,re.I)
   # (the table with one row; a row picked by the whole primary key)
   assert one_row or re.search(r'ORDER\s+BY',r,re.I),'a read without ORDER BY that can return several rows: '+r
- return statements,version
+ return statements,version,reads   # XANA: 12-21-2026 (Claude) reads: for the compiled test, which asks SQLite how it runs each
 with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  d=pathlib.Path(td)
- VERSION=static_checks()[1]
+ checked=static_checks();VERSION=checked[1]
  net=(ROOT/'tests/test_sqlite_net_command.py').read_text()
  part=lambda name: re.search(r"^%s=r'''(.*?)^'''"%name,net,re.S|re.M).group(1)
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
@@ -2359,6 +2641,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool) { szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(part('STUB'));(d/'CvGame.h').write_text(part('GAME_H'));(d/'CvMessageControl.h').write_text(part('CONTROL_H'))
  (d/'test.cpp').write_text(TEST);(d/'broken.cpp').write_text(BROKEN)
+ # XANA: 12-21-2026 (Claude) The reads of CvSQLStructs.cpp as C++ literals (their text between the quotes, as the
+ # file has it), one per line, for the test's look at how SQLite runs them
+ (d/'test_reads.h').write_text(''.join('"%s",\n'%r for r in checked[2]))
  # The two CvGame functions that fill the tables, exactly as CvGame.cpp has them.
  game_cpp=(DLL/'CvGame.cpp').read_text()
  start=game_cpp.index('void CvGame::registerInDatabase()\n');end=game_cpp.index('// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n',start)
@@ -2482,8 +2767,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'recordSettings','nameParticipants','recordPersonality','recordControl','completeDatabase',   # XANA: 12-21-2026 (Claude) this line
    'recordContact','recordContacts',   # XANA: 12-21-2026 (Claude) first contacts
    'personalityOnRecord',   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the line after the next
-   'recordLastCityLoss','recordElimination']:   # XANA: 12-21-2026 (Claude) eliminations
-  decl=re.search(r'(?:bool|void|int) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
+   'recordLastCityLoss','recordElimination',   # XANA: 12-21-2026 (Claude) eliminations
+   'isAwaitingEnding','autoPlayHost','recordFinalStandings']:   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the next line
+  decl=re.search(r'(?:bool|void|int|PlayerTypes) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
  # XANA: 12-21-2026 (Claude) In the cut block: the evaluation's row is the third command of a war, after its
@@ -2682,13 +2968,55 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   other=nocomment(path.read_text(errors='replace'));owners+=len(re.findall(r'\bacquireCity\(',other))
   if path.name!='CvPlayer.cpp': assert not re.search(r'\bsetAlive\(|m_bAlive\s*=[^=]|\brecordElimination\(|\brecordLastCityLoss\(',other) or path.name=='CvGame.cpp',path.name
  assert owners==10,'a new caller of CvPlayer::acquireCity: does it pass bConquest as the others do?'
- assert len(re.findall(r'\brecordElimination\(|\brecordLastCityLoss\(',game_cpp))==2 and len(re.findall(r'\bsetAlive\(|m_bAlive',nocomment(game_cpp)))==0
+ # (CvGame.cpp: the two functions, and since step A11 the call for a death that is not confirmed, inside the block that is compiled here.)
+ assert len(re.findall(r'\brecordElimination\(|\brecordLastCityLoss\(',game_cpp))==3 and len(re.findall(r'\brecordElimination\(|\brecordLastCityLoss\(',game_cpp[start:end]))==3 and len(re.findall(r'\bsetAlive\(|m_bAlive',nocomment(game_cpp)))==0
  # The deferred death: the human's player is not killed inside acquireCity while AI Auto Play runs it,
  # but when the game is next updated (CvGame::testAlive), after CvGame::doTurn has tested for a victory.
  assert ('\tif (eOldOwner != NO_PLAYER &&\n' in acquire and '\t\t!GET_PLAYER(eOldOwner).isHumanDisabled())\n\t{\n\t\tGET_PLAYER(eOldOwner).verifyAlive();\n' in acquire)
  # The stand-ins are what the DLL has: a player's number of cities, and the score that the game has stored for a player.
  assert '\tDllExport int getNumCities() const' in player_h and '\tDllExport int getPlayerScore(PlayerTypes ePlayer) const' in real_game_h and '\t\treturn m_aiPlayerScore.get(ePlayer);\n' in real_game_h
  # XANA: 12-21-2026 Eliminations in the game's database (Claude)
+ # XANA: 12-21-2026 The ending in the game's database (Claude)
+ # No host test compiles CvGame::setWinner or CvGame::setGameState: their text is all that can be checked here.
+ # setWinner notes whose player AI Auto Play runs before it reports the victory (the Auto Play script ends
+ # Auto Play in that event), and forgets the note when it is through. The note is a member that is not saved.
+ TAG_F="\t// XANA: 12-21-2026 The ending in the game's database (Claude)\n"
+ winner=game_cpp[game_cpp.index('void CvGame::setWinner(TeamTypes eNewWinner, VictoryTypes eNewVictory)\n'):];winner=winner[:winner.index('\n}\n')+3]
+ assert ('\tm_eWinner = eNewWinner;\n\tm_eVictory = eNewVictory;\n'+TAG_F in winner and
+  '\tm_eAutoPlayHost = autoPlayHost();\n'+TAG_F+'\t// advc.707: Handled by RiseFall::prepareForExtendedGame\n\tif (!isOption(GAMEOPTION_RISE_FALL))\n'
+  '\t{\t// AI_AUTO_PLAY_MOD, 07/09/08, jdog5000:\n\t\tCvEventReporter::getInstance().victory(eNewWinner, eNewVictory);\n\t}\n' in winner),'the note of the Auto Play host in CvGame::setWinner'
+ assert winner.endswith("\tgDLL->UI().setDirty(Soundtrack_DIRTY_BIT, true);\n\tm_eAutoPlayHost = NO_PLAYER; // XANA: 12-21-2026 The ending in the game's database (Claude)\n}\n"),'the end of CvGame::setWinner'
+ assert (winner.index('m_eAutoPlayHost = autoPlayHost();')<winner.index('\t\tCvEventReporter::getInstance().victory(eNewWinner, eNewVictory);\n')<winner.index('setGameState(GAMESTATE_EXTENDED);')
+  <winner.index('else setGameState(GAMESTATE_OVER);')<winner.index('m_eAutoPlayHost = NO_PLAYER;') and len(re.findall(r'\breturn\b',nocomment(winner)))==1 and
+  winner.index('\t\treturn;\n')<winner.index('m_eWinner = eNewWinner;'))
+ assert ("\tm_bRetiring = false; // XANA: 12-20-2026 War history in the game's database (Claude)\n\tm_eAutoPlayHost = NO_PLAYER; // XANA: 12-21-2026 The ending in the game's database (Claude)\n" in game_cpp and
+  game_cpp.count('m_eAutoPlayHost')==4 and len(re.findall(r'm_eAutoPlayHost\s*=[^=]',game_cpp))==3 and game_cpp.count('autoPlayHost()')==2)   # (the call in setWinner, and the function)
+ assert ('\tbool m_bRetiring; // XANA: 12-20-2026 (Claude) Only inside CvGame::retire. Not saved.\n'
+  '\tPlayerTypes m_eAutoPlayHost; // XANA: 12-21-2026 (Claude) Only inside CvGame::setWinner. Not saved.\n' in real_game_h)
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  if path.name not in ('CvGame.cpp','CvGame.h'): assert 'm_eAutoPlayHost' not in path.read_text(errors='replace') and not re.search(r'\b(recordFinalStandings|autoPlayHost|isAwaitingEnding)\(',path.read_text(errors='replace')),path.name
+ # Why the note: the script's handler of the victory event, and what ends Auto Play does to the flag.
+ script=(ROOT/'Assets/Python/Contrib/AIAutoPlay.py').read_text(errors='replace').replace('\r\n','\n')
+ assert '\tdef onVictory( self, argsList ) :\n\t\tself.checkPlayer()\n\t\tgame.setAIAutoPlay(0)\n' in script,'the victory handler of the Auto Play script'
+ # setGameState: the first time the state leaves GAMESTATE_ON, the standings with that note and then the ending.
+ assert ('\tif (bFirstEnding)\n\t{\n\t'+TAG_F in state and '\t\trecordFinalStandings(m_eAutoPlayHost);\n\t'+TAG_F+'\t\tTeamTypes const eWinner = getWinner();\n' in state),'the call of CvGame::recordFinalStandings in CvGame::setGameState'
+ assert (state.index('m_eGameState = eNewValue;')<state.index('\tif (bFirstEnding)\n\t{\n')<state.index('recordFinalStandings(m_eAutoPlayHost);')<state.index('recordEnding(eNewValue == GAMESTATE_OVER,')
+  <state.index('CvEventReporter::getInstance().gameEnd();') and game_cpp.count('recordFinalStandings(')==2)   # (the call, and the function)
+ # In the cut block. The game records while it is running and has no ending; the functions of the ending ask
+ # without the state; and a player joins the record of a registered game only while the game is recording.
+ block=game_cpp[start:end]
+ assert ('bool CvGame::isRecordingHistory() const\n{\n' in block and
+  '\treturn (DB.isValid() && isFinalInitialized() && SQLGameData().isRegistered() &&\n\t\t\tgetGameState() == GAMESTATE_ON && !SQLGameData().isEnded());\n}\n' in block and
+  'bool CvGame::isAwaitingEnding() const\n{\n\treturn (DB.isValid() && isFinalInitialized() && SQLGameData().isRegistered() &&\n\t\t\t!SQLGameData().isEnded());\n}\n' in block)
+ assert ('void CvGame::recordParticipant(CvPlayer const& kPlayer)\n{\n\tif (!DB.isValid())\n\t\treturn;\n'+TAG_F in block and
+  '\tif (!isRecordingHistory())\n\t\treturn;\n'+TAG_F+'\tif (SQLParticipantData().add(kPlayer.getID(),\n' in block)
+ assert block.count('isAwaitingEnding()')==4 and '\tif (bConfirmed ? !isRecordingHistory() : !isAwaitingEnding())\n\t\treturn;\n' in block   # (the function, the standings, the ending, a death that is not confirmed)
+ structs_cpp=(DLL/'CvSQLStructs.cpp').read_text()
+ assert ('bool SQLParticipantData::setParent(PlayerTypes ePlayer, PlayerTypes eParent, int iTurn)\n{\n'
+  '\t// XANA: 12-21-2026 (Claude) Nothing is added to the record of a game that has its ending\n\tif (SQLGameData().isEnded())\n\t\treturn false;\n' in structs_cpp)
+ # The stand-ins are what the DLL has: a player's team, and a team's leader (see the block of the contacts).
+ assert '\tDllExport TeamTypes getTeam() const { return m_eTeamType; }' in player_h
+ # XANA: 12-21-2026 The ending in the game's database (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
