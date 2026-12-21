@@ -672,7 +672,10 @@ hash's arithmetic with three published values of FNV-1a, `PRAGMA table_info`,
 and six shapes of statement (the highest key of several tables, the
 difference of two counts, `CASE` with `EXISTS`, a copy with `CASE` over a
 `CROSS JOIN` and a `LEFT JOIN`, an `UPDATE` from a subquery of the image,
-rows up to a bound number).
+rows up to a bound number). A follow-up added three, 67 in all: the file's
+first bytes read through one connection's handle while the other holds the
+write lock, that other connection taking the file exclusively, and the
+same read under that lock.
 
 ## Round 2, stage 2: decided, not built
 
@@ -1357,7 +1360,8 @@ rule `sqlite3_close_v2` went. It was called where `sqlite3_close` fails,
 which only a statement that was not finalized can cause, and it lets go of
 nothing then either.)
 
-`BuildSQLite/check-file.h` runs, as ten more checked lines, what this code
+`BuildSQLite/check-file.h` runs, as thirteen more checked lines (ten of
+this step, three of a follow-up), what this code
 asks of SQLite for the first time on the Windows compiler
 ([above](#the-console-check-opens-a-file)).
 

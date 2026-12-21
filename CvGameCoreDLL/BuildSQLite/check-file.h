@@ -57,6 +57,13 @@
    with EXISTS, a copy with CASE over a CROSS JOIN and a LEFT JOIN, an UPDATE
    from a subquery of the image, and rows read in the order of their key up
    to a bound number. */
+/* XANA: 12-21-2026 The first bytes under another connection's lock (Claude)
+   Three lines more, in file_experiment where the second connection has met
+   the first one's lock: the file's first bytes read through the second
+   connection's handle while the first holds the write lock, the first then
+   taking the file exclusively, and the same read under that lock. The lines
+   above read the first bytes only while nobody holds a lock; the archive
+   reads them beside whatever program has the file open. */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -1127,6 +1134,31 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
             file_say("the wait for that answer", 0, said);
             FILE_CHECK(timeout == FILE_WAIT_MS && waited >= FILE_WAIT_MS / 2);
             /* XANA: 12-21-2026 The archive file (Claude) */
+            /* XANA: 12-21-2026 The first bytes under another connection's lock (Claude) */
+            /* The archive looks at the file's first bytes before it asks for
+               any lock, through its connection's own file handle
+               (CvDatabaseManager.cpp, lookAtArchiveFile). Another connection's
+               write lock, and its exclusive lock, must not keep that read out:
+               the archive would call the file unreadable where it means to
+               wait for a program that is writing. SQLite's lock bytes lie at
+               1 GiB (os.h: PENDING_BYTE and the bytes after it), far from
+               bytes 0 to 99, and Windows refuses a read only for bytes that
+               another handle has locked. Two connections of one process are
+               two handles there, as two programs are.
+               The second connection holds no lock here: its BEGIN IMMEDIATE
+               did not succeed, and autocommit is on. So the first one can take
+               the file exclusively, on any file layer. Neither BEGIN writes to
+               the file: the first bytes say what they said before. */
+            rc = file_header(b, said);
+            file_say("first bytes under the other's write lock", rc, said);
+            FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0);
+            rc = sqlite3_exec(a, "ROLLBACK; BEGIN EXCLUSIVE;", 0, 0, 0);
+            file_say("first connection takes the file exclusively", rc, "");
+            FILE_CHECK(rc == SQLITE_OK);
+            rc = file_header(b, said);
+            file_say("first bytes under the other's exclusive lock", rc, said);
+            FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0);
+            /* XANA: 12-21-2026 The first bytes under another connection's lock (Claude) */
             rc = sqlite3_exec(a, "ROLLBACK;", 0, 0, 0);
             file_say("first connection lets go", rc, "");
             FILE_CHECK(rc == SQLITE_OK); /* XANA: 12-21-2026 The archive file (Claude) */

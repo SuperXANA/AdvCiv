@@ -995,7 +995,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  # XANA: 12-16-2026 (Claude) The experiments compile the DLL's manager, which needs STRICT and sqlite3_txn_state.
  need(actual>=3037000,'SQLite %d is older than 3.37, which the manager needs; run the test of commit 4f66aa1 for older versions'%actual)
  def build(lib):
-  subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(d/('images.c' if SOURCE else 'check35x.c')),lib,'-lm','-ldl','-o',str(d/'check35x')],check=True)
+  # XANA: 12-21-2026 (Claude) -pedantic-errors (was -pedantic): what C89 does not have ends this build, as it ends the
+  # build of MSVC 7.1 with /TC. GCC only said so until then: a declaration after a statement compiled here.
+  subprocess.run(['gcc','-std=c89','-pedantic-errors','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(d/('images.c' if SOURCE else 'check35x.c')),lib,'-lm','-ldl','-o',str(d/'check35x')],check=True)
   subprocess.run(['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-Wno-unused-function','-O1','-g','-DSQL_EXAMPLE_COMMANDS']+cflags()+san+['-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),lib,'-ldl','-lpthread','-o',str(d/'experiments')],check=True)
  lib=os.environ.get('SQLITE_TEST_LIBRARY') if not SANITIZE and not SOURCE else None
  if not lib: lib=library(d,'sqlite3',libsan)
@@ -1060,7 +1062,12 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
    ('begin immediate','rc=0'),('create the tables','rc=0'),('copy the rows','rc=0 journal exists=1 '),('commit','rc=0 journal exists=0 '),
    ('second connection','rc=0'),('read back','rc=0 1 game, 2 wars, integrity ok, foreign keys "(no row)", journal delete, UTF-8 '),
    ('first bytes of the file','rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
-   ('first connection takes the write lock','rc=0'),('second connection asks for it','rc=5 '),('first connection lets go','rc=0'),
+   ('first connection takes the write lock','rc=0'),('second connection asks for it','rc=5 '),
+   # XANA: 12-21-2026 (Claude) The first bytes read through the second connection's handle while the first holds a lock (three lines)
+   ("first bytes under the other's write lock",'rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
+   ('first connection takes the file exclusively','rc=0'),
+   ("first bytes under the other's exclusive lock",'rc=0 bytes=12288 magic=yes write/read version=1/1 encoding=1 application_id=1097089910'),
+   ('first connection lets go','rc=0'),
    ('second connection asks again','rc=0'),('close the second connection','rc=0'),('close the first connection','rc=0'),
    ('delete','rc=0 exists=0 journal exists=0 ')]+more # XANA: 12-21-2026 The archive file (Claude): +more
  for what,expect in lines: # XANA: 12-21-2026 The archive file (Claude)
@@ -1084,7 +1091,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  need(text.count(turned)==1,'the check to turn around was not found once in check-file.h')
  (bad/'check-file.h').write_text(text.replace(turned,turned.replace('== 0','== 1')))
  for n in ['check35x.c','check-image.h']: shutil.copy(d/n,bad)
- subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(bad/'check35x.c'),lib,'-lm','-ldl','-o',str(bad/'check35x')],check=True)
+ subprocess.run(['gcc','-std=c89','-pedantic-errors','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(bad/'check35x.c'),lib,'-lm','-ldl','-o',str(bad/'check35x')],check=True)
  rc,told,err=child([str(bad/'check35x')],bad,env)
  need(rc==1 and 'PASS' not in told and 'file section finished' not in told,'a file check that does not hold did not end the C client as it should: rc=%d\n%s'%(rc,err[-2000:]))
  need(re.search(r'^SQLite check failed at line \d+ of check-file\.h: .* state == 1\n  after the line: file a deferred foreign key: rc=0 .* autocommit=0 ',err,re.M),'a file check that does not hold was not named: '+err[-2000:])
@@ -1105,10 +1112,15 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
   need(text.count(old)==1,'the check to turn around was not found once in check-file.h: '+old)
   copy=d/name;copy.mkdir();(copy/'check-file.h').write_text(text.replace(old,new))
   for n in ['check35x.c','check-image.h']: shutil.copy(d/n,copy)
-  subprocess.run(['gcc','-std=c89','-pedantic','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(copy/'check35x.c'),lib,'-lm','-ldl','-o',str(copy/'check35x')],check=True)
+  subprocess.run(['gcc','-std=c89','-pedantic-errors','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(copy/'check35x.c'),lib,'-lm','-ldl','-o',str(copy/'check35x')],check=True)
   return child([str(copy/'check35x')],copy,env)+(list(copy.glob('check35x-*')),)
  for name,old,new,check,line,after in [('broken2','changes[1] == 2 && changes[2] == 0);','changes[1] == 2 && changes[2] == 1);',r'changes\[2\] == 1','rows changed: rc=0 game=1 wars=2, a copy of no row=0 ',['rows changed','close the second connection','close the first connection','delete']),
-   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['rows up to a bound number','close the second connection','close the first connection','delete'])]:   # XANA: 12-21-2026 (Claude) the last line before the closes is file_record's
+   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['rows up to a bound number','close the second connection','close the first connection','delete']),   # XANA: 12-21-2026 (Claude) the last line before the closes is file_record's
+   # XANA: 12-21-2026 (Claude) A third way out: through "finish:" while the first connection holds the file exclusively
+   # (the last of the three lines that read the first bytes under a lock). The closes let go of the lock, and the file goes.
+   ('broken4','file_say("first bytes under the other\'s exclusive lock", rc, said);\n            FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0);',
+    'file_say("first bytes under the other\'s exclusive lock", rc, said);\n            FILE_CHECK(rc != SQLITE_OK && strcmp(said, FILE_HEAD) == 0);',r'rc != SQLITE_OK && strcmp\(said, FILE_HEAD\) == 0',
+    "first bytes under the other's exclusive lock: rc=0 bytes=12288 magic=yes ",["first bytes under the other's exclusive lock",'close the second connection','close the first connection','delete'])]:
   rc,told,err,left=turn(name,old,new)
   need(rc==1 and 'PASS' not in told and 'file section finished' not in told and re.search(r'^SQLite check failed at line \d+: file_experiment\(',err,re.M),'%s: a file check that does not hold did not end the C client as it should: rc=%d\n%s'%(name,rc,err[-2000:]))
   need(err.count(' of check-file.h: ')==1 and not re.search(r'Sanitizer|runtime error',err) and re.search(r'^SQLite check failed at line \d+ of check-file\.h: (.* )?'+check+r'\n  after the line: file '+re.escape(line),err,re.M),'%s: a file check that does not hold was not named: %s'%(name,err[-2000:]))
@@ -1140,6 +1152,19 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  # as the archive will read them.
  opening=text[text.index('sqlite3_open_v2(path, &b, '):text.index('file_say("first bytes before any statement"')]
  need('file_header(b, said)' in opening and not re.search(r'sqlite3_exec|sqlite3_prepare|file_text|file_number',opening),'the file section reads the first bytes after a statement of the second connection')
+ # XANA: 12-21-2026 (Claude) The first bytes are also read while the first connection holds a lock, as the archive
+ # reads them beside a program that is writing: once under its write lock, once when it has the file exclusively,
+ # through the second connection's handle, and before the first connection lets go. Between its attempt at the
+ # lock and the second of these reads the second connection runs nothing that takes a lock (the busy timeout it is
+ # asked for is a number of the connection, not of the file): if it held one, the first could not have the file.
+ locked=text[text.index('file_say("second connection asks for it"'):text.index('file_say("first connection lets go"')]
+ order=[locked.find(t) for t in ["file_say(\"first bytes under the other's write lock\", rc, said);",'rc = sqlite3_exec(a, "ROLLBACK; BEGIN EXCLUSIVE;", 0, 0, 0);',
+  'file_say("first connection takes the file exclusively", rc, "");',"file_say(\"first bytes under the other's exclusive lock\", rc, said);"]]
+ need(locked.count('rc = file_header(b, said);')==2 and locked.count('FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0);')==2
+  and -1<order[0]<order[1]<order[2]<order[3] and locked.rstrip().endswith('rc = sqlite3_exec(a, "ROLLBACK;", 0, 0, 0);'),
+  'the file section does not read the first bytes under the first connection\'s write lock and under its exclusive lock')
+ need(re.findall(r'\b(?:sqlite3_exec|sqlite3_prepare\w*|file_text|file_number)\((\w+), ("(?:[^"\\]|\\.)*")',locked)==[('b','"ROLLBACK;"'),('b','"PRAGMA busy_timeout;"'),('a','"ROLLBACK; BEGIN EXCLUSIVE;"'),('a','"ROLLBACK;"')],
+  'the file section runs other statements between the second connection\'s attempt at the lock and the first connection letting go: %r'%re.findall(r'\b(?:sqlite3_exec|sqlite3_prepare\w*|file_text|file_number)\((\w+), ("(?:[^"\\]|\\.)*")',locked))
  # In the end both connections are closed, whatever came before, and only
  # then a file is deleted: Windows keeps a file that is still open.
  closing=text[text.rindex('\nfinish:'):]
