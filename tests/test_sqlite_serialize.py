@@ -1036,7 +1036,12 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
    ('commit once the parent row is there','rc=0 autocommit=1 rows=4 '),('a table WITHOUT ROWID','rc=1 for its rowid, and rc=0 in a table that has one '),
    ('text of 2, 3 and 4 bytes a character','rc=0 bytes=10 characters=4 same bytes=1 '),('second connection adds a trigger and a view','rc=0'),
    ('a row where triggers are off','rc=0 notes=0 '),('a view where views are off','rc=1 known=1 refused as prohibited=1 '),
-   ('the same where both are on','rc=0 notes=1 rows in the view=4 '),('open without CREATE what is not there','rc=14 exists=0 writable=0 afterwards '),
+   ('the same where both are on','rc=0 notes=1 rows in the view=4 '),
+   # XANA: 12-21-2026 (Claude) The shape of the game's command for a first contact, where foreign keys are on (file_contact)
+   ('two STRICT tables, one with a key of two columns','rc=0 a pair with a holder who is not there: rc=19 extended=787 '),
+   ('a row from a SELECT over a join, ON CONFLICT DO NOTHING','rc=0 steps=101 101 101 101 101 19 19 101 rows=1 0 0 0 0 1 kept out by=275 275'),
+   ('the pairs in the table','rc=0 2 pairs: 0-2 turn 5 flag 0, 0-3 turn 7 flag 1, autocommit=1 '),
+   ('open without CREATE what is not there','rc=14 exists=0 writable=0 afterwards '),
    ('read while the first connection writes','rc=0 wars=4 before its commit, 5 after '),('a write under query_only','rc=8 query_only=1 wars=5 '),
    ('sums by group','rc=0 temp_store=2 rows=3 integers=1, 0: 2 -15 5, 1: 1 25 87, 2: 1 8 5 '),
    ('the file in the end','rc=0 integrity ok, foreign keys "(no row)" '),

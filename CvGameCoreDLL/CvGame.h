@@ -543,6 +543,10 @@ public:
 			int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall,
 			int iSessions);
 	// XANA: 12-20-2026 War history in the game's database (Claude)
+	// XANA: 12-21-2026 First contacts in the game's database (Claude)
+	void recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState = false);
+	void recordContacts();
+	// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>

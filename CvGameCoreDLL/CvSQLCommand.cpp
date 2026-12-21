@@ -384,6 +384,43 @@ namespace
 			}
 		}
 		// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+		// XANA: 12-21-2026 First contacts in the game's database (Claude)
+		,
+		// SQLCOMMAND_CONTACT_ADD
+		/*	The two sides are given as player slots (the leaders of the two
+			teams); the participant in a slot is the one with the highest
+			ID, and the lower participant ID is stored first.
+			A command that finds nothing to write succeeds and changes
+			nothing: a slot without a participant, or one slot given twice,
+			selects no row, and a pair that has its row keeps it. The
+			conflict clause names the primary key and nothing else, so that
+			any other refusal by the table is still an error (INSERT OR
+			IGNORE would swallow those too).
+			The SELECT reads table Participant only. If it read table
+			Contact, SQLite would copy its rows to a temporary table first. */
+		{
+			"ContactAdd",
+			"INSERT INTO Contact (iParticipantID, iOtherParticipantID, iTurn, "
+			"bInheritedWar) "
+			"SELECT min(a.iParticipantID, b.iParticipantID), "
+			"max(a.iParticipantID, b.iParticipantID), :iTurn, :bInheritedWar "
+			"FROM Participant AS a, Participant AS b "
+			"WHERE a.iParticipantID = (SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iPlayerID) "
+			"AND b.iParticipantID = (SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iOtherPlayerID) "
+			"AND a.iParticipantID <> b.iParticipantID "
+			"ON CONFLICT (iParticipantID, iOtherParticipantID) DO NOTHING;",
+			false,
+			4,
+			{
+				{ ":iPlayerID", SQLPARAM_INT },
+				{ ":iOtherPlayerID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":bInheritedWar", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-21-2026 First contacts in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET

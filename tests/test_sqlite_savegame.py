@@ -27,6 +27,9 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - what a loaded savegame of an older schema version gets on top of its
   upgrade (CvGame::completeDatabase), and that a savegame of this version
   gets no command at all;
+- the first contacts between participants (XANA: 12-21-2026 (Claude)):
+  CvGame::recordContact and recordContacts, cut out likewise, against a
+  stand-in for the teams;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -72,6 +75,7 @@ FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
 // The stand-ins that the two functions from CvGame.cpp see
 std::vector<CvPlayer> g_testPlayers;
+CvTeam g_testTeams[MAX_TEAMS];   // XANA: 12-21-2026 (Claude) and the teams that CvGame::recordContact asks
 // XANA: 12-21-2026 (Claude) A seventh leader and civilization, whose keys have 128 bytes: one more than a command takes
 static const char* const LEADERS[]={"LEADER_A","LEADER_B","LEADER_C","LEADER_D","LEADER_E","LEADER_\xC9", // (the sixth is Latin-1, not UTF-8)
   "LEADER_LONG_01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345"};
@@ -256,7 +260,7 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<info->szKey<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==17);   // XANA: 12-21-2026 (Claude) 8 until then
+ assert(NUM_SQLCOMMAND_TYPES==18);   // XANA: 12-21-2026 (Claude) 8 until then
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -1654,6 +1658,237 @@ static void completions()
 }
 // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+// CvGame::recordContact, which CvTeam::meet calls when two teams have just
+// met, and CvGame::recordContacts for the contacts that nothing recorded when
+// they were made. (The call in CvTeam::meet is not compiled here; the driver
+// checks its text.)
+static TeamTypes T(int team) { return static_cast<TeamTypes>(team); }
+// (A row that says "inherited war" ends with '!')
+static const char* const CONTACTS="SELECT iParticipantID || '-' || iOtherParticipantID || ':' || iTurn || CASE bInheritedWar WHEN 0 THEN '' ELSE '!' END FROM Contact ORDER BY iParticipantID, iOtherParticipantID;";
+// The teams of the history game: team n is led by slot n. 0, 1, 3 and 4 are
+// major civs alive and 2 has no member. Three that must not get a contact
+// although the slot of their leader holds a participant: team 10 has no
+// living member any more, 11 is a minor civ, and the barbarians. Nobody has
+// met anybody.
+static void teams()
+{ for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
+  const int alive[]={0,1,3,4}; for(int i=0;i<4;i++) { g_testTeams[alive[i]].m_bAlive=true;g_testTeams[alive[i]].m_eLeader=P(alive[i]); }
+  g_testTeams[10].m_eLeader=P(3);
+  g_testTeams[11].m_bAlive=true;g_testTeams[11].m_bMajor=false;g_testTeams[11].m_eLeader=P(3);
+  g_testTeams[BARBARIAN_TEAM].m_bAlive=true;g_testTeams[BARBARIAN_TEAM].m_bMajor=false;g_testTeams[BARBARIAN_TEAM].m_eLeader=P(4); }
+// What CvTeam::makeHasMet does to the two teams, on the game's turn or on another
+static void met(int a,int b,int turn) { g_testTeams[a].m_aiHasMetTurn[b]=turn;g_testTeams[b].m_aiHasMetTurn[a]=turn; }
+// What CvTeam::setAtWar does to the two teams (CvTeam::declareWar and makePeace call it for both)
+static void atWar(int a,int b,bool on=true) { g_testTeams[a].m_abAtWar[b]=on;g_testTeams[b].m_abAtWar[a]=on; }
+// What CvTeam::meet does: nothing if the team has met the other; else both are marked, and the game is told
+static void meet(int a,int b) { if(g_testTeams[a].m_aiHasMetTurn[b]>=0) return; met(a,b,g_game.m_iTurn);g_game.recordContact(T(a),T(b)); }
+// The teams as they are when the savegame of OLD_ROWS is loaded (see
+// oldPlayers; here the player of slot 2 is alive, and the AI plays it): teams
+// 0 to 3 are led by slots 0 to 3 and have met each other, but for 1 and 3 and
+// 2 and 3. Team 4 has died; the slot of its former leader has a holder. 0 and 2,
+// 0 and 1, 1 and 2 are at war, and so were 0 and the dead team.
+static void oldTeams()
+{ oldPlayers();g_testPlayers[2].m_bAlive=true;g_testPlayers[2].m_bHuman=false;
+  teams();g_testTeams[4]=CvTeam();g_testTeams[2].m_bAlive=true;g_testTeams[2].m_eLeader=P(2);met(0,1,3);met(0,2,10);met(1,2,11);met(0,3,120);met(0,10,50);met(1,11,51);
+  g_testTeams[4].m_eLeader=P(1);met(4,0,60);met(4,3,61);
+  atWar(0,2);atWar(0,1);atWar(1,2);atWar(0,4); }
+static void contacts()
+{
+ gameType(GAME_SP_NEW);defaultSettings();
+ // Without a database, in the setup of a game, and before the game has its row: nothing.
+ { teams();assert(DB.uninit());Untouched none;meet(0,1);g_game.recordContacts();assert(none.still()); }
+ { teams();newGame();Untouched setup;meet(0,1);g_game.recordContacts();assert(setup.still());
+   assert(!SQLContactData().add(P(0),P(1),5,false)&&setup.still()&&!SQLContactData().isRecorded(0,1)); }
+ // (Nobody has met anybody: the registration writes no contact.)
+ teams();historyGame();assert(text("SELECT count(*) FROM Contact;")=="0");
+ { g_game.m_bFinalInitialized=false;Untouched early;meet(0,1);g_game.recordContacts();assert(early.still());g_game.m_bFinalInitialized=true;teams(); }
+ // A first contact: one command, one row, one line for the log and the debugger, nothing for the screen.
+ g_game.m_iTurn=12;meet(0,1);assert(DB.isValid());
+ assert(text(CONTACTS)=="0-1:12");assert(DB.getNumCommandsExecuted()==25+1);
+ assert(logged("contact: slot 0 and 1, turn 12: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
+ { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
+   Bytes const image=imageOf(raw());assert(size==static_cast<int>(image.size())&&hash==fnv(image)); }
+ assert(SQLContactData().isRecorded(0,1)&&SQLContactData().isRecorded(1,0)&&!SQLContactData().isRecorded(0,2)&&!SQLContactData().isRecorded(1,1));
+ // Told again, from either side (CvTeam::meet does not: it returns for teams
+ // that have met; a meeting nested in another one can): no command, the row stays.
+ { Untouched again;g_game.m_iTurn=40;g_game.recordContact(T(0),T(1));g_game.recordContact(T(1),T(0));meet(0,1);meet(1,0);assert(again.still()); }
+ // The lower participant comes first, whichever team is named first (slot 4 holds participant 3).
+ g_game.m_iTurn=13;meet(4,0);assert(DB.isValid());assert(text(CONTACTS)=="0-1:12;0-3:13");assert(logged("contact: slot 4 and 0, turn 13: thread 1"));
+ // Not recorded: a team with itself, a team without a living member, a minor
+ // civ, the barbarians (the leaders of these three hold a participant here),
+ // no team, a number beyond the teams, two that have not met.
+ { Untouched skipped;g_game.m_iTurn=14;
+   met(0,0,14);g_game.recordContact(T(0),T(0));
+   met(0,10,14);g_game.recordContact(T(0),T(10));g_game.recordContact(T(10),T(0));
+   met(1,11,14);g_game.recordContact(T(1),T(11));g_game.recordContact(T(11),T(1));
+   met(1,BARBARIAN_TEAM,14);g_game.recordContact(T(1),BARBARIAN_TEAM);g_game.recordContact(BARBARIAN_TEAM,T(1));
+   g_game.recordContact(NO_TEAM,T(1));g_game.recordContact(T(1),NO_TEAM);g_game.recordContact(MAX_TEAMS,T(1));g_game.recordContact(T(1),MAX_TEAMS);
+   g_game.recordContact(T(1),T(3));g_game.recordContact(T(3),T(1));
+   assert(skipped.still()); }
+ // Nor a leader without a participant (team 7 led by slot 9, team 8 by
+ // nobody), nor two teams whose leader is the same player.
+ { Untouched skipped;
+   g_testTeams[7].m_bAlive=true;g_testTeams[7].m_eLeader=P(9);met(0,7,14);g_game.recordContact(T(0),T(7));g_game.recordContact(T(7),T(0));
+   g_testTeams[8].m_bAlive=true;met(0,8,14);g_game.recordContact(T(0),T(8));g_game.recordContact(T(8),T(0));
+   g_testTeams[9].m_bAlive=true;g_testTeams[9].m_eLeader=P(0);met(0,9,14);g_game.recordContact(T(0),T(9));g_game.recordContact(T(9),T(0));
+   assert(skipped.still());g_testTeams[7]=CvTeam();g_testTeams[8]=CvTeam();g_testTeams[9]=CvTeam(); }
+ // The turn is the one that the game keeps for the contact, as the first team has it.
+ { g_game.m_iTurn=50;met(1,3,7);g_game.recordContact(T(1),T(3));assert(text(CONTACTS)=="0-1:12;0-3:13;1-2:7");
+   assert(logged("contact: slot 1 and 3, turn 7: thread 1"));
+   g_testTeams[3].m_aiHasMetTurn[4]=20;g_testTeams[4].m_aiHasMetTurn[3]=21;g_game.recordContact(T(3),T(4));assert(text(CONTACTS)=="0-1:12;0-3:13;1-2:7;2-3:20"); }
+ assert(DB.getNumCommandsExecuted()==25+4);
+ // A slot that is used again stands for its new holder: slot 1 gets a colony
+ // (participant 4) with a team that has met nobody. Its contacts are its own,
+ // and the first holder's stay.
+ { g_game.m_iTurn=90;g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));assert(SQLParticipantData().query(P(1))==4);
+   for(int i=0;i<MAX_TEAMS;i++) { g_testTeams[1].m_aiHasMetTurn[i]=-1;g_testTeams[i].m_aiHasMetTurn[1]=-1; }
+   g_game.m_iTurn=95;meet(0,1);assert(text(CONTACTS)=="0-1:12;0-3:13;0-4:95;1-2:7;2-3:20");
+   { Untouched again;g_game.recordContact(T(1),T(0));g_game.recordContact(T(0),T(1));assert(again.still()); }
+   g_game.m_iTurn=97;meet(1,4);assert(text(CONTACTS)=="0-1:12;0-3:13;0-4:95;1-2:7;2-3:20;3-4:97"); }
+ assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // The command by itself: where there is nothing to write it writes nothing
+ // and does not fail. (CvGame::recordContact asks first and issues none.)
+ { std::string const rows=text(CONTACTS);int const before=DB.getNumCommandsExecuted();int const asserts=g_iFailedAsserts;SQLContactData contact;
+   assert(contact.add(P(0),P(1),200,false));assert(contact.add(P(1),P(0),201,true));                 // the pair has its row; the sides swapped
+   assert(contact.add(P(0),P(2),202,false));assert(contact.add(P(2),P(0),202,true));                 // a slot without a participant
+   assert(contact.add(NO_PLAYER,P(0),203,false));assert(contact.add(P(9),P(18),203,false));
+   assert(contact.add(P(3),P(3),204,false));                                                        // one slot twice
+   assert(text(CONTACTS)==rows&&DB.getNumCommandsExecuted()==before+7&&g_iFailedAsserts==asserts&&DB.isValid());
+   // What the table refuses is still a failed command: the conflict clause covers the pair alone.
+   assert(!contact.add(P(3),P(4),-1,false));assert(!contact.add(P(0),P(1),-1,false));assert(text(CONTACTS)==rows&&g_iFailedAsserts==asserts);
+   { CvSQLCommand flag(SQLCOMMAND_CONTACT_ADD);flag.addInt(3).addInt(0).addInt(0).addInt(2);assert(!flag.execute()&&text(CONTACTS)==rows&&g_iFailedAsserts==asserts); }
+   // The flag is stored as it is given
+   assert(contact.add(P(3),P(0),0,true));assert(text(CONTACTS)==rows.substr(0,rows.find("0-3:13"))+"0-2:0!;"+rows.substr(rows.find("0-3:13"))); }
+ // The table itself refuses a pair spelled the other way round, a participant
+ // with itself, a second row for a pair, a turn below 0, a participant that
+ // does not exist, no turn, a flag that is neither 0 nor 1, no flag.
+ { std::string const rows=text(CONTACTS);
+   assert(!DB.exec("INSERT INTO Contact VALUES (3, 1, 5, 0);"));assert(!DB.exec("INSERT INTO Contact VALUES (1, 1, 5, 0);"));assert(!DB.exec("INSERT INTO Contact VALUES (0, 1, 5, 0);"));
+   assert(!DB.exec("INSERT INTO Contact VALUES (1, 3, -1, 0);"));assert(!DB.exec("INSERT INTO Contact VALUES (1, 99, 5, 0);"));assert(!DB.exec("INSERT INTO Contact VALUES (-1, 3, 5, 0);"));
+   assert(!DB.exec("INSERT INTO Contact VALUES (1, 3, NULL, 0);"));assert(!DB.exec("INSERT INTO Contact VALUES (NULL, 3, 5, 0);"));assert(!DB.exec("INSERT INTO Contact VALUES (1, NULL, 5, 0);"));
+   assert(!DB.exec("INSERT INTO Contact VALUES (1, 3, 5, 2);"));assert(!DB.exec("INSERT INTO Contact VALUES (1, 3, 5, -1);"));assert(!DB.exec("INSERT INTO Contact VALUES (1, 3, 5, NULL);"));
+   assert(!DB.exec("INSERT INTO Contact VALUES (1, 3, 5, 'x');"));assert(!DB.exec("INSERT INTO Contact (iParticipantID, iOtherParticipantID, iTurn) VALUES (1, 3, 5);"));
+   assert(text(CONTACTS)==rows);assert(DB.exec("INSERT INTO Contact VALUES (1, 3, 5, 0);"));assert(text(CONTACTS)==rows.substr(0,rows.find("2-3:20"))+"1-3:5;"+rows.substr(rows.find("2-3:20"))); }
+ // When CvTeam::meet is the caller, the row never says "inherited war",
+ // whatever the two teams are: CvTeam::declareWar lets two teams that have
+ // not met meet after it has set them at war and before the war has its row.
+ { teams();historyGame();g_game.m_iTurn=60;atWar(0,1);meet(0,1);assert(text(CONTACTS)=="0-1:60");assert(logged("contact: slot 0 and 1, turn 60: thread 1"));
+   declare(0,1);assert(text("SELECT count(*) FROM War;")=="1");
+   // Told from existing state, a pair that has its row keeps it as it is
+   { Untouched kept;g_game.recordContact(T(0),T(1),true);g_game.recordContact(T(1),T(0),true);g_game.recordContacts();assert(kept.still()); }
+   // From existing state: at war with a row for the war, at war without one
+   // (asked from either side), at peace.
+   atWar(3,4);met(3,4,20);declare(4,3);g_game.recordContact(T(3),T(4),true);assert(text(CONTACTS)=="0-1:60;2-3:20");
+   atWar(1,4);met(1,4,21);g_game.recordContact(T(4),T(1),true);assert(text(CONTACTS)=="0-1:60;1-3:21!;2-3:20");
+   assert(logged("contact: slot 4 and 1, turn 21, inherited war: thread 1"));
+   met(0,3,22);g_game.recordContact(T(0),T(3),true);assert(text(CONTACTS)=="0-1:60;0-2:22;1-3:21!;2-3:20");
+   // A war that has ended in the record is not the war that the two are in now
+   atWar(0,4);met(0,4,23);declare(0,4);g_game.recordWarEnd(0,4,false);g_game.recordContact(T(0),T(4),true);
+   assert(text(CONTACTS)=="0-1:60;0-2:22;0-3:23!;1-3:21!;2-3:20");
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
+ // Saved, played on, loaded: the contacts of the save, and the game goes on as if never saved.
+ { teams();historyGame();g_game.m_iTurn=30;meet(0,1);meet(3,4);Bytes const then=imageOf(raw());std::string const rows=text(CONTACTS);
+   FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);
+   g_game.m_iTurn=31;meet(1,4);Bytes const on=imageOf(raw());unsigned const digest=DB.getCommandDigest();int const commands=DB.getNumCommandsExecuted();
+   assert(load(save.bytes()));assert(imageOf(raw())==then&&text(CONTACTS)==rows);
+   g_testTeams[1].m_aiHasMetTurn[4]=-1;g_testTeams[4].m_aiHasMetTurn[1]=-1;meet(1,4);
+   assert(imageOf(raw())==on&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==commands);
+   // Every contact of this game has its row: asked for all of them again, nothing is written.
+   { Untouched all;g_game.recordContacts();assert(all.still()); } }
+ // A row that cannot be written although everything is in place (a trigger
+ // stands in for a full database): the game gives up its database.
+ { teams();historyGame();assert(DB.exec("CREATE TRIGGER NoContact BEFORE INSERT ON Contact BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;meet(0,1);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a contact could not be recorded: thread 1"));assert(has(lastLog(),", SQLite error 1811\n"));
+   assert(shown(true)=="SQLite: given up: a contact could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed). One thread (1).");
+   { Untouched gone;meet(3,4);g_game.recordContacts();assert(gone.still()); } }
+ // The registration writes the contacts that exist by then (the setup of a
+ // game, a scenario): living major civs that have met, the lower team first,
+ // with the game's own turn, which can lie before the start turn. Not those of
+ // the minor civ, the barbarians or the team without a living member. A pair
+ // that is at war by then (a scenario's war, Always War at a contact of the
+ // setup) has no row in table War: its contact says "inherited war".
+ { teams();met(1,4,5);met(0,1,0);met(0,3,2);met(3,4,5);met(0,11,0);met(0,BARBARIAN_TEAM,0);met(1,BARBARIAN_TEAM,0);met(0,10,0);met(1,10,3);
+   atWar(0,1);atWar(4,3);atWar(0,11);atWar(0,BARBARIAN_TEAM);atWar(1,BARBARIAN_TEAM);atWar(0,4);                       // (0 and 4 are at war and have not met: no row)
+   for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i].m_aiHasMetTurn[i]=0;                                 // every team has met itself
+   g_testPlayers.clear();
+   g_testPlayers.push_back(CvPlayer(0,0,0,true,true,false));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,true));
+   g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
+   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+   newGame();gDLL->m_log.clear();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();
+   assert(text(CONTACTS)=="0-1:0!;0-2:2;1-3:5;2-3:5!");assert(DB.getNumCommandsExecuted()==25+4);
+   // In the order of the teams, and before the registration is announced (after the settings: the driver holds that text)
+   { size_t const n=gDLL->m_log.size();assert(n>=5);const char* const lines[]={"contact: slot 0 and 1, turn 0, inherited war: ","contact: slot 0 and 3, turn 2: ","contact: slot 1 and 4, turn 5: ","contact: slot 3 and 4, turn 5, inherited war: ","game registered: thread 1"};
+     for(int i=0;i<5;i++) assert(gDLL->m_log[n-5+i].find(std::string("sqlite.log: ")+lines[i])==0); }
+   assert(shown(false).find("SQLite: game registered. Database on: schema "+ver()+", game ")==0);
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   { Untouched again;g_game.registerInDatabase();g_game.recordContacts();assert(again.still()); } }
+ // A savegame from before table Contact: when it has been loaded, the game
+ // completes its record (CvGame::completeDatabase), and the living teams get
+ // the contacts that the game has kept, with its turns; see oldTeams. Not the
+ // team that has died, the minor civ or the team without a living member. A
+ // pair at war is marked unless table War has an open row for the two: under
+ // version 2, teams 0 and 2 have one (declared by 2), 1 and 2 have a row that
+ // has its end (at war again by a declaration that nothing recorded), 0 and 1
+ // have none (older than the table). A savegame of version 1 has no such table.
+ for(int v=1;v<SQL_SCHEMA_VERSION;v++)
+ { std::string const rows=(v<2?"0-1:3!;0-2:10!;0-3:120;1-2:11!":"0-1:3!;0-2:10;0-3:120;1-2:11!");
+   Bytes const old=(v<2?imageOfVersion(v):withSql(imageOfVersion(v),"INSERT INTO War VALUES (0, 100, 2, 0, 2, 0, 'DIRECT', 'TOTAL', NULL, NULL, NULL, NULL, NULL, NULL), "
+     "(1, 50, 1, 2, 1, 2, 'DIRECT', 'LIMITED', NULL, NULL, NULL, 60, 'PEACE', NULL);"));
+   oldTeams();assert(load(section(old,5,7u)));assert(text("SELECT count(*) FROM Contact;")=="0");
+   // After the upgrade's row, the names, the settings and the first rows of the four (and of the one whom the AI does not play): four contacts, and then the line.
+   gDLL->m_log.clear();g_game.completeDatabase();
+   assert(text(CONTACTS)==rows);assert(DB.getNumCommandsExecuted()==5+1+4+10+4+1+4&&gDLL->m_log.size()==5);
+   assert(gDLL->m_log[0].find("sqlite.log: contact: slot 0 and 1, turn 3, inherited war: ")==0&&gDLL->m_log[1].find(v<2?"sqlite.log: contact: slot 0 and 2, turn 10, inherited war: ":"sqlite.log: contact: slot 0 and 2, turn 10: ")==0);
+   assert(gDLL->m_log[2].find("sqlite.log: contact: slot 0 and 3, turn 120: ")==0&&gDLL->m_log[3].find("sqlite.log: contact: slot 1 and 2, turn 11, inherited war: ")==0&&gDLL->m_log[4].find("sqlite.log: savegame of schema version ")==0);
+   assert(text(PARTICIPANTS)==OLD_ROWS&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());(void)shown(false,true);
+   { Untouched again;g_game.completeDatabase();g_game.recordContacts();assert(again.still()); }
+   // Saved now, it is a savegame of this version: loaded, it gets nothing more,
+   // whoever leads a team by then. (Why the contacts belong to the load that
+   // upgrades and to no other: when a team has a new leader, the sweep gives
+   // that leader the team's contacts, and a game that was loaded would differ
+   // from one that was not. The last line shows the sweep doing that: slot 3
+   // leads team 0 now, and gets the contacts of team 0 with teams 1 and 2.)
+   FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);assert(load(out.bytes()));assert(logged("loaded: thread 1"));
+   { Untouched loaded;g_game.completeDatabase();g_testTeams[0].m_eLeader=P(3);g_testTeams[3].m_bAlive=false;g_game.completeDatabase();assert(loaded.still()); }
+   g_game.recordContacts();assert(text(CONTACTS)==rows+(v<2?";1-3:3!;2-3:10!":";1-3:3!;2-3:10"));
+   // The old savegame once more, now of a game that is not running (it had
+   // ended before it had a database, or its state says so for another
+   // reason): names and settings, and no contact.
+   oldTeams();g_game.m_eGameState=GAMESTATE_EXTENDED;assert(load(section(old,5,7u)));g_game.completeDatabase();
+   assert(text("SELECT count(*) FROM Contact;")=="0"&&DB.getNumCommandsExecuted()==5+1+4+10);g_game.m_eGameState=GAMESTATE_ON;(void)shown(false,true);
+   // The same for a game whose ending is on record.
+   if(v>=2)
+   { oldTeams();assert(load(section(withSql(old,"INSERT INTO GameEnd VALUES (1, 150, 'VICTORY', 'VICTORY_SCORE', 0, 1, 1);"),6,7u)));assert(SQLGameData().isEnded());
+     g_game.completeDatabase();assert(text("SELECT count(*) FROM Contact;")=="0"&&DB.getNumCommandsExecuted()==6+1+4+10);(void)shown(false,true); } }
+ // 18 major civs, each a team, everybody has met everybody: 153 rows. What they add to the image.
+ { g_testPlayers.clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
+   for(int i=0;i<18;i++) { g_testPlayers.push_back(CvPlayer(i,i%5,i%5,true,i==0,false));g_testTeams[i].m_bAlive=true;g_testTeams[i].m_eLeader=P(i); }
+   newGame();Bytes const empty=imageOf(raw());g_game.m_iStartTurn=0;g_game.m_iTurn=0;g_game.registerInDatabase();
+   int const registration=1+18*3+1+10;assert(DB.getNumCommandsExecuted()==registration);              // (the game; a row, a name and a personality each; the human's control; the settings)
+   Bytes const registered=imageOf(raw());
+   // In the order in which a game brings them about: scattered over the pairs (here by a fixed shuffle)
+   std::vector<std::pair<int,int> > pairs;for(int i=0;i<18;i++) for(int j=i+1;j<18;j++) pairs.push_back(std::make_pair(i,j));
+   unsigned x=12345u;for(size_t i=pairs.size()-1;i>0;i--) { x=x*1103515245u+12345u;std::swap(pairs[i],pairs[(x>>8)%(i+1)]); }
+   for(size_t i=0;i<pairs.size();i++) { g_game.m_iTurn=1+static_cast<int>(i)*2;if(i%2) meet(pairs[i].first,pairs[i].second); else meet(pairs[i].second,pairs[i].first); }
+   assert(text("SELECT count(*) || ':' || min(iTurn) || ':' || max(iTurn) FROM Contact;")=="153:1:305"&&DB.getNumCommandsExecuted()==registration+153);
+   assert(text("SELECT count(*) FROM Contact WHERE iParticipantID >= iOtherParticipantID;")=="0");
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   Bytes const scattered=imageOf(raw());
+   // The same contacts written in one go, in the order of the teams (here by
+   // the registration; an older savegame gets them the same way): the same rows
+   std::string const rows=text(CONTACTS);
+   newGame();g_game.m_iTurn=0;g_game.registerInDatabase();assert(text(CONTACTS)==rows&&DB.getNumCommandsExecuted()==registration+153);
+   { Untouched again;g_game.recordContacts();assert(again.still()); }
+   Bytes const sorted=imageOf(raw());
+   std::cout<<"contacts of 18 civs: image "<<empty.size()<<" bytes empty, "<<registered.size()<<" registered, "<<scattered.size()<<" with 153 contacts as they come, "<<sorted.size()<<" with 153 written in one go\n"; }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
+ std::cout<<"first contacts: passed\n";
+}
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -1702,7 +1937,9 @@ int main(int argc,char** argv)
  int const count=argc>1?std::atoi(argv[1]):400;
  records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
- fuzz(count);olderVersions();completions();writeThisVersion();   // XANA: 12-21-2026 (Claude) completions
+ fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
+ contacts();   // XANA: 12-21-2026 (Claude)
+ writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
  return 0;
@@ -1912,7 +2149,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # CvGame.h, and the new functions of CvPlayerAI and UWAI are declared as used.
  norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
  for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding',
-   'recordSettings','nameParticipants','recordPersonality','recordControl','completeDatabase']:   # XANA: 12-21-2026 (Claude) this line
+   'recordSettings','nameParticipants','recordPersonality','recordControl','completeDatabase',   # XANA: 12-21-2026 (Claude) this line
+   'recordContact','recordContacts']:   # XANA: 12-21-2026 (Claude) first contacts
   decl=re.search(r'(?:bool|void) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER) const;\n' in (DLL/'UWAI.h').read_text()
@@ -1974,6 +2212,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   game_cpp[start:end].count('\tint const iParticipant = participantOf(kPlayer, bFirst);\n\tif (iParticipant < 0)\n\t\treturn;\n')==2)
  # In the cut block: the registration writes the settings after the participants, and a participant's row brings its name, its personality and its control.
  assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings();\n'
+  '\t// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario\'s too)\n\trecordContacts();\n'   # XANA: 12-21-2026 (Claude) this line: first contacts
   '\tif (DB.isValid())\n\t\tDB.logState("game registered", CvDatabaseManager::STATUS_NEWS);\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
  assert ('\t\tkPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()))\n\t{\n' in game_cpp[start:end] and
   '\t\tnameParticipants();\n\t\trecordPersonality(kPlayer, true);\n\t\trecordControl(kPlayer, true);\n' in game_cpp[start:end] and
@@ -2023,7 +2262,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  done=game_cpp[game_cpp.index('void CvGame::completeDatabase()\n',start):end];done=done[:done.index('\n}\n')]
  assert (done.index('recordUpgrade(iLoadedVersion, SQL_SCHEMA_VERSION, getGameTurn())')<done.index('\tnameParticipants();\n\trecordSettings();\n')<done.index('recordPersonality(*itPlayer, true);')
   and '\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n\t\tgetGameState() == GAMESTATE_ON && !SQLGameData().isEnded())\n\t{\n'
-  '\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t{\n\t\t\trecordPersonality(*itPlayer, true);\n\t\t\tif (itPlayer->isAlive())\n\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n\t}\n' in done
+  '\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t{\n\t\t\trecordPersonality(*itPlayer, true);\n\t\t\tif (itPlayer->isAlive())\n\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n' in done
   and game_cpp.count('recordPersonality(*itPlayer, true);')==1 and game_cpp.count('recordControl(*itPlayer, true);')==1)
  # The manager remembers the version of the image that it loaded, and forgets it with the database.
  manager_cpp=(DLL/'CvDatabaseManager.cpp').read_text()
@@ -2038,6 +2277,44 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ('\t\tif (!pPlayer->isEverAlive())\n\t\t\tcontinue;\n\t\tif (!pPlayer->isBarbarian())\n\t\t\tplayerSeqCache(CIV_EVER_ALIVE).push_back(pPlayer);\n' in (DLL/'CvAgents.cpp').read_text()
   and '(eSTATUS == EVER_ALIVE && eRELATION == ANY_AGENT_RELATION) ?\n\t\t\tCvAgents::CIV_EVER_ALIVE :' in (DLL/'AgentIterator.h').read_text())
  # XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+ # XANA: 12-21-2026 First contacts in the game's database (Claude)
+ # CvTeam::meet tells the game directly after it has marked the two teams as met, and nothing
+ # else marks teams as met. No test compiles CvTeam.cpp: the text is all that can be checked here.
+ TAG_M="\t// XANA: 12-21-2026 First contacts in the game's database (Claude)\n"
+ meet=team_cpp[team_cpp.index('void CvTeam::meet(TeamTypes eTeam, bool bNewDiplo,'):];meet=meet[:meet.index('\n}\n')]
+ assert ('{\n\tif (isHasMet(eTeam))\n\t\treturn;\n\tCvTeam& kTeam = GET_TEAM(eTeam);\n'
+  '\tCvPlot const* pAt = makeHasMet(eTeam, bNewDiplo, pData);\n\tCvPlot const* pOtherAt = kTeam.makeHasMet(getID(), bNewDiplo, pData);\n'
+  +TAG_M+'\tGC.getGame().recordContact(getID(), eTeam);\n'+TAG_M in meet),'the call of CvGame::recordContact in CvTeam::meet'
+ assert team_cpp.count('recordContact(')==1 and meet.count('return')==1 and 'recordContacts' not in team_cpp
+ nocomment=lambda t:re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',t,flags=re.S))
+ team_code=nocomment(team_cpp)
+ assert re.findall(r'm_aiHasMetTurn\s*\.\s*(\w+)',team_code)==['reset','resetVal','set','read','readArray','set','write'],'a new place that changes the has-met turns: tell the game\'s record'
+ assert len(re.findall(r'\bmakeHasMet\(',team_code))==3 and len(re.findall(r'\bmakeHasMet\(',nocomment(meet)))==2
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  if path.name in ('CvTeam.cpp','CvTeam.h'): continue
+  other=nocomment(path.read_text(errors='replace'));assert 'm_aiHasMetTurn' not in other and not re.search(r'\bmakeHasMet\(',other),path.name
+ # What the stand-in for teams assumes: "not met" is a turn below 0, the accessors, and the team limits.
+ team_h=(DLL/'CvTeam.h').read_text()
+ assert ('\t\treturn (m_aiHasMetTurn.get(eOther) >= 0); // advc.091\n' in team_h and
+  '\tint getHasMetTurn(TeamTypes eOther) const { return m_aiHasMetTurn.get(eOther); }' in team_h and
+  '\tArrayEnumMap<TeamTypes,int,short,-1> m_aiHasMetTurn; // advc.091\n' in team_h and nocomment(team_h).count('m_aiHasMetTurn')==3)
+ for decl in ['bool isMajorCiv() const','bool isAlive() const','PlayerTypes getLeaderID() const','\tbool isAtWar(TeamTypes eIndex) const']: assert decl in team_h,decl
+ enums=(DLL/'CvEnums.h').read_text()
+ assert '\tMAX_CIV_PLAYERS = 18,\n' in enums and 'enum TeamTypes\n{\n\tNO_TEAM = -1,\n\tBARBARIAN_TEAM = MAX_CIV_PLAYERS,\n\tMAX_CIV_TEAMS = BARBARIAN_TEAM,\n\tMAX_TEAMS\n};' in enums
+ assert 'enum TeamTypes { NO_TEAM=-1, BARBARIAN_TEAM=18, MAX_CIV_TEAMS=BARBARIAN_TEAM, MAX_TEAMS, ' in part('GAME_H')
+ # Only CvGame::recordContacts says "from existing state": the call in CvTeam::meet has two arguments
+ # (pinned above), and CvGame.cpp has one caller, inside the block that is compiled here.
+ assert len(re.findall(r'\brecordContact\(',game_cpp))==2 and len(re.findall(r'\brecordContact\(',game_cpp[start:end]))==2,'a second caller of CvGame::recordContact in CvGame.cpp: from existing state, or not?'
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.inl')):
+  if path.name not in ('CvTeam.cpp','CvGame.cpp'): assert not re.search(r'\brecordContacts?\(',path.read_text(errors='replace')),path.name
+ # The contacts that nothing recorded when they were made are written in two places, both in the block
+ # that is compiled here: at the end of the registration (pinned above), and when a savegame from before
+ # version 3 is completed, inside the condition of the first rows and after them (the function "done").
+ assert game_cpp.count('recordContacts();')==2 and game_cpp[start:end].count('recordContacts();')==2
+ assert ('\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n\t'+TAG_M in done and
+  '\t\trecordContacts();\n\t'+TAG_M+'\t}\n\tif (DB.isValid() && DB.getNumCommandsExecuted() != iCommands)\n' in done and
+  done.index('\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n')<done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n'))
+ # XANA: 12-21-2026 First contacts in the game's database (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.

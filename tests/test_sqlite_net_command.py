@@ -216,6 +216,15 @@ template<TestAgentStatus eStatus> class PlayerIter { size_t m_i;
  void skip() { while(m_i<g_testPlayers.size()&&!listed()) m_i++; } public:
  PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];}
  CvPlayer* operator->()const{return &g_testPlayers[m_i];} }; // XANA: 12-21-2026 (Claude) (this line)
+// XANA: 12-21-2026 (Claude) Teams, as far as CvGame::recordContact asks them (CvTeam.h): alive, a major civ, the slot of the
+// leader, the turn of each contact (-1: not met), and at war or not. The limits as in CvEnums.h.
+enum TeamTypes { NO_TEAM=-1, BARBARIAN_TEAM=18, MAX_CIV_TEAMS=BARBARIAN_TEAM, MAX_TEAMS, TEST_TEAM_MIN=INT_MIN, TEST_TEAM_MAX=INT_MAX };
+class CvTeam { public: bool m_bAlive,m_bMajor; PlayerTypes m_eLeader; int m_aiHasMetTurn[MAX_TEAMS]; bool m_abAtWar[MAX_TEAMS];
+ CvTeam():m_bAlive(false),m_bMajor(true),m_eLeader(NO_PLAYER) { for(int i=0;i<MAX_TEAMS;i++) { m_aiHasMetTurn[i]=-1;m_abAtWar[i]=false; } }
+ bool isAlive()const{return m_bAlive;} bool isMajorCiv()const{return m_bMajor;} PlayerTypes getLeaderID()const{return m_eLeader;}
+ int getHasMetTurn(TeamTypes eOther)const{return m_aiHasMetTurn[eOther];} bool isAtWar(TeamTypes eOther)const{return m_abAtWar[eOther];} };
+extern CvTeam g_testTeams[MAX_TEAMS];
+inline CvTeam& GET_TEAM(TeamTypes eTeam) { if(eTeam<0||eTeam>=MAX_TEAMS) std::abort(); return g_testTeams[eTeam]; }
 class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22),
   // XANA: 12-21-2026 (Claude) The settings of the game that the tests play
   m_eGameState(GAMESTATE_ON),m_eHandicap(static_cast<HandicapTypes>(1)),m_eAIHandicap(static_cast<HandicapTypes>(2)),m_eStartEra(static_cast<EraTypes>(0)),m_eGameSpeed(static_cast<GameSpeedTypes>(1)),
@@ -243,6 +252,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void recordWarEnd(int iTeamA, int iTeamB, bool bCapitulation); void recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged);
  void recordCapitulation(int iVassalTeam, int iMasterTeam); void endWar(int iTeamA, int iTeamB, const char* szEndKey, int iLoserTeam);
  void recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner, int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions);
+ // XANA: 12-21-2026 (Claude) First contacts: declared as in CvGame.h
+ void recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState = false); void recordContacts();
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

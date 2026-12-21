@@ -223,6 +223,27 @@ struct SQLWarData
 };
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+/*	The first contacts between participants (table Contact). The write is a
+	CvSQLCommand run with execute(), like those above: call it only from code
+	that every machine runs at the same point of the game. Plain values;
+	CvGame::recordContact gathers them from the game. */
+struct SQLContactData
+{
+	/*	A row for the two participants that hold the slots ePlayer and eOther
+		now (the leaders of two teams), the lower participant ID first.
+		Writes nothing, and still returns true, if the two have their row
+		already, if a slot has no participant, or if both slots are the
+		same. False if the game is not registered or SQLite reports an
+		error.
+		bInheritedWar: the row is written from existing state, the two
+		teams are at war and table War has no open row for that war. */
+	bool add(PlayerTypes ePlayer, PlayerTypes eOther, int iTurn, bool bInheritedWar);
+	// Whether two participants (their IDs, in either order) have their row
+	bool isRecorded(int iParticipantID, int iOtherParticipantID);
+};
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	Example of a write that a PLAYER causes (see CvSQLCommand.h).

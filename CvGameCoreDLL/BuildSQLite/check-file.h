@@ -37,6 +37,11 @@
    One line more, for a read that the game's own connection makes since
    that day and no build of this library has run: NOT IN with a subquery
    ("the lowest key that another table lacks"). */
+/* XANA: 12-21-2026 First contacts in the game's database (Claude)
+   Three lines more (file_contact), for the shape of the command that writes
+   the first contact of two participants: a row taken from a SELECT over a
+   join, with a conflict clause that does nothing, into a STRICT table with
+   a key of two columns and two foreign keys, where foreign keys are on. */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -396,6 +401,100 @@ static int file_switches(sqlite3 *a, sqlite3 *b)
 finish:
     return failed;
 }
+
+/* XANA: 12-21-2026 First contacts in the game's database (Claude) */
+/* The shape of the game's command for the first contact of two participants
+   (CvSQLCommand.cpp, SQLCOMMAND_CONTACT_ADD), which no statement of this
+   check or of the game has had so far: an INSERT that takes its row from a
+   SELECT over a join, with a conflict clause that does nothing, into a
+   STRICT table with a primary key of two columns and two foreign keys, on
+   the connection that enforces foreign keys. The two sides are given as
+   slots; who holds a slot is the highest id with that slot: 0 holds slot 0,
+   2 holds slot 1, 3 holds slot 3, and nobody holds slot 7. The game's
+   database is in memory and this one is a file; the statement is compiled
+   to the same steps for both. */
+static int file_contact(sqlite3 *a)
+{
+    static const char add[] =
+        "INSERT INTO main.Met (iLowID, iHighID, iTurn, bFlag) "
+        "SELECT min(x.iHolderID, y.iHolderID), max(x.iHolderID, y.iHolderID), "
+        "?3, ?4 FROM main.Holder AS x, main.Holder AS y "
+        "WHERE x.iHolderID = (SELECT max(iHolderID) FROM main.Holder "
+        "WHERE iSlot = ?1) "
+        "AND y.iHolderID = (SELECT max(iHolderID) FROM main.Holder "
+        "WHERE iSlot = ?2) "
+        "AND x.iHolderID <> y.iHolderID "
+        "ON CONFLICT (iLowID, iHighID) DO NOTHING;";
+    /* Slot, slot, turn, flag: a pair; the same pair again, in either order;
+       a slot that nobody holds; one slot twice; a turn and a flag that the
+       table does not take; another pair, the higher slot first. */
+    static const int sides[8][4] = {
+        {0, 1, 5, 0}, {0, 1, 9, 1}, {1, 0, 9, 1}, {0, 7, 9, 0},
+        {1, 1, 9, 0}, {0, 1, -1, 0}, {0, 3, 7, 2}, {3, 0, 7, 1}
+    };
+    sqlite3_stmt *s = 0;
+    char said[400], value[80];
+    int step[8], changed[8], extended[8];
+    int rc, more, i, j, failed = 0;
+    rc = sqlite3_exec(a,
+        "CREATE TABLE main.Holder (iHolderID INTEGER NOT NULL PRIMARY KEY, "
+        "iSlot INTEGER NOT NULL) STRICT;"
+        "CREATE INDEX main.HolderSlot ON Holder (iSlot, iHolderID);"
+        "CREATE TABLE main.Met ("
+        "iLowID INTEGER NOT NULL REFERENCES Holder (iHolderID), "
+        "iHighID INTEGER NOT NULL REFERENCES Holder (iHolderID) "
+        "CHECK (iHighID > iLowID), "
+        "iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+        "bFlag INTEGER NOT NULL CHECK (bFlag IN (0, 1)), "
+        "PRIMARY KEY (iLowID, iHighID)) STRICT;"
+        "INSERT INTO main.Holder VALUES (0, 0), (1, 1), (2, 1), (3, 3);",
+        0, 0, 0);
+    /* The foreign keys are enforced: holder 9 is not there */
+    more = sqlite3_exec(a, "INSERT INTO main.Met VALUES (0, 9, 1, 0);", 0, 0, 0);
+    extended[0] = sqlite3_extended_errcode(a);
+    sprintf(said, "a pair with a holder who is not there: rc=%d extended=%d "
+        "(expected 19, 787)", more, extended[0]);
+    file_say("two STRICT tables, one with a key of two columns", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_CONSTRAINT
+        && extended[0] == SQLITE_CONSTRAINT_FOREIGNKEY);
+    /* Each of the eight: what the step says (101: done; 19: refused), how
+       many rows it wrote, and for a refusal which rule of the table it was
+       (275: a CHECK). The conflict clause covers the key alone. */
+    rc = sqlite3_prepare_v2(a, add, -1, &s, 0);
+    for (i = 0; i < 8; i++) {
+        step[i] = changed[i] = extended[i] = -1;
+        if (rc != SQLITE_OK)
+            continue;
+        for (j = 0; j < 4; j++)
+            sqlite3_bind_int(s, j + 1, sides[i][j]);
+        step[i] = sqlite3_step(s);
+        if (step[i] == SQLITE_DONE)
+            changed[i] = sqlite3_changes(a);
+        else extended[i] = sqlite3_extended_errcode(a);
+        sqlite3_reset(s);
+    }
+    more = sqlite3_finalize(s); /* (what the last step said, if not "done") */
+    sprintf(said, "steps=%d %d %d %d %d %d %d %d rows=%d %d %d %d %d %d "
+        "kept out by=%d %d", step[0], step[1], step[2], step[3], step[4],
+        step[5], step[6], step[7], changed[0], changed[1], changed[2],
+        changed[3], changed[4], changed[7], extended[5], extended[6]);
+    file_say("a row from a SELECT over a join, ON CONFLICT DO NOTHING", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && more == SQLITE_OK
+        && strcmp(said, "steps=101 101 101 101 101 19 19 101 "
+        "rows=1 0 0 0 0 1 kept out by=275 275") == 0);
+    file_text(a, "SELECT count(*) || ' pairs: ' || group_concat(iLowID || '-' "
+        "|| iHighID || ' turn ' || iTurn || ' flag ' || bFlag, ', ') "
+        "FROM (SELECT * FROM main.Met ORDER BY iLowID, iHighID);", value, 80);
+    more = sqlite3_get_autocommit(a);
+    sprintf(said, "%.60s, autocommit=%d (expected 2 pairs: 0-2 turn 5 flag 0, "
+        "0-3 turn 7 flag 1, and 1)", value, more);
+    file_say("the pairs in the table", 0, said);
+    FILE_CHECK(strcmp(value, "2 pairs: 0-2 turn 5 flag 0, 0-3 turn 7 flag 1") == 0
+        && more == 1);
+finish:
+    return failed;
+}
+/* XANA: 12-21-2026 First contacts in the game's database (Claude) */
 
 /* What the archive's reader does, with the second connection, which was
    opened without CREATE: opening a file that is not there fails and makes
@@ -769,6 +868,7 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
             /* What is new since Buildkite #46, until one of them returns 1;
                it has said by then which of its checks did not hold. */
             failed = file_keys(a) || file_utf8(b) || file_switches(a, b)
+                || file_contact(a) /* XANA: 12-21-2026 (Claude) First contacts */
                 || file_reader(vfs, none, a, b);
             /* XANA: 12-21-2026 The archive file (Claude) */
         }

@@ -532,6 +532,34 @@ int SQLWarData::queryNewest()
 }
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+bool SQLContactData::add(PlayerTypes ePlayer, PlayerTypes eOther, int iTurn,
+	bool bInheritedWar)
+{
+	if (!SQLGameData().isRegistered())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_CONTACT_ADD);
+	// Same order as the parameters in the command table
+	kCommand.addInt(ePlayer); // :iPlayerID
+	kCommand.addInt(eOther); // :iOtherPlayerID
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addInt(bInheritedWar ? 1 : 0); // :bInheritedWar
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+bool SQLContactData::isRecorded(int iParticipantID, int iOtherParticipantID)
+{
+	SQLiteStatement kStatement("ContactOfPair",
+			"SELECT count(*) FROM Contact WHERE "
+			"iParticipantID = min(:iParticipantID, :iOtherParticipantID) AND "
+			"iOtherParticipantID = max(:iParticipantID, :iOtherParticipantID);");
+	return (kStatement.bind(":iParticipantID", iParticipantID) &&
+			kStatement.bind(":iOtherParticipantID", iOtherParticipantID) &&
+			kStatement.next() && kStatement.getInt(0) > 0);
+}
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	UI side of the example. Builds the command from the player's input and

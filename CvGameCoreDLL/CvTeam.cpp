@@ -1649,6 +1649,9 @@ void CvTeam::meet(TeamTypes eTeam, bool bNewDiplo,
 	CvTeam& kTeam = GET_TEAM(eTeam);
 	CvPlot const* pAt = makeHasMet(eTeam, bNewDiplo, pData);
 	CvPlot const* pOtherAt = kTeam.makeHasMet(getID(), bNewDiplo, pData);
+	// XANA: 12-21-2026 First contacts in the game's database (Claude)
+	GC.getGame().recordContact(getID(), eTeam);
+	// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	// <advc.120l> (Not in makeHasMet b/c all the has-met data needs to be set first)
 	if (pData != NULL &&
 		GC.IsGraphicsInitialized() && // No reminder while initializing a scenario

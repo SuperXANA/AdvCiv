@@ -84,6 +84,10 @@ enum SQLCommandTypes
 	// A savegame of an older schema version has been upgraded (table SchemaUpgrade): CvGame::completeDatabase
 	SQLCOMMAND_SCHEMA_UPGRADE_ADD,
 	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
+	// XANA: 12-21-2026 First contacts in the game's database (Claude)
+	// The first contact of two participants (table Contact): CvGame::recordContact
+	SQLCOMMAND_CONTACT_ADD,
+	// XANA: 12-21-2026 First contacts in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

@@ -5292,6 +5292,8 @@ void CvGame::registerInDatabase()
 		recordParticipant(*itPlayer);
 	// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count
 	recordSettings();
+	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)
+	recordContacts();
 	if (DB.isValid())
 		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS);
 }
@@ -5695,6 +5697,9 @@ void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
 		upgrades the savegame from before these tables, and only while the
 		game is running: nothing is added to the history of a game that has
 		ended. A participant whose slot has passed to another one gets no row.
+	-	The contacts between the teams that are alive, with the turns that
+		the game has kept for them (recordContacts; XANA: 12-21-2026
+		(Claude)), under the same two conditions.
 	What is written here changes the counter and the digest: after an
 	upgrade they are no longer those of the savegame. One line in the log
 	says so. */
@@ -5724,9 +5729,15 @@ void CvGame::completeDatabase()
 			if (itPlayer->isAlive())
 				recordControl(*itPlayer, true);
 		}
+		// XANA: 12-21-2026 First contacts in the game's database (Claude)
+		/*	And the contacts that the living teams have made, with the turns
+			that the game has kept for them (CvTeam::getHasMetTurn). At this
+			load only, like the rows above: at a later load a team can have
+			another leader, who would be given contacts that the game which
+			was never saved does not have. */
+		recordContacts();
+		// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	}
-	/*	(The contacts that the teams of an older savegame have made go here:
-		step A8 of Build A, CvTeam::getHasMetTurn.) */
 	if (DB.isValid() && DB.getNumCommandsExecuted() != iCommands)
 	{
 		char szEvent[96];
@@ -5925,6 +5936,90 @@ void CvGame::recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes
 	DB.logState(szEvent, CvDatabaseManager::STATUS_NEWS);
 }
 // XANA: 12-20-2026 War history in the game's database (Claude)
+
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
+/*	A row in table Contact for two teams that have met, named by the
+	participants that lead them now. Called by CvTeam::meet when the two have
+	just met, and by recordContacts for contacts that nothing recorded when
+	they were made. The turn is the one that the game itself keeps for the
+	contact (CvTeam::getHasMetTurn, as eTeam has it); when meet is the caller,
+	that is the current turn.
+	Nothing is written while the game is not recording, for the barbarians,
+	a minor civ or a team without a living member, for two teams that have
+	not met, if a leader has no participant (a player that WorldBuilder
+	brought to life), if both leaders are the same participant (a team that
+	meets itself: every team does), or if the two participants have their
+	row already: a pair has one contact, its first.
+	The command would write nothing in the last three cases either; they
+	are asked about first so that no command is issued for nothing.
+	bFromState: recordContacts is the caller, i.e. the contact is older than
+	its row. Only then the row can say "inherited war": the two are at war
+	and table War has no open row for that war, because the war is older
+	than the record too (a scenario's war, a war of the setup, a war from
+	before table War). Never when CvTeam::meet is the caller: a team that
+	declares war on one it has not met meets it inside CvTeam::declareWar,
+	at war already, and the war gets its row a moment later. */
+void CvGame::recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState)
+{
+	if (!isRecordingHistory())
+		return;
+	if (eTeam < 0 || eOtherTeam < 0 || eTeam >= MAX_TEAMS || eOtherTeam >= MAX_TEAMS)
+		return;
+	CvTeam const& kTeam = GET_TEAM(eTeam);
+	CvTeam const& kOtherTeam = GET_TEAM(eOtherTeam);
+	if (!kTeam.isMajorCiv() || !kOtherTeam.isMajorCiv() ||
+		!kTeam.isAlive() || !kOtherTeam.isAlive())
+	{
+		return;
+	}
+	int const iTurn = kTeam.getHasMetTurn(eOtherTeam);
+	if (iTurn < 0)
+		return;
+	PlayerTypes const eLeader = kTeam.getLeaderID();
+	PlayerTypes const eOtherLeader = kOtherTeam.getLeaderID();
+	SQLParticipantData kParticipants;
+	int const iParticipant = kParticipants.query(eLeader);
+	int const iOtherParticipant = kParticipants.query(eOtherLeader);
+	if (iParticipant < 0 || iOtherParticipant < 0 || iParticipant == iOtherParticipant)
+		return;
+	SQLContactData kContact;
+	if (kContact.isRecorded(iParticipant, iOtherParticipant))
+		return;
+	bool const bInheritedWar = (bFromState && kTeam.isAtWar(eOtherTeam) &&
+			SQLWarData().queryOpen(eTeam, eOtherTeam) < 0);
+	if (!kContact.add(eLeader, eOtherLeader, iTurn, bInheritedWar))
+	{
+		giveUpHistory("given up: a contact could not be recorded");
+		return;
+	}
+	// For sqlite.log and the debugger; not for the screen
+	char szEvent[160];
+	sprintf(szEvent, "contact: slot %d and %d, turn %d%s",
+			static_cast<int>(eLeader), static_cast<int>(eOtherLeader), iTurn,
+			bInheritedWar ? ", inherited war" : "");
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+
+/*	The contacts that exist although nothing recorded them when they were
+	made: those of the game's setup (neighbours whose first units see each
+	other, a scenario's contact lists, what Regenerate Map leaves behind),
+	written when the game is registered, and those of a savegame from before
+	table Contact, written when it has been loaded (completeDatabase). Every
+	pair of teams, the lower team number first and in ascending order, which
+	is the same on every machine; recordContact takes from them the living
+	major civs that have met, and marks those that are at war without a row
+	in table War.
+	A team that has died is left out: the slot of its leader may have
+	another holder by now. */
+void CvGame::recordContacts()
+{
+	for (int i = 0; i < MAX_CIV_TEAMS; i++)
+	{
+		for (int j = i + 1; j < MAX_CIV_TEAMS; j++)
+			recordContact(static_cast<TeamTypes>(i), static_cast<TeamTypes>(j), true);
+	}
+}
+// XANA: 12-21-2026 First contacts in the game's database (Claude)
 
 // XANA: 12-18-2026 Database status on screen (Claude)
 /*	Tells the human player what has become of the game's database, in two
