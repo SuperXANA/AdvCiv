@@ -834,7 +834,7 @@ and it has not run in the game or on Windows.**
 | A12 | The archive file: its tables, the write of a game, the record hash | [The archive file](#the-archive-file-build-a-step-a12) |
 | A13 | The game is archived when its ending is recorded | [The game is archived](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13) |
 | A14 | A second chance when an ended game is loaded | [A second chance](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14) |
-| A15 | These docs | [Known gaps of Build A](#known-gaps-of-build-a), [what to check in the game: Build A](#what-to-check-in-the-game-build-a) |
+| A15 | These docs, and the summary's queries for a database browser, which the archive test runs | [Known gaps of Build A](#known-gaps-of-build-a), [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser), [what to check in the game: Build A](#what-to-check-in-the-game-build-a) |
 
 **Build B, the seed, is planned and not built.** A new game is to copy a
 summary of past games from the file into its own database when it is set up
@@ -918,6 +918,7 @@ implementers and their verifiers brought back:
 | A savegame that was written while AI Auto Play ran is loaded with a person playing. Is that a change of control for the record? | Yes. The load writes one control row, `HUMAN` with the savegame's turn. It is the one command that a load adds to a savegame of schema version 3 which lacks nothing ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)). |
 | With `SQL_ARCHIVE_WRITE` 0, is the ending still told on screen? | No. The ending is in the log only, as built: two lines, and nothing on screen ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)). A commit that made it news was written and not taken. |
 | A civilization that is changed in place (`CvPlayer::changeCiv`) stops that player's personality and control rows | A known gap of Build A ([known gaps](#known-gaps-of-build-a)). XANA decides again when Build B is planned. |
+| The seed will live in a savegame, where it cannot be looked at | Build A's docs give the summary as statements for a database browser, written against the archive's own tables and run by the archive test ([three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser)). Build B gets a switch that writes the game's own database to a file beside the archive. |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
@@ -2887,7 +2888,8 @@ Settled for Build B, and not built:
   into its own database when it is set up: rows per leader, AI-played and
   human-played apart, and rows per observed pair of leaders
   ([the decisions](#decisions-of-december-21-2026), "The seed"). Per-game
-  schema version 4.
+  schema version 4. What such a summary holds of the archive as it stands:
+  [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser).
 - **Its window:** the newest N archived games of the same mod ID and
   ruleset key, N from `SQL_ARCHIVE_SEED_GAMES` in `GlobalDefines_advc.xml`
   (default 10, 0 for no seed, at most 1000, -1 for every game). The XML
@@ -2917,6 +2919,348 @@ Open for the plan of Build B:
 - Whether a game that fails its hash takes a place among the newest N.
 - The changed-civ gap of Build A (item 9 above).
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
+### What a new game would receive: three queries for a database browser
+
+<!-- XANA: 12-21-2026 The summary's queries for a database browser (Claude) -->
+The seed of Build B will be a summary of the archive that a new game keeps
+in its savegame, where no database browser can look. So the summary is
+given here as three `SELECT` statements against the archive's own tables
+([tables of archive version 1](#tables-of-archive-version-1)). Pasted into
+a database browser that has `CvGameArchive.sqlite` open, they show what a
+new game would receive: sums per leader, sums per pair of leaders, and the
+games per kind of ending. **They are sums over the archive as it stands,
+not rows that any game has stored yet.** Build B is not built, and its plan
+may key or weigh the rows otherwise.
+
+**The window.** Each statement begins with the games that it sums over,
+and the first three lines that say `edit` choose them: the mod's ID (14223
+is `SAVE_VERSION` in this mod's `GlobalDefines_advc.xml`), the ruleset key
+(`AdvCiv.types.1` is this DLL's `SQL_RULESET_KEY`), and the newest N games
+of those two (10; -1 for every game). "Newest" is the order of arrival,
+`iArchiveID`. A game of another mod ID or ruleset key is not counted and
+takes no place among the N. A game without settings on record has no mod
+ID and is in no window.
+
+What the statements do not do:
+
+- **They do not check a record hash.** A game whose rows were changed in
+  the file cannot be told by SQL alone. The hash is computed by the DLL's
+  routine (`CvDatabaseManager::isRecordIntact`), which Build B's reader is
+  to call for every game before it counts it.
+- **They trust the file.** No cell is judged by its type or its range, as
+  Build B's reader will judge each.
+- **"Human-played" is a simple rule here:** `bHumanAtJoin` is 1 and
+  `bAutoPlay` is not 1. That is a participant that was a person's when it
+  joined and that AI Auto Play did not run when the game ended. A
+  participant that began as a person's, ran under Auto Play and died
+  before the ending counts as human-played by this rule, and the civ to
+  which Auto Play moved then counts as AI-played. Build B's plan settles
+  the real rule with the rows of `ParticipantControl`.
+- **A leader is `szLeaderKey`,** the leader head that a participant joined
+  with, not its personality.
+
+They are plain SQL for any SQLite from 3.8.3 (February 2014) on, the first
+with `WITH`; the file itself needs 3.8.2. No window function and no newer
+word is in them, which a rule of the test holds for their text. No SQLite
+of 2014 has run them.
+
+**Per leader,** apart for the participants that a person played and those
+that the AI played:
+
+```sql
+-- archive query: leaders
+-- One row per leader in the window, apart for the participants that a
+-- person played (bHumanPlayed 1) and those that the AI played (0).
+WITH Newest (iArchiveID) AS (
+  SELECT iArchiveID FROM Game
+  WHERE iModID = 14223                      -- edit: the mod's ID
+    AND szRulesetKey = 'AdvCiv.types.1'     -- edit: the ruleset key
+  ORDER BY iArchiveID DESC
+  LIMIT 10                                  -- edit: the newest N games; -1 for all
+),
+Fact (iArchiveID, iParticipantID, szFact, szCause, iValue, iBaseValue) AS (
+  -- A participant, with its score if it was alive when the game ended
+  SELECT p.iArchiveID, p.iParticipantID, 'appearance', '',
+         CASE WHEN p.bAlive = 1 THEN p.iScore END, NULL
+  FROM Newest CROSS JOIN Participant AS p ON p.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  -- A win: the winner, and each living member of the winner's team
+  SELECT p.iArchiveID, p.iParticipantID, 'win', '', NULL, NULL
+  FROM Newest CROSS JOIN Game AS g ON g.iArchiveID = Newest.iArchiveID
+  CROSS JOIN Participant AS p ON p.iArchiveID = g.iArchiveID
+  WHERE p.iParticipantID = g.iWinnerParticipantID
+     OR (p.iTeamLeaderParticipantID = g.iWinnerParticipantID AND p.bAlive = 1)
+  UNION ALL
+  -- A death
+  SELECT x.iArchiveID, x.iParticipantID, 'elimination', '', NULL, NULL
+  FROM Newest CROSS JOIN Elimination AS x ON x.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  -- A conquest: the last city of another participant taken
+  SELECT x.iArchiveID, x.iTakerParticipantID, 'conquest', '', NULL, NULL
+  FROM Newest CROSS JOIN Elimination AS x ON x.iArchiveID = Newest.iArchiveID
+  WHERE x.szCauseKey = 'CONQUERED' AND x.iTakerParticipantID IS NOT NULL
+  UNION ALL
+  -- A war declared, with what it was worth to the declarer
+  SELECT w.iArchiveID, w.iDeclarerParticipantID, 'declared',
+         CASE WHEN w.szCauseKey IN ('DIRECT', 'HIRED') THEN w.szCauseKey
+              ELSE 'OTHER' END,
+         w.iDeclarerUtility, w.iDeclarerBaseUtility
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  -- A war received
+  SELECT w.iArchiveID, w.iTargetParticipantID, 'received',
+         CASE WHEN w.szCauseKey IN ('DIRECT', 'HIRED') THEN w.szCauseKey
+              ELSE 'OTHER' END,
+         NULL, NULL
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  -- What a war was worth to the side that its declarer was weighed
+  -- against: the target, or the target's master
+  SELECT w.iArchiveID, w.iAgainstParticipantID, 'weighed', '',
+         w.iTargetUtility, w.iTargetBaseUtility
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  WHERE w.iAgainstParticipantID IS NOT NULL
+  UNION ALL
+  -- A war lost (by capitulation or elimination) ...
+  SELECT w.iArchiveID, w.iLoserParticipantID, 'war lost', '', NULL, NULL
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  WHERE w.iLoserParticipantID IS NOT NULL
+  UNION ALL
+  -- ... and the same war won by the other side
+  SELECT w.iArchiveID,
+         CASE WHEN w.iLoserParticipantID = w.iDeclarerParticipantID
+              THEN w.iTargetParticipantID ELSE w.iDeclarerParticipantID END,
+         'war won', '', NULL, NULL
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  WHERE w.iLoserParticipantID IS NOT NULL
+)
+SELECT p.szLeaderKey,
+       max(p.szLeaderName) AS szLeaderName,
+       CASE WHEN p.bHumanAtJoin = 1 AND ifnull(p.bAutoPlay, 0) = 0
+            THEN 1 ELSE 0 END AS bHumanPlayed,
+       sum(f.szFact = 'appearance') AS iAppearances,
+       sum(f.szFact = 'win') AS iWins,
+       sum(f.szFact = 'elimination') AS iEliminations,
+       sum(f.szFact = 'conquest') AS iConquests,
+       sum(CASE WHEN f.szFact = 'appearance' THEN f.iValue END) AS iScoreSum,
+       count(CASE WHEN f.szFact = 'appearance' THEN f.iValue END) AS iScoreCount,
+       sum(f.szFact = 'declared' AND f.szCause = 'DIRECT') AS iDeclaredDirect,
+       sum(f.szFact = 'declared' AND f.szCause = 'HIRED') AS iDeclaredHired,
+       sum(f.szFact = 'declared' AND f.szCause = 'OTHER') AS iDeclaredOther,
+       sum(f.szFact = 'received' AND f.szCause = 'DIRECT') AS iReceivedDirect,
+       sum(f.szFact = 'received' AND f.szCause = 'HIRED') AS iReceivedHired,
+       sum(f.szFact = 'received' AND f.szCause = 'OTHER') AS iReceivedOther,
+       sum(f.szFact = 'war won') AS iWarsWon,
+       sum(f.szFact = 'war lost') AS iWarsLost,
+       sum(CASE WHEN f.szFact = 'declared' THEN f.iValue END) AS iDeclarerUtilitySum,
+       count(CASE WHEN f.szFact = 'declared' THEN f.iValue END) AS iDeclarerUtilityCount,
+       sum(CASE WHEN f.szFact = 'declared' THEN f.iBaseValue END) AS iDeclarerBaseSum,
+       count(CASE WHEN f.szFact = 'declared' THEN f.iBaseValue END) AS iDeclarerBaseCount,
+       sum(CASE WHEN f.szFact = 'weighed' THEN f.iValue END) AS iTargetUtilitySum,
+       count(CASE WHEN f.szFact = 'weighed' THEN f.iValue END) AS iTargetUtilityCount,
+       sum(CASE WHEN f.szFact = 'weighed' THEN f.iBaseValue END) AS iTargetBaseSum,
+       count(CASE WHEN f.szFact = 'weighed' THEN f.iBaseValue END) AS iTargetBaseCount
+FROM Fact AS f
+CROSS JOIN Participant AS p
+  ON p.iArchiveID = f.iArchiveID AND p.iParticipantID = f.iParticipantID
+GROUP BY p.szLeaderKey, bHumanPlayed
+ORDER BY p.szLeaderKey, bHumanPlayed DESC;
+```
+
+| Column | Meaning |
+|---|---|
+| `szLeaderKey`, `szLeaderName` | The leader's XML type key, and a display name of it from the file. If the participants of the row have several names (games in several languages), the last of them in the order of their bytes. The two rows of one leader can therefore show two names |
+| `bHumanPlayed` | 1 for the participants that a person played, by the rule above; 0 for those that the AI played |
+| `iAppearances` | The participants with this leader in the games of the window |
+| `iWins` | The winners among them: the participant that a game names as its winner, and every living member of that participant's team |
+| `iEliminations` | Their deaths, also one that the game had not confirmed when it ended. A civ that was brought back and died again counts twice |
+| `iConquests` | The deaths of others with the cause `CONQUERED` whose last city one of them took |
+| `iScoreSum`, `iScoreCount` | The scores at the ending of those that were alive then, and how many those are |
+| `iDeclaredDirect`, `iDeclaredHired`, `iDeclaredOther` | The wars that they declared, by `szCauseKey`: `DIRECT`, `HIRED`, and the rest (`EVENT`, `QUEUED`, `FOLLOWER`) |
+| `iReceivedDirect`, `iReceivedHired`, `iReceivedOther` | The wars of which they were the target, likewise |
+| `iWarsWon`, `iWarsLost` | The wars that ended with a loser (a capitulation or an elimination): as the other side, and as the loser |
+| `iDeclarerUtilitySum`, `iDeclarerUtilityCount`, `iDeclarerBaseSum`, `iDeclarerBaseCount` | The sum of `iDeclarerUtility` over the wars that they declared, and how many of those wars have a value; the same for `iDeclarerBaseUtility` |
+| `iTargetUtilitySum`, `iTargetUtilityCount`, `iTargetBaseSum`, `iTargetBaseCount` | The sum of `iTargetUtility` over the wars in which they were the side that the declarer was weighed against (`iAgainstParticipantID`: the target, or the target's master), and how many of those have a value; the same for `iTargetBaseUtility`. A war without an evaluation record, as the DLL of #46 wrote it, is in none of these four |
+
+A sum without a value is empty (`NULL`) and its count is 0: no utility is
+not a utility of 0.
+
+**Per ordered pair of leaders,** A against B. Human-played and AI-played
+participants are not apart here:
+
+```sql
+-- archive query: pairs
+-- One row per ordered pair of leaders that took part in one game of the
+-- window: A, who declares, conquers or is capitulated to, against B.
+WITH Newest (iArchiveID) AS (
+  SELECT iArchiveID FROM Game
+  WHERE iModID = 14223                      -- edit: the mod's ID
+    AND szRulesetKey = 'AdvCiv.types.1'     -- edit: the ruleset key
+  ORDER BY iArchiveID DESC
+  LIMIT 10                                  -- edit: the newest N games; -1 for all
+),
+Fact (iArchiveID, iA, iB, szFact, szCause,
+      iUtility, iBaseUtility, iTargetUtility, iTargetBaseUtility) AS (
+  -- Two participants of one game
+  SELECT a.iArchiveID, a.iParticipantID, b.iParticipantID, 'together', '',
+         NULL, NULL, NULL, NULL
+  FROM Newest CROSS JOIN Participant AS a ON a.iArchiveID = Newest.iArchiveID
+  CROSS JOIN Participant AS b
+    ON b.iArchiveID = a.iArchiveID AND b.iParticipantID <> a.iParticipantID
+  UNION ALL
+  -- Their first contact, told for both orders
+  SELECT c.iArchiveID, c.iParticipantID, c.iOtherParticipantID, 'met', '',
+         NULL, NULL, NULL, NULL
+  FROM Newest CROSS JOIN Contact AS c ON c.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  SELECT c.iArchiveID, c.iOtherParticipantID, c.iParticipantID, 'met', '',
+         NULL, NULL, NULL, NULL
+  FROM Newest CROSS JOIN Contact AS c ON c.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  -- A war that A declared on B
+  SELECT w.iArchiveID, w.iDeclarerParticipantID, w.iTargetParticipantID,
+         'declared',
+         CASE WHEN w.szCauseKey IN ('DIRECT', 'HIRED') THEN w.szCauseKey
+              ELSE 'OTHER' END,
+         NULL, NULL, NULL, NULL
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  UNION ALL
+  -- What a war was worth to A, its declarer, and to B, the side that A was
+  -- weighed against: the target, or the target's master
+  SELECT w.iArchiveID, w.iDeclarerParticipantID, w.iAgainstParticipantID,
+         'weighed', '',
+         w.iDeclarerUtility, w.iDeclarerBaseUtility,
+         w.iTargetUtility, w.iTargetBaseUtility
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  WHERE w.iAgainstParticipantID IS NOT NULL
+  UNION ALL
+  -- B capitulated to A
+  SELECT w.iArchiveID,
+         CASE WHEN w.iLoserParticipantID = w.iDeclarerParticipantID
+              THEN w.iTargetParticipantID ELSE w.iDeclarerParticipantID END,
+         w.iLoserParticipantID, 'capitulation', '',
+         NULL, NULL, NULL, NULL
+  FROM Newest CROSS JOIN War AS w ON w.iArchiveID = Newest.iArchiveID
+  WHERE w.szEndKey = 'CAPITULATION' AND w.iLoserParticipantID IS NOT NULL
+  UNION ALL
+  -- A took B's last city by conquest
+  SELECT x.iArchiveID, x.iTakerParticipantID, x.iParticipantID, 'conquest', '',
+         NULL, NULL, NULL, NULL
+  FROM Newest CROSS JOIN Elimination AS x ON x.iArchiveID = Newest.iArchiveID
+  WHERE x.szCauseKey = 'CONQUERED' AND x.iTakerParticipantID IS NOT NULL
+)
+SELECT a.szLeaderKey AS szLeaderKeyA,
+       max(a.szLeaderName) AS szLeaderNameA,
+       b.szLeaderKey AS szLeaderKeyB,
+       max(b.szLeaderName) AS szLeaderNameB,
+       count(DISTINCT CASE WHEN f.szFact = 'together' THEN f.iArchiveID END) AS iGamesTogether,
+       count(DISTINCT CASE WHEN f.szFact = 'met' THEN f.iArchiveID END) AS iGamesMet,
+       sum(f.szFact = 'declared' AND f.szCause = 'DIRECT') AS iWarsDirect,
+       sum(f.szFact = 'declared' AND f.szCause = 'HIRED') AS iWarsHired,
+       sum(f.szFact = 'declared' AND f.szCause = 'OTHER') AS iWarsOther,
+       sum(f.iUtility) AS iDeclarerUtilitySum,
+       count(f.iUtility) AS iDeclarerUtilityCount,
+       sum(f.iBaseUtility) AS iDeclarerBaseSum,
+       count(f.iBaseUtility) AS iDeclarerBaseCount,
+       sum(f.iTargetUtility) AS iTargetUtilitySum,
+       count(f.iTargetUtility) AS iTargetUtilityCount,
+       sum(f.iTargetBaseUtility) AS iTargetBaseSum,
+       count(f.iTargetBaseUtility) AS iTargetBaseCount,
+       sum(f.szFact = 'capitulation') AS iCapitulations,
+       sum(f.szFact = 'conquest') AS iConquests
+FROM Fact AS f
+CROSS JOIN Participant AS a
+  ON a.iArchiveID = f.iArchiveID AND a.iParticipantID = f.iA
+CROSS JOIN Participant AS b
+  ON b.iArchiveID = f.iArchiveID AND b.iParticipantID = f.iB
+GROUP BY a.szLeaderKey, b.szLeaderKey
+ORDER BY a.szLeaderKey, b.szLeaderKey;
+```
+
+| Column | Meaning |
+|---|---|
+| `szLeaderKeyA`, `szLeaderNameA`, `szLeaderKeyB`, `szLeaderNameB` | The pair. Both orders have a row. A leader has a row with itself if two participants of one game had it. A name is the last, in the order of their bytes, of the names that the leader has in the games of the row |
+| `iGamesTogether` | The games in which both took part |
+| `iGamesMet` | Of those, the games that have a contact row for the two. Contacts are recorded between the leaders of teams: a team's other members have none of their own. A savegame of the DLL of #46 that had ended has none at all |
+| `iWarsDirect`, `iWarsHired`, `iWarsOther` | The wars that A declared on B, by cause |
+| `iDeclarerUtilitySum`, `iDeclarerUtilityCount`, `iDeclarerBaseSum`, `iDeclarerBaseCount` | What the wars that A declared were worth to A where B was the side that A was weighed against, with the number of values; and the same without what the archive adds |
+| `iTargetUtilitySum`, `iTargetUtilityCount`, `iTargetBaseSum`, `iTargetBaseCount` | What starting those wars would have been worth to B, likewise |
+| `iCapitulations` | The wars between the two that ended with B capitulating to A |
+| `iConquests` | The deaths of B with the cause `CONQUERED` whose last city A took |
+
+A declaration on a vassal is counted as a war in the row of A against the
+vassal, and its two values are in the row of A against the vassal's
+master, whom they are about.
+
+**The games per kind of ending:**
+
+```sql
+-- archive query: endings
+-- The games of the window by the kind of their ending.
+WITH Newest (iArchiveID) AS (
+  SELECT iArchiveID FROM Game
+  WHERE iModID = 14223                      -- edit: the mod's ID
+    AND szRulesetKey = 'AdvCiv.types.1'     -- edit: the ruleset key
+  ORDER BY iArchiveID DESC
+  LIMIT 10                                  -- edit: the newest N games; -1 for all
+)
+SELECT g.szEndKey, count(*) AS iGames
+FROM Newest CROSS JOIN Game AS g ON g.iArchiveID = Newest.iArchiveID
+GROUP BY g.szEndKey
+ORDER BY g.szEndKey;
+```
+
+**Tested.** [`tests/test_sqlite_archive.py`](../tests/test_sqlite_archive.py)
+takes the three blocks out of this file by their first lines and runs them
+as they stand, with Python's own SQLite and not the DLL's 3.55.0 (3.53.1 on
+the host of this run; a database browser has yet another). A block that is
+missing, renamed, there twice or out of order fails the test. When this
+step was checked, the three statements were also run by hand with the
+DLL's own 3.55.0, on the test's two files and on a file of six games that
+was typed in for the purpose: the same rows as with Python's SQLite, cell
+for cell. No test repeats that.
+
+- **Every number of a known case.** The test writes an archive file of
+  thirteen games through `archiveGame`, recorded by the functions of
+  `CvGame.cpp`. Ten are in the window, in four shapes: six that a person
+  retires from; two with five wars each (a hired war, a capitulation, a
+  declaration on a vassal that is weighed against its master, a follower
+  war, a conquest, a war by a person); one under AI Auto Play, with a team
+  of three of which one is dead, a civ that cedes its last city, a colony
+  in its slot under the same leader, and a death that is not confirmed;
+  and one savegame as the DLL of schema version 2 left it, archived at its
+  load. Three are outside: the eleventh game of its kind, a game of another
+  mod ID, and a game whose ruleset key a hand has changed in the file. The
+  6 rows of the first statement, the 21 of the second and the 2 of the
+  third are compared, cell by cell, with values that were worked out by
+  hand and are spelled out in the test with their reasons.
+- **The window, edited** as said above: every game, the newest one, the
+  newest two, the newest eleven, another mod's ID, another ruleset key, a
+  mod ID that no game has.
+- **The game that a hand has changed** fails the DLL's check of its record
+  hash, and no statement can tell.
+- **A leader under several names.** In a copy of the file a hand gives
+  one leader a second and a third name and another leader a second one, in
+  one game each. Every row of the first two statements shows the last, in
+  the order of their bytes, of the names that the leader has in the row's
+  own games.
+- **Time.** On the test's file of 100 games of 18 civs (839,680 bytes) each
+  statement runs in under a second, as it stands and with the window
+  opened to all 100 games. Measured over a dozen runs, some of them beside
+  other work of the host: 1.4 to 3 ms, 7 to 14 ms and less than 0.1 ms for
+  the newest ten; 14 to 28 ms, 79 to 112 ms and less than 0.1 ms for all
+  100.
+- **66 deliberate breakages** of the three statements and their blocks,
+  each in a copy of this file: all make the test fail. Five had passed
+  earlier forms of the known case, and are why it has a savegame of the DLL
+  before this one, one leader twice in a game with a contact each, a second
+  kind of victory, and a living civ with a score of 0. The check of this
+  step made 29 more of its own: 25 made the test fail. The four that
+  passed showed another name of a leader than the last one (the first, or
+  any), in either statement, and are why the test gives leaders several
+  names; all 29 fail it now.
+<!-- XANA: 12-21-2026 The summary's queries for a database browser (Claude) -->
 
 ## Rules for code that uses the database
 
@@ -3036,10 +3380,11 @@ Each is planned when it is reached.
 | Build A: deliberate breakages | 1,124 in the reports of the steps, each a single change in a copy of the sources, most of them with the drivers' rules for the text switched off so that the compiled test has to notice: [by step](#build-a-deliberate-breakages-by-step). |
 | Build A: review before any code | Two rounds, each part by a pair: one who explored or designed it, and a skeptic who ran the other's statements and code and corrected them. While the plan was written: the settings and names (where each setting is valid when a game registers, also after Regenerate Map), the note of a last city with eliminations, scores and the stop at the ending, UTF-8 text, and the archive's tables with the summary's queries. Then, as step A0 of the plan and in working copies in which each part was built and run: contacts (every way two teams meet, a team merges or a colony appears), identity (personality rows, the evaluation record, upgrade rows, the labels, `bUWAI`), and the archive (tables, copy statements, record hash). The skeptics' corrections were what the steps were built from. Besides these, the [two reviews from outside](#a-second-review-from-outside-of-the-plan-december-21-2026). |
 | Build A: the final review | Four lenses on the finished steps, each a reviewer and a skeptic who checked the reviewer's findings and looked for what it had missed. **MSVC 7.1, the database half:** every quoted piece of SQL measured (the longest has 96 characters, the longest joined literal 1,340; MSVC's limit is about 2,048 a piece), each of the 35 statements of the archive prepared as exactly one statement, the console check's longest literal 505 characters of the 509 that C89 allows; no finding in the code. **MSVC 7.1, the game half:** `CvGame.cpp`, `CvPlayer.cpp`, `CvTeam.cpp` and `UWAI.cpp` parsed against the real headers by another compiler in Microsoft mode, without an error or a warning on a changed line, and seven deliberate errors in changed lines all reported; no finding. That is still not MSVC. **The running game:** every hook followed through a new game, Regenerate Map, every kind of load, AI Auto Play, Rise & Fall and each ending. Three findings, none in what the code does: `bExtended` at an Auto Play victory, the `HUMAN` row there, the date in `szArchivedUTC`. They are corrected in these docs and in the code's comments. Its skeptic found two things in the code: two end rows for one participant when a colony takes a slot that had a holder, which would have cost such a game its database at its ending, and the registration of a game that is not running. Both are repaired. **The archive on Windows:** SQLite's Windows layer read against the write; a writer killed before and after each of the 22 changes on disk of a first write and the 51 of a second, 292 times, and every time the next write recovered; the hash computed anew by a script of its own for 15 records. Five findings: what `read-only` can mean, the extended codes, three more lines for the console check, the recipe in the header, the game whose turn number went back. With the two repairs and the corrections made, nothing that the review found stands in the way of the build. None of it ran MSVC or Windows. |
+| Build A: the summary's queries | The three statements of [what a new game would receive](#what-a-new-game-would-receive-three-queries-for-a-database-browser), taken out of this file by `tests/test_sqlite_archive.py` and run with Python's own SQLite on an archive file of thirteen known games: every number against values worked out by hand; the window edited as a reader may edit it; each in under a second on a file of 100 games. 66 deliberate breakages of the statements, all noticed; 29 more when the step was checked, of which four passed (which of a leader's several names is shown) and are noticed since. |
 | Build A: MSVC 7.1 and the game | Not done. MSVC 7.1 has not compiled Build A, and it has not run in the game or on Windows. The record of its Buildkite build is added with the build, as for #40, #43 and #46; [what to check in the game: Build A](#what-to-check-in-the-game-build-a) is the list for its first run. |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
-The six rows above, from "Build A on the host" on, and the table below
+The seven rows above, from "Build A on the host" on, and the table below
 were written with step A15.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
@@ -3485,6 +3830,10 @@ and K are slots, P is a participant's ID, N a row's number.
    | `War` | The wars of the log. Where a war has a utility: `iAgainstParticipantID`, the two base utilities equal to the two utilities, and the two personality rows. A war that was running at the ending has no end |
    | `Elimination` | One row per death, `bConfirmed` 1; 0 for the row of item 7 |
    | `SchemaUpgrade` | Empty |
+
+   Then paste the [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser)
+   into the browser, one after the other: what a new game would receive of
+   this file.
 
 9. **AI Auto Play from turn 0** (item 10 of the list above): in
    `Participant` the human's row has `bHumanAtJoin` 1, and `bAutoPlay` 1 if

@@ -35,7 +35,13 @@ temporary folder:
   every table changed, rows deleted and added, NULL beside 0 beside an empty
   text, the bounds;
 - static rules for CvArchiveDatabaseSchema.h and for the text of the block
-  in CvDatabaseManager.cpp.
+  in CvDatabaseManager.cpp;
+- XANA: 12-21-2026 (Claude) the three queries that docs/SQLiteGameDatabase.md
+  gives for a database browser ("What a new game would receive"): taken out
+  of the docs as they stand and run, with Python's own SQLite, on a file of
+  thirteen known games that archiveGame has written (every number against
+  values worked out by hand below) and on the file of 100 games (each in
+  under a second).
 
 This is not a Civ4 DLL build and not an in-game test: MSVC 7.1 has not
 compiled this code, and Windows' file layer has not run it. The calls of
@@ -73,6 +79,107 @@ FIXED_HASH_1='c923c2e4fca59342'
 FIXED_HASH_2='1562c61b86b76980'
 # The six columns that the record hash leaves out
 UNCOVERED=('iArchiveID','szArchivedUTC','szSeries','szSeason','szRecordHash','iRecordHashVersion')
+# XANA: 12-21-2026 The summary's queries for a database browser (Claude)
+# The three queries of docs/SQLiteGameDatabase.md, "What a new game would
+# receive: three queries for a database browser": each is a fenced sql block
+# whose first line is the comment '-- archive query: ' and one of these names.
+QUERY_NAMES=('leaders','pairs','endings')
+# What each must give on the file "queries.sqlite", which testQueryGames (in
+# the C++ part) writes through archiveGame: thirteen games, of which ten are
+# in the queries' window (the newest ten of mod ID 14223 and ruleset key
+# AdvCiv.types.1). Worked out by hand from the four shapes of game there;
+# the comments say where each number comes from.
+#   plain (6 games): A (a person's) and B. They meet. The person retires.
+#     Scores at the ending: A 900, B 2100.
+#   wars (2 games): A (a person's), B, C, D. All meet but A and D.
+#     C on D, HIRED (A pays): -5 to C, no value for D; base -5. Peace.
+#     B on C, DIRECT: 31 to B, -40 to C; base 30 and -41. C capitulates to B.
+#     D on C, DIRECT, weighed against C's master B: 12 to D, -7 to B; base
+#       the same. D on B follows (FOLLOWER), without a value.
+#     B conquers D's last city: D dies, and loses its wars with C and with B.
+#     A on B, DIRECT: no value for A (a person), -75 to B; base -70. Running.
+#     B wins by conquest. Scores: A 900, B 2100, C 1500; D is dead.
+#   auto (1 game): A (the human's, AI Auto Play runs it from the first turn
+#     to the end); B, E and D (one team, led by B); C. A meets B and C, B
+#     meets C. C's last city is ceded to B, and C dies. D dies with a city
+#     left. A colony takes C's slot, again under the leader C (another
+#     civilization; its score is still 0); it meets B and A.
+#     A on the colony, DIRECT: 8 to A, -3 to the colony; base the same. Running.
+#     The colony conquers A's last city, and B's team wins by domination
+#     before the game has declared A dead. Scores: A 900, B 2100, E 1500,
+#     the colony 0; the first C and D are dead.
+#   old (1 game): a savegame as the DLL of schema version 2 left it (OLD_ROWS),
+#     archived when it is loaded: A (a person's), B, C, D. No contacts, no
+#     scores, no record of whom a war was weighed against.
+#     B on C, DIRECT, 31 (peace); C on D, HIRED, -5 (D capitulates to C);
+#     B on A, DIRECT, 12 (running). B wins by conquest.
+# Not in the window: the oldest game (F, a person's, and A: the turn limit),
+# a game of mod ID 14224 and a game whose ruleset key a hand has changed (in
+# both, F conquers A, a person's, and the game ends in a defeat).
+NAME={'LEADER_A':'Alexander','LEADER_B':'Bj\u00f6rn','LEADER_C':'\u79e6\u59cb\u7687','LEADER_D':'Dido \U0001f3b2','LEADER_E':'Elizabeth','LEADER_F':'Frederick'}
+QUERY_LEADERS_COLUMNS=('szLeaderKey','szLeaderName','bHumanPlayed','iAppearances','iWins','iEliminations','iConquests','iScoreSum','iScoreCount',
+ 'iDeclaredDirect','iDeclaredHired','iDeclaredOther','iReceivedDirect','iReceivedHired','iReceivedOther','iWarsWon','iWarsLost',
+ 'iDeclarerUtilitySum','iDeclarerUtilityCount','iDeclarerBaseSum','iDeclarerBaseCount','iTargetUtilitySum','iTargetUtilityCount','iTargetBaseSum','iTargetBaseCount')
+QUERY_LEADERS=[
+ # A as a person's: 6 plain + 2 wars + old. Score 8 x 900 (old has none). It declares on B in each of the 2 wars games
+ # (DIRECT, without a value) and receives B's DIRECT war in old.
+ ('LEADER_A',NAME['LEADER_A'],1, 9,0,0,0, 7200,8, 2,0,0, 1,0,0, 0,0, None,0,None,0, None,0,None,0),
+ # A under Auto Play (auto): its death is not confirmed (the game has it alive: its score counts); its war is worth 8.
+ ('LEADER_A',NAME['LEADER_A'],0, 1,0,1,0, 900,1, 1,0,0, 0,0,0, 0,0, 8,1,8,1, None,0,None,0),
+ # B: all 10 games; wins the 2 wars games, auto and old (there as the winner whom the game names: no team leaders
+ # on record); conquers D twice (C's city in auto was ceded). Score 9 x 2100. Declares on C twice (31; base 30) and,
+ # in old, on C and on A (31 and 12, no base). Receives A's DIRECT and D's FOLLOWER war, twice each. Wins against C
+ # (capitulation) and D (elimination), twice each. Weighed against: by D (-7; base -7) and by A (-75; base -70), twice each.
+ ('LEADER_B',NAME['LEADER_B'],0, 10,4,0,2, 18900,9, 4,0,0, 2,0,2, 4,0, 105,4,60,2, -164,4,-154,4),
+ # C: 2 wars + auto (twice: the one that dies, and the colony) + old. One death (ceded: nobody's conquest); the colony
+ # conquers A. Scores 2 x 1500 and the colony's 0, which counts (alive); none in old. Declares HIRED three times (-5 each;
+ # a base in the 2 wars games). Receives B's and D's DIRECT wars twice each, B's in old, and A's in auto. Wins against D
+ # three times (two eliminations, one capitulation), loses to B twice. Weighed against by B twice (-40; base -41) and by
+ # A in auto (-3); in old nobody is named.
+ ('LEADER_C',NAME['LEADER_C'],0, 5,0,1,1, 3000,3, 0,3,0, 6,0,0, 3,2, -15,3,-10,2, -83,3,-85,3),
+ # D: 2 wars + auto + old. Dies in both wars games and in auto, where it is a dead member of the team that wins:
+ # no win, no score. Declares on C (DIRECT, 12) and on B (FOLLOWER), twice each. Receives C's HIRED war three times.
+ # Loses 5 wars. C's hired wars have no value for it.
+ ('LEADER_D',NAME['LEADER_D'],0, 4,0,3,0, None,0, 2,0,2, 0,3,0, 0,5, 24,2,24,2, None,0,None,0),
+ # E: auto only; a living member of the winner's team.
+ ('LEADER_E',NAME['LEADER_E'],0, 1,1,0,0, 1500,1, 0,0,0, 0,0,0, 0,0, None,0,None,0, None,0,None,0)]
+QUERY_PAIRS_COLUMNS=('szLeaderKeyA','szLeaderNameA','szLeaderKeyB','szLeaderNameB','iGamesTogether','iGamesMet','iWarsDirect','iWarsHired','iWarsOther',
+ 'iDeclarerUtilitySum','iDeclarerUtilityCount','iDeclarerBaseSum','iDeclarerBaseCount','iTargetUtilitySum','iTargetUtilityCount','iTargetBaseSum','iTargetBaseCount',
+ 'iCapitulations','iConquests')
+_NONE=(None,0,None,0,None,0,None,0)
+# By pair: games together, games met, wars DIRECT/HIRED/other, the eight utility cells, capitulations, conquests.
+# Together: A and B in all 10; A, B, C and D in 2 wars + auto + old; E in auto only. Auto has C twice: one game.
+# Met: in old nobody (no contact rows); in auto D and E are B's team mates and have no contact rows of their own.
+_PAIRS={
+ ('A','B'):(10,9, 2,0,0, None,0,None,0,-150,2,-140,2, 0,0),      # A declares in the 2 wars games: no value for A, -75 to B (base -70)
+ ('A','C'):(4,3, 1,0,0, 8,1,8,1,-3,1,-3,1, 0,0),                 # auto: A meets both C (one game) and declares on the colony (8 and -3)
+ ('A','D'):(4,0, 0,0,0)+_NONE+(0,0),                             # never met: not in the wars games, a team mate of B's in auto
+ ('A','E'):(1,0, 0,0,0)+_NONE+(0,0),
+ ('B','A'):(10,9, 1,0,0)+_NONE+(0,0),                            # old: B declares on A; whom it was weighed against is not on record
+ ('B','C'):(4,3, 3,0,0, 62,2,60,2,-80,2,-82,2, 2,0),             # wars: B declares (31 and -40; base 30 and -41), C capitulates; old: a war
+ ('B','D'):(4,2, 0,0,0)+_NONE+(0,2),                             # B conquers D in the 2 wars games
+ ('B','E'):(1,0, 0,0,0)+_NONE+(0,0),
+ ('C','A'):(4,3, 0,0,0)+_NONE+(0,1),                             # the colony conquers A in auto
+ ('C','B'):(4,3, 0,0,0)+_NONE+(0,0),
+ ('C','C'):(1,0, 0,0,0)+_NONE+(0,0),                             # auto: two participants of one game under one leader
+ ('C','D'):(4,2, 0,3,0, -10,2,-10,2,None,0,None,0, 1,0),         # the hired wars: -5, no value for D (wars); old: D capitulates to C
+ ('C','E'):(1,0, 0,0,0)+_NONE+(0,0),
+ ('D','A'):(4,0, 0,0,0)+_NONE+(0,0),
+ ('D','B'):(4,2, 0,0,2, 24,2,24,2,-14,2,-14,2, 0,0),             # the FOLLOWER wars; and D's war on C is weighed against B (12 and -7)
+ ('D','C'):(4,2, 2,0,0)+_NONE+(0,0),                             # the DIRECT wars on the vassal: their values are in the row above
+ ('D','E'):(1,0, 0,0,0)+_NONE+(0,0),
+ ('E','A'):(1,0, 0,0,0)+_NONE+(0,0),('E','B'):(1,0, 0,0,0)+_NONE+(0,0),('E','C'):(1,0, 0,0,0)+_NONE+(0,0),('E','D'):(1,0, 0,0,0)+_NONE+(0,0)}
+QUERY_PAIRS=[('LEADER_'+a,NAME['LEADER_'+a],'LEADER_'+b,NAME['LEADER_'+b])+_PAIRS[(a,b)] for (a,b) in sorted(_PAIRS)]
+QUERY_ENDINGS_COLUMNS=('szEndKey','iGames')
+QUERY_ENDINGS=[('RETIRED',6),('VICTORY',4)]
+# The three lines of each query that choose its window, as the docs have them, and what stands in them: the
+# values of this DLL (checked against the sources below) and the newest ten games.
+QUERY_WINDOW=("  WHERE iModID = 14223 ","    AND szRulesetKey = 'AdvCiv.types.1' ","  LIMIT 10 ")
+# Words that an SQLite of 2014 does not know (3.8.3 is the first with WITH: no window functions, FILTER, RETURNING,
+# NULLS FIRST, TRUE and FALSE, RIGHT and FULL joins, iif, format, concat, string_agg, unixepoch, JSON, ->, IS DISTINCT
+# FROM), and words that a statement which only reads does not have. In any spelling.
+QUERY_FORBIDDEN=r'\b(OVER|FILTER|RETURNING|STRICT|MATERIALIZED|NULLS|TRUE|FALSE|RIGHT|FULL|iif|format|concat|concat_ws|string_agg|unixepoch|json\w*|INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM)\b|->|\bIS\s+(NOT\s+)?DISTINCT\b'
+# XANA: 12-21-2026 The summary's queries for a database browser (Claude)
 TEST=r'''
 #include "CvGameCoreDLL.h"
 #include "CvGame.h"
@@ -496,10 +603,10 @@ static void die(size_t index) { g_game.recordElimination(g_testPlayers[index]);g
 // What CvGame::setWinner and CvGame::setGameState do for the record when the
 // team of slot leader wins: the Auto Play script ends Auto Play in the victory
 // event, then the standings are written with what was noted before, then the ending.
-static void win(int leader)
+static void win(int leader,const char* victory="VICTORY_CONQUEST") // XANA: 12-21-2026 (Claude) victory: which one, for a game of the docs' queries
 { PlayerTypes const host=g_game.autoPlayHost();
   for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_bHumanDisabled) { seat(i,true,false);g_game.recordControl(g_testPlayers[i]); }
-  g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(host);g_game.recordEnding(true,"VICTORY_CONQUEST",P(leader),1,false,false,false,2); }
+  g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(host);g_game.recordEnding(true,victory,P(leader),1,false,false,false,2); }
 // ... and when the human player retires
 static void retire() { g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(NO_PLAYER);g_game.recordEnding(true,"",NO_PLAYER,1,false,true,false,1); }
 // How every game of this test is set up. (SQL_ARCHIVE_WRITE 0: the XML's
@@ -1259,6 +1366,111 @@ static void testSizes()
 	  assert(fileBytes(file)==before);std::printf("sizes: the look of a second chance for a game that the file of 100 games has takes %.1f ms\n",look*50.0); }
 }
 
+// ---- the docs' queries ------------------------------------------------------
+// XANA: 12-21-2026 The summary's queries for a database browser (Claude)
+// The file on which the driver runs the three queries of docs/SQLiteGameDatabase.md
+// ("What a new game would receive: three queries for a database browser"), with
+// Python's own SQLite: thirteen games, recorded by the functions of CvGame.cpp
+// and written by archiveGame. Ten are in the queries' window, the newest ten of
+// this mod's ID and ruleset key, in four shapes (plainGame, warsGame, autoGame,
+// and a savegame of the DLL before this one, OLD_ROWS, archived when it is loaded).
+// Three must not count: the oldest game, which is the eleventh of its kind; a game
+// of another mod ID; and a game whose ruleset key a hand has changed in the file.
+// What the queries must give is spelled out in the driver (QUERY_LEADERS,
+// QUERY_PAIRS, QUERY_ENDINGS): a change to a game here changes the numbers there.
+// A new database and one player per leader given, on turn 0 and not registered
+// yet: slot 0 is a person's, every slot a team by itself. The scores that the
+// game has stored, by slot: 900, 2100, 1500, 140, 310.
+static void setUpQueryGame(int number,const int* leaders,int players)
+{ static const int SCORES[]={900,2100,1500,140,310};
+  g_testPlayers.clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
+  g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();
+  for(int i=0;i<players;i++)
+  { g_testPlayers.push_back(CvPlayer(i,leaders[i],leaders[i],true,i==0,false));g_testTeams[i].m_bAlive=true;g_testTeams[i].m_eLeader=P(i);g_game.m_scores[i]=SCORES[i]; }
+  g_clock.dwLowDateTime=9000u+static_cast<unsigned>(number);
+  newGame();g_game.m_iStartTurn=0;g_game.m_iTurn=0; }
+// "plain": A, a person's, and B meet on turn 5; the person retires on turn 40.
+static void plainGame(int number)
+{ static const int WHO[]={0,1};setUpQueryGame(number,WHO,2);g_game.registerInDatabase();
+  g_game.m_iTurn=5;meet(0,1);g_game.m_iTurn=40;retire(); }
+// "wars": A (a person's), B, C and D. All meet but A and D.
+static void warsGame(int number)
+{ static const int WHO[]={0,1,2,3};setUpQueryGame(number,WHO,4);g_game.registerInDatabase();
+  g_game.m_iTurn=3;meet(0,1);g_game.m_iTurn=4;meet(0,2);g_game.m_iTurn=5;meet(1,2);g_game.m_iTurn=6;meet(1,3);g_game.m_iTurn=7;meet(2,3);
+  // Turn 20: A pays C to declare on D. Worth -5 to C; D has no value. Peace on turn 25.
+  g_game.m_iTurn=20;g_game.recordWar(P(2),P(3),2,3,true,false,false,P(0),WARPLAN_LIMITED,-5,MIN_INT,P(3),-5,MIN_INT,g_game.personalityOnRecord(P(2)),g_game.personalityOnRecord(P(3)));
+  g_game.m_iTurn=25;g_game.recordWarEnd(2,3,false);
+  // Turn 30: B declares on C. Worth 31 to B and -40 to C; without what the archive adds, 30 and -41. C capitulates on turn 50.
+  g_game.m_iTurn=30;g_game.recordWar(P(1),P(2),1,2,true,false,false,NO_PLAYER,WARPLAN_TOTAL,31,-40,P(2),30,-41,g_game.personalityOnRecord(P(1)),g_game.personalityOnRecord(P(2)));
+  g_game.m_iTurn=50;g_game.recordWarEnd(1,2,true);g_game.recordCapitulation(2,1);
+  // Turn 60: D declares on C, which is B's vassal now: weighed against B, 12 to D and -7 to B. D's war on B follows, without a value.
+  g_game.m_iTurn=60;g_game.recordWar(P(3),P(2),3,2,true,false,false,NO_PLAYER,WARPLAN_LIMITED,12,-7,P(1),12,-7,g_game.personalityOnRecord(P(3)),g_game.personalityOnRecord(P(1)));
+  g_game.recordWar(P(3),P(1),3,1,false,false,false,NO_PLAYER,WARPLAN_LIMITED,MIN_INT,MIN_INT);
+  // Turn 80: B conquers D's last city. D dies, and its two wars end with it.
+  g_game.m_iTurn=80;loseLastCity(3,1,true);die(3);g_game.recordWarEndOfTeam(3,2,false);g_game.recordWarEndOfTeam(3,1,false);
+  // Turn 90: the person declares on B: no value for A, -75 to B (-70 without what the archive adds). The war is running at the end.
+  g_game.m_iTurn=90;g_game.recordWar(P(0),P(1),0,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,-75,P(1),MIN_INT,-70,g_game.personalityOnRecord(P(0)),g_game.personalityOnRecord(P(1)));
+  // Turn 100: B wins.
+  g_game.m_iTurn=100;win(1); }
+// "auto": A is the human's, with AI Auto Play running it from the first turn to
+// the end; B, E and D are one team, which B leads; C.
+static void autoGame(int number)
+{ static const int WHO[]={0,1,4,2,3};setUpQueryGame(number,WHO,5);
+  g_testPlayers[2].m_iTeam=1;g_testTeams[2]=CvTeam();g_testPlayers[4].m_iTeam=1;g_testTeams[4]=CvTeam();g_game.registerInDatabase();
+  seat(0,false,true);g_game.recordControl(g_testPlayers[0]);
+  g_game.m_iTurn=1;meet(0,1);g_game.m_iTurn=2;meet(1,3);g_game.m_iTurn=3;meet(0,3);
+  // Turn 40: C's last city goes to B in a deal (ceded, not conquered), and C dies.
+  g_game.m_iTurn=40;loseLastCity(3,1,false);die(3);
+  // Turn 50: D dies with a city left (no change of owner is the cause). Its team lives on.
+  g_game.m_iTurn=50;die(4);
+  // Turn 60: a colony of B's takes C's slot, again under the leader C (another civilization); its score is still 0.
+  // It meets B, and A a turn later.
+  g_game.m_iTurn=60;g_testPlayers[3]=CvPlayer(3,2,5,true,false,false);g_game.m_scores[3]=0;g_game.recordParticipant(g_testPlayers[3]);
+  { bool const parent=SQLParticipantData().setParent(P(3),P(1),60);assert(parent);(void)parent; }
+  g_testTeams[3]=CvTeam();g_testTeams[3].m_bAlive=true;g_testTeams[3].m_eLeader=P(3);for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i].m_aiHasMetTurn[3]=-1;
+  meet(1,3);g_game.m_iTurn=61;meet(0,3);
+  // Turn 90: A, which Auto Play runs, declares on the colony: 8 to A, -3 to the colony.
+  g_game.m_iTurn=90;g_game.recordWar(P(0),P(3),0,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,8,-3,P(3),8,-3,g_game.personalityOnRecord(P(0)),g_game.personalityOnRecord(P(3)));
+  // Turn 95: the colony conquers A's last city, and B's team wins by domination before the game has declared A dead.
+  g_game.m_iTurn=95;loseLastCity(0,3,true);win(1,"VICTORY_DOMINATION"); }
+// The oldest game: F, a person's, and A. The turn limit ends it.
+static void oldGame(int number)
+{ static const int WHO[]={5,0};setUpQueryGame(number,WHO,2);g_game.registerInDatabase();
+  g_game.m_iTurn=5;meet(0,1);g_game.m_iTurn=500;g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(NO_PLAYER);g_game.recordEnding(true,"",NO_PLAYER,1,true,false,false,1); }
+// A game that the queries' window must leave out, under the mod ID given: F
+// declares on A, a person's, conquers it, and the game ends in a defeat.
+static void conquestGame(int number,int modID)
+{ static const int WHO[]={0,5};defineInt("SAVE_VERSION",modID);setUpQueryGame(number,WHO,2);g_game.registerInDatabase();defineInt("SAVE_VERSION",14223);
+  g_game.m_iTurn=5;meet(0,1);
+  g_game.m_iTurn=30;g_game.recordWar(P(1),P(0),1,0,true,false,false,NO_PLAYER,WARPLAN_TOTAL,50,MIN_INT,P(0),50,MIN_INT,g_game.personalityOnRecord(P(1)),g_game.personalityOnRecord(P(0)));
+  g_game.m_iTurn=60;loseLastCity(0,1,true);die(0);g_game.recordWarEndOfTeam(0,1,false);
+  g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(NO_PLAYER);g_game.recordEnding(true,"",NO_PLAYER,0,false,false,false,1); }
+static void testQueryGames()
+{
+	settings();
+	const char* const file="queries.sqlite";testDatabasePath=file;removeFile(file);
+	for(int n=1;n<=13;n++)
+	{ std::ostringstream id;id<<n;
+	  // (Game 12: a savegame of an ended game from the DLL of schema version 2, completed and archived as CvGame does at a load)
+	  if(n==12) { Result const r=archiveLoaded(image(OLD_ROWS,2),true);assert(r.in&&r.said.find("loaded an ended game; archived (game 12 of the file, record hash ")==0); }
+	  else
+	  { if(n==1) oldGame(n); else if(n==3) conquestGame(n,14224); else if(n==8) conquestGame(n,14223);
+	    else if(n==4||n==10) warsGame(n); else if(n==7) autoGame(n); else plainGame(n);
+	    assert(SQLGameData().isEnded()&&DB.isValid());
+	    Result const r=archive();assert(r.in); }
+	  assert(is(in(file,"SELECT max(iArchiveID) FROM main.Game;"),id.str())); }
+	assert(allIntact(file)==13);
+	assert(is(in(file,"SELECT group_concat(szEndKey, ' ') FROM (SELECT szEndKey FROM main.Game ORDER BY iArchiveID);"),
+	  "TIME RETIRED DEFEAT VICTORY RETIRED RETIRED VICTORY DEFEAT RETIRED VICTORY RETIRED VICTORY RETIRED"));
+	assert(is(in(file,"SELECT group_concat(iArchiveID, ' ') FROM main.Game WHERE iModID <> 14223 OR szRulesetKey <> 'AdvCiv.types.1';"),"3"));
+	// A hand changes the ruleset key of game 8. The key is under the record hash: the DLL's check of the game
+	// notices, and no other game is touched. A query cannot tell (it leaves the game out for its key).
+	change(file,"UPDATE main.Game SET szRulesetKey = 'Other.types.9' WHERE iArchiveID = 8;");
+	assert(intactIn(file,8)!="intact"&&intactIn(file,7)=="intact"&&intactIn(file,9)=="intact");
+	std::printf("the docs' queries: a file of 13 games for them, ten in their window (6 that are retired from, 2 with wars, 1 under AI Auto Play, 1 from a savegame of schema version 2)\n");
+}
+// XANA: 12-21-2026 The summary's queries for a database browser (Claude)
+
 // ---- memory that runs out -------------------------------------------------
 // "sweep": one call of archiveGame after another, and in each a different
 // allocation inside SQLite fails. Whatever fails: no crash, nothing released
@@ -1354,6 +1566,7 @@ int main(int argc,char** argv)
 	  for(int id=1;id<=3;id++) { std::ostringstream s;s<<"UPDATE main.Game SET szRecordHash = '"<<recordHash(db,id)<<"', iRecordHashVersion = 1 WHERE iArchiveID = "<<id<<";";must(db,s.str()); }
 	  testEveryCell(db,2,125);closeDb(db); }
 	testWrites();testRefusals();testAdditions();testOldSavegames();testProcesses();testSizes();
+	testQueryGames(); // XANA: 12-21-2026 The summary's queries for a database browser (Claude)
 	assert(DB.uninit());assert(g_iFailedAsserts==0);
 	std::printf("SQLite archive tests passed; runtime %s\n",sqlite3_libversion());
 	return 0;
@@ -1531,6 +1744,126 @@ def recipe():
   for b in out: h=((h^b)*0x100000001b3)&0xFFFFFFFFFFFFFFFF
   return '%016x'%h,len(out)
  return record_hash(1),record_hash(2)
+# XANA: 12-21-2026 The summary's queries for a database browser (Claude)
+def docs_queries():
+ """The three queries, as docs/SQLiteGameDatabase.md has them: {name: text}. Each is a fenced sql block whose
+ first line names it; a block that is missing, renamed, twice there or out of order fails here."""
+ docs=(ROOT/'docs/SQLiteGameDatabase.md').read_text(encoding='utf-8')
+ blocks=re.findall(r'^```sql\n(-- archive query: ([^\n]*)\n.*?)^```\n',docs,re.S|re.M)
+ found=[name for _,name in blocks]
+ assert found==list(QUERY_NAMES),'the sql blocks of docs/SQLiteGameDatabase.md that begin with "-- archive query: " are %r, not %r'%(found,list(QUERY_NAMES))
+ queries=dict((name,text) for text,name in blocks)
+ # The defaults of the window are this DLL's: the mod's ID from the XML, the ruleset key from the header
+ mod=re.search(r'<DefineName>SAVE_VERSION</DefineName>\s*<iDefineIntVal>(\d+)</iDefineIntVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1')).group(1)
+ ruleset=re.search(r'^#define SQL_RULESET_KEY "([^"]+)"',(DLL/'CvDatabaseSchema.h').read_text(),re.M).group(1)
+ assert QUERY_WINDOW[0]=='  WHERE iModID = %s '%mod and QUERY_WINDOW[1]=="    AND szRulesetKey = '%s' "%ruleset,(mod,ruleset)
+ for name in QUERY_NAMES:
+  text=queries[name]
+  # The window is chosen in the first lines, once, and each of its three lines says that it is to be edited
+  assert text.count('WITH Newest (iArchiveID) AS (\n  SELECT iArchiveID FROM Game\n')==1,name
+  for line in QUERY_WINDOW: assert text.count(line)==1 and re.search(re.escape(line)+r' *-- edit: ',text),(name,line)
+  assert text.count('  ORDER BY iArchiveID DESC\n')==1,'the query "%s" of the docs does not take the newest games'%name
+  assert text.index(QUERY_WINDOW[0])<text.index(QUERY_WINDOW[1])<text.index('  ORDER BY iArchiveID DESC\n')<text.index(QUERY_WINDOW[2]),name
+  # One statement, which only reads, in the SQL of 2014: no word of a later SQLite (a rule for the text; no SQLite of 2014 has run it)
+  code=re.sub(r'--[^\n]*','',text)
+  assert code.count(';')==1 and code.rstrip().endswith(';'),name
+  bad=re.search(QUERY_FORBIDDEN,re.sub(r"'[^']*'",'',code),re.I)
+  assert not bad,'the query "%s" of the docs has "%s"'%(name,bad.group(0))
+  assert max(len(line) for line in text.split('\n'))<=100,name
+ return queries
+def run_docs_queries(d):
+ """Runs the docs' three queries with Python's own SQLite (not the DLL's 3.55.0: a database browser has another
+ one too) on two files that the compiled test has left in its folder: the thirteen known games, every number
+ against the values worked out by hand above; and the 100 games of the sizes, each query in under a second."""
+ import time
+ queries=docs_queries()
+ expected={'leaders':(QUERY_LEADERS_COLUMNS,QUERY_LEADERS),'pairs':(QUERY_PAIRS_COLUMNS,QUERY_PAIRS),'endings':(QUERY_ENDINGS_COLUMNS,QUERY_ENDINGS)}
+ def run(db,text):
+  cursor=db.execute(text);columns=tuple(c[0] for c in cursor.description);rows=cursor.fetchall()
+  return columns,rows
+ def edited(text,line,value):
+  """The query with one line of its window edited, as the docs say a reader may"""
+  at=QUERY_WINDOW.index(line);new=line.replace(("14223","'AdvCiv.types.1'","10")[at],value);assert new!=line and text.count(line)==1
+  return text.replace(line,new)
+ known=sqlite3.connect((d/'queries.sqlite').as_uri()+'?mode=ro',uri=True)   # (for reading only)
+ try:
+  before=(d/'queries.sqlite').read_bytes()
+  assert known.execute('SELECT count(*) FROM Game').fetchone()==(13,)
+  for name in QUERY_NAMES:
+   columns,rows=run(known,queries[name]);want_columns,want=expected[name]
+   assert columns==want_columns,'the query "%s" of the docs gives the columns %r'%(name,columns)
+   for row in rows:
+    for value in row: assert value is None or type(value) in (int,str),(name,row)
+   if rows!=want:
+    for got,exp in zip(rows,want):
+     if got!=exp: raise AssertionError('the query "%s" of the docs: expected\n %r\ngot\n %r\n%s'%(name,exp,got,
+      ', '.join('%s %r for %r'%(c,g,e) for c,g,e in zip(columns,got,exp) if g!=e)))
+    raise AssertionError('the query "%s" of the docs gives %d rows, not %d: %r'%(name,len(rows),len(want),[r[:4] for r in rows]))
+  # The window, edited as the docs say: every game of the mod and ruleset (-1: the oldest game counts too, with
+  # its turn limit and its leader F), the newest game alone, another mod's ID, another ruleset key.
+  endings=queries['endings'];leaders=queries['leaders'];pairs=queries['pairs']
+  assert run(known,edited(endings,QUERY_WINDOW[2],'-1'))[1]==[('RETIRED',6),('TIME',1),('VICTORY',4)]
+  assert run(known,edited(endings,QUERY_WINDOW[2],'1'))[1]==[('RETIRED',1)]
+  assert run(known,edited(endings,QUERY_WINDOW[2],'2'))[1]==[('RETIRED',1),('VICTORY',1)]
+  assert run(known,edited(endings,QUERY_WINDOW[2],'11'))[1]==[('RETIRED',6),('TIME',1),('VICTORY',4)]
+  assert run(known,edited(endings,QUERY_WINDOW[0],'14224'))[1]==[('DEFEAT',1)]
+  assert run(known,edited(endings,QUERY_WINDOW[1],"'Other.types.9'"))[1]==[('DEFEAT',1)]
+  assert run(known,edited(endings,QUERY_WINDOW[0],'0'))[1]==[]
+  everyone=run(known,edited(leaders,QUERY_WINDOW[2],'-1'))[1]
+  assert [r[:4] for r in everyone]==[('LEADER_A',NAME['LEADER_A'],1,9),('LEADER_A',NAME['LEADER_A'],0,2),('LEADER_B',NAME['LEADER_B'],0,10),
+   ('LEADER_C',NAME['LEADER_C'],0,5),('LEADER_D',NAME['LEADER_D'],0,4),('LEADER_E',NAME['LEADER_E'],0,1),('LEADER_F',NAME['LEADER_F'],1,1)],everyone
+  assert [r[:6] for r in run(known,edited(pairs,QUERY_WINDOW[2],'1'))[1]]==[('LEADER_A',NAME['LEADER_A'],'LEADER_B',NAME['LEADER_B'],1,1),('LEADER_B',NAME['LEADER_B'],'LEADER_A',NAME['LEADER_A'],1,1)]
+  # In the other mod's game F conquers A, a person's: a DIRECT war worth 50 to F and won, a death, a conquest
+  foreign=run(known,edited(leaders,QUERY_WINDOW[0],'14224'))[1]
+  assert foreign==[('LEADER_A',NAME['LEADER_A'],1, 1,0,1,0, None,0, 0,0,0, 1,0,0, 0,1, None,0,None,0, None,0,None,0),
+   ('LEADER_F',NAME['LEADER_F'],0, 1,0,0,1, 2100,1, 1,0,0, 0,0,0, 1,0, 50,1,50,1, None,0,None,0)],foreign
+  assert run(known,edited(pairs,QUERY_WINDOW[0],'14224'))[1]==[('LEADER_A',NAME['LEADER_A'],'LEADER_F',NAME['LEADER_F'],1,1, 0,0,0)+_NONE+(0,0),
+   ('LEADER_F',NAME['LEADER_F'],'LEADER_A',NAME['LEADER_A'],1,1, 1,0,0, 50,1,50,1,None,0,None,0, 0,1)]
+ finally: known.close()
+ assert (d/'queries.sqlite').read_bytes()==before and not (d/'queries.sqlite-journal').exists()
+ # XANA: 12-21-2026 (Claude) A leader under several names (games in several languages): a row shows the last, in the
+ # order of their bytes, of the names that the row's own participants have. The known games give every leader one name,
+ # so min() in place of max() passed here. A hand therefore changes three names in a copy of the file: B is "Bjorn" in
+ # game 13 and "Bj\u00f8rn" in game 2 (before and after "Bj\u00f6rn" in bytes), and A is "Alexandros" in game 7, the one
+ # in which AI Auto Play runs it.
+ shutil.copyfile(d/'queries.sqlite',d/'names.sqlite')
+ named=sqlite3.connect(str(d/'names.sqlite'))
+ try:
+  for name,game,key in (('Bjorn',13,'LEADER_B'),('Bj\u00f8rn',2,'LEADER_B'),('Alexandros',7,'LEADER_A')):
+   assert named.execute('UPDATE Participant SET szLeaderName = ? WHERE iArchiveID = ? AND szLeaderKey = ?',(name,game,key)).rowcount==1
+  named.commit()
+  # leaders: A as a person's keeps its name (game 7 is not among those participants), A as the AI's has the new one,
+  # B has the last of its three
+  want=[(r[0],'Alexandros' if r[0]=='LEADER_A' and r[2]==0 else 'Bj\u00f8rn' if r[0]=='LEADER_B' else r[1])+r[2:] for r in QUERY_LEADERS]
+  got=run(named,queries['leaders'])[1]
+  assert want!=QUERY_LEADERS and got==want,[r[:3] for r in got]
+  # pairs: game 7 has A with each of the others; games 2 and 13 have B with A alone
+  def shown(leader,other,name): return 'Alexandros' if leader=='LEADER_A' else 'Bj\u00f8rn' if (leader,other)==('LEADER_B','LEADER_A') else name
+  want=[(r[0],shown(r[0],r[2],r[1]),r[2],shown(r[2],r[0],r[3]))+r[4:] for r in QUERY_PAIRS]
+  got=run(named,queries['pairs'])[1]
+  assert want!=QUERY_PAIRS and got==want,[r[:4] for r in got]
+ finally: named.close()
+ # The file of 100 games of 18 civs (839,680 bytes): each query as the docs have it (the newest ten games) and with
+ # the window opened to all 100, the best of three runs each, in under a second.
+ large=sqlite3.connect((d/'sizes.sqlite').as_uri()+'?mode=ro',uri=True)
+ try:
+  assert large.execute('SELECT count(*) FROM Game').fetchone()==(100,)
+  times=[]
+  for name in QUERY_NAMES:
+   for text in (queries[name],edited(queries[name],QUERY_WINDOW[2],'-1')):
+    best=None
+    for again in range(3):
+     start=time.perf_counter();columns,rows=run(large,text);took=time.perf_counter()-start;best=took if best is None else min(best,took)
+    assert rows and best<1.0,'the query "%s" of the docs took %.2f s on the file of 100 games'%(name,best)
+    times.append((best,len(rows)))
+  assert run(large,queries['endings'])[1]==[('VICTORY',10)] and run(large,edited(queries['endings'],QUERY_WINDOW[2],'-1'))[1]==[('VICTORY',100)]
+  # (18 civs of five leaders, one of them the human's with AI Auto Play running it: five rows, every one the AI's; and 25 pairs)
+  assert times[0][1]==5 and times[1][1]==5 and times[2][1]==25 and times[3][1]==25
+ finally: large.close()
+ print("the docs' queries (leaders, pairs, endings), run by Python's SQLite %s: every number of the known games as worked out by hand; "
+  'on the file of 100 games %s ms for the newest ten and %s ms for all 100'%(sqlite3.sqlite_version,
+  ', '.join('%.2f'%(1000*t[0]) for t in times[0::2]),', '.join('%.2f'%(1000*t[0]) for t in times[1::2])))
+# XANA: 12-21-2026 The summary's queries for a database browser (Claude)
 with tempfile.TemporaryDirectory(prefix='advciv-sqlarchive-') as td:
  d=pathlib.Path(td)
  static_checks()
@@ -1572,6 +1905,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlarchive-') as td:
  sources=[str(d/(n+'.cpp')) for n in names]+[str(d/'game_glue.cpp')]
  subprocess.run(flags+sources+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')],check=True)
  subprocess.run([str(d/'test')],check=True,cwd=d)
+ run_docs_queries(d) # XANA: 12-21-2026 The summary's queries for a database browser (Claude)
  # In processes of their own, because they set up SQLite before its first use: memory that runs out (each of the first 300
  # allocations of a call in turn, then every second one; every fifth one where the sanitizers slow each call down), the
  # last part of that once more with every small allocation counted, and a file that may only be read.
