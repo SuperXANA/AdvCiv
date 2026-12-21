@@ -176,6 +176,281 @@ namespace GameDatabaseSchema
 			") STRICT;" },
 		// XANA: 12-20-2026 War history in the game's database (Claude)
 
+		// XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
+		/*	Version 3, December 2026. Twelve tables for what the cross-save
+			file is to hold of a game (docs/SQLiteGameDatabase.md, Round 2,
+			stage 2). No ALTER TABLE: what is new has tables of its own, so
+			that a missing row means "not recorded".
+
+			How the game was set up: exactly one row, written when the game
+			has been registered (CvGame::recordSettings). A savegame from
+			before version 3 gets it when it is loaded, with the settings as
+			they are then.
+			iModID is the XML define SAVE_VERSION, by which replays tell mods
+			apart; szModName is the mod's folder on this machine (printable
+			ASCII, a question mark for any other byte).
+			szSeries and szSeason are the XML defines SQL_ARCHIVE_SERIES and
+			SQL_ARCHIVE_SEASON: two labels for whoever reads the cross-save
+			file, NULL for none. The DLL reads neither.
+			The keys are XML type keys; NULL where the game has no such type
+			or its key is not one that a command takes.
+			szMapScriptName: the file name of the map script or scenario.
+			iMaxTurns: 0 for no turn limit.
+			bUWAI: whether UWAI was in charge of the AI's wars
+			(UWAI::isEnabled). Without it no war has a utility. The option
+			list does not tell: the DLL switches GAMEOPTION_AGGRESSIVE_AI on
+			whenever UWAI is in charge. (It allows NULL because a second
+			command sets it: the first has its eight values.)
+			iMajorCivsAtStart: the participants without a parent that joined
+			on the first turn on which anyone joined.
+			No CHECK on the texts: the commands store an empty text as NULL. */
+		{ 3, "CREATE TABLE GameSettings ("
+				"iSingleton INTEGER NOT NULL PRIMARY KEY CHECK (iSingleton = 1) "
+					"REFERENCES Game (iSingleton), "
+				"iModID INTEGER NOT NULL, "
+				"szModName TEXT, "
+				"szSeries TEXT, "
+				"szSeason TEXT, "
+				"szHandicapKey TEXT, "
+				"szAIHandicapKey TEXT, "
+				"szWorldSizeKey TEXT, "
+				"szClimateKey TEXT, "
+				"szSeaLevelKey TEXT, "
+				"szStartEraKey TEXT, "
+				"szGameSpeedKey TEXT, "
+				"szCalendarKey TEXT, "
+				"iStartYear INTEGER NOT NULL, "
+				"szMapScriptName TEXT, "
+				"iMapWidth INTEGER NOT NULL, "
+				"iMapHeight INTEGER NOT NULL, "
+				"iMaxTurns INTEGER NOT NULL, "
+				"bScenario INTEGER NOT NULL CHECK (bScenario IN (0, 1)), "
+				"bUWAI INTEGER CHECK (bUWAI IN (0, 1)), "
+				"iMajorCivsAtStart INTEGER NOT NULL CHECK (iMajorCivsAtStart >= 0)"
+			") STRICT;" },
+
+		/*	The game options that were on and the victories that were valid
+			when the settings were written: one row each, in the order of
+			the XML (the IDs count from 0). GAMEOPTION_AGGRESSIVE_AI is in
+			the list whenever UWAI is in charge: the DLL switches it on then. */
+		{ 3, "CREATE TABLE GameOption ("
+				"iOptionID INTEGER NOT NULL PRIMARY KEY, "
+				"szOptionKey TEXT NOT NULL CHECK (length(szOptionKey) > 0)"
+			") STRICT;" },
+		{ 3, "CREATE TABLE GameVictory ("
+				"iVictoryID INTEGER NOT NULL PRIMARY KEY, "
+				"szVictoryKey TEXT NOT NULL CHECK (length(szVictoryKey) > 0)"
+			") STRICT;" },
+
+		/*	What a participant's leader and civilization are called: the
+			XML description of the leader and the short description of the
+			civilization, in the language of the game when the row was
+			written, as UTF-8. Not a name that a player typed. For display
+			only: SQL and the AI match on the keys in table Participant.
+			NULL for a key that the XML did not know when the row was written. */
+		{ 3, "CREATE TABLE ParticipantName ("
+				"iParticipantID INTEGER NOT NULL PRIMARY KEY "
+					"REFERENCES Participant (iParticipantID), "
+				"szLeaderName TEXT, "
+				"szCivName TEXT"
+			") STRICT;" },
+
+		/*	Whose face and whose personality a participant has, and since
+			when: one row when the participant joins, with the turn of
+			joining, and one at each later change of either, with the turn
+			of the change. iPersonalityID counts from 0 in the order of
+			writing: the row of a participant with the highest ID is what
+			holds now, and two changes on one turn keep their order. Table
+			WarEvaluation names the row that held when a war was weighed.
+			iWarsBefore: the number of rows in table War when this row was
+			written. A war with an iWarID below it was recorded before this
+			row, any other war after it; a turn number alone cannot order a
+			change and a declaration of the same turn.
+			szLeaderKey: the XML type key of the leader head at that moment
+			(CvPlayer::getLeaderType). Table Participant keeps the leader
+			that the participant joined with; code can change the leader
+			in place later (CvPlayer::changeLeader).
+			szPersonalityKey: the XML type key of the leader whose
+			personality the AI has (CvPlayer::getPersonalityType). The same
+			leader, unless the Random Personalities option or code that
+			sets a personality says otherwise.
+			NULL: no type key that a command takes.
+			A participant of a savegame from before version 3 has its first
+			row from the turn on which that savegame was loaded (table
+			SchemaUpgrade has that turn), and none if its slot had passed
+			to another participant by then or the game had ended. */
+		{ 3, "CREATE TABLE ParticipantPersonality ("
+				"iPersonalityID INTEGER NOT NULL PRIMARY KEY, "
+				"iParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+				"iWarsBefore INTEGER NOT NULL CHECK (iWarsBefore >= 0), "
+				"szLeaderKey TEXT CHECK (length(szLeaderKey) > 0), "
+				"szPersonalityKey TEXT CHECK (length(szPersonalityKey) > 0)"
+			") STRICT;" },
+
+		/*	Who plays a participant, and since when. szControlKey: HUMAN (a
+			person), AUTOPLAY (the human's player while AI Auto Play runs
+			it, CvPlayer::isHumanDisabled) or AI.
+			One row when the participant joins, unless the AI plays it, and
+			one at each change, with the turn of the change: a participant
+			without a row has been played by the AI all along.
+			iControlID counts from 0 in the order of writing; the row of a
+			participant with the highest ID is what holds now. Two rows of
+			one participant on one turn are a span of no turns (Auto Play
+			that was started on the game's first turn).
+			iWarsBefore: as in table ParticipantPersonality.
+			A participant of a savegame from before version 3 has its first
+			row, if it was alive and the AI did not play it then, from the
+			turn on which that savegame was loaded (none if the game had
+			ended by then);
+			Participant.bHumanAtJoin is all that is known of the time before.
+			One change has no row: a savegame that was written while AI
+			Auto Play ran is loaded with Auto Play off (the game does not
+			save that flag), and no function of the game is called for it.
+			The newest row then goes on saying AUTOPLAY while a person
+			plays. Auto Play started again is no change for the record;
+			the next row is the HUMAN of its end. (ParticipantEnd.bAutoPlay
+			has what held when the game ended.) */
+		{ 3, "CREATE TABLE ParticipantControl ("
+				"iControlID INTEGER NOT NULL PRIMARY KEY, "
+				"iParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+				"iWarsBefore INTEGER NOT NULL CHECK (iWarsBefore >= 0), "
+				"szControlKey TEXT NOT NULL CHECK (length(szControlKey) > 0)"
+			") STRICT;" },
+
+		/*	The first contact of two participants: one row per pair, written
+			when their teams meet (CvTeam::meet), for the leaders of the two
+			teams at that moment. Major civs only. The participant with the
+			lower ID comes first, so that a pair has one spelling and its
+			primary key allows one row.
+			iTurn is the turn that the game itself keeps for the contact
+			(CvTeam::getHasMetTurn). Contacts that were made while nothing
+			recorded (the game's setup, a savegame from before this table) are
+			written later with that turn; for a contact of the setup it can lie
+			before Game.iStartTurn and before the two iTurnJoined.
+			bInheritedWar is 1 only on a row that was written later in that
+			way, if the two teams were at war then and table War had no open
+			row for the war (a scenario's war, a war of the setup, a war from
+			before table War): that pair did not "meet and stay at peace",
+			and nothing else is known about its war. 0 on every row that was
+			written when the two met. */
+		{ 3, "CREATE TABLE Contact ("
+				"iParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
+				"iOtherParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID) "
+					"CHECK (iOtherParticipantID > iParticipantID), "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+				"bInheritedWar INTEGER NOT NULL CHECK (bInheritedWar IN (0, 1)), "
+				"PRIMARY KEY (iParticipantID, iOtherParticipantID)"
+			") STRICT;" },
+
+		/*	Whom the two utilities of a war are about (table War,
+			iDeclarerUtility and iTargetUtility), for each war that has one:
+			the participant that led the team which the declarer was weighed
+			against, and whose own value the target's column holds. That is
+			the leader of the target's master if the target was a vassal,
+			and else the target's leader, as in the war's own row.
+			The two base utilities are the same two values without what an
+			aspect that reads the cross-save file adds to them. No aspect of
+			this DLL reads it, so they equal the two in table War; NULL
+			where a side has no value.
+			iDeclarerPersonalityID and iAgainstPersonalityID: the rows of
+			table ParticipantPersonality that held, when the two values were
+			computed, for the leader of the declaring team and for the
+			participant named here. That is before the declaration: a
+			personality that changes later on the same turn has a row with
+			a higher ID. NULL: no row at that moment.
+			A war without a row here has no utility, or was recorded before
+			version 3: its utilities were weighed against the target's
+			master as well, but the record does not say who that was. */
+		{ 3, "CREATE TABLE WarEvaluation ("
+				"iWarID INTEGER NOT NULL PRIMARY KEY REFERENCES War (iWarID), "
+				"iAgainstParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
+				"iDeclarerBaseUtility INTEGER, "
+				"iTargetBaseUtility INTEGER, "
+				"iDeclarerPersonalityID INTEGER "
+					"REFERENCES ParticipantPersonality (iPersonalityID), "
+				"iAgainstPersonalityID INTEGER "
+					"REFERENCES ParticipantPersonality (iPersonalityID)"
+			") STRICT;" },
+
+		/*	A working table, not for the cross-save file: the last time a
+			participant lost its last city through a change of owner. One
+			row per participant; a newer loss replaces the older one. The
+			death that follows takes its cause and its taker from here
+			(table Elimination). It can be noticed a turn later, with a
+			savegame in between; hence a table and not a variable.
+			szCauseKey: CONQUERED or CEDED. iTakerParticipantID: who got the
+			city; NULL if not a participant (the barbarians, a minor civ). */
+		{ 3, "CREATE TABLE LastCityLoss ("
+				"iParticipantID INTEGER NOT NULL PRIMARY KEY REFERENCES Participant (iParticipantID), "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+				"szCauseKey TEXT NOT NULL CHECK (length(szCauseKey) > 0), "
+				"iTakerParticipantID INTEGER REFERENCES Participant (iParticipantID) "
+					"CHECK (iTakerParticipantID <> iParticipantID)"
+			") STRICT;" },
+
+		/*	One row per death of a participant; one that is brought back to
+			life and dies again has two. iEliminationID counts from 0 in the
+			order of writing.
+			szCauseKey: CONQUERED (its last city was taken by conquest),
+			CEDED (its last city left by a culture flip, a trade or a peace
+			deal), both with iTakerParticipantID if a participant got that
+			city; OTHER (no change of owner caused the death, or the
+			participant still had a city).
+			iScore: the score that the game had stored for it at that
+			moment (CvGame::getPlayerScore); a dead player's score is 0
+			afterwards.
+			bConfirmed: 1 for a death that the game has declared
+			(CvPlayer::setAlive). 0 for a row that was written with the
+			game's ending, for a participant without a city that the game
+			had not declared dead by then. */
+		{ 3, "CREATE TABLE Elimination ("
+				"iEliminationID INTEGER NOT NULL PRIMARY KEY, "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+				"iParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
+				"szCauseKey TEXT NOT NULL CHECK (length(szCauseKey) > 0), "
+				"iTakerParticipantID INTEGER REFERENCES Participant (iParticipantID) "
+					"CHECK (iTakerParticipantID <> iParticipantID), "
+				"iScore INTEGER, "
+				"bConfirmed INTEGER NOT NULL CHECK (bConfirmed IN (0, 1))"
+			") STRICT;" },
+
+		/*	What each participant had when the game ended: one row per row
+			of table Participant, written with the ending (table GameEnd).
+			iScore: the score that the game had stored (CvGame::getPlayerScore),
+			0 for a dead player. bAlive: whether its player was alive.
+			iTeamLeaderParticipantID: the leader of its team at that moment,
+			so that every member of a winning team can be counted.
+			bAutoPlay: its slot was the human's and AI Auto Play was running
+			it (CvPlayer::isHumanDisabled), as noted just before the victory
+			was reported.
+			A participant whose slot had passed to a later participant has
+			score 0, bAlive 0 and NULL in the last two columns. */
+		{ 3, "CREATE TABLE ParticipantEnd ("
+				"iParticipantID INTEGER NOT NULL PRIMARY KEY REFERENCES Participant (iParticipantID), "
+				"iScore INTEGER NOT NULL, "
+				"bAlive INTEGER NOT NULL CHECK (bAlive IN (0, 1)), "
+				"iTeamLeaderParticipantID INTEGER REFERENCES Participant (iParticipantID), "
+				"bAutoPlay INTEGER CHECK (bAutoPlay IN (0, 1))"
+			") STRICT;" },
+
+		/*	One row for each time a savegame of an older schema version was
+			loaded and upgraded: from which version, to which, and the turn
+			of that savegame. What the older version did not record is
+			missing in this game up to that turn. A game without a row has
+			been recorded under one schema version from its start. A row
+			does not say that the game began under iFromVersion: a DLL from
+			before version 3 upgraded savegames without a note.
+			At most one upgrade leads to a version: iToVersion is the key. */
+		{ 3, "CREATE TABLE SchemaUpgrade ("
+				"iFromVersion INTEGER NOT NULL "
+					"CHECK (iFromVersion >= 1 AND iFromVersion < iToVersion), "
+				"iToVersion INTEGER NOT NULL PRIMARY KEY, "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0)"
+			") STRICT;" },
+		// XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));

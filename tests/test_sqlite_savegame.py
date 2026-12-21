@@ -962,6 +962,26 @@ static Bytes imageOfVersion(int v)
   rc=sqlite3_exec(db,number.str().c_str(),NULL,NULL,NULL);assert(rc==SQLITE_OK);
   Bytes const out=imageOf(db);sqlite3_close(db);return out; }
 static const char* const SCHEMA="SELECT type || '|' || name || '|' || tbl_name || '|' || ifnull(sql, '') FROM sqlite_schema ORDER BY type, name;";
+// XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
+// How many rows each table of schema version 3 has, in the order of the steps.
+static const char* const ROWS_OF_3="SELECT (SELECT count(*) FROM GameSettings) || ':' || (SELECT count(*) FROM GameOption) || ':' || (SELECT count(*) FROM GameVictory) || ':' || (SELECT count(*) FROM ParticipantName)"
+  " || ':' || (SELECT count(*) FROM ParticipantPersonality) || ':' || (SELECT count(*) FROM ParticipantControl) || ':' || (SELECT count(*) FROM Contact) || ':' || (SELECT count(*) FROM WarEvaluation)"
+  " || ':' || (SELECT count(*) FROM LastCityLoss) || ':' || (SELECT count(*) FROM Elimination) || ':' || (SELECT count(*) FROM ParticipantEnd) || ':' || (SELECT count(*) FROM SchemaUpgrade);";
+// A savegame of schema version v (2 or later: the first with wars and an
+// ending) of a game that has ended and was played on, as the DLL of version 2
+// left it: a war that is over, one that was running when the game ended on
+// turn 210, and from extended play a colony in the slot of a dead player (its
+// parent is participant 1) with a war of its own.
+static const char* const ENDED_ROWS="0:0:LEADER_A:CIVILIZATION_A:1:-:0:0;1:1:LEADER_B:CIVILIZATION_B:0:-:0:0;2:2:LEADER_C:CIVILIZATION_C:0:-:0:0;3:3:LEADER_D:CIVILIZATION_D:0:0:1:120;4:2:LEADER_E:CIVILIZATION_E:0:1:1:220";
+static const char* const ENDED_WARS="0:40:0>1:0>1:DIRECT:TOTAL:-:37|-12:90:CAPITULATION:1;1:200:3>1:3>1:HIRED:LIMITED:0:-|-:-:-:-;2:225:4>0:2>0:DIRECT:TOTAL:-:5|-:-:-:-";
+static const char* const ENDED_ENDING="1:210:VICTORY:VICTORY_CONQUEST:0:1:2";
+static Bytes endedImageOfVersion(int v)
+{ assert(v>=2);
+  return withSql(imageOfVersion(v),"INSERT INTO Participant VALUES (4, 2, 'LEADER_E', 'CIVILIZATION_E', 0, 1, 1, 220);"
+    "INSERT INTO War VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, NULL, NULL, NULL),"
+    " (2, 225, 4, 0, 2, 0, 'DIRECT', 'TOTAL', NULL, 5, NULL, NULL, NULL, NULL);"
+    "INSERT INTO GameEnd VALUES (1, 210, 'VICTORY', 'VICTORY_CONQUEST', 0, 1, 2);"); }
+// XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
 // Savegames of every earlier schema version of this DLL: accepted, upgraded
 // by the steps of the later versions, and then a game like any other.
 static void olderVersions()
@@ -977,6 +997,7 @@ static void olderVersions()
    assert(SQLGameData().queryGameID()=="0123456789abcdef");
    // What the later versions added is there, and empty.
    if(v<2) assert(text("SELECT (SELECT count(*) FROM War) || ':' || (SELECT count(*) FROM GameEnd);")=="0:0");
+   if(v<3) assert(text(ROWS_OF_3)=="0:0:0:0:0:0:0:0:0:0:0:0");   // XANA: 12-21-2026 (Claude)
    // The game goes on; saved, it loads as a game of this version.
    assert(SQLParticipantData().add(static_cast<PlayerTypes>(4),"LEADER_E","CIVILIZATION_E",false,300));
    FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());
@@ -984,6 +1005,21 @@ static void olderVersions()
    // The same rows under a number that this DLL does not reach yet: refused.
    std::ostringstream next;next<<"PRAGMA user_version = "<<(SQL_SCHEMA_VERSION+1)<<";";
    assert(refused(withSql(old,next.str().c_str()),"refused: version")); }
+ // XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
+ // A game that has ended and was played on (see endedImageOfVersion): accepted
+ // and upgraded like any other, with its wars and its ending as they were.
+ for(int v=2;v<SQL_SCHEMA_VERSION;v++)
+ { Bytes const ended=endedImageOfVersion(v);
+   assert(load(section(ended,11,7u)));
+   std::ostringstream said;said<<"loaded and upgraded from version "<<v<<": thread 1";assert(logged(said.str().c_str()));
+   assert(text("PRAGMA user_version;")==ver()&&text(SCHEMA)==fresh&&text(PARTICIPANTS)==ENDED_ROWS&&text(WARS)==ENDED_WARS&&text(ENDING)==ENDED_ENDING);
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   assert(DB.getNumCommandsExecuted()==11&&DB.getCommandDigest()==7u&&SQLGameData().isEnded());
+   if(v<3) assert(text(ROWS_OF_3)=="0:0:0:0:0:0:0:0:0:0:0:0");
+   // Saved, it loads as a game of this version with the same bytes.
+   FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());
+   assert(load(out.bytes()));assert(logged("loaded: thread 1"));assert(imageOf(raw())==image&&text(WARS)==ENDED_WARS&&text(ENDING)==ENDED_ENDING); }
+ // XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
  assert(DB.uninit());
  std::cout<<"savegames of "<<(SQL_SCHEMA_VERSION-1)<<" earlier schema version(s): upgraded and playable\n";
 }
