@@ -6348,6 +6348,21 @@ void CvGame::recordFinalStandings(PlayerTypes eAutoPlayHost)
 		int const iParticipant = kParticipants.query(kPlayer.getID());
 		if (iParticipant < 0)
 			continue;
+		// XANA: 12-21-2026 One end row for a participant whose player is listed twice (Claude)
+		/*	The iterator can list a player twice. When a newcomer takes a
+			slot that had a holder (a colony in a game without a free slot),
+			CvAgents::colonyCreated adds its player to a sequence that still
+			has the entry of the former holder, which is the same object.
+			That lasts until the sequences are built anew, as they are when
+			a savegame is loaded. A second row for the participant would
+			fail on the table's key, and the game would give up its database
+			at its ending. Hence: a participant that has its row gets no
+			second one. (It has its row if the lowest ID without one, from
+			its own on, is another ID or none.) A read; no command is issued
+			for nothing. */
+		if (kParticipants.queryWithoutEndAfter(iParticipant - 1) != iParticipant)
+			continue;
+		// XANA: 12-21-2026 One end row for a participant whose player is listed twice (Claude)
 		bool const bAlive = kPlayer.isAlive();
 		if (!kParticipants.addEnd(iParticipant,
 			bAlive ? getPlayerScore(kPlayer.getID()) : 0, bAlive,

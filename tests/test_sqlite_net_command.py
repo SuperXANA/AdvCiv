@@ -215,12 +215,22 @@ extern std::vector<CvPlayer> g_testPlayers;
 // XANA: 12-18-2026 (Claude) For CvGame::showDatabaseStatus
 inline CvPlayer& GET_PLAYER(PlayerTypes ePlayer) { for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_eID==ePlayer) return g_testPlayers[i]; std::abort(); }
 // MAJOR_CIV: alive, not the barbarians, not a minor civ (AgentPredicates.h)
-// XANA: 12-21-2026 (Claude) EVER_ALIVE: alive now or earlier, minor civs included (in the DLL: not the barbarians)
+// XANA: 12-21-2026 (Claude) EVER_ALIVE: alive now or earlier, minor civs included. In the DLL, PlayerIter<EVER_ALIVE>
+// also hands out the barbarians' player, always and last (AgentIterator.h). A test's game that has barbarians puts
+// their player last (slot 6 of the savegame test's games): alive, not a major civ and nobody's participant, and the
+// game's loops ask for the participant before anything else.
+// And in the DLL that iterator hands out a player twice, the second time directly after the first, once a
+// newcomer has taken a slot that had a holder: CvAgents::colonyCreated adds the player to the sequence of those
+// ever alive, which still has the former holder's entry (the same object), until the sequences are built anew
+// (when a savegame is loaded). testListedTwice names such a slot; NO_PLAYER for none. PlayerIter<MAJOR_CIV> does
+// not: CvAgents::playerDefeated has taken the former holder out of the sequence of the living.
 enum TestAgentStatus { MAJOR_CIV, EVER_ALIVE };
-template<TestAgentStatus eStatus> class PlayerIter { size_t m_i;
+inline PlayerTypes& testListedTwice() { static PlayerTypes eSlot=NO_PLAYER; return eSlot; }
+template<TestAgentStatus eStatus> class PlayerIter { size_t m_i; bool m_bAgain;
  bool listed()const { CvPlayer const& k=g_testPlayers[m_i]; return eStatus==EVER_ALIVE ? (k.m_bEverAlive||k.m_bAlive) : (k.m_bAlive&&k.m_bMajor); }
  void skip() { while(m_i<g_testPlayers.size()&&!listed()) m_i++; } public:
- PlayerIter():m_i(0) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} PlayerIter& operator++() { m_i++;skip();return *this; } CvPlayer& operator*()const{return g_testPlayers[m_i];}
+ PlayerIter():m_i(0),m_bAgain(false) { skip(); } bool hasNext()const{return m_i<g_testPlayers.size();} CvPlayer& operator*()const{return g_testPlayers[m_i];}
+ PlayerIter& operator++() { if(eStatus==EVER_ALIVE&&!m_bAgain&&g_testPlayers[m_i].m_eID==testListedTwice()) { m_bAgain=true;return *this; } m_bAgain=false;m_i++;skip();return *this; }
  CvPlayer* operator->()const{return &g_testPlayers[m_i];} }; // XANA: 12-21-2026 (Claude) (this line)
 // XANA: 12-21-2026 (Claude) Teams, as far as CvGame::recordContact asks them (CvTeam.h): alive, a major civ, the slot of the
 // leader, the turn of each contact (-1: not met), and at war or not. (The limits: see TeamTypes above.)

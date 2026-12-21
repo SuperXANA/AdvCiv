@@ -2606,18 +2606,46 @@ static void standings()
  // holder of the slot has nothing at this moment, and no value in the last
  // two columns. With a savegame between the colony's birth and the ending,
  // loaded, the same bytes.
- { Bytes images[2];
-   for(int saved=0;saved<2;saved++)
+ // XANA: 12-21-2026 (Claude) And the same bytes when the game lists the slot's player twice among those that were
+ // ever alive, as the DLL does from the birth of such a colony until a savegame is loaded (CvAgents::colonyCreated
+ // adds the player to a sequence that still has the former holder's entry; see the stand-in for PlayerIter). The
+ // colony gets one row: a second command for it would fail on the table's key, and the game would give up its
+ // database at its ending. The same seven commands in all three: the end of Auto Play, five rows, the ending.
+ { Bytes images[3];
+   for(int saved=0;saved<3;saved++)
    { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);die(1);
      g_game.m_iTurn=120;g_testPlayers[1]=CvPlayer(1,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[1]);assert(who.setParent(P(1),P(4),120)&&who.query(P(1))==4);g_game.m_scores[1]=77;
-     if(saved) { FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));(void)shown(false,true); }
-     g_game.m_iTurn=200;win(1);
+     if(saved==1) { FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));(void)shown(false,true); }
+     if(saved==2) { testListedTwice()=P(1);int ever=0,living=0,all=0;
+       for(PlayerIter<EVER_ALIVE> it;it.hasNext();++it) { all++;if(it->getID()==P(1)) ever++; }
+       for(PlayerIter<MAJOR_CIV> it;it.hasNext();++it) if(it->getID()==P(1)) living++;
+       assert(ever==2&&living==1&&all==7); }                                                       // (slots 0, 1, 1, 3, 4, the minor civ, the barbarians)
+     int const asserts=g_iFailedAsserts,before=DB.getNumCommandsExecuted();
+     g_game.m_iTurn=200;win(1);testListedTwice()=NO_PLAYER;
+     assert(DB.isValid()&&g_iFailedAsserts==asserts&&DB.getNumCommandsExecuted()==before+1+5+1);
      assert(text(ENDS)=="0:900:1:0:1;1:0:0:-:-;2:456:1:2:0;3:789:1:3:0;4:77:1:4:0"&&text(ENDING)=="1:200:VICTORY:VICTORY_CONQUEST:4:0:1");
      assert(text("SELECT (SELECT count(*) FROM Participant) || ':' || (SELECT count(*) FROM ParticipantEnd) || ':' || (SELECT count(*) FROM ParticipantEnd WHERE bAutoPlay IS NULL AND iTeamLeaderParticipantID IS NULL);")=="5:5:1");
      assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1"&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
      // XANA: 12-21-2026 (Claude) In the file: the colony with its parent, the former holder without the last two values
      archiveHasGame();assert(archived("SELECT group_concat(iParticipantID || '/' || iPlayerID || '/' || ifnull(iParentParticipantID, '-') || '/' || ifnull(bAutoPlay, '-'), ',') FROM (SELECT * FROM Participant ORDER BY iParticipantID);")=="0/0/-/1,1/1/-/-,2/3/-/0,3/4/-/0,4/1/3/0");
      images[saved]=imageOf(raw()); }
+   assert(images[0]==images[1]&&images[0]==images[2]); }
+ // XANA: 12-21-2026 (Claude) The same look when the participant that is listed twice is not the newest one. After
+ // the colony in slot 1 (participant 4), a player joins in the slot that was free (participant 5). When the game
+ // lists slot 1 for the second time, participant 5 has no row yet, and that does not make the colony's second
+ // turn a first one: a row each, the same bytes as in the game that lists everybody once, and eight commands.
+ { Bytes images[2];
+   for(int twice=0;twice<2;twice++)
+   { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);die(1);
+     g_game.m_iTurn=120;g_testPlayers[1]=CvPlayer(1,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[1]);assert(who.setParent(P(1),P(4),120)&&who.query(P(1))==4);g_game.m_scores[1]=77;
+     g_game.m_iTurn=130;g_testPlayers[2]=CvPlayer(2,1,7,true,false,false);g_testTeams[2].m_bAlive=true;g_testTeams[2].m_eLeader=P(2);g_game.recordParticipant(g_testPlayers[2]);assert(who.query(P(2))==5);g_game.m_scores[2]=55;
+     if(twice) testListedTwice()=P(1);
+     int const asserts=g_iFailedAsserts,before=DB.getNumCommandsExecuted();
+     g_game.m_iTurn=200;win(1);testListedTwice()=NO_PLAYER;
+     assert(DB.isValid()&&g_iFailedAsserts==asserts&&DB.getNumCommandsExecuted()==before+1+6+1);
+     assert(text(ENDS)=="0:900:1:0:1;1:0:0:-:-;2:456:1:2:0;3:789:1:3:0;4:77:1:4:0;5:55:1:5:0"&&text(ENDING)=="1:200:VICTORY:VICTORY_CONQUEST:4:0:1");
+     assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+     archiveHasGame();images[twice]=imageOf(raw()); }
    assert(images[0]==images[1]); }
  // A participant for whose slot the game has no player (here: a row that
  // came with a savegame), and a participant with any ID: a row like a
@@ -3398,7 +3426,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  gone=manager_cpp[manager_cpp.index('bool CvDatabaseManager::uninit()\n'):];gone=gone[:gone.index('\n}\n')];assert 'm_iLoadedVersion = 0;' in gone
  loaded=manager_cpp[manager_cpp.index('bool CvDatabaseManager::loadImage(FDataStreamBase* pStream)\n'):];loaded=loaded[:loaded.index('\n}\n')]
  assert loaded.index('!writeSchemaToDatabase(iVersion)')<loaded.index('m_iLoadedVersion = iVersion;')<loaded.index('logEvent(szLoaded, iSize, uiHash, STATUS_NEWS);') and loaded.count('m_iLoadedVersion')==1
- # The stand-ins are what the DLL has: the game's state, and an iterator that also lists the dead (not the barbarians).
+ # The stand-ins are what the DLL has: the game's state, and an iterator that also lists the dead.
+ # XANA: 12-21-2026 (Claude) (It lists the barbarians' player as well, last, and it can list a player twice: see the block "One end row" below.)
  assert '\tDllExport GameStateTypes getGameState() const' in real_game_h and re.search(r'enum GameStateTypes \{ GAMESTATE_ON, GAMESTATE_OVER, GAMESTATE_EXTENDED \};',part('STUB'))
  assert 'ENUM_START(GameState, GAMESTATE)\n\tGAMESTATE_ON,\n\tGAMESTATE_OVER,\n\tGAMESTATE_EXTENDED,\n' in (DLL/'CvEnums.h').read_text()
  assert '\tEVER_ALIVE,\n' in (DLL/'AgentPredicates.h').read_text() and '\tDO(EVER_ALIVE) \\\n' in (DLL/'AgentIterator.cpp').read_text()
@@ -3522,6 +3551,58 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # The stand-ins are what the DLL has: a player's team, and a team's leader (see the block of the contacts).
  assert '\tDllExport TeamTypes getTeam() const { return m_eTeamType; }' in player_h
  # XANA: 12-21-2026 The ending in the game's database (Claude)
+ # XANA: 12-21-2026 One end row for a participant whose player is listed twice (Claude)
+ # What the game's loops over its players have to reckon with, and what the stand-in for PlayerIter takes from
+ # the DLL (no host test compiles CvAgents.cpp or AgentIterator.h: their text is all that can be checked here).
+ # PlayerIter<EVER_ALIVE> walks the sequence of the civs that were ever alive as it is, without a filter, and
+ # then hands out the barbarians' player; PlayerIter<MAJOR_CIV> walks the sequence of the living major civs,
+ # without the barbarians (in the enum MAJOR_CIV is not below CIV_ALIVE).
+ agents_cpp=(DLL/'CvAgents.cpp').read_text();iterator_h=(DLL/'AgentIterator.h').read_text()
+ assert ('#define bAPPLY_FILTERS (eCACHE_SUBSETEQ == CvAgents::NO_CACHE)\n' in iterator_h and
+  '#define bADD_BARBARIANS (eSTATUS < CIV_ALIVE && eRELATION != VASSAL_OF && \\\n' in iterator_h and
+  '\t\t\tcase 0:\n\t\t\t\tm_pNext = getBarbarianAgent();\n\t\t\t\tm_iPos++;\n' in iterator_h and
+  '(eSTATUS == MAJOR_CIV && eRELATION == ANY_AGENT_RELATION) ?\n\t\t\tCvAgents::MAJOR_ALIVE :' in iterator_h)
+ assert re.search(r'enum AgentStatusPredicate\s*\{\s*ANY_AGENT_STATUS,\s*EVER_ALIVE,.*?\bALIVE,.*?\bCIV_ALIVE,.*?\bMAJOR_CIV,',(DLL/'AgentPredicates.h').read_text(),re.S)
+ # A player's entry is taken out of the sequences of the living when it dies, and never out of the sequence of
+ # those ever alive. A colony's player is added to all three, to the last without a look whether its slot has
+ # an entry there (bAssertSuccess false; and the insertion does not depend on that look). So a colony in a slot
+ # that had a holder is listed twice by PlayerIter<EVER_ALIVE>, the entries next to each other, and once by
+ # PlayerIter<MAJOR_CIV>, until the sequences are built anew, which a load does (gameStart: pinned above).
+ defeated=agents_cpp[agents_cpp.index('void CvAgents::playerDefeated(PlayerTypes eDeadPlayer)\n'):agents_cpp.index('void CvAgents::playerSetAliveInGame(')]
+ assert ('EVER_ALIVE' not in defeated and '\teraseFromSeqCache(playerSeqCache(CIV_ALIVE), eDeadPlayer);\n'
+  '\tif (!GET_PLAYER(eDeadPlayer).isMinorCiv())\n\t\teraseFromSeqCache(playerSeqCache(MAJOR_ALIVE), eDeadPlayer);\n' in defeated)
+ assert ('void CvAgents::colonyCreated(PlayerTypes eNewPlayer)\n{\n'
+  "\t// Normally, players shouldn't be reused; if reuse does occur, call should still succeed.\n\tplayerSetAliveInGame(eNewPlayer, false);\n}\n" in agents_cpp and
+  '\tif (!bRevive)\n\t\tinsertIntoVector(playerSeqCache(CIV_EVER_ALIVE), pPlayer, false);\n'
+  '\tinsertIntoVector(playerSeqCache(CIV_ALIVE), pPlayer);\n\tinsertIntoVector(playerSeqCache(MAJOR_ALIVE), pPlayer);\n' in agents_cpp and
+  '\t\t\tFAssert (!bAssertSuccess || iPosID != iAgentID);\n\t\t\tif (iPosID > iAgentID)\n\t\t\t\tbreak;\n\t\t}\n\t\tv.insert(pos, pAgent);\n\t}\n' in agents_cpp)
+ assert 'void CvAgents::gameStart(bool bFromSaveGame)\n{\n\tupdateAllCachedSequences();\n' in agents_cpp
+ # Such a colony exists: a human player's colony gets the slot of a dead player when no slot is unused, and
+ # CvPlayer::initInGame tells CvAgents of it (pinned above: colonyCreated follows recordParticipant).
+ reuse=player_cpp[player_cpp.index('PlayerTypes CvPlayer::getSplitEmpirePlayer('):];reuse=reuse[:reuse.index('\n}\n')]
+ assert ('\t\tif (!isHuman())\n\t\t\treturn NO_PLAYER; // </kekm.24>\n\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t{\n'
+  '\t\t\tif (!itPlayer->isAlive())\n\t\t\t{\n\t\t\t\teNewPlayer = itPlayer->getID();\n' in reuse)
+ # The loops of the cut block over the game's players: these seven, and no loop over teams or members. Two
+ # only read (participantOf, autoPlayHost). Three hand each player to a function that writes a change only
+ # and asks first whether the player's slot has a participant, which the barbarians' has not (the first rows
+ # and the control of completeDatabase, which also runs when the sequences have just been built anew, and the
+ # deaths that are not confirmed, where a row uses up the note that it needs). The registration goes through
+ # the living major civs, each of which that sequence has once (a second entry there would trip the
+ # assertion of CvAgents' own insertion, pinned above). The seventh writes a row that must not be written
+ # twice: the end rows, which ask whether the participant has its row (standings() in the compiled test).
+ # A new loop here needs the same look: can a player that is listed twice make it write twice?
+ # (The pattern takes every iterator of AgentIterator.h, also one with a relation such as TeamIter<MAJOR_CIV,ENEMY_OF>.)
+ assert re.findall(r'\b(\w*Iter\w*\s*<[^<>;(){}]*>|\w*MemberIter\w*)',nocomment(block))==['PlayerIter<MAJOR_CIV>','PlayerIter<MAJOR_CIV>','PlayerIter<EVER_ALIVE>','PlayerIter<MAJOR_CIV>',
+  'PlayerIter<EVER_ALIVE>','PlayerIter<MAJOR_CIV>','PlayerIter<EVER_ALIVE>'],'a new loop over the players or teams in the cut block of CvGame.cpp'
+ TAG_T='\t\t// XANA: 12-21-2026 One end row for a participant whose player is listed twice (Claude)\n'
+ ends=block[block.index('void CvGame::recordFinalStandings(PlayerTypes eAutoPlayHost)\n'):];ends=ends[:ends.index('\n}\n')]
+ assert ('\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t{\n\t\tCvPlayer const& kPlayer = *itPlayer;\n'
+  '\t\tint const iParticipant = kParticipants.query(kPlayer.getID());\n\t\tif (iParticipant < 0)\n\t\t\tcontinue;\n'+TAG_T in ends and
+  '\t\tif (kParticipants.queryWithoutEndAfter(iParticipant - 1) != iParticipant)\n\t\t\tcontinue;\n'+TAG_T+
+  '\t\tbool const bAlive = kPlayer.isAlive();\n\t\tif (!kParticipants.addEnd(iParticipant,\n' in ends and ends.count(TAG_T)==2),'the look before a participant\'s end row in CvGame::recordFinalStandings'
+ assert ("inline PlayerTypes& testListedTwice() { static PlayerTypes eSlot=NO_PLAYER; return eSlot; }\n" in part('GAME_H') and
+  'if(eStatus==EVER_ALIVE&&!m_bAgain&&g_testPlayers[m_i].m_eID==testListedTwice()) { m_bAgain=true;return *this; }' in part('GAME_H'))
+ # XANA: 12-21-2026 One end row for a participant whose player is listed twice (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
