@@ -26,7 +26,9 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   nameParticipants, recordPersonality and recordControl, cut out likewise;
 - what a loaded savegame of an older schema version gets on top of its
   upgrade (CvGame::completeDatabase), and that a savegame of this version
-  gets no command at all;
+  gets no command at all, unless it was written while AI Auto Play ran: the
+  load ends Auto Play, and that is one row of control (XANA: 12-21-2026
+  (Claude));
 - the first contacts between participants (XANA: 12-21-2026 (Claude)):
   CvGame::recordContact and recordContacts, cut out likewise, against a
   stand-in for the teams;
@@ -1724,14 +1726,38 @@ static const char* const UPGRADES="SELECT iFromVersion || '>' || iToVersion || '
 // again (what its flags say about who plays it is of no account); slot 3 is
 // the colony. Then a slot that has never had a player, a minor civ and the
 // barbarians.
-// (In the game the human's player is never on Auto Play when a savegame has
+// (In the game the human's player is not on Auto Play when a savegame has
 // been read: a load ends Auto Play, see the comment of CvGame::recordControl.
-// The function is told what the players are like and does not ask why.)
+// The function is told what the players are like and does not ask why.
+// XANA: 12-21-2026 (Claude) readPlayers makes them what a load makes them.
+// One kind of load does leave the player on Auto Play: a Rise & Fall game
+// that is loaded into a retirement, where CvPlayer::read starts it again.)
 static void oldPlayers()
 { g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(0,0,0,true,false,true));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,false));
   g_testPlayers.push_back(CvPlayer(4,4,4,false,false,false));g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
   g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(4);g_testPlayers[2].m_bEverAlive=true;g_testPlayers[2].m_bHuman=true;g_game.m_iTurn=150;g_game.m_eGameState=GAMESTATE_ON; }
+// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
+// What a load does to the players, as far as the record of control goes:
+// CvPlayer::read begins with reset, which clears the flag of AI Auto Play,
+// and reads no such flag; isHuman then follows the status of the slot, which
+// Auto Play has not touched. The player that Auto Play ran is a person's
+// again, and neither of CvPlayer's setters has been called. (The driver
+// checks that text.)
+static void readPlayers() { for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_bHumanDisabled) seat(i,true,false); }
+// A registered game on turn 5 that one person plays: slot 0, participant 0.
+// The AI plays slots 1, 3 and 4 (participants 1 to 3); slot 2 is free, 5 is a
+// minor civ and 6 the barbarians. 24 commands: one row of control.
+static void soloGame()
+{ g_testPlayers.clear();noArchive();
+  g_testPlayers.push_back(CvPlayer(0,0,0,true,true,false));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+  g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,false));
+  g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
+  g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+  g_game.m_eGameState=GAMESTATE_ON;newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==24);(void)shown(false); }
+// The game's section of a savegame, as it is now, with what follows it
+static Bytes sectionNow() { FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);return out.bytes(); }
+// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
 static void completions()
 {
  gameType(GAME_SP_NEW);defaultSettings();defineInt("SAVE_VERSION",14223);defineText("SQL_ARCHIVE_SEASON","S1");GC.getInitCore().m_szMapScriptName=L"Pangaea.py";SQLGameData game;
@@ -1752,6 +1778,8 @@ static void completions()
    int const asserts=g_iFailedAsserts;size_t const lines=gDLL->m_log.size();g_game.completeDatabase();assert(DB.isValid()&&g_iFailedAsserts==asserts);
    assert(text(UPGRADES)==row.str()&&text(NAMES)==names&&text(SETTINGS)=="1"+settings+"3"&&text(OPTIONS).empty()&&text(VICTORIES).empty());
    assert(text(REVISIONS)=="0:0:150:0:LEADER_A/LEADER_A;1:1:150:0:LEADER_B/LEADER_E;2:2:150:0:LEADER_C/LEADER_C;3:3:150:0:LEADER_D/LEADER_D"&&text(CONTROLS)=="0:0:150:0:AUTOPLAY");
+   // (XANA: 12-21-2026 (Claude) Then the game asks who plays each of the living, as at every load: after their
+   // first rows nobody differs from the record. No command and no line for that.)
    assert(DB.getNumCommandsExecuted()==5+1+4+10+4+1&&DB.getCommandDigest()!=7u&&text(ROWS_OF_3)=="1:0:0:4:4:1:0:0:0:0:0:1");
    assert(gDLL->m_log.size()==lines+1&&logged(said.str().c_str()));assert(debugOutput().back()==lastLog());
    { std::ostringstream news;news<<"SQLite: loaded and upgraded from version "<<v<<". Database on: schema "<<ver()<<", game 0123456789abcdef, 4 participants, 25 commands.";assert(has(shown(false,true),news.str().c_str())); }
@@ -1759,14 +1787,25 @@ static void completions()
    // Once: told again, nothing is written. (The manager still says v: it is the data that tells.)
    { Untouched done;g_game.completeDatabase();g_game.m_iTurn=151;g_game.completeDatabase();assert(done.still()&&DB.getLoadedVersion()==v); }
    // Saved, the image is of this version: loaded a second time it gets no
-   // command at all, whatever the players are like by then. A change is told
-   // by CvPlayer's setters, not found at a load. (That holds also for the one
-   // change that no setter tells, Auto Play ended by the load itself, which is
-   // the case here: a known gap, see the comment of CvGame::recordControl.)
+   // command at all while everybody is played as the record says, whatever
+   // personality anybody has by then and whoever is alive again. Such a
+   // change is told by CvPlayer's setters, not found at a load.
    { FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());unsigned const digest=DB.getCommandDigest();
      assert(load(out.bytes()));assert(logged("loaded: thread 1")&&DB.getLoadedVersion()==SQL_SCHEMA_VERSION);
-     Untouched loaded;g_game.m_iTurn=160;g_game.completeDatabase();g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(2);g_testPlayers[0].m_bHumanDisabled=false;g_testPlayers[0].m_bHuman=true;
-     g_testPlayers[2].m_bAlive=true;g_game.completeDatabase();assert(loaded.still()&&imageOf(raw())==image&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==25&&text(UPGRADES)==row.str()); }
+     Untouched loaded;g_game.m_iTurn=160;g_game.completeDatabase();g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(2);g_testPlayers[2].m_bHuman=false;
+     g_testPlayers[2].m_bAlive=true;g_game.completeDatabase();assert(loaded.still()&&imageOf(raw())==image&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==25&&text(UPGRADES)==row.str());
+     // XANA: 12-21-2026 (Claude) Who plays a player is the one thing that the game does find at a load, for the
+     // load itself can change it. This savegame says that AI Auto Play runs slot 0. That holds for the stand-in's
+     // player; in the game the load has ended Auto Play (readPlayers). Then: one command, the row of the change
+     // with the turn of the load, and its line. No line about a completed savegame: this one lacked nothing.
+     std::string const revisions=text(REVISIONS);readPlayers();g_game.completeDatabase();
+     assert(DB.getNumCommandsExecuted()==26&&DB.getCommandDigest()!=digest&&text(CONTROLS)=="0:0:150:0:AUTOPLAY;1:0:160:0:HUMAN"&&text(REVISIONS)==revisions&&text(UPGRADES)==row.str());
+     assert(gDLL->m_log.size()==loaded.lines+1&&logged("control 1: slot 0, turn 160, HUMAN: thread 1 (database opened by 1), game type 0, image "));
+     { Untouched again;g_game.completeDatabase();assert(again.still()); } }
+   // XANA: 12-21-2026 (Claude) The old savegame as the game loads it, with a person playing slot 0: the first row
+   // says HUMAN, and what the game then asks about the living finds nothing to add. The same count, the one line.
+   { oldPlayers();readPlayers();assert(load(section(imageOfVersion(v),5,7u)));size_t const n=gDLL->m_log.size();g_game.completeDatabase();
+     assert(text(CONTROLS)=="0:0:150:0:HUMAN"&&DB.getNumCommandsExecuted()==5+1+4+10+4+1&&gDLL->m_log.size()==n+1&&logged(said.str().c_str()));(void)shown(false); }
    // The old savegame itself, loaded once more, is upgraded once more: its image has no such row.
    { oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));assert(DB.getLoadedVersion()==v&&text(UPGRADES).empty()); }
    // The version is forgotten with the database: a refused image, the next new game, a game without a database.
@@ -1807,18 +1846,106 @@ static void completions()
    { oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));assert(DB.exec("CREATE TRIGGER NoName BEFORE INSERT ON ParticipantName BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
      int const failed=g_iFailedAsserts;g_game.completeDatabase();assert(g_iFailedAsserts==failed+1&&!DB.isValid());
      assert(logged("given up: a participant's names could not be written: thread 1"));(void)shown(true,true); } }
- // A savegame of this version lacks nothing: no command, whoever is alive and whatever anybody is like.
+ // A savegame of this version lacks nothing: no command, whoever is alive and whatever anybody's personality is.
+ // (XANA: 12-21-2026 (Claude) And while everybody is played as the record says. Here the stand-in's players are
+ // what they were when the game was saved: slot 3 is on AI Auto Play before and after, as its row has it.)
  { defaultSettings();historyGame();g_game.m_iTurn=40;FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);
    assert(load(out.bytes()));assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION);Untouched loaded;g_game.completeDatabase();
-   g_testPlayers[0].m_ePersonality=static_cast<LeaderHeadTypes>(3);g_testPlayers[1].m_bHuman=true;g_testPlayers[2].m_bAlive=true;g_testPlayers[2].m_bEverAlive=true;g_game.completeDatabase();assert(loaded.still()); }
+   g_testPlayers[0].m_ePersonality=static_cast<LeaderHeadTypes>(3);g_testPlayers[2].m_bAlive=true;g_testPlayers[2].m_bEverAlive=true;g_game.completeDatabase();assert(loaded.still());
+   // XANA: 12-21-2026 (Claude) As the game loads that savegame, a person plays slot 3 (readPlayers). That player
+   // is not the first that the game asks about, and its participant has another number than its slot: one
+   // command, the row of participant 2, and the line names slot 3. Nobody else gets a row (slot 0 is played as
+   // its row says; slot 2 is alive by now and has no participant).
+   { readPlayers();int const before=DB.getNumCommandsExecuted();size_t const n=gDLL->m_log.size();g_game.completeDatabase();
+     assert(DB.getNumCommandsExecuted()==before+1&&text(CONTROLS)=="0:0:5:0:HUMAN;1:2:5:0:AUTOPLAY;2:2:40:0:HUMAN");
+     assert(gDLL->m_log.size()==n+1&&logged("control 2: slot 3, turn 40, HUMAN: thread 1 (database opened by 1), game type 0, image "));
+     Untouched again;g_game.completeDatabase();assert(again.still()); } }
+ // XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
+ // Who plays a player can change at a load, and neither of CvPlayer's setters tells it: a savegame that was
+ // written while AI Auto Play ran the human's player is loaded with a person playing (readPlayers). The game
+ // finds that when the savegame has been read, and records it like any other change of control.
+ { SQLParticipantData who;const char* const REST="SELECT (SELECT count(*) FROM Participant) || ':' || (SELECT count(*) FROM ParticipantName) || ':' || (SELECT count(*) FROM ParticipantPersonality)"
+     " || ':' || (SELECT count(*) FROM War) || ':' || (SELECT count(*) FROM Contact) || ':' || (SELECT count(*) FROM SchemaUpgrade) || ':' || (SELECT count(*) FROM GameEnd) || ':' || (SELECT count(*) FROM GameSettings);";
+   // A game that one person plays, with a war, saved on turn 45. Not written under Auto Play: loaded, no command.
+   soloGame();g_game.m_iTurn=30;declare(1,4);g_game.m_iTurn=45;Bytes const byHand=sectionNow();
+   { assert(load(byHand));readPlayers();Untouched loaded;g_game.completeDatabase();assert(loaded.still()&&text(CONTROLS)=="0:0:5:0:HUMAN"); }
+   // The game goes on: Auto Play from turn 50 (CvPlayer::setHumanDisabled tells the record), a second war,
+   // and an autosave on turn 60 while Auto Play runs.
+   g_game.m_iTurn=50;seat(0,false,true);g_game.recordControl(g_testPlayers[0]);g_game.m_iTurn=55;declare(3,1);g_game.m_iTurn=60;
+   assert(text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:1:AUTOPLAY"&&text(REST)=="4:4:4:2:0:0:0:1");
+   Bytes const autosave=sectionNow(),image=imageOf(raw());int const commands=DB.getNumCommandsExecuted();unsigned const digest=DB.getCommandDigest();
+   // That savegame is loaded. One command: the row of the human's participant, HUMAN, with the turn of the load
+   // and after the two wars that the record has. One line for the log, the one of every change of control, and
+   // nothing more on screen than the news of the load. Nothing says that a savegame was completed, and no other
+   // table has changed.
+   assert(load(autosave));assert(logged("loaded: thread 1")&&DB.getLoadedVersion()==SQL_SCHEMA_VERSION&&imageOf(raw())==image&&DB.getNumCommandsExecuted()==commands);
+   readPlayers();size_t const lines=gDLL->m_log.size();int const asserts=g_iFailedAsserts;g_game.completeDatabase();
+   assert(DB.isValid()&&g_iFailedAsserts==asserts&&DB.getNumCommandsExecuted()==commands+1&&DB.getCommandDigest()!=digest);
+   assert(text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:1:AUTOPLAY;2:0:60:2:HUMAN"&&who.queryControl(0)=="HUMAN"&&who.queryNewestControl()==2&&text(REST)=="4:4:4:2:0:0:0:1");
+   assert(gDLL->m_log.size()==lines+1&&logged("control 2: slot 0, turn 60, HUMAN: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   assert(shown(false).find("SQLite: loaded. Database on: schema "+ver()+", game ")==0&&silent());
+   Bytes const afterLoad=imageOf(raw());unsigned const digestAfterLoad=DB.getCommandDigest();
+   // Once: told again at that load, nothing. Saved, the savegame says that a person plays: loaded, no command.
+   { Untouched again;g_game.completeDatabase();assert(again.still()); }
+   { Bytes const next=sectionNow();assert(load(next));readPlayers();Untouched loaded;g_game.completeDatabase();g_game.completeDatabase();assert(loaded.still()&&DB.getNumCommandsExecuted()==commands+1); }
+   // The autosave itself still says AUTOPLAY: loaded again, the same row is written again, and the game is to the
+   // byte what the first load made of it.
+   { assert(load(autosave));readPlayers();g_game.completeDatabase();assert(imageOf(raw())==afterLoad&&DB.getNumCommandsExecuted()==commands+1&&DB.getCommandDigest()==digestAfterLoad); }
+   // The player still on Auto Play when the savegame has been read: nothing has changed, nothing is written.
+   // (The game does that in one case: a Rise & Fall game that is loaded into a retirement. CvPlayer::read then
+   // starts Auto Play again, through CvPlayer::setHumanDisabled; the driver checks that text.)
+   { assert(load(autosave));seat(0,false,true);Untouched loaded;g_game.completeDatabase();assert(loaded.still()); }
+   // (Whatever differs from the record is a change, also where no person plays the player after the load, which
+   // the game is not known to do: the game asks about every living major civ and does not ask why. The AI in the
+   // seat that Auto Play ran: the row AI. Auto Play running a player whose newest row says HUMAN, in the savegame
+   // that was written by hand on turn 45: the row AUTOPLAY.)
+   { assert(load(autosave));seat(0,false,false);size_t const n=gDLL->m_log.size();g_game.completeDatabase();
+     assert(DB.getNumCommandsExecuted()==commands+1&&text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:1:AUTOPLAY;2:0:60:2:AI");
+     assert(gDLL->m_log.size()==n+1&&logged("control 2: slot 0, turn 60, AI: thread 1 (database opened by 1), game type 0, image ")); }
+   { assert(load(byHand));seat(0,false,true);g_game.m_iTurn=45;size_t const n=gDLL->m_log.size();g_game.completeDatabase();g_game.m_iTurn=60;
+     assert(text(CONTROLS)=="0:0:5:0:HUMAN;1:0:45:1:AUTOPLAY"&&gDLL->m_log.size()==n+1&&logged("control 1: slot 0, turn 45, AUTOPLAY: thread 1 (database opened by 1), game type 0, image ")); }
+   // Not for another participant's record: the player of slot 0 has got another civilization since its row was
+   // written (changed in place, which ends its record: see participantOf in CvGame.cpp). The newest participant
+   // of its slot is not this player, and the load writes nothing, whoever plays it now.
+   { assert(load(autosave));readPlayers();g_testPlayers[0].m_eCiv=static_cast<CivilizationTypes>(2);Untouched loaded;g_game.completeDatabase();
+     assert(loaded.still()&&text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:1:AUTOPLAY");g_testPlayers[0].m_eCiv=static_cast<CivilizationTypes>(0); }
+   // Not for a game that is not running: nothing is added to the history of a game that has ended. Here the
+   // game's state says so (played on, or over, after an ending that no row tells).
+   { assert(load(autosave));readPlayers();Untouched loaded;g_game.m_eGameState=GAMESTATE_EXTENDED;g_game.completeDatabase();g_game.m_eGameState=GAMESTATE_OVER;g_game.completeDatabase();
+     assert(loaded.still());g_game.m_eGameState=GAMESTATE_ON; }
+   // Both at one load: the autosave lacks its settings (another program has changed the image). The settings are
+   // written, then the row of control; and the line about a completed savegame comes last and is about the
+   // settings (without them: the row and its line alone, as above).
+   assert(load(autosave));assert(DB.exec("DELETE FROM GameSettings;"));Bytes const lacking=sectionNow();
+   { assert(load(lacking));readPlayers();size_t const n=gDLL->m_log.size();g_game.completeDatabase();
+     assert(DB.getNumCommandsExecuted()==commands+10+1&&SQLSettingsData().isRecorded()&&text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:1:AUTOPLAY;2:0:60:2:HUMAN");
+     assert(gDLL->m_log.size()==n+2&&gDLL->m_log[n].find("sqlite.log: control 2: slot 0, turn 60, HUMAN: thread 1")==0&&logged(("savegame of schema version "+ver()+" completed: thread 1").c_str()));(void)shown(false); }
+   // A row that cannot be written although everything is in place: the game gives up its database, as for
+   // every change of control. That is the last line, also where the settings had just been written: a game
+   // without a database is not said to have a completed savegame.
+   for(int settings=0;settings<2;settings++)
+   { assert(load(settings?lacking:autosave));assert(DB.exec("CREATE TRIGGER NoControl BEFORE INSERT ON ParticipantControl BEGIN SELECT RAISE(ABORT, 'refused'); END;"));readPlayers();
+     int const failed=g_iFailedAsserts;size_t const n=gDLL->m_log.size();g_game.completeDatabase();assert(g_iFailedAsserts==failed+1&&!DB.isValid()&&DB.m_sqlite==NULL);
+     assert(gDLL->m_log.size()==n+1&&logged("given up: a participant's control could not be written: thread 1"));
+     assert(has(shown(true),"SQLite: given up: a participant's control could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
+   // Nor for a game whose ending is on record, whatever its state. Here the game reached its turn limit while
+   // Auto Play ran and was played on by it: the newest row says AUTOPLAY, the savegame is of extended play.
+   { soloGame();g_game.m_iTurn=50;seat(0,false,true);g_game.recordControl(g_testPlayers[0]);g_game.m_iTurn=210;const Facts limit={ false,"",-1,1,true,false,false,"" };finishGame(limit);
+     assert(SQLGameData().isEnded()&&text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:0:AUTOPLAY");Bytes const played=sectionNow();g_game.m_iTurn=230;
+     assert(load(played));readPlayers();Untouched loaded;g_game.completeDatabase();g_game.m_eGameState=GAMESTATE_ON;g_game.completeDatabase();assert(loaded.still()&&text(CONTROLS)=="0:0:5:0:HUMAN;1:0:50:0:AUTOPLAY"); } }
+ // XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
  // Names and settings go by what is there, not by the version: should a savegame of this version
  // lack them (its image was changed by another program), they are written, and the line says so.
  { historyGame();assert(DB.exec("DELETE FROM GameSettings; DELETE FROM ParticipantName WHERE iParticipantID = 2;"));FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);
    assert(load(out.bytes()));int const before=DB.getNumCommandsExecuted();g_game.completeDatabase();assert(DB.getNumCommandsExecuted()==before+1+10&&text(UPGRADES).empty());
    assert(logged(("savegame of schema version "+ver()+" completed: thread 1").c_str())&&text("SELECT count(*) FROM ParticipantName;")=="4"&&SQLSettingsData().isRecorded());(void)shown(false); }
  // Nor does a new game: its registration has written everything, and no savegame has been upgraded.
+ // (XANA: 12-21-2026 (Claude) Who plays a player is not changed here any more: the function asks about that
+ // whenever it is called, whatever was loaded. The game calls it when a savegame has been read and at no other
+ // time; the driver checks that text.)
  { historyGame();assert(DB.getLoadedVersion()==0);Untouched fresh;g_game.completeDatabase();
-   g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(3);g_testPlayers[4].m_bHuman=true;g_game.completeDatabase();assert(fresh.still()); }
+   g_testPlayers[1].m_ePersonality=static_cast<LeaderHeadTypes>(3);g_game.completeDatabase();assert(fresh.still()); }
  // Not registered, or no database: nothing.
  { newGame();Untouched none;g_game.completeDatabase();assert(!game.recordUpgrade(1,2,0)&&!game.isUpgradeRecorded(2));assert(none.still()); }
  { assert(DB.uninit());Untouched none;g_game.completeDatabase();assert(!game.recordUpgrade(1,2,0)&&!game.isUpgradeRecorded(2));assert(none.still()); }
@@ -3165,14 +3292,22 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # back) and in the two functions above (and once inside a comment), m_bHuman in updateHuman, which
  # CvInitCore::setSlotStatus calls. A new place that changes who plays a player has to tell the game's record.
  assert len(re.findall(r'm_bDisableHuman\s*=[^=]',player_cpp))==6 and len(re.findall(r'm_bHuman\s*=[^=]',player_cpp))==3,'a new place that changes who plays a player: tell the game\'s record'
- # A known gap, held here so that it is not forgotten: one change of control passes neither function. A savegame
- # does not hold m_bDisableHuman (CvPlayer::read begins with reset, which clears it, and reads no such flag), and
- # CvGame ends AI Auto Play at a load without a call of setHumanDisabled. A savegame that was written under Auto
- # Play is therefore loaded with a person playing, while the newest row of the record still says AUTOPLAY.
+ # One change of control passes neither function. A savegame does not hold m_bDisableHuman (CvPlayer::read
+ # begins with reset, which clears it, and reads no such flag), and CvGame ends AI Auto Play at a load without a
+ # call of setHumanDisabled. A savegame that was written under Auto Play is therefore loaded with a person
+ # playing. XANA: 12-21-2026 (Claude) The game finds that change itself when the savegame has been read:
+ # CvGame::completeDatabase asks recordControl about every living major civ (the loop is pinned below, and
+ # completions() in the compiled test loads such a savegame). The three texts here are what that loop is for.
+ # (One kind of load leaves the player on Auto Play: a Rise & Fall game that is loaded into a retirement. The
+ # end of CvPlayer::read retires again, which goes through CvGame::setAIAutoPlay and CvPlayer::setHumanDisabled:
+ # the player is on Auto Play when the loop asks, as its newest row says, and the loop writes nothing. The
+ # fourth assertion below holds those texts.)
  assert 'void CvPlayer::read(FDataStreamBase* pStream)\n{\n\treset();\n' in player_cpp and '\tm_bDisableHuman = false; // bbai\n\tm_bAutoPlayJustEnded = false; // advc.127\n' in player_cpp
  assert ('\tpStream->Read(&m_iAIAutoPlay);\n\t// <advc.127> allGameDataRead will handle it properly\n\tif (m_iAIAutoPlay != 0)\n\t\tm_iAIAutoPlay = -1; // </advc.127>\n' in game_cpp and
   '\t\t(m_iAIAutoPlay != 0 && !isNetworkMultiPlayer()))\n\t{\n\t\tm_iAIAutoPlay = 0; // </advc.127>\n' in game_cpp)
  assert '\t\tm_aeSlotStatus[eID] = eSlotStatus;\n\t\tif(CvPlayer::areStaticsInitialized())\n\t\t\tGET_PLAYER(eID).updateHuman();\n' in (DLL/'CvInitCore.cpp').read_text()
+ assert ('\tif(kGame.isOption(GAMEOPTION_RISE_FALL) && kGame.getRiseFall().hasRetired())\n\t\tkGame.getRiseFall().retire(); // </advc.706>\n' in player_cpp[player_cpp.index('void CvPlayer::read(FDataStreamBase* pStream)\n'):] and
+  '\tg.setAIAutoPlay(t);\n' in (DLL/'RiseFall.cpp').read_text() and '\t\tGET_PLAYER(getActivePlayer()).setHumanDisabled((getAIAutoPlay() != 0));\n' in game_cpp),'Rise & Fall retires again at a load: through the setter'   # XANA: 12-21-2026 (Claude)
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   if path.name!='CvPlayer.cpp': assert not re.search(r'm_ePersonalityType\s*=[^=]|m_bDisableHuman\s*=[^=]|m_bHuman\s*=[^=]',path.read_text(errors='replace')),path.name
  # What the game relies on to leave a former holder's rows alone (participantOf in the cut block): a player
@@ -3244,6 +3379,19 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   and '\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n\t\tgetGameState() == GAMESTATE_ON && !SQLGameData().isEnded())\n\t{\n'
   '\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t{\n\t\t\trecordPersonality(*itPlayer, true);\n\t\t\tif (itPlayer->isAlive())\n\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n' in done
   and game_cpp.count('recordPersonality(*itPlayer, true);')==1 and game_cpp.count('recordControl(*itPlayer, true);')==1)
+ # XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
+ # After the first rows and the contacts of an older savegame, and at every load: who plays each living major civ
+ # goes to recordControl, which writes a change only. Whether the line "completed" is logged has been decided
+ # before that loop, by the commands up to there (it is about what a savegame lacked), and it is logged after it.
+ TAG_L="\t// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)\n"
+ assert (done.count(TAG_L)==2 and '\t}\n'+TAG_L in done and '\tbool const bCompleted = (DB.getNumCommandsExecuted() != iCommands);\n' in done and
+  '\tif (DB.isValid())\n\t{\n\t\tfor (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t\trecordControl(*itPlayer, false);\n\t}\n'+TAG_L+
+  '\tif (DB.isValid() && bCompleted)' in done),'the loop over the living in CvGame::completeDatabase'
+ assert (done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n')<done.index('bool const bCompleted = ')<done.index('recordControl(*itPlayer, false);')
+  <done.index('if (DB.isValid() && bCompleted)')<done.index('"savegame of schema version %d completed"'))
+ assert done.count('getNumCommandsExecuted()')==2 and done.count('bCompleted')==2+1 and game_cpp.count('recordControl(*itPlayer, false);')==1   # (bCompleted: once more in a comment)
+ assert len(re.findall(r'\brecordControl\(',game_cpp))==4 and len(re.findall(r'\brecordControl\(',game_cpp[start:end]))==4   # (its definition, the two first rows, the loop)
+ # XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
  # The manager remembers the version of the image that it loaded, and forgets it with the database.
  manager_cpp=(DLL/'CvDatabaseManager.cpp').read_text()
  assert manager_cpp.count('m_iLoadedVersion = 0;')==2 and manager_cpp.count('m_iLoadedVersion = iVersion;')==1 and manager_cpp.count('m_iLoadedVersion')==3
@@ -3292,7 +3440,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # version 3 is completed, inside the condition of the first rows and after them (the function "done").
  assert game_cpp.count('recordContacts();')==2 and game_cpp[start:end].count('recordContacts();')==2
  assert ('\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n\t'+TAG_M in done and
-  '\t\trecordContacts();\n\t'+TAG_M+'\t}\n\tif (DB.isValid() && DB.getNumCommandsExecuted() != iCommands)\n' in done and
+  '\t\trecordContacts();\n\t'+TAG_M+'\t}\n'+TAG_L in done and   # XANA: 12-21-2026 (Claude) TAG_L: the loop over the living follows (pinned above)
   done.index('\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n')<done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n'))
  # XANA: 12-21-2026 First contacts in the game's database (Claude)
  # XANA: 12-21-2026 Eliminations in the game's database (Claude)

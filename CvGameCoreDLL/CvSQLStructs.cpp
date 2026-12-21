@@ -278,7 +278,9 @@ bool SQLParticipantData::setPersonality(int iParticipantID, const char* szLeader
 		on every machine, so every machine issues the command or none does.
 		Not left to the statement: a command that changes nothing would
 		still be counted and hashed, and a savegame that lacks nothing has
-		to load without a command. */
+		to load without a command. (XANA: 12-21-2026 (Claude) With one
+		exception, a savegame that was written under AI Auto Play: the
+		load ends Auto Play, and that is a row of control. See setControl.) */
 	if (isPersonality(iParticipantID, szLeader, szKey))
 		return true;
 	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_PERSONALITY_ADD);
@@ -331,6 +333,10 @@ bool SQLParticipantData::setControl(int iParticipantID, const char* szControlKey
 	if (szControlKey == NULL || queryTurnJoined(iParticipantID) < 0)
 		return false; // no such participant
 	// A read before the write, as in setPersonality: only a change is a command
+	/*	XANA: 12-21-2026 (Claude) CvGame::completeDatabase relies on that: at
+		every load it asks about every living major civ, and only a player
+		whom the load has changed gets a row (the one that AI Auto Play ran
+		when the savegame was written). */
 	if (queryControl(iParticipantID).compare(szControlKey) == 0)
 		return true;
 	CvSQLCommand kCommand(SQLCOMMAND_PARTICIPANT_CONTROL_ADD);

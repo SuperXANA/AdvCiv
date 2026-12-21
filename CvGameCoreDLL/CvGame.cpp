@@ -5670,11 +5670,17 @@ void CvGame::recordPersonality(CvPlayer const& kPlayer, bool bFirst)
 	Whose row is written, and bFirst: as in recordPersonality. A row on the
 	turn of the row before it is a span of no turns (Auto Play that is
 	started on the first turn).
-	Not told, a known gap: a savegame that was written while Auto Play ran
-	is loaded with Auto Play off. CvPlayer::read does not restore the flag,
+	XANA: 12-21-2026 (Claude) One change comes from neither setter: a
+	savegame that was written while Auto Play ran is loaded with Auto Play
+	off. CvPlayer::read does not restore the flag,
 	CvGame::onAllGameDataRead sets the game's counter to 0, and neither
-	setter is called. The newest row then says AUTOPLAY while a person
-	plays, and Auto Play started again is no change for the record. */
+	setter is called. completeDatabase therefore calls this function for
+	every living major civ when a savegame has been read: the load is the
+	change, and its row has the turn of the load.
+	(Not so in a Rise & Fall game that is loaded into a retirement: there
+	CvPlayer::read starts Auto Play again, through CvGame::setAIAutoPlay
+	and setHumanDisabled. The player is on Auto Play when completeDatabase
+	asks, as its newest row says, and nothing is written.) */
 void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
 {
 	if (!isRecordingHistory())
@@ -5710,7 +5716,8 @@ void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
 	(CvGame::onAllGameDataRead): the players are there, and the game's
 	iterators are up to date. A savegame of this version lacks nothing and
 	gets no command, so that its image, its command counter and its digest
-	stay those of the save.
+	stay those of the save; unless it was written under AI Auto Play (XANA:
+	12-21-2026 (Claude); the last item).
 	-	The upgrade itself is noted, once (table SchemaUpgrade): what the
 		older version did not record is missing in this game up to this turn.
 	-	Names and settings, if the game has none. They are not history: they
@@ -5723,16 +5730,27 @@ void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
 		leader and personality until its slot is used again); who plays it
 		for the living only (nobody plays the dead, and what their flags
 		say after a load is the EXE's business; the human's player is
-		never on AI Auto Play here, see recordControl). Only at the load that
+		not on AI Auto Play here: a load ends that, see the last item;
+		XANA: 12-21-2026 (Claude) but for a Rise & Fall game that is loaded
+		into a retirement, see recordControl).
+		Only at the load that
 		upgrades the savegame from before these tables, and only while the
 		game is running: nothing is added to the history of a game that has
 		ended. A participant whose slot has passed to another one gets no row.
 	-	The contacts between the teams that are alive, with the turns that
 		the game has kept for them (recordContacts; XANA: 12-21-2026
 		(Claude)), under the same two conditions.
+	-	XANA: 12-21-2026 (Claude) Who plays each living major civ now, if
+		the record says otherwise (recordControl, which writes a change
+		only, and only while the game is recording). At every load, also
+		of a savegame of this version: the load itself changes who plays
+		the human's player if the savegame was written while AI Auto Play
+		ran (see recordControl). Such a savegame gets one command, the row
+		HUMAN with the turn of the load; saved again, it loads without one.
 	What is written here changes the counter and the digest: after an
 	upgrade they are no longer those of the savegame. One line in the log
-	says so. */
+	says so. (XANA: 12-21-2026 (Claude) Nor are they after a load that has
+	ended Auto Play; the line of the control row says that.) */
 void CvGame::completeDatabase()
 {
 	if (!DB.isValid() || !SQLGameData().isRegistered())
@@ -5768,7 +5786,27 @@ void CvGame::completeDatabase()
 		recordContacts();
 		// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	}
-	if (DB.isValid() && DB.getNumCommandsExecuted() != iCommands)
+	// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
+	/*	Whether the record has been completed is decided here, by the
+		commands up to this point: the line below is about what a savegame
+		lacked, and the row of the loop that follows is not of that kind (a
+		savegame of this version must not be said to have been completed
+		because Auto Play has ended). */
+	bool const bCompleted = (DB.getNumCommandsExecuted() != iCommands);
+	/*	Who plays each living major civ, if that is not what its newest row
+		says: recordControl writes nothing else, and nothing for a game that
+		has ended or is not running. In a game that was not loaded, CvPlayer's
+		two setters tell every change. A load is a change that they do not
+		tell, if the savegame was written while AI Auto Play ran the human's
+		player: no flag for that is saved, and a person plays from here on.
+		(After the first rows above, nobody differs from the record.) */
+	if (DB.isValid())
+	{
+		for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
+			recordControl(*itPlayer, false);
+	}
+	// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
+	if (DB.isValid() && bCompleted) // XANA: 12-21-2026 (Claude) bCompleted: was the comparison of the commands
 	{
 		char szEvent[96];
 		sprintf(szEvent, "savegame of schema version %d completed", iLoadedVersion);

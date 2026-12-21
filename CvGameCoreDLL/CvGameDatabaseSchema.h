@@ -304,13 +304,15 @@ namespace GameDatabaseSchema
 			turn on which that savegame was loaded (none if the game had
 			ended by then);
 			Participant.bHumanAtJoin is all that is known of the time before.
-			One change has no row: a savegame that was written while AI
-			Auto Play ran is loaded with Auto Play off (the game does not
-			save that flag), and no function of the game is called for it.
-			The newest row then goes on saying AUTOPLAY while a person
-			plays. Auto Play started again is no change for the record;
-			the next row is the HUMAN of its end. (ParticipantEnd.bAutoPlay
-			has what held when the game ended.) */
+			XANA: 12-21-2026 (Claude) A load can be a change: a savegame
+			that was written while AI Auto Play ran is loaded with Auto
+			Play off (the game does not save that flag). That change has
+			its row, HUMAN with the savegame's turn, written when the
+			savegame has been read (CvGame::completeDatabase). It is the
+			one command that a load adds to a savegame of this version
+			which lacks nothing. (A Rise & Fall game that is loaded into a
+			retirement goes on under Auto Play: no change, no row.)
+			(ParticipantEnd.bAutoPlay has what held when the game ended.) */
 		{ 3, "CREATE TABLE ParticipantControl ("
 				"iControlID INTEGER NOT NULL PRIMARY KEY, "
 				"iParticipantID INTEGER NOT NULL REFERENCES Participant (iParticipantID), "
