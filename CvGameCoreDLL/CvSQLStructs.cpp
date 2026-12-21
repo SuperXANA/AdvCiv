@@ -576,6 +576,72 @@ bool SQLContactData::isRecorded(int iParticipantID, int iOtherParticipantID)
 }
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+bool SQLEliminationData::setLastCityLoss(int iParticipantID, int iTurn,
+	const char* szCauseKey, PlayerTypes eTaker)
+{
+	if (SQLParticipantData().queryTurnJoined(iParticipantID) < 0)
+		return false; // no such participant
+	CvSQLCommand kCommand(SQLCOMMAND_LAST_CITY_LOSS_SET);
+	// Same order as the parameters in the command table
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addText(szCauseKey); // :szCauseKey
+	kCommand.addInt(eTaker); // :iTakerPlayerID
+	return kCommand.execute();
+}
+
+/*	One row: aggregates without GROUP BY (over the participant's one note,
+	or over none). */
+bool SQLEliminationData::queryNote(int iParticipantID, int iTurn, CvString& szCauseKey,
+	int& iTakerParticipantID)
+{
+	SQLiteStatement kStatement("EliminationNote",
+			"SELECT count(*), ifnull(max(szCauseKey), ''), "
+			"ifnull(max(iTakerParticipantID), -1) FROM LastCityLoss "
+			"WHERE iParticipantID = :iParticipantID "
+			"AND iTurn BETWEEN :iTurn - 1 AND :iTurn "
+			"AND NOT EXISTS (SELECT 1 FROM Elimination "
+			"WHERE Elimination.iParticipantID = LastCityLoss.iParticipantID "
+			"AND Elimination.szCauseKey <> 'OTHER' "
+			"AND Elimination.iTurn >= LastCityLoss.iTurn);");
+	if (!kStatement.bind(":iParticipantID", iParticipantID) ||
+		!kStatement.bind(":iTurn", iTurn) || !kStatement.next() ||
+		kStatement.getInt(0) <= 0)
+	{
+		return false;
+	}
+	szCauseKey = kStatement.getText(1);
+	iTakerParticipantID = kStatement.getInt(2);
+	return true;
+}
+
+bool SQLEliminationData::add(int iParticipantID, int iTurn, const char* szCauseKey,
+	int iTakerParticipantID, int iScore, bool bConfirmed)
+{
+	if (SQLParticipantData().queryTurnJoined(iParticipantID) < 0)
+		return false; // no such participant
+	CvSQLCommand kCommand(SQLCOMMAND_ELIMINATION_ADD);
+	kCommand.addInt(iParticipantID); // :iParticipantID
+	kCommand.addInt(iTurn); // :iTurn
+	kCommand.addText(szCauseKey); // :szCauseKey
+	kCommand.addInt(iTakerParticipantID); // :iTakerParticipantID
+	kCommand.addInt(iScore); // :iScore
+	kCommand.addInt(bConfirmed ? 1 : 0); // :bConfirmed
+	return kCommand.execute();
+}
+
+// One row: an aggregate without GROUP BY
+int SQLEliminationData::queryNewest()
+{
+	SQLiteStatement kStatement("EliminationNewest",
+			"SELECT ifnull(max(iEliminationID), -1) FROM Elimination;");
+	if (kStatement.next())
+		return kStatement.getInt(0);
+	return -1;
+}
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	UI side of the example. Builds the command from the player's input and

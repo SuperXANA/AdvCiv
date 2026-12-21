@@ -1711,6 +1711,14 @@ void CvPlayer::acquireCity(CvCity* pOldCity, bool bConquest, bool bTrade, bool b
 
 	pOldCity->kill(false, /* advc.001: */ false); // Don't bump units yet
 	pOldCity = NULL; // advc: Mustn't be accessed past this point
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+	/*	The old owner's last city: noted for the game's record of its death,
+		which follows at the end of this function or, for the human's player
+		while AI Auto Play runs it, when the game is next updated. Before
+		anybody is told of the new city (cityAcquired below). */
+	if (GET_PLAYER(eOldOwner).getNumCities() <= 0)
+		GC.getGame().recordLastCityLoss(eOldOwner, getID(), bConquest);
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
 
 	if (bTrade) // Repercussions of cession: tile culture, war success (city culture: further down)
 	{
@@ -8689,6 +8697,12 @@ void CvPlayer::setAlive(bool bNewValue)
 {
 	if (isAlive() == bNewValue)
 		return;
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+	/*	A death, for the game's record: before the units and the cities go,
+		and before the wars of the team end (changeAliveCount below). */
+	if (!bNewValue)
+		GC.getGame().recordElimination(*this);
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
 	/*	<advc.003m> Moved up b/c, once the team's AliveCount is set to 0,
 		at-war status is lost. Need that for lifting blockades.
 		Not sure about killing cities (there should be none anyway).

@@ -553,6 +553,10 @@ public:
 	void recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState = false);
 	void recordContacts();
 	// XANA: 12-21-2026 First contacts in the game's database (Claude)
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+	void recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest);
+	void recordElimination(CvPlayer const& kPlayer, bool bConfirmed = true);
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>

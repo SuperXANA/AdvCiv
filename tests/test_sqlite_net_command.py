@@ -200,8 +200,11 @@ GAME_H=r'''
 class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; CivilizationTypes m_eCiv; bool m_bAlive,m_bHuman,m_bHumanDisabled,m_bMajor;
  LeaderHeadTypes m_ePersonality; // XANA: 12-21-2026 (Claude) whose personality its AI has: its own leader's, unless a test says otherwise
  bool m_bEverAlive; // XANA: 12-21-2026 (Claude) alive now or earlier: a dead player's object stays until its slot is used again
+ int m_iCities; // XANA: 12-21-2026 (Claude) how many cities it has: one while it is alive, unless a test says otherwise
  CvPlayer(int id,int leader,int civ,bool alive,bool human,bool disabled,bool major=true):m_eID(static_cast<PlayerTypes>(id)),m_eLeader(static_cast<LeaderHeadTypes>(leader)),
-  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)),m_bEverAlive(alive) {}
+  m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)),m_bEverAlive(alive),
+  m_iCities(alive?1:0) {}
+ int getNumCities()const{return m_iCities;}
  PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
  bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} LeaderHeadTypes getPersonalityType()const{return m_ePersonality;}
  bool isAlive()const{return m_bAlive;} };
@@ -257,6 +260,9 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner, int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions);
  // XANA: 12-21-2026 (Claude) First contacts: declared as in CvGame.h
  void recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState = false); void recordContacts();
+ // XANA: 12-21-2026 (Claude) Eliminations: declared as in CvGame.h; and the scores that the game has stored, by slot (0 unless a test says otherwise)
+ void recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest); void recordElimination(CvPlayer const& kPlayer, bool bConfirmed = true);
+ std::map<int,int> m_scores; int getPlayerScore(PlayerTypes ePlayer)const { std::map<int,int>::const_iterator it=m_scores.find(ePlayer); return it==m_scores.end()?0:it->second; }
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

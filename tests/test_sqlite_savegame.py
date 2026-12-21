@@ -33,6 +33,9 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - the evaluation record of a war (XANA: 12-21-2026 (Claude)): whom its
   utilities are about, the base values and the personality rows of the
   moment, from CvGame::recordWar and personalityOnRecord;
+- the deaths of participants (XANA: 12-21-2026 (Claude)): the note of a
+  last city that changes its owner and the row of an elimination, from
+  CvGame::recordLastCityLoss and recordElimination;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -263,7 +266,7 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<info->szKey<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==19);   // XANA: 12-21-2026 (Claude) 8 until then
+ assert(NUM_SQLCOMMAND_TYPES==21);   // XANA: 12-21-2026 (Claude) 8 until then
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -2027,6 +2030,161 @@ static void evaluations()
 }
 // XANA: 12-21-2026 The evaluation record of a war (Claude)
 
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+// The deaths of participants: CvGame::recordLastCityLoss, which
+// CvPlayer::acquireCity calls when the city that changes its owner was the old
+// owner's last, and CvGame::recordElimination, which CvPlayer::setAlive calls
+// for a death. (Neither call is compiled here; the driver checks their text.)
+static const char* const NOTES="SELECT iParticipantID || ':' || iTurn || ':' || szCauseKey || ':' || ifnull(iTakerParticipantID, '-') FROM LastCityLoss ORDER BY iParticipantID;";
+static const char* const ELIMINATIONS="SELECT iEliminationID || ':' || iTurn || ':' || iParticipantID || ':' || szCauseKey || ':' || ifnull(iTakerParticipantID, '-') || ':' || ifnull(iScore, '-') || ':' || bConfirmed FROM Elimination ORDER BY iEliminationID;";
+static std::string elimination(int id) { std::ostringstream q;q<<"SELECT * FROM ("<<std::string(ELIMINATIONS).substr(0,std::strlen(ELIMINATIONS)-1)<<") LIMIT 1 OFFSET "<<id<<";";return text(q.str().c_str()); }
+// What CvPlayer::acquireCity does when the city that it hands to the player in
+// slot taker is the last one of the player at index: the city is gone, and the game is told.
+static void loseLastCity(size_t index,int taker,bool conquest) { g_testPlayers[index].m_iCities=0;g_game.recordLastCityLoss(g_testPlayers[index].getID(),P(taker),conquest); }
+// What CvPlayer::setAlive does for a death: the game is told before anything is taken from the player.
+static void die(size_t index) { g_game.recordElimination(g_testPlayers[index]);g_testPlayers[index].m_bAlive=false;g_testPlayers[index].m_iCities=0; }
+// Brought back to life (CvPlayer::verifyAlive: a dead player has been given a unit or a city)
+static void revive(size_t index,int cities) { g_testPlayers[index].m_bAlive=true;g_testPlayers[index].m_iCities=cities; }
+static void eliminations()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLEliminationData deaths;
+ // Without a database, in the setup of a game (no row of the game), and before final initialization: nothing.
+ { historyGame();assert(DB.uninit());Untouched none;loseLastCity(1,4,true);die(1);assert(none.still()); }
+ { historyGame();newGame();Untouched setup;loseLastCity(1,4,true);die(1);assert(setup.still());
+   CvString cause("unset");int taker=77;assert(!deaths.setLastCityLoss(1,5,"CONQUERED",P(4))&&!deaths.add(1,5,"OTHER",-1,0,true)&&!deaths.queryNote(1,5,cause,taker)&&deaths.queryNewest()==-1&&setup.still()); }
+ { historyGame();g_game.m_bFinalInitialized=false;Untouched early;loseLastCity(1,4,true);die(1);assert(early.still());g_game.m_bFinalInitialized=true; }
+ // The game of the tests: slots 0, 1, 3 and 4 hold participants 0 to 3; the game has stored a score for each.
+ historyGame();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;
+ // Conquered: the last city of slot 1 is taken by slot 4, and the player dies
+ // in the same call (CvPlayer::acquireCity ends with verifyAlive). The note:
+ // one command, one row, a line for the log only. The death: one command, one
+ // row with the cause and the taker of the note, the score that the game had
+ // stored, and "confirmed"; a line for the log and the debugger, nothing for the screen.
+ { g_game.m_iTurn=40;int const before=DB.getNumCommandsExecuted();loseLastCity(1,4,true);
+   assert(DB.getNumCommandsExecuted()==before+1&&text(NOTES)=="1:40:CONQUERED:3"&&text(ELIMINATIONS).empty());
+   assert(logged("last city: slot 1 lost it to slot 4, turn 40, CONQUERED: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
+   die(1);assert(DB.getNumCommandsExecuted()==before+2&&text(ELIMINATIONS)=="0:40:1:CONQUERED:3:321:1"&&deaths.queryNewest()==0);
+   assert(logged("elimination 0: slot 1, turn 40, CONQUERED by participant 3: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
+   { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
+     Bytes const image=imageOf(raw());assert(size==static_cast<int>(image.size())&&hash==fnv(image)); } }
+ // Brought back to life with a unit and dead again, on the turn of the first
+ // death and on the next: a second and a third row. The note has been used: no
+ // city change caused these deaths. (The game has the score 0 for a dead player by then.)
+ { g_game.m_scores[1]=0;revive(1,0);die(1);g_game.m_iTurn=41;revive(1,0);g_game.m_scores[1]=7;die(1);
+   assert(text(ELIMINATIONS)=="0:40:1:CONQUERED:3:321:1;1:40:1:OTHER:-:0:1;2:41:1:OTHER:-:7:1"&&text(NOTES)=="1:40:CONQUERED:3");
+   assert(logged("elimination 2: slot 1, turn 41, OTHER: thread 1")); }
+ // Ceded: the last city of the human's player, which AI Auto Play runs (slot
+ // 3, participant 2), flips to slot 0. Such a player is not killed inside
+ // acquireCity: its death is noticed when the game is next updated, here on
+ // the next turn, and a savegame is written in between. The note is in that
+ // savegame: loaded, the death has its cause and its taker all the same.
+ { g_game.m_iTurn=50;loseLastCity(3,0,false);assert(text(NOTES)=="1:40:CONQUERED:3;2:50:CEDED:0");
+   assert(logged("last city: slot 3 lost it to slot 0, turn 50, CEDED: thread 1"));
+   FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);Bytes const then=imageOf(raw());
+   g_game.m_iTurn=51;die(3);assert(elimination(3)=="3:51:2:CEDED:0:456:1"&&logged("elimination 3: slot 3, turn 51, CEDED by participant 0: thread 1"));
+   Bytes const on=imageOf(raw());unsigned const digest=DB.getCommandDigest();int const commands=DB.getNumCommandsExecuted();
+   assert(load(save.bytes()));assert(imageOf(raw())==then&&text(NOTES)=="1:40:CONQUERED:3;2:50:CEDED:0"&&deaths.queryNewest()==2);
+   revive(3,0);die(3);assert(imageOf(raw())==on&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==commands); }
+ // No note: no change of owner caused the death (the last city was destroyed, or there never was one).
+ { g_game.m_iTurn=60;g_testPlayers[4].m_iCities=0;die(4);assert(elimination(4)=="4:60:3:OTHER:-:789:1"&&text(NOTES)=="1:40:CONQUERED:3;2:50:CEDED:0"); }
+ assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // How old a note may be: of the turn of the death or of the turn before. Not
+ // two turns old, and not of a later turn (Python can set the game's turn back).
+ { const int deathTurn[]={70,71,72,69};const char* const expect[]={"0:70:1:CEDED:3:321:1","0:71:1:CEDED:3:321:1","0:72:1:OTHER:-:321:1","0:69:1:OTHER:-:321:1"};
+   for(int k=0;k<4;k++)
+   { historyGame();g_game.m_scores[1]=321;g_game.m_iTurn=70;loseLastCity(1,4,false);g_game.m_iTurn=deathTurn[k];die(1);
+     if(text(ELIMINATIONS)!=expect[k]) { std::cerr<<"a note of turn 70, a death on turn "<<deathTurn[k]<<": "<<text(ELIMINATIONS)<<"\n";assert(false); } } }
+ // A newer loss takes the place of the older one: the player gets a city back
+ // (a gift) and loses it again, another way and to somebody else. One note.
+ { historyGame();g_game.m_iTurn=90;loseLastCity(1,4,true);g_testPlayers[1].m_iCities=1;g_game.m_iTurn=91;int const before=DB.getNumCommandsExecuted();loseLastCity(1,0,false);
+   assert(DB.getNumCommandsExecuted()==before+1&&text(NOTES)=="1:91:CEDED:0");die(1);assert(text(ELIMINATIONS)=="0:91:1:CEDED:0:321:1"); }
+ // A player that dies while it has a city (the City Elimination option: it
+ // has lost as many cities as the option allows) has not died of the loss of
+ // a last city, whatever its note says: OTHER. The note is not used up by that.
+ { historyGame();g_game.m_iTurn=90;loseLastCity(1,4,true);g_testPlayers[1].m_iCities=2;die(1);assert(text(ELIMINATIONS)=="0:90:1:OTHER:-:321:1");
+   // (Brought back with a unit and dead again on the next turn: now the note counts.)
+   g_game.m_iTurn=91;revive(1,0);die(1);assert(elimination(1)=="1:91:1:CONQUERED:3:321:1"); }
+ // Who got the city, if not a participant: nobody is named. A minor civ, the
+ // barbarians (slots 5 and 6 here), a slot without a participant, nobody.
+ { const int takers[]={5,6,2,9,-1};
+   for(int k=0;k<5;k++)
+   { historyGame();g_game.m_iTurn=30;int const asserts=g_iFailedAsserts;loseLastCity(1,takers[k],true);assert(text(NOTES)=="1:30:CONQUERED:-"&&g_iFailedAsserts==asserts);
+     die(1);assert(text(ELIMINATIONS)=="0:30:1:CONQUERED:-:321:1"&&logged("elimination 0: slot 1, turn 30, CONQUERED: thread 1")); } }
+ // Who has no participant has neither a note nor a row: a minor civ, the
+ // barbarians, a slot that the game does not know, nobody. Nor is a city that
+ // "changes" from a player to itself a loss.
+ { historyGame();g_game.m_iTurn=30;Untouched nobody;loseLastCity(5,0,true);die(5);loseLastCity(6,0,false);die(6);
+   g_game.recordLastCityLoss(P(9),P(0),true);g_game.recordLastCityLoss(NO_PLAYER,P(0),true);g_game.recordElimination(CvPlayer(9,0,0,true,false,false));
+   g_game.recordElimination(g_testPlayers[2]);g_game.recordLastCityLoss(P(1),P(1),true);assert(nobody.still()); }
+ // A slot that is used again: slot 1's holder is conquered and dies; a colony
+ // takes the slot (participant 4) and dies on the same turn without having
+ // lost a city to anybody. The former holder's note is not the colony's. Then
+ // the colony's own.
+ { historyGame();g_game.m_iTurn=120;loseLastCity(1,4,true);die(1);
+   g_testPlayers[1]=CvPlayer(1,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[1]);assert(SQLParticipantData().query(P(1))==4);g_game.m_scores[1]=55;
+   g_testPlayers[1].m_iCities=0;die(1);assert(text(ELIMINATIONS)=="0:120:1:CONQUERED:3:321:1;1:120:4:OTHER:-:55:1");
+   revive(1,1);loseLastCity(1,0,false);assert(text(NOTES)=="1:120:CONQUERED:3;4:120:CEDED:0");die(1);assert(elimination(2)=="2:120:4:CEDED:0:55:1");
+   // (As the taker of a city, too, a slot stands for the one who holds it now.)
+   revive(1,1);loseLastCity(4,1,true);assert(text(NOTES)=="1:120:CONQUERED:3;3:120:CONQUERED:4;4:120:CEDED:0"); }
+ // A row for a player without a city that the game has not declared dead (the
+ // game's ending writes these, see there): not confirmed, and only if a note
+ // explains it. No note, a note that is too old, or a city: no row at all.
+ { historyGame();g_game.m_scores[1]=321;g_game.m_iTurn=200;g_testPlayers[4].m_iCities=0;
+   { Untouched none;g_game.recordElimination(g_testPlayers[4],false);g_game.recordElimination(g_testPlayers[0],false);assert(none.still()); }
+   loseLastCity(3,4,true);loseLastCity(1,0,false);
+   { Untouched has;g_testPlayers[1].m_iCities=1;g_game.recordElimination(g_testPlayers[1],false);g_testPlayers[1].m_iCities=0;assert(has.still()); }
+   int const before=DB.getNumCommandsExecuted();g_game.recordElimination(g_testPlayers[3],false);
+   assert(DB.getNumCommandsExecuted()==before+1&&text(ELIMINATIONS)=="0:200:2:CONQUERED:3:456:0");
+   assert(logged("elimination 0: slot 3, turn 200, CONQUERED by participant 3, not confirmed: thread 1"));assert(silent());
+   // (That row has used the note: a second one finds none.)
+   { Untouched used;g_game.recordElimination(g_testPlayers[3],false);assert(used.still()); }
+   { g_game.m_iTurn=202;Untouched old;g_game.recordElimination(g_testPlayers[1],false);assert(old.still());g_game.m_iTurn=201; }
+   g_game.recordElimination(g_testPlayers[1],false);assert(elimination(1)=="1:201:1:CEDED:0:321:0"); }
+ // The functions by themselves. A note needs its participant; the taker is a
+ // slot, and one that is the participant itself is refused by the table.
+ { historyGame();g_game.m_iTurn=30;int const asserts=g_iFailedAsserts;
+   { Untouched none;assert(!deaths.setLastCityLoss(4,30,"CEDED",P(0))&&!deaths.setLastCityLoss(-1,30,"CEDED",P(0))&&!deaths.add(4,30,"OTHER",-1,0,true)&&!deaths.add(-1,30,"OTHER",-1,0,true));assert(none.still()); }
+   assert(!deaths.setLastCityLoss(1,30,"CEDED",P(1))&&!deaths.setLastCityLoss(1,-1,"CEDED",P(0))&&!deaths.setLastCityLoss(1,30,"",P(0))&&text(NOTES).empty()&&g_iFailedAsserts==asserts);
+   assert(deaths.setLastCityLoss(1,30,"CEDED",P(0))&&deaths.setLastCityLoss(3,29,"CONQUERED",NO_PLAYER)&&text(NOTES)=="1:30:CEDED:0;3:29:CONQUERED:-");
+   // The note that a death may use: by participant and turn; the two values are set only if there is one.
+   CvString cause("unset");int taker=77;
+   assert(!deaths.queryNote(0,30,cause,taker)&&!deaths.queryNote(9,30,cause,taker)&&!deaths.queryNote(1,29,cause,taker)&&!deaths.queryNote(1,32,cause,taker)&&cause=="unset"&&taker==77);
+   assert(deaths.queryNote(1,30,cause,taker)&&cause=="CEDED"&&taker==0&&deaths.queryNote(1,31,cause,taker)&&deaths.queryNote(3,30,cause,taker)&&cause=="CONQUERED"&&taker==-1&&deaths.queryNote(3,29,cause,taker)&&!deaths.queryNote(3,31,cause,taker));
+   // A death with another cause than OTHER has used the note of its participant, if it is not from before the note.
+   assert(deaths.add(1,29,"CEDED",0,5,true)&&deaths.queryNote(1,30,cause,taker)&&deaths.add(1,30,"OTHER",-1,5,true)&&deaths.queryNote(1,30,cause,taker)&&deaths.add(3,30,"CEDED",0,5,true)&&deaths.queryNote(1,30,cause,taker));
+   assert(deaths.add(1,30,"CEDED",0,5,false)&&!deaths.queryNote(1,30,cause,taker)&&!deaths.queryNote(1,31,cause,taker)&&deaths.queryNewest()==3);
+   // A taker that names nobody (none, or a number that is no participant's) is stored as nobody: nothing fails.
+   assert(deaths.add(0,30,"CONQUERED",-1,-5,true)&&deaths.add(0,30,"CONQUERED",99,INT_MAX,true)&&deaths.add(0,30,"CONQUERED",INT_MIN,INT_MIN,false)&&g_iFailedAsserts==asserts);
+   assert(text("SELECT iEliminationID || ':' || ifnull(iTakerParticipantID, '-') || ':' || iScore || ':' || bConfirmed FROM Elimination WHERE iEliminationID > 3 ORDER BY iEliminationID;")=="4:-:-5:1;5:-:2147483647:1;6:-:-2147483648:0");
+   // What the functions never send, the tables themselves refuse: a row for nobody, a participant as its own
+   // taker, a taker that is not there, no cause, an empty one, a turn below 0, an ID that is taken, a flag
+   // that is neither 0 nor 1, a text where a number belongs, a second note for a participant.
+   { Untouched rows;const char* const bad[]={"INSERT INTO LastCityLoss VALUES (77, 5, 'CEDED', NULL);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', 0);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', 77);",
+       "INSERT INTO LastCityLoss VALUES (0, 5, NULL, NULL);","INSERT INTO LastCityLoss VALUES (0, 5, '', NULL);","INSERT INTO LastCityLoss VALUES (0, -1, 'CEDED', NULL);","INSERT INTO LastCityLoss VALUES (1, 5, 'CEDED', NULL);",
+       "INSERT INTO LastCityLoss VALUES (NULL, 5, 'CEDED', NULL);","INSERT INTO LastCityLoss VALUES (0, 'five', 'CEDED', NULL);",
+       "INSERT INTO Elimination VALUES (9, 5, 77, 'OTHER', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'CEDED', 0, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'CEDED', 77, 0, 1);",
+       "INSERT INTO Elimination VALUES (9, 5, 0, NULL, NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, '', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, -1, 0, 'OTHER', NULL, 0, 1);",
+       "INSERT INTO Elimination VALUES (0, 5, 0, 'OTHER', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 0, 2);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 0, NULL);",
+       "INSERT INTO Elimination VALUES (9, 5, NULL, 'OTHER', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 'high', 1);"};
+     for(size_t k=0;k<sizeof(bad)/sizeof(bad[0]);k++) { int const rc=sqlite3_exec(raw(),bad[k],NULL,NULL,NULL);if((rc&0xFF)!=SQLITE_CONSTRAINT) { std::cerr<<bad[k]<<": "<<rc<<"\n";assert(false); } }
+     assert(rows.still()); }
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
+ // A note or a row that cannot be written although everything is in place (a
+ // trigger stands in for a full database): the game gives up its database.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoNote BEFORE INSERT ON LastCityLoss BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   int const asserts=g_iFailedAsserts;loseLastCity(1,4,true);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: the loss of a last city could not be recorded: thread 1"));assert(has(lastLog(),", SQLite error 1811\n"));
+   assert(shown(true)=="SQLite: given up: the loss of a last city could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed). One thread (1).");
+   { Untouched gone;loseLastCity(3,4,true);die(1);assert(gone.still()); } }
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoDeath BEFORE INSERT ON Elimination BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   loseLastCity(1,4,true);assert(DB.isValid());int const asserts=g_iFailedAsserts;die(1);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: an elimination could not be recorded: thread 1"));
+   assert(has(shown(true),"SQLite: given up: an elimination could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();g_game.m_scores.clear();
+ std::cout<<"last cities and eliminations: passed\n";
+}
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -2076,7 +2234,7 @@ int main(int argc,char** argv)
  records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
- contacts();evaluations();   // XANA: 12-21-2026 (Claude)
+ contacts();evaluations();eliminations();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -2323,7 +2481,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding',
    'recordSettings','nameParticipants','recordPersonality','recordControl','completeDatabase',   # XANA: 12-21-2026 (Claude) this line
    'recordContact','recordContacts',   # XANA: 12-21-2026 (Claude) first contacts
-   'personalityOnRecord']:   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the next line
+   'personalityOnRecord',   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the line after the next
+   'recordLastCityLoss','recordElimination']:   # XANA: 12-21-2026 (Claude) eliminations
   decl=re.search(r'(?:bool|void|int) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
@@ -2493,6 +2652,43 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\t\trecordContacts();\n\t'+TAG_M+'\t}\n\tif (DB.isValid() && DB.getNumCommandsExecuted() != iCommands)\n' in done and
   done.index('\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n')<done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n'))
  # XANA: 12-21-2026 First contacts in the game's database (Claude)
+ # XANA: 12-21-2026 Eliminations in the game's database (Claude)
+ # No host test compiles CvPlayer.cpp: the text of the two hooks is all that can be checked here.
+ # The note of a last city: in CvPlayer::acquireCity, directly after the old city is gone (the old owner's
+ # city count has dropped by then), for an old owner without a city, with who gets the city and whether by
+ # conquest. Before the new city exists and before anybody is told (Python's cityAcquired could end the
+ # game), and before the old owner is killed at the end of the function, which no return statement precedes.
+ TAG_X="\t// XANA: 12-21-2026 Eliminations in the game's database (Claude)\n"
+ acquire=player_cpp[player_cpp.index('void CvPlayer::acquireCity('):player_cpp.index('void CvPlayer::keepCity(')]
+ assert ("\tpOldCity->kill(false, /* advc.001: */ false); // Don't bump units yet\n\tpOldCity = NULL; // advc: Mustn't be accessed past this point\n"+TAG_X in acquire and
+  '\tif (GET_PLAYER(eOldOwner).getNumCities() <= 0)\n\t\tGC.getGame().recordLastCityLoss(eOldOwner, getID(), bConquest);\n'+TAG_X in acquire),'the call of CvGame::recordLastCityLoss in CvPlayer::acquireCity'
+ assert (acquire.index('PlayerTypes const eOldOwner = pOldCity->getOwner();')<acquire.index('pOldCity->kill(false,')<acquire.index('recordLastCityLoss(')<acquire.index('CvCity* pNewCity = initCity(')
+  <acquire.index('CvEventReporter::getInstance().cityAcquired(')<acquire.index('\t\tGET_PLAYER(eOldOwner).verifyAlive();\n')),'the order of things in CvPlayer::acquireCity'
+ assert player_cpp.count('recordLastCityLoss(')==1 and not re.search(r'\breturn\b',nocomment(acquire)) and 'FAssert(!bConquest || !bTrade);' in acquire
+ # A death: CvPlayer::setAlive tells the game first, while the player still has its cities and the game
+ # its score, and before the wars of its team end (changeAliveCount: the war's ELIMINATION row follows the death's row).
+ alive=player_cpp[player_cpp.index('void CvPlayer::setAlive(bool bNewValue)\n'):player_cpp.index('void CvPlayer::verifyAlive()\n')]
+ assert (alive.startswith('void CvPlayer::setAlive(bool bNewValue)\n{\n\tif (isAlive() == bNewValue)\n\t\treturn;\n'+TAG_X) and
+  '\tif (!bNewValue)\n\t\tGC.getGame().recordElimination(*this);\n'+TAG_X+'\t/*\t<advc.003m> Moved up b/c' in alive),'the call of CvGame::recordElimination in CvPlayer::setAlive'
+ assert (alive.index('recordElimination(*this);')<alive.index('\t\tkillUnits(); // </advc.003m>\n')<alive.index('\tm_bAlive = bNewValue;\n')<alive.index('changeAliveCount(isAlive() ? 1 : -1);')
+  <alive.index('\t\tkillCities();\n')<alive.index('\tkGame.setScoreDirty(true);\n')) and player_cpp.count('recordElimination(')==1
+ # Every death passes that function: nothing else clears the flag (reset and setAlive assign it, read
+ # reads it), and nothing but CvPlayer::verifyAlive and the setup of a player calls the function. And
+ # every change of a city's owner passes acquireCity, which ten places call or define.
+ player_code=nocomment(player_cpp)
+ assert len(re.findall(r'm_bAlive\s*=[^=]',player_code))==2 and len(re.findall(r'\bsetAlive\(',player_code))==5 and len(re.findall(r'\bsetAlive\(false\)',player_code))==2,'a new place where a player dies: tell the game\'s record'
+ owners=0
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.inl')):
+  other=nocomment(path.read_text(errors='replace'));owners+=len(re.findall(r'\bacquireCity\(',other))
+  if path.name!='CvPlayer.cpp': assert not re.search(r'\bsetAlive\(|m_bAlive\s*=[^=]|\brecordElimination\(|\brecordLastCityLoss\(',other) or path.name=='CvGame.cpp',path.name
+ assert owners==10,'a new caller of CvPlayer::acquireCity: does it pass bConquest as the others do?'
+ assert len(re.findall(r'\brecordElimination\(|\brecordLastCityLoss\(',game_cpp))==2 and len(re.findall(r'\bsetAlive\(|m_bAlive',nocomment(game_cpp)))==0
+ # The deferred death: the human's player is not killed inside acquireCity while AI Auto Play runs it,
+ # but when the game is next updated (CvGame::testAlive), after CvGame::doTurn has tested for a victory.
+ assert ('\tif (eOldOwner != NO_PLAYER &&\n' in acquire and '\t\t!GET_PLAYER(eOldOwner).isHumanDisabled())\n\t{\n\t\tGET_PLAYER(eOldOwner).verifyAlive();\n' in acquire)
+ # The stand-ins are what the DLL has: a player's number of cities, and the score that the game has stored for a player.
+ assert '\tDllExport int getNumCities() const' in player_h and '\tDllExport int getPlayerScore(PlayerTypes ePlayer) const' in real_game_h and '\t\treturn m_aiPlayerScore.get(ePlayer);\n' in real_game_h
+ # XANA: 12-21-2026 Eliminations in the game's database (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.

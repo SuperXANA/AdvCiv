@@ -92,6 +92,13 @@ enum SQLCommandTypes
 	// Whom the utilities of a war are about (table WarEvaluation): CvGame::recordWar
 	SQLCOMMAND_WAR_EVALUATION_ADD,
 	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+	/*	The last city of a participant has changed its owner (table
+		LastCityLoss), and a participant has died (table Elimination):
+		CvGame::recordLastCityLoss and recordElimination. */
+	SQLCOMMAND_LAST_CITY_LOSS_SET,
+	SQLCOMMAND_ELIMINATION_ADD,
+	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

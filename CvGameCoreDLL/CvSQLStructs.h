@@ -259,6 +259,46 @@ struct SQLContactData
 };
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+/*	The deaths of participants (table Elimination), and the note of a last
+	city that has changed its owner (table LastCityLoss), from which a death
+	takes its cause. The writes are CvSQLCommands run with execute(), like
+	those above: call them only from code that every machine runs at the
+	same point of the game. Plain values; CvGame::recordLastCityLoss and
+	recordElimination gather them from the game. Participants are given by
+	their IDs. */
+struct SQLEliminationData
+{
+	/*	Notes that a participant has lost its last city on iTurn through a
+		change of owner: how (szCauseKey: CONQUERED or CEDED) and to whom,
+		a player slot; a slot without a participant (NO_PLAYER, the
+		barbarians, a minor civ) names nobody. A newer note takes the
+		place of the older one.
+		False if there is no such participant, or the row is refused (for
+		one, because the taker is the participant itself). */
+	bool setLastCityLoss(int iParticipantID, int iTurn, const char* szCauseKey,
+			PlayerTypes eTaker);
+	/*	The note that a death of a participant on iTurn can take its cause
+		and its taker from: the participant's note, if it is of iTurn or of
+		the turn before, and no death of that participant has used it (a
+		row of table Elimination with another cause than OTHER and a turn
+		that is not before the note's).
+		True if there is such a note; szCauseKey and iTakerParticipantID
+		(-1: nobody is named) are set then, and left as they are otherwise. */
+	bool queryNote(int iParticipantID, int iTurn, CvString& szCauseKey,
+			int& iTakerParticipantID);
+	/*	A new row for the death of a participant on iTurn. szCauseKey:
+		CONQUERED or CEDED with the taker of the note (a participant's ID;
+		-1 for nobody), or OTHER. iScore: the score that the game had
+		stored for it. bConfirmed: the game has declared it dead.
+		False if there is no such participant or the row is refused. */
+	bool add(int iParticipantID, int iTurn, const char* szCauseKey,
+			int iTakerParticipantID, int iScore, bool bConfirmed);
+	// The elimination that was recorded last; -1 if there is none
+	int queryNewest();
+};
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	Example of a write that a PLAYER causes (see CvSQLCommand.h).

@@ -6068,6 +6068,99 @@ void CvGame::recordContacts()
 }
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+/*	Notes that eOldOwner has no city any more because its last one has just
+	passed to eNewOwner: by conquest (CONQUERED), or else by a trade, a peace
+	deal, a liberation, a vote, a purchase or a culture flip (CEDED). Called
+	by CvPlayer::acquireCity once the old city is gone and before anybody is
+	told of the new one. The death that follows takes its cause and its
+	taker from this note (recordElimination).
+	A note, and in the database, because the death can be noticed later than
+	the loss, with a savegame in between: the human's player is not killed
+	inside acquireCity while AI Auto Play runs it, but when the game is next
+	updated, which is on this turn or the next. When the game ends first,
+	the death is not noticed at all.
+	Nothing is written while the game is not recording, or if the old owner
+	has no participant (the barbarians, a minor civ). A new owner without a
+	participant is not named. */
+void CvGame::recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest)
+{
+	if (!isRecordingHistory())
+		return;
+	if (eOldOwner == eNewOwner)
+		return;
+	int const iParticipant = SQLParticipantData().query(eOldOwner);
+	if (iParticipant < 0)
+		return;
+	const char* const szCauseKey = (bConquest ? "CONQUERED" : "CEDED");
+	if (!SQLEliminationData().setLastCityLoss(iParticipant, getGameTurn(), szCauseKey,
+		eNewOwner))
+	{
+		giveUpHistory("given up: the loss of a last city could not be recorded");
+		return;
+	}
+	// For sqlite.log and the debugger; not for the screen
+	char szEvent[160];
+	sprintf(szEvent, "last city: slot %d lost it to slot %d, turn %d, %.20s",
+			static_cast<int>(eOldOwner), static_cast<int>(eNewOwner), getGameTurn(),
+			szCauseKey);
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+
+/*	A row in table Elimination for the death of kPlayer, with the score that
+	the game has stored for it (afterwards a dead player's score is 0).
+	Called by CvPlayer::setAlive when the game declares a player dead, before
+	anything is taken from the player: its cities still count.
+	The cause and the taker come from the note of its last city
+	(recordLastCityLoss) under three conditions. The player has no city: one
+	that dies with cities left (the City Elimination option) has not died of
+	that loss. The note is of this turn or of the one before. And no earlier
+	death has used it (a player can be brought back to life and die again).
+	Otherwise the cause is OTHER, and nobody is named: the last city was
+	destroyed and not taken (razed by a culture flip to a One-City
+	Challenge player, a random event, WorldBuilder, Python), the player
+	never had one, or it died for another reason.
+	bConfirmed: the game has declared the player dead. False for a row that
+	is written with the game's ending for a player without a city that the
+	game has not declared dead by then; such a row is written only if there
+	is a note that it can use.
+	Nothing is written while the game is not recording, or if the player has
+	no participant (the barbarians, a minor civ). */
+void CvGame::recordElimination(CvPlayer const& kPlayer, bool bConfirmed)
+{
+	if (!isRecordingHistory())
+		return;
+	int const iParticipant = SQLParticipantData().query(kPlayer.getID());
+	if (iParticipant < 0)
+		return;
+	SQLEliminationData kElimination;
+	CvString szCauseKey;
+	int iTaker = -1;
+	if (kPlayer.getNumCities() > 0 ||
+		!kElimination.queryNote(iParticipant, getGameTurn(), szCauseKey, iTaker))
+	{
+		if (!bConfirmed)
+			return;
+		szCauseKey = "OTHER"; // (and no taker)
+	}
+	if (!kElimination.add(iParticipant, getGameTurn(), szCauseKey, iTaker,
+		getPlayerScore(kPlayer.getID()), bConfirmed))
+	{
+		giveUpHistory("given up: an elimination could not be recorded");
+		return;
+	}
+	// For sqlite.log and the debugger; not for the screen
+	char szTaker[40] = "";
+	if (iTaker >= 0)
+		sprintf(szTaker, " by participant %d", iTaker);
+	char szEvent[160];
+	sprintf(szEvent, "elimination %d: slot %d, turn %d, %.20s%s%s",
+			kElimination.queryNewest(), static_cast<int>(kPlayer.getID()), getGameTurn(),
+			szCauseKey.GetCString(), szTaker, bConfirmed ? "" : ", not confirmed");
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
 // XANA: 12-18-2026 Database status on screen (Claude)
 /*	Tells the human player what has become of the game's database, in two
 	short event messages, whenever the manager has news: a new game has been

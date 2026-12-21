@@ -42,6 +42,10 @@
    the first contact of two participants: a row taken from a SELECT over a
    join, with a conflict clause that does nothing, into a STRICT table with
    a key of two columns and two foreign keys, where foreign keys are on. */
+/* XANA: 12-21-2026 Eliminations in the game's database (Claude)
+   One line more, for the read that the game makes before it records a
+   death: NOT EXISTS with a subquery that names the outer row, and BETWEEN
+   ("a row in a range that no later row follows"). */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -602,6 +606,7 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
     int changes[3], autocommit[3];
     /* XANA: 12-21-2026 The archive file (Claude) */
     int lowest[2]; /* XANA: 12-21-2026 (Claude) for the line about the lowest key */
+    int usable[3]; /* XANA: 12-21-2026 (Claude) for the line about a row in a range */
     /* The folder of the executable; the current folder if it has none. */
     if (exe != 0 && strlen(exe) < 600) {
         for (i = 0; exe[i] != 0; i++) {
@@ -785,6 +790,32 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
         file_say("the lowest key that another table lacks", 0, said);
         FILE_CHECK(lowest[0] == 10 && lowest[1] == 9);
         /* XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) */
+        /* XANA: 12-21-2026 Eliminations in the game's database (Claude) */
+        /* What the game asks before it records a death (CvSQLStructs.cpp,
+           queryNote): is there a row for this key whose turn is the given
+           one or the one before, and which no row of another table follows?
+           Aggregates over that one row or over none. In the image, war 0
+           is of turn 5 and has no end; war 1 is of turn 87 and has an end
+           on turn 120. Asked for war 0 on turn 6, for war 0 on turn 7, and
+           for war 1 on turn 87; the answer is 10 plus the number of rows
+           plus the row's turn, or less 5 if there is none. */
+        usable[0] = file_number(a, "SELECT 10 + count(*) + ifnull(max(iTurn), -5) "
+            "FROM game.War WHERE iWarID = 0 AND iTurn BETWEEN 6 - 1 AND 6 "
+            "AND NOT EXISTS (SELECT 1 FROM game.WarEnd "
+            "WHERE WarEnd.iWarID = War.iWarID AND WarEnd.iTurn >= War.iTurn);");
+        usable[1] = file_number(a, "SELECT 10 + count(*) + ifnull(max(iTurn), -5) "
+            "FROM game.War WHERE iWarID = 0 AND iTurn BETWEEN 7 - 1 AND 7 "
+            "AND NOT EXISTS (SELECT 1 FROM game.WarEnd "
+            "WHERE WarEnd.iWarID = War.iWarID AND WarEnd.iTurn >= War.iTurn);");
+        usable[2] = file_number(a, "SELECT 10 + count(*) + ifnull(max(iTurn), -5) "
+            "FROM game.War WHERE iWarID = 1 AND iTurn BETWEEN 87 - 1 AND 87 "
+            "AND NOT EXISTS (SELECT 1 FROM game.WarEnd "
+            "WHERE WarEnd.iWarID = War.iWarID AND WarEnd.iTurn >= War.iTurn);");
+        sprintf(said, "in the range: %d, a turn late: %d, followed: %d "
+            "(expected 16, 5, 5)", usable[0], usable[1], usable[2]);
+        file_say("a row in a range that no later row follows", 0, said);
+        FILE_CHECK(usable[0] == 16 && usable[1] == 5 && usable[2] == 5);
+        /* XANA: 12-21-2026 Eliminations in the game's database (Claude) */
         /* A second connection reads what the first one wrote */
         rc = sqlite3_open_v2(path, &b, SQLITE_OPEN_READWRITE, 0);
         file_say("second connection", rc, "");

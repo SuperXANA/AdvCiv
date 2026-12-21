@@ -458,6 +458,62 @@ namespace
 			}
 		}
 		// XANA: 12-21-2026 The evaluation record of a war (Claude)
+		// XANA: 12-21-2026 Eliminations in the game's database (Claude)
+		,
+		// SQLCOMMAND_LAST_CITY_LOSS_SET
+		/*	The note of a participant's last city: when it changed its
+			owner, how, and to whom. One row per participant; a newer note
+			takes the place of the older one. The participant is given by
+			its ID, not by its slot: a subquery that finds nobody would
+			give NULL, and SQLite turns a NULL integer primary key into the
+			next free row number. The taker is given as a player slot; one
+			without a participant (-1, the barbarians, a minor civ) gives
+			NULL. */
+		{
+			"LastCityLossSet",
+			"INSERT INTO LastCityLoss (iParticipantID, iTurn, szCauseKey, "
+			"iTakerParticipantID) VALUES (:iParticipantID, :iTurn, :szCauseKey, "
+			"(SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iTakerPlayerID)) "
+			"ON CONFLICT (iParticipantID) DO UPDATE SET iTurn = excluded.iTurn, "
+			"szCauseKey = excluded.szCauseKey, "
+			"iTakerParticipantID = excluded.iTakerParticipantID;",
+			false,
+			4,
+			{
+				{ ":iParticipantID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szCauseKey", SQLPARAM_TEXT },
+				{ ":iTakerPlayerID", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_ELIMINATION_ADD
+		/*	The next row of table Elimination: rows are never deleted, so
+			their number is the next ID. Plain values: which note of a last
+			city the death may take its cause and its taker from, the
+			caller has found out before (SQLEliminationData::queryNote).
+			The taker is a participant's ID; one that names nobody (-1:
+			none) is stored as NULL, so the statement cannot fail over it. */
+		{
+			"EliminationAdd",
+			"INSERT INTO Elimination (iEliminationID, iTurn, iParticipantID, "
+			"szCauseKey, iTakerParticipantID, iScore, bConfirmed) VALUES ("
+			"(SELECT count(*) FROM Elimination), :iTurn, :iParticipantID, "
+			":szCauseKey, (SELECT iParticipantID FROM Participant "
+			"WHERE iParticipantID = :iTakerParticipantID), :iScore, :bConfirmed);",
+			false,
+			6,
+			{
+				{ ":iParticipantID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":szCauseKey", SQLPARAM_TEXT },
+				{ ":iTakerParticipantID", SQLPARAM_INT },
+				{ ":iScore", SQLPARAM_INT },
+				{ ":bConfirmed", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-21-2026 Eliminations in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET
