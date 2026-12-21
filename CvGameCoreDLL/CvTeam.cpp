@@ -1066,12 +1066,32 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 		against the master of a vassal. */
 	int iDeclarerUtility = MIN_INT;
 	int iTargetUtility = MIN_INT;
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	/*	The same two values without what an aspect that reads the
+		cross-save file adds to them (no aspect of this DLL does), and
+		the leader of the team that both are about: the master's, if the
+		target is a vassal. And the personalities of the two leaders as
+		the record has them at this moment (rows of table
+		ParticipantPersonality; -1 for none). */
+	int iDeclarerBaseUtility = MIN_INT;
+	int iTargetBaseUtility = MIN_INT;
+	PlayerTypes eEvaluatedAgainst = NO_PLAYER;
+	int iDeclarerPersonality = -1;
+	int iAgainstPersonality = -1;
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	if (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&
 		GC.getGame().isRecordingHistory())
 	{
 		TeamTypes const eMaster = GET_TEAM(eTarget).getMasterTeam();
-		iDeclarerUtility = getUWAI().warUtilityNow(getID(), eMaster, eSponsor);
-		iTargetUtility = getUWAI().warUtilityNow(eMaster, getID());
+		iDeclarerUtility = getUWAI().warUtilityNow(getID(), eMaster, eSponsor,
+				&iDeclarerBaseUtility);
+		iTargetUtility = getUWAI().warUtilityNow(eMaster, getID(), NO_PLAYER,
+				&iTargetBaseUtility);
+		// XANA: 12-21-2026 The evaluation record of a war (Claude)
+		eEvaluatedAgainst = GET_TEAM(eMaster).getLeaderID();
+		iDeclarerPersonality = GC.getGame().personalityOnRecord(getLeaderID());
+		iAgainstPersonality = GC.getGame().personalityOnRecord(eEvaluatedAgainst);
+		// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	}
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 	if (gTeamLogLevel >= 1) logBBAI("  Team %d (%S) declares war on team %d", getID(), GET_PLAYER(getLeaderID()).getCivilizationDescription(0), eTarget); // BETTER_BTS_AI_MOD (10/02/09, jdog5000): AI logging
@@ -1123,7 +1143,10 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	{
 		GC.getGame().recordWar(getLeaderID(), kTarget.getLeaderID(), getID(), eTarget,
 				bPrimaryDoW, bTriggeringWars, bRandomEvent, eSponsor,
-				AI().AI_getWarPlan(eTarget), iDeclarerUtility, iTargetUtility);
+				AI().AI_getWarPlan(eTarget), iDeclarerUtility, iTargetUtility,
+				// XANA: 12-21-2026 (Claude) The evaluation record
+				eEvaluatedAgainst, iDeclarerBaseUtility, iTargetBaseUtility,
+				iDeclarerPersonality, iAgainstPersonality);
 	}
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 

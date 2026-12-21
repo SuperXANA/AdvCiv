@@ -107,8 +107,17 @@ bool UWAI::isReady() const
 	city, or UWAI would not let the agent scheme against the target (a
 	vassal as agent or as target, a team that the agent has not met, ...).
 	The evaluation must not change the game; see the copy below. */
-int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponsor) const
+int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponsor,
+	int* piBaseUtility) const
 {
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	/*	piBaseUtility, if given, receives the utility without what an
+		aspect that reads the cross-save file of past games adds to it:
+		what the game's record keeps apart, so that history does not
+		feed on itself. MIN_INT whenever the result is MIN_INT. */
+	if (piBaseUtility != NULL)
+		*piBaseUtility = MIN_INT;
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	if (!isEnabled() || !isReady() || GC.getGame().getElapsedGameTurns() <= 0)
 		return MIN_INT;
 	if (eAgent == NO_TEAM || eTarget == NO_TEAM || eAgent == eTarget)
@@ -146,6 +155,13 @@ int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponso
 				eSponsor == NO_PLAYER ? NO_PLAYER : GET_TEAM(eSponsor).getLeaderID());
 		WarEvaluator eval(params); // (not the UI's cache)
 		iUtility = eval.evaluate(bTotal ? WARPLAN_TOTAL : WARPLAN_LIMITED, 0);
+		// XANA: 12-21-2026 The evaluation record of a war (Claude)
+		/*	No aspect of this DLL reads the cross-save file: the base
+			utility is the same number. A WarEvaluator that has
+			getBaseUtility() passes eval.getBaseUtility() here instead. */
+		if (piBaseUtility != NULL)
+			*piBaseUtility = iUtility;
+		// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	}
 	for (int i = 0; i < MAX_PLAYERS; i++)
 		GET_PLAYER((PlayerTypes)i).AI_restoreBonusValueMemo(aaiMemo[i]);

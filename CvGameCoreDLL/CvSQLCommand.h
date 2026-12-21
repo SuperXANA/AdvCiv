@@ -88,6 +88,10 @@ enum SQLCommandTypes
 	// The first contact of two participants (table Contact): CvGame::recordContact
 	SQLCOMMAND_CONTACT_ADD,
 	// XANA: 12-21-2026 First contacts in the game's database (Claude)
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	// Whom the utilities of a war are about (table WarEvaluation): CvGame::recordWar
+	SQLCOMMAND_WAR_EVALUATION_ADD,
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

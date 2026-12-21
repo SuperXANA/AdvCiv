@@ -50,7 +50,8 @@ public:
 	bool isReady() const;
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 	int warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,
-			PlayerTypes eSponsor = NO_PLAYER) const;
+			PlayerTypes eSponsor = NO_PLAYER,
+			int* piBaseUtility = NULL) const; // XANA: 12-21-2026 (Claude) The base utility
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 
 	int preparationTimeLimited() const { return 8; }

@@ -5778,10 +5778,14 @@ namespace
 	are not two.
 	The cause: a war that follows from another one (vassals, defensive
 	pacts) is a FOLLOWER whatever else is true of it; a war from the war
-	queue (bQueued) that is nobody's follower is QUEUED. */
+	queue (bQueued) that is nobody's follower is QUEUED.
+	XANA: 12-21-2026 (Claude) The last five values are the evaluation
+	record of a war that has a utility: see the block in the function. */
 void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam,
 	int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
-	PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility)
+	PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility,
+	PlayerTypes eAgainst, int iDeclarerBaseUtility, int iTargetBaseUtility,
+	int iDeclarerPersonality, int iAgainstPersonality) // XANA: 12-21-2026 (Claude)
 {
 	if (!isRecordingHistory())
 		return;
@@ -5812,6 +5816,28 @@ void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarer
 		giveUpHistory("given up: a war's utility could not be recorded");
 		return;
 	}
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	/*	Whom the two values are about (eAgainst: the leader of the team
+		that the declarer was weighed against, which is the target's
+		master if the target is a vassal), and each value without what
+		an aspect that reads the cross-save file adds to it. With them,
+		the personalities of the declarer and of eAgainst as they were
+		when the values were computed (personalityOnRecord at that
+		moment; not read again here, where the war has begun and a
+		personality may have changed). A third command, only for a war
+		that has a value, and only if eAgainst has a participant. */
+	bool const bEvaluation = ((iDeclarerUtility != MIN_INT || iTargetUtility != MIN_INT) &&
+			kParticipants.query(eAgainst) >= 0);
+	if (bEvaluation && !kWar.addEvaluation(iWar, eAgainst, iDeclarerBaseUtility,
+		iTargetBaseUtility, iDeclarerPersonality, iAgainstPersonality))
+	{
+		giveUpHistory("given up: a war's evaluation could not be recorded");
+		return;
+	}
+	char szAgainst[32] = "";
+	if (bEvaluation)
+		sprintf(szAgainst, " against slot %d", static_cast<int>(eAgainst));
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	// For sqlite.log and the debugger; not for the screen
 	char aszUtility[2][16];
 	int const aiUtility[2] = { iDeclarerUtility, iTargetUtility };
@@ -5821,12 +5847,33 @@ void CvGame::recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarer
 			sprintf(aszUtility[i], "none");
 		else sprintf(aszUtility[i], "%d", aiUtility[i]);
 	}
-	char szEvent[160];
-	sprintf(szEvent, "war %d: slot %d on %d, turn %d, %.20s %.20s, utility %s|%s",
+	char szEvent[192]; // XANA: 12-21-2026 (Claude) was 160; with " against slot N" the line can need 168
+	sprintf(szEvent, "war %d: slot %d on %d, turn %d, %.20s %.20s, utility %s|%s%s",
 			iWar, static_cast<int>(eDeclarer), static_cast<int>(eTarget),
-			getGameTurn(), szCauseKey, szWarPlanKey, aszUtility[0], aszUtility[1]);
+			getGameTurn(), szCauseKey, szWarPlanKey, aszUtility[0], aszUtility[1],
+			szAgainst); // XANA: 12-21-2026 (Claude) szAgainst
 	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
 }
+
+// XANA: 12-21-2026 The evaluation record of a war (Claude)
+/*	The row of table ParticipantPersonality that holds at present for the
+	participant in ePlayer's slot; -1 if it has none, if the slot has no
+	participant, or while the game is not recording. CvTeam::declareWar
+	asks when it has computed the two utilities of a war, which is before
+	the war begins and before anything can change a personality: the war's
+	record names the personalities as they were at that moment (recordWar).
+	A read; nothing is written. */
+int CvGame::personalityOnRecord(PlayerTypes ePlayer) const
+{
+	if (!isRecordingHistory())
+		return -1;
+	SQLParticipantData kParticipants;
+	int const iParticipant = kParticipants.query(ePlayer);
+	if (iParticipant < 0)
+		return -1;
+	return kParticipants.queryPersonality(iParticipant);
+}
+// XANA: 12-21-2026 The evaluation record of a war (Claude)
 
 /*	The end of the war between two teams, in the row that recordWar wrote
 	when it began. A war that the database does not know (it has no row

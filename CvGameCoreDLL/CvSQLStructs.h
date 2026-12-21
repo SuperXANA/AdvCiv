@@ -206,6 +206,21 @@ struct SQLWarData
 	/*	What war iWarID was worth to each side when it began; MIN_INT
 		for a side without a value (stored as NULL). */
 	bool setUtility(int iWarID, int iDeclarerUtility, int iTargetUtility);
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	/*	Whom the two utilities of war iWarID are about (table
+		WarEvaluation): eAgainst, a player slot, the leader of the team
+		that the declarer was weighed against. With it, each utility
+		without what an aspect that reads the cross-save file adds to it;
+		MIN_INT for a side without a value (stored as NULL).
+		iDeclarerPersonality, iAgainstPersonality: the rows of table
+		ParticipantPersonality that held for the declarer and for eAgainst
+		when the utilities were computed (queryPersonality at that moment);
+		an ID that names no row is stored as NULL.
+		False if the row is refused: no such war, a second row for it,
+		nobody in the slot. */
+	bool addEvaluation(int iWarID, PlayerTypes eAgainst, int iDeclarerBaseUtility,
+			int iTargetBaseUtility, int iDeclarerPersonality, int iAgainstPersonality);
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	/*	The war between the two teams that is still running, whichever of
 		them declared it (the newest, should there be several); -1 if the
 		database knows none: a war of the barbarians, of the game's setup,

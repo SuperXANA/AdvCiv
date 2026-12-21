@@ -472,6 +472,22 @@ bool SQLWarData::setUtility(int iWarID, int iDeclarerUtility, int iTargetUtility
 	return kCommand.execute();
 }
 
+// XANA: 12-21-2026 The evaluation record of a war (Claude)
+bool SQLWarData::addEvaluation(int iWarID, PlayerTypes eAgainst, int iDeclarerBaseUtility,
+	int iTargetBaseUtility, int iDeclarerPersonality, int iAgainstPersonality)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_WAR_EVALUATION_ADD);
+	// Same order as the parameters in the command table
+	kCommand.addInt(iWarID); // :iWarID
+	kCommand.addInt(eAgainst); // :iAgainstPlayerID
+	kCommand.addInt(iDeclarerBaseUtility); // :iDeclarerBaseUtility
+	kCommand.addInt(iTargetBaseUtility); // :iTargetBaseUtility
+	kCommand.addInt(iDeclarerPersonality); // :iDeclarerPersonalityID
+	kCommand.addInt(iAgainstPersonality); // :iAgainstPersonalityID
+	return kCommand.execute();
+}
+// XANA: 12-21-2026 The evaluation record of a war (Claude)
+
 // One row: an aggregate without GROUP BY
 int SQLWarData::queryOpen(int iTeamA, int iTeamB)
 {

@@ -534,7 +534,13 @@ public:
 	void recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam,
 			int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
 			PlayerTypes eSponsor, WarPlanTypes eWarPlan,
-			int iDeclarerUtility, int iTargetUtility);
+			int iDeclarerUtility, int iTargetUtility,
+			PlayerTypes eAgainst = NO_PLAYER, int iDeclarerBaseUtility = MIN_INT,
+			int iTargetBaseUtility = MIN_INT, int iDeclarerPersonality = -1,
+			int iAgainstPersonality = -1);
+	// XANA: 12-21-2026 The evaluation record of a war (Claude): the five parameters after iTargetUtility, and
+	int personalityOnRecord(PlayerTypes ePlayer) const;
+	// XANA: 12-21-2026 The evaluation record of a war (Claude)
 	void recordWarEnd(int iTeamA, int iTeamB, bool bCapitulation);
 	void recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged);
 	void recordCapitulation(int iVassalTeam, int iMasterTeam);

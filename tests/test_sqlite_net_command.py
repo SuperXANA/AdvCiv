@@ -248,7 +248,10 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // XANA: 12-20-2026 (Claude) The history of the game: declared as in CvGame.h
  bool isRecordingHistory() const; void giveUpHistory(const char* szEvent);
  void recordWar(PlayerTypes eDeclarer, PlayerTypes eTarget, int iDeclarerTeam, int iTargetTeam, bool bPrimaryDoW, bool bQueued, bool bRandomEvent,
-   PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility);
+   PlayerTypes eSponsor, WarPlanTypes eWarPlan, int iDeclarerUtility, int iTargetUtility,
+   PlayerTypes eAgainst = NO_PLAYER, int iDeclarerBaseUtility = MIN_INT, int iTargetBaseUtility = MIN_INT,
+   int iDeclarerPersonality = -1, int iAgainstPersonality = -1); // XANA: 12-21-2026 (Claude) the evaluation record: these two lines, and
+ int personalityOnRecord(PlayerTypes ePlayer) const;
  void recordWarEnd(int iTeamA, int iTeamB, bool bCapitulation); void recordWarEndOfTeam(int iGoneTeam, int iOtherTeam, bool bMerged);
  void recordCapitulation(int iVassalTeam, int iMasterTeam); void endWar(int iTeamA, int iTeamB, const char* szEndKey, int iLoserTeam);
  void recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner, int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions);

@@ -30,6 +30,9 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - the first contacts between participants (XANA: 12-21-2026 (Claude)):
   CvGame::recordContact and recordContacts, cut out likewise, against a
   stand-in for the teams;
+- the evaluation record of a war (XANA: 12-21-2026 (Claude)): whom its
+  utilities are about, the base values and the personality rows of the
+  moment, from CvGame::recordWar and personalityOnRecord;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -260,7 +263,7 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<info->szKey<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==18);   // XANA: 12-21-2026 (Claude) 8 until then
+ assert(NUM_SQLCOMMAND_TYPES==19);   // XANA: 12-21-2026 (Claude) 8 until then
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -1889,6 +1892,141 @@ static void contacts()
 }
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 
+// XANA: 12-21-2026 The evaluation record of a war (Claude)
+// Whom the two utilities of a war are about, the two base values, and the
+// personality rows that held when the war was weighed: CvGame::recordWar
+// with the values that CvTeam::declareWar gathers before the declaration,
+// and CvGame::personalityOnRecord, which declareWar asks there. (That code
+// in CvTeam.cpp and UWAI.cpp is not compiled here; the driver checks its text.)
+static const char* const EVALUATIONS="SELECT iWarID || ':' || iAgainstParticipantID || ':' || ifnull(iDeclarerBaseUtility, '-') || '|' || ifnull(iTargetBaseUtility, '-') FROM WarEvaluation ORDER BY iWarID;";
+static const char* const WEIGHED="SELECT iWarID || ':' || iAgainstParticipantID || ':' || ifnull(iDeclarerPersonalityID, '-') || '|' || ifnull(iAgainstPersonalityID, '-') FROM WarEvaluation ORDER BY iWarID;";
+static std::string evaluation(int id) { std::ostringstream q;q<<"SELECT iAgainstParticipantID || ':' || ifnull(iDeclarerBaseUtility, '-') || '|' || ifnull(iTargetBaseUtility, '-') FROM WarEvaluation WHERE iWarID = "<<id<<";";return text(q.str().c_str()); }
+static void evaluations()
+{
+ gameType(GAME_SP_NEW);defaultSettings();historyGame();g_game.m_iTurn=95;
+ // A war with a value: the war, its two utilities, and whom they are about
+ // (here the target itself) with the two base values: three commands. The line says against whom.
+ { int const before=DB.getNumCommandsExecuted();
+   g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(4),37,-12);
+   assert(DB.getNumCommandsExecuted()==before+3&&war(0)=="0:95:1>3:1>4:DIRECT:TOTAL:-:37|-12:-:-:-"&&text(EVALUATIONS)=="0:3:37|-12");
+   assert(logged("war 0: slot 1 on 4, turn 95, DIRECT TOTAL, utility 37|-12 against slot 4: thread 1 (database opened by 1), game type 0, image "));assert(silent()); }
+ // The target is a vassal (slot 4, of slot 3's team): the war's row names the
+ // vassal, the evaluation the master's leader. The base values of a DLL whose
+ // evaluation also reads the archive differ from the totals, and are kept apart.
+ g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_LIMITED,20,-61,P(3),14,-70);
+ assert(war(1)=="1:95:1>3:1>4:DIRECT:LIMITED:-:20|-61:-:-:-"&&text(EVALUATIONS)=="0:3:37|-12;1:2:14|-70");
+ assert(logged("war 1: slot 1 on 4, turn 95, DIRECT LIMITED, utility 20|-61 against slot 3: thread 1"));
+ // A human declarer has no value of its own; the target's is about the declaration all the same. And the other way round.
+ g_game.recordWar(P(0),P(4),0,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,-75,P(4),MIN_INT,-75);
+ assert(evaluation(2)=="3:-|-75");
+ assert(logged("war 2: slot 0 on 4, turn 95, DIRECT TOTAL, utility none|-75 against slot 4: thread 1"));
+ g_game.recordWar(P(4),P(0),4,0,true,false,false,P(1),WARPLAN_LIMITED,0,MIN_INT,P(0),0,MIN_INT);                      // (a hired war; 0 is a value)
+ assert(war(3)=="3:95:3>0:4>0:HIRED:LIMITED:1:0|-:-:-:-"&&text("SELECT iWarID || ':' || iAgainstParticipantID || ':' || typeof(iDeclarerBaseUtility) || typeof(iTargetBaseUtility) FROM WarEvaluation WHERE iWarID = 3;")=="3:0:integernull");
+ assert(logged("war 3: slot 4 on 0, turn 95, HIRED LIMITED, utility 0|none against slot 0: thread 1"));
+ // Neither side has a value: no row and no third command, whoever is named; the line as before.
+ { int const before=DB.getNumCommandsExecuted();std::string const rows=text(EVALUATIONS);
+   g_game.recordWar(P(3),P(4),3,4,false,true,false,NO_PLAYER,WARPLAN_DOGPILE,MIN_INT,MIN_INT,P(4),MIN_INT,MIN_INT);
+   assert(logged("war 4: slot 3 on 4, turn 95, FOLLOWER DOGPILE, utility none|none: thread 1"));
+   g_game.recordWar(P(3),P(1),3,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT,P(1),5,6,0,1);              // (base values and personalities without a total: not a war with a value)
+   assert(DB.getNumCommandsExecuted()==before+2&&text(EVALUATIONS)==rows);assert(logged("war 5: slot 3 on 1, turn 95, DIRECT TOTAL, utility none|none: thread 1")); }
+ // Nobody named (a caller of before version 3), or somebody without a
+ // participant (a free slot, a minor civ, the barbarians, no slot): the
+ // utilities are written as before, no evaluation, and nothing fails.
+ { int const before=DB.getNumCommandsExecuted();int const asserts=g_iFailedAsserts;std::string const rows=text(EVALUATIONS);
+   g_game.recordWar(P(1),P(0),1,0,true,false,false,NO_PLAYER,WARPLAN_TOTAL,9,-9);assert(logged("war 6: slot 1 on 0, turn 95, DIRECT TOTAL, utility 9|-9: thread 1"));
+   g_game.recordWar(P(1),P(3),1,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,9,-9,P(2),9,-9);assert(DB.isValid()&&g_iFailedAsserts==asserts);g_game.recordWar(P(4),P(3),4,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,9,-9,P(5),9,-9);
+   g_game.recordWar(P(0),P(1),0,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,9,-9,P(6),9,-9);g_game.recordWar(P(0),P(3),0,3,true,false,false,NO_PLAYER,WARPLAN_TOTAL,9,-9,P(-7),9,-9);
+   assert(DB.getNumCommandsExecuted()==before+10&&text(EVALUATIONS)==rows&&g_iFailedAsserts==asserts&&DB.isValid());
+   assert(logged("war 10: slot 0 on 3, turn 95, DIRECT TOTAL, utility 9|-9: thread 1")&&text("SELECT count(*) FROM War WHERE iDeclarerUtility = 9 AND iTargetUtility = -9;")=="5"); }
+ // A slot that has had two holders stands for the one who holds it now.
+ { g_game.m_iTurn=96;g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));assert(SQLParticipantData().query(P(1))==4);
+   g_game.recordWar(P(0),P(4),0,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,1,P(1),MIN_INT,1);
+   assert(evaluation(11)=="4:-|1"); }
+ // The longest line that the game can make reaches the log whole.
+ { g_game.recordParticipant(CvPlayer(2147483646,0,0,true,false,false));g_game.recordParticipant(CvPlayer(2147483647,1,1,true,false,false));g_game.m_iTurn=2147483647;
+   g_game.recordWar(P(2147483646),P(2147483647),17,18,false,false,false,NO_PLAYER,WARPLAN_PREPARING_LIMITED,-2147483647,-2147483647,P(2147483647),-2147483647,-2147483647);
+   assert(logged("war 12: slot 2147483646 on 2147483647, turn 2147483647, FOLLOWER PREPARING_LIMITED, utility -2147483647|-2147483647 against slot 2147483647: thread 1 (database opened by 1), game type 0, image "));
+   assert(lastLog().find(", SQLite error 0\n")==lastLog().size()-std::strlen(", SQLite error 0\n")); }
+ assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+ // The command by itself: a second row for a war, a war that does not exist and a slot without a participant are refused.
+ { SQLWarData w;int const asserts=g_iFailedAsserts;assert(!w.addEvaluation(0,P(4),1,1,-1,-1));assert(!w.addEvaluation(99,P(4),1,1,-1,-1));assert(!w.addEvaluation(4,P(2),1,1,-1,-1));assert(g_iFailedAsserts==asserts);
+   assert(w.addEvaluation(4,P(4),MIN_INT,MIN_INT,-1,-1)&&text("SELECT typeof(iDeclarerBaseUtility) || typeof(iTargetBaseUtility) FROM WarEvaluation WHERE iWarID = 4;")=="nullnull"); }
+ // What the command never sends, the table itself refuses: a row for nobody, for no war, a second row for a
+ // war, a personality row that is not there, a text where a number belongs.
+ { Untouched rows;const char* const bad[]={"INSERT INTO WarEvaluation VALUES (5, 77, 1, 1, NULL, NULL);","INSERT INTO WarEvaluation VALUES (5, NULL, 1, 1, NULL, NULL);","INSERT INTO WarEvaluation VALUES (77, 0, 1, 1, NULL, NULL);",
+     "INSERT INTO WarEvaluation VALUES (0, 0, 1, 1, NULL, NULL);","INSERT INTO WarEvaluation VALUES (5, 0, 1, 1, 77, NULL);","INSERT INTO WarEvaluation VALUES (5, 0, 1, 1, NULL, 77);","INSERT INTO WarEvaluation VALUES (5, 0, 'much', 1, NULL, NULL);"};
+   for(size_t k=0;k<sizeof(bad)/sizeof(bad[0]);k++) { int const rc=sqlite3_exec(raw(),bad[k],NULL,NULL,NULL);if((rc&0xFF)!=SQLITE_CONSTRAINT) { std::cerr<<bad[k]<<": "<<rc<<"\n";assert(false); } }
+   assert(rows.still()); }
+ // The row that holds for a slot (CvTeam::declareWar asks for the leaders of
+ // the two teams when it has the utilities): none while the game is not
+ // recording, for a slot without a participant, and for nobody; else the
+ // newest row of the slot's holder. A read: nothing is written.
+ { assert(DB.uninit());assert(g_game.personalityOnRecord(P(0))==-1);newGame();assert(g_game.personalityOnRecord(P(0))==-1);
+   historyGame();Untouched read;assert(g_game.personalityOnRecord(P(0))==0&&g_game.personalityOnRecord(P(1))==1&&g_game.personalityOnRecord(P(4))==3&&g_game.personalityOnRecord(P(2))==-1&&g_game.personalityOnRecord(P(6))==-1&&g_game.personalityOnRecord(NO_PLAYER)==-1);
+   g_game.m_bFinalInitialized=false;assert(g_game.personalityOnRecord(P(0))==-1);g_game.m_bFinalInitialized=true;assert(read.still());
+   person(0,2);g_game.recordPersonality(g_testPlayers[0]);assert(g_game.personalityOnRecord(P(0))==4&&g_game.personalityOnRecord(P(1))==1);
+   // A slot with a second holder: the row of the one who holds it now (and none, should that one have none).
+   g_game.m_iTurn=96;g_testPlayers[1].m_bAlive=false;g_testPlayers[1]=CvPlayer(1,4,4,true,false,false);g_game.recordParticipant(g_testPlayers[1]);
+   assert(g_game.personalityOnRecord(P(1))==5&&SQLParticipantData().queryPersonality(1)==1);
+   assert(DB.exec("DELETE FROM ParticipantPersonality WHERE iPersonalityID = 5;")&&g_game.personalityOnRecord(P(1))==-1);
+   // (A savegame can hold any participant ID. One of -1 with a row of its own is not taken for "nobody in the slot".)
+   assert(DB.exec("INSERT INTO Participant VALUES (-1, 12, 'LEADER_A', 'CIVILIZATION_A', 0, NULL, 0, 5); INSERT INTO ParticipantPersonality VALUES (9, -1, 5, 0, 'LEADER_A', 'LEADER_A');"));
+   assert(SQLParticipantData().queryPersonality(-1)==9&&g_game.personalityOnRecord(P(2))==-1&&g_game.personalityOnRecord(NO_PLAYER)==-1); }
+ // Turn 287 of the game of Buildkite #46 as a game of this schema: slot 4
+ // declares on slot 17, a vassal of slot 6, and is weighed against slot 6 (20
+ // and -61); slot 4 gets its war with the master, and slot 13, a vassal of
+ // slot 4, follows into both wars, all three without a value. The personality
+ // of slot 6 changes on that turn before the evaluation and again after it,
+ // before the war is written, and so does that of slot 4 after it: the
+ // evaluation names the rows that held in between.
+ { g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(4,0,0,true,false,false));g_testPlayers.push_back(CvPlayer(6,1,1,true,false,false));
+   g_testPlayers.push_back(CvPlayer(13,2,2,true,false,false));g_testPlayers.push_back(CvPlayer(17,3,3,true,false,false));
+   newGame();g_game.m_iStartTurn=0;g_game.m_iTurn=0;g_game.registerInDatabase();g_game.m_iTurn=287;   // (participants 0 to 3; no player in slot 0: the screen is not asked)
+   person(1,4);g_game.recordPersonality(g_testPlayers[1]);                                                           // slot 6: B -> E, row 4
+   int const declarer=g_game.personalityOnRecord(P(4));int const against=g_game.personalityOnRecord(P(6));assert(declarer==0&&against==4);   // (CvTeam::declareWar, with the utilities)
+   person(1,2);g_game.recordPersonality(g_testPlayers[1]);person(0,3);g_game.recordPersonality(g_testPlayers[0]);     // slot 6: E -> C, row 5; slot 4: A -> D, row 6
+   FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);Bytes on;unsigned digest=0;
+   for(int twice=0;twice<2;twice++)
+   { int const before=DB.getNumCommandsExecuted();
+     g_game.recordWar(P(4),P(17),4,17,true,false,false,NO_PLAYER,WARPLAN_DOGPILE,20,-61,P(6),20,-61,declarer,against);
+     assert(DB.getNumCommandsExecuted()==before+3&&logged("war 0: slot 4 on 17, turn 287, DIRECT DOGPILE, utility 20|-61 against slot 6: thread 1"));
+     g_game.recordWar(P(4),P(6),4,6,false,true,false,NO_PLAYER,WARPLAN_DOGPILE,MIN_INT,MIN_INT);g_game.recordWar(P(13),P(17),13,17,false,true,false,NO_PLAYER,WARPLAN_DOGPILE,MIN_INT,MIN_INT);
+     g_game.recordWar(P(13),P(6),13,6,false,true,false,NO_PLAYER,WARPLAN_DOGPILE,MIN_INT,MIN_INT);assert(DB.getNumCommandsExecuted()==before+6);
+     assert(logged("war 3: slot 13 on 6, turn 287, FOLLOWER DOGPILE, utility none|none: thread 1"));
+     assert(text(WARS)=="0:287:0>3:4>17:DIRECT:DOGPILE:-:20|-61:-:-:-;1:287:0>1:4>6:FOLLOWER:DOGPILE:-:-|-:-:-:-;2:287:2>3:13>17:FOLLOWER:DOGPILE:-:-|-:-:-:-;3:287:2>1:13>6:FOLLOWER:DOGPILE:-:-|-:-:-:-");
+     assert(text(EVALUATIONS)=="0:1:20|-61"&&text(WEIGHED)=="0:1:0|4");
+     // A reader finds the two personalities of the moment, and whose they are, by the two IDs alone.
+     assert(text("SELECT d.szPersonalityKey || ' of participant ' || d.iParticipantID || ' against ' || a.szPersonalityKey || ' of participant ' || a.iParticipantID FROM WarEvaluation e JOIN ParticipantPersonality d ON d.iPersonalityID = e.iDeclarerPersonalityID"
+       " JOIN ParticipantPersonality a ON a.iPersonalityID = e.iAgainstPersonalityID;")=="LEADER_A of participant 0 against LEADER_E of participant 1");
+     assert(text("SELECT szPersonalityKey || ':' || iWarsBefore FROM ParticipantPersonality WHERE iParticipantID = 1 ORDER BY iPersonalityID;")=="LEADER_B:0;LEADER_E:0;LEADER_C:0"&&text("PRAGMA foreign_key_check;").empty());
+     // Saved before the wars, loaded, the same again: the same bytes.
+     if(twice==0) { on=imageOf(raw());digest=DB.getCommandDigest();assert(load(save.bytes()));assert(text("SELECT count(*) FROM War;")=="0"); }
+     else assert(imageOf(raw())==on&&DB.getCommandDigest()==digest); } }
+ // Rows that the evaluation cannot name are NULL and cost nothing: none read (-1), numbers that name no row.
+ { historyGame();g_game.m_iTurn=95;int const asserts=g_iFailedAsserts;
+   g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(4),37,-12);
+   g_game.recordWar(P(0),P(4),0,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,5,P(4),MIN_INT,5,99,-7);
+   g_game.recordWar(P(3),P(4),3,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,1,2,P(4),1,2,INT_MIN,INT_MAX);
+   g_game.recordWar(P(4),P(0),4,0,true,false,false,NO_PLAYER,WARPLAN_TOTAL,1,2,P(0),1,2,3,0);
+   g_game.recordWar(P(4),P(1),4,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,1,2,P(1),1,2,3,4);                           // (one of the two names a row)
+   assert(DB.isValid()&&g_iFailedAsserts==asserts&&text(WEIGHED)=="0:3:-|-;1:3:-|-;2:3:-|-;3:0:3|0;4:1:3|-");
+   SQLWarData w;assert(!w.addEvaluation(0,P(4),1,1,0,0)&&!w.addEvaluation(99,P(4),1,1,0,0)&&!w.addEvaluation(4,P(2),1,1,0,0)); }
+ // Saved, played on, loaded, played on again: the same bytes.
+ { historyGame();g_game.m_iTurn=100;FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);Bytes const then=imageOf(raw());
+   g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(3),30,-20,1,2);Bytes const on=imageOf(raw());unsigned const digest=DB.getCommandDigest();
+   assert(load(save.bytes()));assert(imageOf(raw())==then&&text(EVALUATIONS).empty());
+   g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(3),30,-20,1,2);assert(imageOf(raw())==on&&DB.getCommandDigest()==digest&&text(EVALUATIONS)=="0:2:30|-20"&&text(WEIGHED)=="0:2:1|2"); }
+ // An evaluation that cannot be written although the war and its utilities are: the game gives up its database.
+ { historyGame();assert(DB.exec("CREATE TRIGGER NoEvaluation BEFORE INSERT ON WarEvaluation BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
+   declare(0,1);g_game.recordWar(P(1),P(0),1,0,true,false,false,NO_PLAYER,WARPLAN_TOTAL,5,MIN_INT);assert(DB.isValid()&&evaluation(1).empty());   // without a value, or without a name, no third command
+   int const asserts=g_iFailedAsserts;g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,5,MIN_INT,P(4),5,MIN_INT);assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a war's evaluation could not be recorded: thread 1"));
+   assert(has(shown(true),"SQLite: given up: a war's evaluation could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the evaluation record of a war: passed\n";
+}
+// XANA: 12-21-2026 The evaluation record of a war (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -1938,7 +2076,7 @@ int main(int argc,char** argv)
  records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
- contacts();   // XANA: 12-21-2026 (Claude)
+ contacts();evaluations();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -2084,15 +2222,41 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tif (isMajorCiv() && kTarget.isMajorCiv() && isAlive() && kTarget.isAlive())\n\t{\n'
   '\t\tGC.getGame().recordWar(getLeaderID(), kTarget.getLeaderID(), getID(), eTarget,\n'
   '\t\t\t\tbPrimaryDoW, bTriggeringWars, bRandomEvent, eSponsor,\n' in team_cpp),'the call of CvGame::recordWar in CvTeam::declareWar'
- assert '\t\t\t\tAI().AI_getWarPlan(eTarget), iDeclarerUtility, iTargetUtility);\n' in team_cpp
+ # XANA: 12-21-2026 The evaluation record of a war (Claude)
+ # The call ends with whom the utilities are about, the two base values and the two personality rows, in this order.
+ TAG_E='\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n'
+ assert ('\t\t\t\tAI().AI_getWarPlan(eTarget), iDeclarerUtility, iTargetUtility,\n'
+  '\t\t\t\t// XANA: 12-21-2026 (Claude) The evaluation record\n'
+  '\t\t\t\teEvaluatedAgainst, iDeclarerBaseUtility, iTargetBaseUtility,\n'
+  '\t\t\t\tiDeclarerPersonality, iAgainstPersonality);\n\t}\n' in team_cpp),'the evaluation record in the call of CvGame::recordWar'
+ # They start as "none" and are filled only where the utilities are computed: before the declaration, where
+ # nothing has changed yet (the personality rows are read there and nowhere else, not when the war is written).
+ assert ('\tint iTargetUtility = MIN_INT;\n'+TAG_E in team_cpp and
+  '\tint iDeclarerBaseUtility = MIN_INT;\n\tint iTargetBaseUtility = MIN_INT;\n\tPlayerTypes eEvaluatedAgainst = NO_PLAYER;\n'
+  '\tint iDeclarerPersonality = -1;\n\tint iAgainstPersonality = -1;\n'
+  +TAG_E+'\tif (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&\n' in team_cpp),'the evaluation record in CvTeam::declareWar starts as none'
+ assert team_cpp.count('eEvaluatedAgainst')==4 and team_cpp.count('iDeclarerBaseUtility')==3 and team_cpp.count('iTargetBaseUtility')==3 and team_cpp.count('warUtilityNow(')==2
+ assert team_cpp.count('iDeclarerPersonality')==3 and team_cpp.count('iAgainstPersonality')==3 and team_cpp.count('personalityOnRecord(')==2
+ assert team_cpp.index('personalityOnRecord(eEvaluatedAgainst);')<team_cpp.index('pLoopDeal->kill(true, /* advc.130j: */ getLeaderID(),')<team_cpp.index('\tsetAtWar(eTarget, true);')
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.inl')):
+  if path.name not in ('CvTeam.cpp','CvGame.cpp'): assert 'personalityOnRecord(' not in path.read_text(errors='replace') and (path.name=='UWAI.cpp' or 'warUtilityNow(' not in path.read_text(errors='replace')),path.name
+ # XANA: 12-21-2026 The evaluation record of a war (Claude)
  # The two questions to UWAI come first in declareWar, before anything changes,
  # and only for a war that is declared now.
  assert ('\tif (isAtWar(eTarget))\n\t\treturn;\n\t// XANA: 12-20-2026 War history in the game\'s database (Claude)\n' in team_cpp and
-  '\tint iDeclarerUtility = MIN_INT;\n\tint iTargetUtility = MIN_INT;\n'
+  '\tint iDeclarerUtility = MIN_INT;\n\tint iTargetUtility = MIN_INT;\n' in team_cpp and   # XANA: 12-21-2026 (Claude) (the evaluation record's five follow, see above)
   '\tif (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&\n\t\tGC.getGame().isRecordingHistory())\n\t{\n'
   '\t\tTeamTypes const eMaster = GET_TEAM(eTarget).getMasterTeam();\n'
-  '\t\tiDeclarerUtility = getUWAI().warUtilityNow(getID(), eMaster, eSponsor);\n'
-  '\t\tiTargetUtility = getUWAI().warUtilityNow(eMaster, getID());\n\t}\n' in team_cpp),'the questions to UWAI in CvTeam::declareWar'
+  # XANA: 12-21-2026 (Claude) Each question also hands out the base value. Whom both are about is the leader of
+  # the team that was weighed against (the master's, for a vassal), and the two personality rows are those of
+  # the declarer's leader and of that leader.
+  '\t\tiDeclarerUtility = getUWAI().warUtilityNow(getID(), eMaster, eSponsor,\n\t\t\t\t&iDeclarerBaseUtility);\n'
+  '\t\tiTargetUtility = getUWAI().warUtilityNow(eMaster, getID(), NO_PLAYER,\n\t\t\t\t&iTargetBaseUtility);\n'
+  '\t\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n'
+  '\t\teEvaluatedAgainst = GET_TEAM(eMaster).getLeaderID();\n'
+  '\t\tiDeclarerPersonality = GC.getGame().personalityOnRecord(getLeaderID());\n'
+  '\t\tiAgainstPersonality = GC.getGame().personalityOnRecord(eEvaluatedAgainst);\n'
+  '\t\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n\t}\n' in team_cpp),'the questions to UWAI in CvTeam::declareWar'
  assert team_cpp.index('warUtilityNow(')<team_cpp.index('pLoopDeal->kill(true, /* advc.130j: */ getLeaderID(),')<team_cpp.index('\tsetAtWar(eTarget, true);')
  # UWAI::warUtilityNow leaves the resource values as it found them: the copy
  # before the evaluation, the restore after it, no return in between.
@@ -2105,8 +2269,16 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   'eSponsor == NO_PLAYER ? NO_PLAYER : GET_TEAM(eSponsor).getLeaderID());' in body and
   'iUtility = eval.evaluate(bTotal ? WARPLAN_TOTAL : WARPLAN_LIMITED, 0);' in body),'what UWAI::warUtilityNow evaluates'
  # The guards of warUtilityNow, in their order, the silent report, and the copy and restore over every player.
- assert body.startswith('int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponsor) const\n{\n'
-  '\tif (!isEnabled() || !isReady() || GC.getGame().getElapsedGameTurns() <= 0)\n\t\treturn MIN_INT;\n'),'the first guard of UWAI::warUtilityNow'
+ # XANA: 12-21-2026 (Claude) The base utility is "none" before the first guard, and the evaluation's own number
+ # directly after the evaluation, inside the block of the evaluator: a WarEvaluator with getBaseUtility() passes that there.
+ assert body.startswith('int UWAI::warUtilityNow(TeamTypes eAgent, TeamTypes eTarget, PlayerTypes eSponsor,\n\tint* piBaseUtility) const\n{\n'
+  '\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n'),'the signature of UWAI::warUtilityNow'
+ assert ('\tif (piBaseUtility != NULL)\n\t\t*piBaseUtility = MIN_INT;\n\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n'
+  '\tif (!isEnabled() || !isReady() || GC.getGame().getElapsedGameTurns() <= 0)\n\t\treturn MIN_INT;\n' in body),'the first guard of UWAI::warUtilityNow'
+ assert ('\t\tiUtility = eval.evaluate(bTotal ? WARPLAN_TOTAL : WARPLAN_LIMITED, 0);\n\t\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n' in body and
+  '\t\t\tgetBaseUtility() passes eval.getBaseUtility() here instead. */\n'
+  '\t\tif (piBaseUtility != NULL)\n\t\t\t*piBaseUtility = iUtility;\n\t\t// XANA: 12-21-2026 The evaluation record of a war (Claude)\n\t}\n' in body and
+  body.count('*piBaseUtility = ')==2 and body.index('*piBaseUtility = MIN_INT;')<body.index('return MIN_INT;')<b<body.index('*piBaseUtility = iUtility;')<c),'the base utility of UWAI::warUtilityNow'
  assert ('\tif (!kAgent.isAlive() || !kAgent.isMajorCiv() || kAgent.isHuman() ||\n\t\tkAgent.getNumCities() <= 0)\n\t{\n\t\treturn MIN_INT;\n\t}\n' in body
   and 'UWAIReport silentReport(true);' in body and body.count('\tfor (int i = 0; i < MAX_PLAYERS; i++)\n\t\tGET_PLAYER((PlayerTypes)i).AI_')==2)
  # What the copy and the restore of the resource values do.
@@ -2150,10 +2322,16 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
  for name in ['isRecordingHistory','giveUpHistory','recordWar','recordWarEnd','recordWarEndOfTeam','recordCapitulation','endWar','recordEnding',
    'recordSettings','nameParticipants','recordPersonality','recordControl','completeDatabase',   # XANA: 12-21-2026 (Claude) this line
-   'recordContact','recordContacts']:   # XANA: 12-21-2026 (Claude) first contacts
-  decl=re.search(r'(?:bool|void) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
+   'recordContact','recordContacts',   # XANA: 12-21-2026 (Claude) first contacts
+   'personalityOnRecord']:   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the next line
+  decl=re.search(r'(?:bool|void|int) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
- assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER) const;\n' in (DLL/'UWAI.h').read_text()
+ assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
+ # XANA: 12-21-2026 (Claude) In the cut block: the evaluation's row is the third command of a war, after its
+ # utilities, and the personalities are not read again there. MIN_INT, which CvGame.h uses for two defaults, is the DLL's.
+ rec=game_cpp[game_cpp.index('void CvGame::recordWar(',start):end];rec=rec[:rec.index('\n}\n')]
+ assert rec.index('kWar.setUtility(iWar, iDeclarerUtility, iTargetUtility)')<rec.index('kWar.addEvaluation(iWar, eAgainst, iDeclarerBaseUtility,')<rec.index('DB.logState(') and 'queryPersonality' not in rec and 'personalityOnRecord(' not in rec
+ assert 'MIN_INT' in (DLL/'IntegerTraits.h').read_text() and '#define MIN_INT INT_MIN' in part('STUB')
  player_cpp=(DLL/'CvPlayer.cpp').read_text()
  assert 'GC.getGame().recordParticipant(*this);' in player_cpp and 'SQLParticipantData().setParent(getID(), eParent, GC.getGame().getGameTurn());' in player_cpp
  # XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)

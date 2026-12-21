@@ -421,6 +421,43 @@ namespace
 			}
 		}
 		// XANA: 12-21-2026 First contacts in the game's database (Claude)
+		// XANA: 12-21-2026 The evaluation record of a war (Claude)
+		,
+		// SQLCOMMAND_WAR_EVALUATION_ADD
+		/*	Whom the utilities of a war are about, given as a player slot
+			(the leader of the team that was evaluated), and the two base
+			utilities; -2147483648 (MIN_INT) stands for "no value", as in
+			SQLCOMMAND_WAR_SET_UTILITY. Without a participant in the slot
+			the statement fails (NOT NULL): the caller looks first.
+			The two personalities are rows of table ParticipantPersonality,
+			given by their IDs as they were read when the utilities were
+			computed. An ID that names no row (-1: none) is stored as NULL,
+			so the statement cannot fail over it. */
+		{
+			"WarEvaluationAdd",
+			"INSERT INTO WarEvaluation (iWarID, iAgainstParticipantID, "
+			"iDeclarerBaseUtility, iTargetBaseUtility, iDeclarerPersonalityID, "
+			"iAgainstPersonalityID) VALUES (:iWarID, "
+			"(SELECT max(iParticipantID) FROM Participant "
+			"WHERE iPlayerID = :iAgainstPlayerID), "
+			"nullif(:iDeclarerBaseUtility, -2147483648), "
+			"nullif(:iTargetBaseUtility, -2147483648), "
+			"(SELECT iPersonalityID FROM ParticipantPersonality "
+			"WHERE iPersonalityID = :iDeclarerPersonalityID), "
+			"(SELECT iPersonalityID FROM ParticipantPersonality "
+			"WHERE iPersonalityID = :iAgainstPersonalityID));",
+			false,
+			6,
+			{
+				{ ":iWarID", SQLPARAM_INT },
+				{ ":iAgainstPlayerID", SQLPARAM_INT },
+				{ ":iDeclarerBaseUtility", SQLPARAM_INT },
+				{ ":iTargetBaseUtility", SQLPARAM_INT },
+				{ ":iDeclarerPersonalityID", SQLPARAM_INT },
+				{ ":iAgainstPersonalityID", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-21-2026 The evaluation record of a war (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET
