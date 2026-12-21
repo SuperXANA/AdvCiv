@@ -80,6 +80,9 @@ TEST=r'''
 #include <set>
 #include <cstdio>
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:"); unsigned long g_ulTestThread=1;
+// XANA: 12-21-2026 (Claude) How often the stand-in for CvDatabaseManager::getLocationForFile was asked for the path of the
+// archive file, and how often it was told to make the folders (see the driver)
+int g_iPathLookups=0,g_iPathFolders=0;
 static CvGame g_game; CvGame& TestGlobals::getGame()const { return g_game; }
 FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
@@ -736,11 +739,68 @@ static const char* const WARS="SELECT iWarID || ':' || iStartTurn || ':' || iDec
   " || ':' || szCauseKey || ':' || szWarPlanKey || ':' || ifnull(iSponsorParticipantID, '-') || ':' || ifnull(iDeclarerUtility, '-') || '|' || ifnull(iTargetUtility, '-')"
   " || ':' || ifnull(iEndTurn, '-') || ':' || ifnull(szEndKey, '-') || ':' || ifnull(iLoserParticipantID, '-') FROM War ORDER BY iWarID;";
 static std::string war(int id) { std::ostringstream q;q<<"SELECT * FROM ("<<std::string(WARS).substr(0,std::strlen(WARS)-1)<<") LIMIT 1 OFFSET "<<id<<";";return text(q.str().c_str()); }
+// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+// The archive file of the tests that end a game: a real file in the test's folder. Every game of this test has the
+// same game ID (the test's clock stands still), and a file keeps the first record of a game: historyGame and
+// autoPlayGame remove the file. The tests that write it say so: main sets SQL_ARCHIVE_WRITE to 0 for all others.
+static const char* const ARCHIVE="endings.sqlite";
+static void noArchive() { std::remove(ARCHIVE);std::remove((std::string(ARCHIVE)+"-journal").c_str()); }
+static bool isFile(const char* name) { std::ifstream in(name,std::ios::binary);return in.good(); }
+static Bytes bytesOf(const char* name) { std::ifstream in(name,std::ios::binary);assert(in.good());std::stringstream ss;ss<<in.rdbuf();return ss.str(); }
+// What a connection of its own finds in the archive file: one value per row, the rows joined by ';'
+static std::string archived(const char* sql)
+{ sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);
+  std::string s;bool const ok=textOf(db,sql,s);assert(ok);rc=sqlite3_close(db);assert(rc==SQLITE_OK);return s; }
+// The size and the hash of the game's image as a line of the log has them
+static std::string imageSaid(const std::string& line) { size_t const from=line.find(", image "),to=line.find(", commands ");assert(from!=std::string::npos&&to!=std::string::npos);return line.substr(from,to-from); }
+// The game has just recorded its ending, and the archive file (which had no game) has it as its game 1: the last
+// line of the log says so, with the same image as the line before it, which is the ending's. Table by table the
+// file holds what the game's database holds: the row of the game with its ending and its settings, every
+// participant with its names and with what it had at the end, and every other row. (A game of this DLL has no row
+// from after its ending, so nothing is left out.) The file is sound, and the record hash is the one of these rows.
+static void archiveHasGame()
+{ size_t const n=gDLL->m_log.size();assert(n>=2);
+  if(!has(lastLog(),"; archived (game 1 of the file, record hash ")) { std::cerr<<lastLog()<<"\n";assert(false); }
+  assert(gDLL->m_log[n-2].find("sqlite.log: game ended: ")==0&&imageSaid(lastLog())==imageSaid(gDLL->m_log[n-2]));
+  { std::string const ending=gDLL->m_log[n-2].substr(12,gDLL->m_log[n-2].find(": thread ")-12);assert(lastLog().find("sqlite.log: "+ending+"; archived (game 1 of the file, record hash ")==0); }
+  struct Rows { const char* columns;const char* game;const char* file; };
+  const Rows rows[]={
+    { "g.szGameID || ':' || g.szRulesetKey || ':' || g.iStartTurn || ':' || iEndTurn || ':' || szEndKey || ':' || ifnull(szVictoryKey, '-') || ':' || ifnull(iWinnerParticipantID, '-') || ':' || bExtended || ':' || iSessions",
+      "Game AS g JOIN GameEnd USING (iSingleton)","Game AS g" },
+    { "ifnull(iModID, '-') || '|' || ifnull(szModName, '-') || '|' || ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-') || '|' || ifnull(szHandicapKey, '-') || '|' || ifnull(szAIHandicapKey, '-') || '|' || ifnull(szWorldSizeKey, '-')"
+      " || '|' || ifnull(szClimateKey, '-') || '|' || ifnull(szSeaLevelKey, '-') || '|' || ifnull(szStartEraKey, '-') || '|' || ifnull(szGameSpeedKey, '-') || '|' || ifnull(szCalendarKey, '-') || '|' || ifnull(iStartYear, '-')"
+      " || '|' || ifnull(szMapScriptName, '-') || '|' || ifnull(iMapWidth, '-') || '|' || ifnull(iMapHeight, '-') || '|' || ifnull(iMaxTurns, '-') || '|' || ifnull(bScenario, '-') || '|' || ifnull(bUWAI, '-') || '|' || ifnull(iMajorCivsAtStart, '-')",
+      "GameSettings","Game" },
+    { "iOptionID || ':' || szOptionKey","GameOption ORDER BY iOptionID","GameOption ORDER BY iOptionID" },
+    { "iVictoryID || ':' || szVictoryKey","GameVictory ORDER BY iVictoryID","GameVictory ORDER BY iVictoryID" },
+    { "iToVersion || ':' || iFromVersion || ':' || iTurn","SchemaUpgrade ORDER BY iToVersion","SchemaUpgrade ORDER BY iToVersion" },
+    { "p.iParticipantID || ':' || p.iPlayerID || ':' || p.szLeaderKey || ':' || p.szCivKey || ':' || p.bHumanAtJoin || ':' || ifnull(p.iParentParticipantID, '-') || ':' || p.iGeneration || ':' || p.iTurnJoined"
+      " || ':' || ifnull(szLeaderName, '-') || '/' || ifnull(szCivName, '-') || ':' || ifnull(iScore, '-') || ':' || ifnull(bAlive, '-') || ':' || ifnull(iTeamLeaderParticipantID, '-') || ':' || ifnull(bAutoPlay, '-')",
+      "Participant AS p LEFT JOIN ParticipantName USING (iParticipantID) LEFT JOIN ParticipantEnd USING (iParticipantID) ORDER BY p.iParticipantID","Participant AS p ORDER BY p.iParticipantID" },
+    { "iPersonalityID || ':' || iParticipantID || ':' || iTurn || ':' || iWarsBefore || ':' || ifnull(szLeaderKey, '-') || '/' || ifnull(szPersonalityKey, '-')","ParticipantPersonality ORDER BY iPersonalityID","ParticipantPersonality ORDER BY iPersonalityID" },
+    { "iControlID || ':' || iParticipantID || ':' || iTurn || ':' || iWarsBefore || ':' || szControlKey","ParticipantControl ORDER BY iControlID","ParticipantControl ORDER BY iControlID" },
+    { "iParticipantID || ':' || iOtherParticipantID || ':' || iTurn || ':' || bInheritedWar","Contact ORDER BY iParticipantID, iOtherParticipantID","Contact ORDER BY iParticipantID, iOtherParticipantID" },
+    { "w.iWarID || ':' || w.iStartTurn || ':' || w.iDeclarerParticipantID || ':' || w.iTargetParticipantID || ':' || w.szCauseKey || ':' || w.szWarPlanKey || ':' || ifnull(w.iSponsorParticipantID, '-') || ':' || ifnull(w.iDeclarerUtility, '-')"
+      " || ':' || ifnull(w.iTargetUtility, '-') || ':' || ifnull(iAgainstParticipantID, '-') || ':' || ifnull(iDeclarerBaseUtility, '-') || ':' || ifnull(iTargetBaseUtility, '-') || ':' || ifnull(iDeclarerPersonalityID, '-')"
+      " || ':' || ifnull(iAgainstPersonalityID, '-') || ':' || ifnull(w.iEndTurn, '-') || ':' || ifnull(w.szEndKey, '-') || ':' || ifnull(w.iLoserParticipantID, '-')",
+      "War AS w LEFT JOIN WarEvaluation USING (iWarID) ORDER BY w.iWarID","War AS w ORDER BY w.iWarID" },
+    { "iEliminationID || ':' || iTurn || ':' || iParticipantID || ':' || szCauseKey || ':' || ifnull(iTakerParticipantID, '-') || ':' || ifnull(iScore, '-') || ':' || bConfirmed","Elimination ORDER BY iEliminationID","Elimination ORDER BY iEliminationID" } };
+  for(size_t i=0;i<sizeof(rows)/sizeof(rows[0]);i++)
+  { std::string const had=text((std::string("SELECT ")+rows[i].columns+" FROM "+rows[i].game+";").c_str()),got=archived((std::string("SELECT ")+rows[i].columns+" FROM "+rows[i].file+";").c_str());
+    if(got!=had||(i<2&&had.empty())) { std::cerr<<"the archive's rows "<<i<<": "<<got<<"\nthe game's: "<<had<<"\n";assert(false); } }
+  assert(archived("SELECT count(*) || ':' || min(iArchiveID) || ':' || min(iGameSchemaVersion) || ':' || min(length(szRecordHash)) || ':' || min(iRecordHashVersion) || ':' || min(length(szArchivedUTC)) FROM Game;")=="1:1:"+ver()+":16:1:19");
+  assert(archived("SELECT (SELECT count(*) FROM GameOption WHERE iArchiveID <> 1) + (SELECT count(*) FROM Participant WHERE iArchiveID <> 1) + (SELECT count(*) FROM War WHERE iArchiveID <> 1) + (SELECT count(*) FROM Contact WHERE iArchiveID <> 1);")=="0");
+  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="1");
+  { sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);const char* failure="";
+    bool const intact=CvDatabaseManager::isRecordIntact(db,1,failure);assert(intact);
+    std::string hash;bool const read=textOf(db,"SELECT szRecordHash FROM Game;",hash);assert(read&&has(lastLog(),("record hash "+hash+")").c_str()));
+    rc=sqlite3_close(db);assert(rc==SQLITE_OK); } }
+// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 // A registered game on turn 5: slots 0 (the human), 1, 3 (the human of a game
 // in AI Auto Play) and 4 hold participants 0 to 3; slot 2 is free, 5 is a
 // minor civ and 6 the barbarians. The registration has been shown.
 static void historyGame()
-{ g_testPlayers.clear();
+{ g_testPlayers.clear();noArchive();   // XANA: 12-21-2026 (Claude) (no archive file from the game before)
   g_testPlayers.push_back(CvPlayer(0,0,0,true,true,false));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,true));
   g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
@@ -920,9 +980,17 @@ static const char* const ENDING="SELECT iSingleton || ':' || iEndTurn || ':' || 
   " || ':' || bExtended || ':' || iSessions FROM GameEnd;";
 struct Facts { bool over;const char* victory;int winner,humans;bool limit,retired,riseFall;const char* expect; };
 static void end(const Facts& f,int sessions=1) { g_game.recordEnding(f.over,f.victory,P(f.winner),f.humans,f.limit,f.retired,f.riseFall,sessions); }
+// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+// The ending as CvGame::setGameState records it the first time the state changes: what every participant has, then the ending
+static void finishGame(const Facts& f,int sessions=1) { g_game.m_eGameState=(f.over?GAMESTATE_OVER:GAMESTATE_EXTENDED);g_game.recordFinalStandings(NO_PLAYER);end(f,sessions); }
+// (The XML's defines: see below.)
+static void defineInt(const char* name,int value);static void defineText(const char* name,const char* value);static void undefine(const char* name);
+// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 static void endings()
 {
  gameType(GAME_SP_NEW);
+ // XANA: 12-21-2026 (Claude) Here the game writes its archive file, as the XML says by default (no entry: 1)
+ undefine("SQL_ARCHIVE_WRITE");testDatabasePath=ARCHIVE;
  // What kind of ending it was, from the facts (the winner is slot 4, participant 3).
  const Facts cases[]={
   // A victory is one whatever else is true. During AI Auto Play the game goes straight on.
@@ -951,18 +1019,44 @@ static void endings()
   // Retiring comes before a defeat (a combination that a game does not produce today).
   { true,"",-1,0,false,true,false,"1:210:RETIRED:-:-:0:1" } };
  for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++)
- { historyGame();g_game.m_iTurn=210;assert(!SQLGameData().isEnded());int const before=DB.getNumCommandsExecuted();
+ { historyGame();g_game.m_iTurn=210;assert(!SQLGameData().isEnded());
+   // XANA: 12-21-2026 (Claude) The standings first, as CvGame::setGameState has them written (four commands)
+   g_game.m_eGameState=(cases[i].over?GAMESTATE_OVER:GAMESTATE_EXTENDED);g_game.recordFinalStandings(NO_PLAYER);
+   size_t const lines=gDLL->m_log.size();int const lookups=g_iPathLookups,folders=g_iPathFolders;assert(!isFile(ARCHIVE));
+   int const before=DB.getNumCommandsExecuted();
    end(cases[i]);if(text(ENDING)!=cases[i].expect) { std::cerr<<"ending "<<i<<": "<<text(ENDING)<<"\n";assert(false); }
    assert(SQLGameData().isEnded()&&DB.getNumCommandsExecuted()==before+1);
-   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
- // The ending is news for the screen, and a line for the log.
- { historyGame();g_game.m_iTurn=210;end(cases[0],3);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
-   assert(logged("game ended: VICTORY, turn 210: thread 1 (database opened by 1)"));
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+   // Two lines: the ending for the log, then what became of the game's record, which is the news for the screen. The
+   // path was asked for once, with its folders. The file has the game as it ended, for every kind of ending: the
+   // row of the ending says what the savegame's says; four participants with a name, a personality and what each
+   // had at the end; who played the two that the AI did not; no war, no death.
+   { std::string const expect(cases[i].expect);std::string const key=expect.substr(6,expect.find(':',6)-6);   // ("1:210:<key>:...")
+     assert(gDLL->m_log.size()==lines+2&&gDLL->m_log[lines].find("sqlite.log: game ended: "+key+", turn 210: thread 1 (database opened by 1)")==0);
+     assert(logged(("game ended: "+key+", turn 210; archived (game 1 of the file, record hash ").c_str()));
+     assert(g_iPathLookups==lookups+1&&g_iPathFolders==folders+1);
+     assert(shown(false).find("SQLite: game ended: "+key+", turn 210; archived. Database on: schema "+ver()+", game ")==0);
+     archiveHasGame();
+     assert(archived("SELECT '1:' || iEndTurn || ':' || szEndKey || ':' || ifnull(szVictoryKey, '-') || ':' || ifnull(iWinnerParticipantID, '-') || ':' || bExtended || ':' || iSessions FROM Game;")==expect);
+     assert(archived("SELECT group_concat(iPlayerID || szLeaderKey || ifnull(bAlive, '-') || ifnull(bAutoPlay, '-'), ',') FROM (SELECT * FROM Participant ORDER BY iParticipantID);")
+       ==text("SELECT group_concat(iPlayerID || szLeaderKey || '1' || (iPlayerID = 3), ',') FROM (SELECT * FROM Participant ORDER BY iParticipantID);"));
+     assert(archived("SELECT (SELECT count(*) FROM Participant) || ':' || (SELECT count(*) FROM ParticipantPersonality) || ':' || (SELECT group_concat(iParticipantID || szControlKey, ',') FROM (SELECT * FROM ParticipantControl ORDER BY iControlID))"
+       " || ':' || (SELECT count(*) FROM War) || ':' || (SELECT count(*) FROM Elimination) || ':' || (SELECT count(*) FROM SchemaUpgrade) || ':' || (SELECT iMajorCivsAtStart FROM Game);")=="4:4:0HUMAN,2AUTOPLAY:0:0:0:4"); }
+   // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+ }
+ // The ending is a line for the log, and news for the screen. XANA: 12-21-2026 (Claude) The news is the line of
+ // the archive, which begins with the ending's (until then the ending's own line was the news, and "26 commands":
+ // the four rows of the standings are written here as the game writes them).
+ { historyGame();g_game.m_iTurn=210;finishGame(cases[0],3);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:3");
+   assert(gDLL->m_log[gDLL->m_log.size()-2].find("sqlite.log: game ended: VICTORY, turn 210: thread 1 (database opened by 1)")==0);
+   assert(logged("game ended: VICTORY, turn 210; archived (game 1 of the file, record hash "));
    std::string const id=SQLGameData().queryGameID().c_str();
-   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210. Database on: schema "+ver()+", game "+id+", 4 participants, 26 commands."+nowSaid());
+   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210; archived. Database on: schema "+ver()+", game "+id+", 4 participants, 30 commands."+nowSaid());
    // The first ending is the ending: what follows (extended play, a second
-   // "victory", retiring from it) writes nothing.
-   { Untouched ended;g_game.m_iTurn=300;end(cases[1]);end(cases[4]);end(cases[6]);assert(ended.still()); }
+   // "victory", retiring from it) writes nothing. XANA: 12-21-2026 (Claude) Nor is the archive file asked again.
+   { Bytes const file=bytesOf(ARCHIVE);int const lookups=g_iPathLookups;Untouched ended;g_game.m_iTurn=300;end(cases[1]);end(cases[4]);end(cases[6]);finishGame(cases[4]);
+     assert(ended.still()&&bytesOf(ARCHIVE)==file&&g_iPathLookups==lookups&&archived("SELECT szEndKey || iEndTurn FROM Game;")=="VICTORY210"); }
    // XANA: 12-21-2026 (Claude) Nothing is recorded after the ending: the database holds the game as it
    // ended. (Until that day these two lines held that wars went on being recorded in extended play.)
    { Untouched after;assert(!g_game.isRecordingHistory());declare(0,1);g_game.recordWarEnd(0,1,false);assert(after.still()); }
@@ -971,21 +1065,76 @@ static void endings()
    FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(SQLGameData().isEnded());
    { Untouched loaded;end(cases[4]);declare(0,1);assert(loaded.still()&&!g_game.isRecordingHistory());   // XANA: 12-21-2026 (Claude) nor a war
      assert(!SQLGameData().recordEnding(300,"OTHER","",NO_PLAYER,false,1));assert(loaded.still()); } }
- // The winner's slot has had two holders: the one who holds it now has won.
+ // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+ // A game that the file has already: a savegame from before the ending is loaded, and the game ends again, in
+ // another way and later. The game's database has the new ending. The file keeps the record that it has, byte
+ // for byte, and the news says "archived before".
+ { historyGame();g_game.m_iTurn=210;FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);
+   finishGame(cases[0]);archiveHasGame();Bytes const file=bytesOf(ARCHIVE);(void)shown(false);
+   assert(load(save.bytes()));assert(!SQLGameData().isEnded());g_game.m_iTurn=215;finishGame(cases[4]);assert(text(ENDING)=="1:215:RETIRED:-:-:0:1");
+   assert(gDLL->m_log[gDLL->m_log.size()-2].find("sqlite.log: game ended: RETIRED, turn 215: thread 1 (database opened by 1)")==0);
+   assert(logged("game ended: RETIRED, turn 215; archived before (game 1 of the file): thread 1 (database opened by 1)"));
+   assert(shown(false).find("SQLite: game ended: RETIRED, turn 215; archived before. Database on: schema ")==0);
+   assert(bytesOf(ARCHIVE)==file&&archived("SELECT szEndKey || iEndTurn FROM Game;")=="VICTORY210"); }
+ // An installation that writes no archive (SQL_ARCHIVE_WRITE 0): one more line in the log, which says so, and
+ // nothing on screen about it. Nobody asks for the path: no folder is made, no file is made, and a file that is
+ // there is not opened (here it is not a database, which nobody finds out). The game has its ending.
+ { defineInt("SQL_ARCHIVE_WRITE",0);
+   for(int there=0;there<2;there++)
+   { historyGame();g_game.m_iTurn=210;if(there) { std::ofstream out(ARCHIVE,std::ios::binary);out<<"not a database";assert(out.good()); }
+     size_t const lines=gDLL->m_log.size();int const lookups=g_iPathLookups,folders=g_iPathFolders,asserts=g_iFailedAsserts;
+     finishGame(cases[0]);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:1"&&DB.isValid()&&g_iFailedAsserts==asserts);
+     assert(gDLL->m_log.size()==lines+2&&gDLL->m_log[lines].find("sqlite.log: game ended: VICTORY, turn 210: thread 1 (database opened by 1)")==0);
+     assert(logged("game ended: VICTORY, turn 210; not archived: SQL_ARCHIVE_WRITE is 0: thread 1 (database opened by 1)"));
+     // (that line gives the game's image like the ending's line before it, and like the line of a write)
+     assert(imageSaid(lastLog())==imageSaid(gDLL->m_log[lines])&&!has(lastLog(),", image 0 bytes, hash 00000000,"));
+     assert(g_iPathLookups==lookups&&g_iPathFolders==folders&&silent());
+     assert(there?bytesOf(ARCHIVE)==Bytes("not a database"):!isFile(ARCHIVE));assert(!isFile((std::string(ARCHIVE)+"-journal").c_str())); }
+   // (Any other number means "write": only 0 switches the archive off.)
+   defineInt("SQL_ARCHIVE_WRITE",-1);historyGame();g_game.m_iTurn=210;finishGame(cases[0]);archiveHasGame();
+   defineInt("SQL_ARCHIVE_WRITE",2);historyGame();g_game.m_iTurn=210;finishGame(cases[0]);archiveHasGame();
+   // (And a text where the number belongs is no number: the default, "write".)
+   defineText("SQL_ARCHIVE_WRITE","0");historyGame();g_game.m_iTurn=210;finishGame(cases[0]);archiveHasGame();
+   undefine("SQL_ARCHIVE_WRITE"); }
+ // A record that the file does not take is a problem on screen, in at most 12 characters behind "NOT archived: ";
+ // the log's line says more. The game keeps its database and its ending, and nothing fails an assertion: the
+ // archive is no part of the game. Here: no path (the folders cannot be found or made); a file that is something
+ // else (it stays as it is); a game whose record lacks what a game of this DLL has (no standings: nothing of
+ // the game is in the file, which is new and stays empty).
+ { historyGame();g_game.m_iTurn=210;testDatabasePath="";int const asserts=g_iFailedAsserts,lookups=g_iPathLookups;
+   finishGame(cases[0]);assert(logged("game ended: VICTORY, turn 210; NOT archived: no path (test: no path): thread 1 (database opened by 1)"));
+   assert(shown(true).find("SQLite: game ended: VICTORY, turn 210; NOT archived: no path. Database on: schema ")==0);
+   assert(DB.isValid()&&SQLGameData().isEnded()&&g_iFailedAsserts==asserts&&g_iPathLookups==lookups+1&&!isFile(ARCHIVE));testDatabasePath=ARCHIVE; }
+ { historyGame();g_game.m_iTurn=210;{ std::ofstream out(ARCHIVE,std::ios::binary);out<<"not a database, but somebody's notes";assert(out.good()); }
+   finishGame(cases[9]);assert(logged("game ended: TIME, turn 210; NOT archived: not SQLite (the file's first bytes): thread 1 (database opened by 1)"));
+   assert(shown(true).find("SQLite: game ended: TIME, turn 210; NOT archived: not SQLite. Database on: schema ")==0);
+   assert(DB.isValid()&&text(ENDING)=="1:210:TIME:-:-:0:1"&&bytesOf(ARCHIVE)==Bytes("not a database, but somebody's notes")); }
+ { historyGame();g_game.m_iTurn=210;int const asserts=g_iFailedAsserts;Bytes image;
+   end(cases[4]);assert(logged("game ended: RETIRED, turn 210; NOT archived: incomplete (check 9): thread 1 (database opened by 1)"));image=imageOf(raw());
+   assert(shown(true).find("SQLite: game ended: RETIRED, turn 210; NOT archived: incomplete. Database on: schema ")==0);
+   assert(DB.isValid()&&text(ENDING)=="1:210:RETIRED:-:-:0:1"&&g_iFailedAsserts==asserts&&bytesOf(ARCHIVE).empty()&&imageOf(raw())==image); }
+ // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+ // The winner's slot has had two holders: the one who holds it now has won. XANA: 12-21-2026 (Claude) In the file too.
  { historyGame();g_game.m_iTurn=90;g_game.recordParticipant(CvPlayer(1,4,4,true,false,false));assert(SQLParticipantData().query(P(1))==4);
-   g_game.m_iTurn=210;const Facts won={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };end(won);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:4:0:1"); }
- // A war that is running when the game ends stays without an end.
- { historyGame();declare(0,1);g_game.m_iTurn=210;end(cases[6]);assert(war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-"); }
- // Not while the game is not recording: no database, its setup, before it has its row.
+   g_game.m_iTurn=210;const Facts won={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };finishGame(won);assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:4:0:1");
+   archiveHasGame();assert(archived("SELECT iWinnerParticipantID || ':' || (SELECT group_concat(iParticipantID || '/' || iPlayerID || '/' || ifnull(bAutoPlay, '-'), ',') FROM (SELECT * FROM Participant ORDER BY iParticipantID)) FROM Game;")=="4:0/0/0,1/1/-,2/3/1,3/4/0,4/1/0"); }
+ // A war that is running when the game ends stays without an end. XANA: 12-21-2026 (Claude) In the file too.
+ { historyGame();declare(0,1);g_game.m_iTurn=210;finishGame(cases[6]);assert(war(0)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-");
+   archiveHasGame();assert(archived("SELECT iWarID || ':' || iStartTurn || ':' || iDeclarerParticipantID || '>' || iTargetParticipantID || ':' || ifnull(iEndTurn, '-') || ifnull(szEndKey, '-') || ifnull(iLoserParticipantID, '-') || ':' || (SELECT szEndKey FROM Game) FROM War;")=="0:5:0>1:---:DEFEAT"); }
+ // Not while the game is not recording: no database, its setup, before it has its row. XANA: 12-21-2026 (Claude) Then nobody asks for the archive's path either.
+ { int const lookups=g_iPathLookups;
  { assert(DB.uninit());Untouched none;end(cases[0]);assert(none.still()); }
  { newGame();Untouched setup;end(cases[0]);assert(setup.still());assert(!SQLGameData().recordEnding(1,"OTHER","",NO_PLAYER,false,1)&&DB.getNumCommandsExecuted()==0); }
  { historyGame();g_game.m_bFinalInitialized=false;Untouched early;end(cases[0]);assert(early.still());g_game.m_bFinalInitialized=true; }
- // An ending that cannot be written although everything is in place: the game gives up its database.
+   assert(g_iPathLookups==lookups&&!isFile(ARCHIVE)); }
+ // An ending that cannot be written although everything is in place: the game gives up its database. XANA: 12-21-2026 (Claude) And archives nothing.
  { historyGame();assert(DB.exec("CREATE TRIGGER NoEnding BEFORE INSERT ON GameEnd BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
-   int const asserts=g_iFailedAsserts;end(cases[0]);assert(g_iFailedAsserts==asserts+1);
+   int const asserts=g_iFailedAsserts,lookups=g_iPathLookups;end(cases[0]);assert(g_iFailedAsserts==asserts+1&&g_iPathLookups==lookups&&!isFile(ARCHIVE));
    assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: the game's ending could not be recorded: thread 1"));
    assert(has(shown(true),"SQLite: given up: the game's ending could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
    { Untouched gone;end(cases[0]);assert(gone.still()); } }
+ // XANA: 12-21-2026 (Claude) The tests that follow write no archive.
+ noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"the ending of the game: passed\n";
 }
@@ -2220,6 +2369,7 @@ static void autoPlayGame()
 { g_testPlayers.clear();g_testPlayers.push_back(CvPlayer(0,0,0,true,false,true));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,false));g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+  noArchive();   // XANA: 12-21-2026 (Claude) (no archive file from the game before)
   teams();g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;g_game.m_scores[5]=11;
   newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==24);(void)shown(false,true); }
 // What CvGame::setWinner and CvGame::setGameState do for the game's record
@@ -2254,6 +2404,9 @@ static bool silentRecord()
 static void standings()
 {
  gameType(GAME_SP_NEW);defaultSettings();SQLParticipantData who;
+ // XANA: 12-21-2026 (Claude) These games write their archive file (see archiveHasGame): each of them is one that the
+ // DLL can produce, and the file must take every one.
+ undefine("SQL_ARCHIVE_WRITE");testDatabasePath=ARCHIVE;
  // A victory during AI Auto Play. Just before the event AI Auto Play runs the
  // human's player; the event ends that; on entering setGameState it runs
  // nobody's. The rows are written with what was noted before the event: one
@@ -2269,7 +2422,9 @@ static void standings()
    assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0");
    assert(DB.getNumCommandsExecuted()==before+4&&gDLL->m_log.size()==lines&&g_iFailedAsserts==asserts&&text(ENDING).empty()&&g_game.isAwaitingEnding());
    g_game.recordEnding(true,"VICTORY_CONQUEST",P(4),1,false,false,false,1);
-   assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:1"&&DB.getNumCommandsExecuted()==before+5&&logged("game ended: VICTORY, turn 210: thread 1")&&!g_game.isAwaitingEnding());
+   // XANA: 12-21-2026 (Claude) (the archive's line follows the ending's since step A13; the archive is no command of the game)
+   assert(text(ENDING)=="1:210:VICTORY:VICTORY_CONQUEST:3:0:1"&&DB.getNumCommandsExecuted()==before+5&&gDLL->m_log[gDLL->m_log.size()-2].find("sqlite.log: game ended: VICTORY, turn 210: thread 1")==0&&!g_game.isAwaitingEnding());
+   archiveHasGame();assert(archived("SELECT group_concat(iScore || '/' || bAutoPlay, ',') FROM (SELECT * FROM Participant ORDER BY iParticipantID);")=="900/1,321/0,456/0,789/0");
    // (The control rows say the same, to the turn: Auto Play from the registration to the turn of the victory.)
    assert(text(CONTROLS)=="0:0:5:0:AUTOPLAY;1:0:210:0:HUMAN");
    assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
@@ -2281,7 +2436,8 @@ static void standings()
  // An ending without a winner has no note (Retire, a defeat, the turn limit:
  // no victory event): what holds at that moment. Here Auto Play still runs.
  { autoPlayGame();g_game.m_iTurn=210;const Facts time={ false,"",-1,1,true,false,false,"" };finish(time);
-   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"&&text(ENDING)=="1:210:TIME:-:-:1:1"&&g_game.autoPlayHost()==P(0)); }
+   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"&&text(ENDING)=="1:210:TIME:-:-:1:1"&&g_game.autoPlayHost()==P(0));
+   archiveHasGame(); }   // XANA: 12-21-2026 (Claude)
  // Whose player AI Auto Play runs, by itself: nobody's; the one whose flag is
  // set; not a player that the game does not have (a slot that was never used).
  { autoPlayGame();assert(g_game.autoPlayHost()==P(0));seat(0,true,false);assert(g_game.autoPlayHost()==NO_PLAYER);seat(3,false,true);assert(g_game.autoPlayHost()==P(3));
@@ -2295,19 +2451,23 @@ static void standings()
  { teams();historyGame();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;g_game.m_iTurn=120;
    g_testPlayers[0].m_bAlive=false;g_testPlayers[0].m_iCities=0;g_testPlayers[4].m_iCities=0;
    const Facts defeat={ true,"",-1,0,false,false,false,"" };finish(defeat);
-   assert(text(ENDS)=="0:0:0:0:0;1:321:1:1:0;2:456:1:2:1;3:789:1:3:0"&&text(ENDING)=="1:120:DEFEAT:-:-:0:1"&&text(ELIMINATIONS).empty()); }
+   assert(text(ENDS)=="0:0:0:0:0;1:321:1:1:0;2:456:1:2:1;3:789:1:3:0"&&text(ENDING)=="1:120:DEFEAT:-:-:0:1"&&text(ELIMINATIONS).empty());
+   archiveHasGame(); }   // XANA: 12-21-2026 (Claude)
  // A civ that was brought back to life and died again has two rows in table
  // Elimination and one row here: dead, 0. One that was brought back and lives
  // has its death on record and is alive at the end, with a score.
  { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);die(1);loseLastCity(3,4,false);die(3);
    g_game.m_iTurn=130;revive(1,0);g_game.m_scores[1]=40;die(1);revive(3,2);g_game.m_scores[3]=50;g_game.m_iTurn=210;win(4);
-   assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1;1:100:2:CEDED:3:456:1;2:130:1:OTHER:-:40:1"&&text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:50:1:2:0;3:789:1:3:0"); }
+   assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1;1:100:2:CEDED:3:456:1;2:130:1:OTHER:-:40:1"&&text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:50:1:2:0;3:789:1:3:0");
+   archiveHasGame();assert(archived("SELECT count(*) FROM Elimination;")=="3"); }   // XANA: 12-21-2026 (Claude)
  // A team of two wins: its leader is named as the winner, and each member's
  // row names the leader of its team. So every member of the winning team is
  // found. A team whose leader has no participant, or that has none: nobody is named.
  { autoPlayGame();g_testPlayers[4].m_iTeam=3;g_testTeams[4]=CvTeam();g_testTeams[1].m_eLeader=P(9);g_testPlayers[0].m_iTeam=12;g_game.m_iTurn=250;win(3);
    assert(text(ENDS)=="0:900:1:-:1;1:321:1:-:0;2:456:1:2:0;3:789:1:2:0"&&text(ENDING)=="1:250:VICTORY:VICTORY_CONQUEST:2:0:1");
-   assert(text("SELECT group_concat(iParticipantID, ',') FROM (SELECT iParticipantID FROM ParticipantEnd WHERE iTeamLeaderParticipantID = (SELECT iWinnerParticipantID FROM GameEnd) ORDER BY iParticipantID);")=="2,3"); }
+   assert(text("SELECT group_concat(iParticipantID, ',') FROM (SELECT iParticipantID FROM ParticipantEnd WHERE iTeamLeaderParticipantID = (SELECT iWinnerParticipantID FROM GameEnd) ORDER BY iParticipantID);")=="2,3");
+   // XANA: 12-21-2026 (Claude) The same question to the archive file
+   archiveHasGame();assert(archived("SELECT group_concat(iParticipantID, ',') FROM (SELECT p.iParticipantID FROM Participant AS p JOIN Game AS g USING (iArchiveID) WHERE p.iTeamLeaderParticipantID = g.iWinnerParticipantID ORDER BY p.iParticipantID);")=="2,3"); }
  // A slot that a colony has taken over, and the colony wins. One row per
  // participant row: the colony has what the slot's player has; the former
  // holder of the slot has nothing at this moment, and no value in the last
@@ -2322,6 +2482,8 @@ static void standings()
      assert(text(ENDS)=="0:900:1:0:1;1:0:0:-:-;2:456:1:2:0;3:789:1:3:0;4:77:1:4:0"&&text(ENDING)=="1:200:VICTORY:VICTORY_CONQUEST:4:0:1");
      assert(text("SELECT (SELECT count(*) FROM Participant) || ':' || (SELECT count(*) FROM ParticipantEnd) || ':' || (SELECT count(*) FROM ParticipantEnd WHERE bAutoPlay IS NULL AND iTeamLeaderParticipantID IS NULL);")=="5:5:1");
      assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1"&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+     // XANA: 12-21-2026 (Claude) In the file: the colony with its parent, the former holder without the last two values
+     archiveHasGame();assert(archived("SELECT group_concat(iParticipantID || '/' || iPlayerID || '/' || ifnull(iParentParticipantID, '-') || '/' || ifnull(bAutoPlay, '-'), ',') FROM (SELECT * FROM Participant ORDER BY iParticipantID);")=="0/0/-/1,1/1/-/-,2/3/-/0,3/4/-/0,4/1/3/0");
      images[saved]=imageOf(raw()); }
    assert(images[0]==images[1]); }
  // A participant for whose slot the game has no player (here: a row that
@@ -2330,7 +2492,10 @@ static void standings()
  { autoPlayGame();assert(who.add(P(9),"LEADER_C","CIVILIZATION_C",false,5));
    assert(DB.exec("INSERT INTO Participant VALUES (2000000000, 10, 'LEADER_A', 'CIVILIZATION_A', 0, NULL, 0, 5), (-5, 11, 'LEADER_B', 'CIVILIZATION_B', 0, NULL, 0, 5);"));
    g_game.m_iTurn=210;int const before=DB.getNumCommandsExecuted();win(4);assert(DB.isValid()&&DB.getNumCommandsExecuted()==before+1+6+1);
-   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0;4:0:0:-:-;2000000000:0:0:-:-"); }
+   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0;4:0:0:-:-;2000000000:0:0:-:-");
+   // XANA: 12-21-2026 (Claude) Such a game is not archived: its record lacks what the DLL writes for every
+   // participant (a name; for the ID below 0 also the row of the ending). The file has nothing of it.
+   assert(logged("game ended: VICTORY, turn 210; NOT archived: incomplete (check 9): thread 1")&&bytesOf(ARCHIVE).empty()); }
  // A death that the game has not got round to. The game tests for a victory
  // before it looks who has died, and the conquest victory counts cities. The
  // last rival of slot 4 is the human's player, which AI Auto Play runs: it
@@ -2348,11 +2513,14 @@ static void standings()
      assert(text(ELIMINATIONS)=="0:100:1:CONQUERED:3:321:1;1:110:2:CONQUERED:3:456:1;2:151:0:CONQUERED:3:900:0");
      assert(text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:0:0:2:0;3:789:1:3:0"&&text(ENDING)=="1:151:VICTORY:VICTORY_CONQUEST:3:0:1");
      // (the end of Auto Play, the death, the four, the ending; three lines: control, elimination, game ended)
-     assert(DB.getNumCommandsExecuted()==before+1+1+4+1&&gDLL->m_log.size()==lines+3);
+     // XANA: 12-21-2026 (Claude) (and the archive's line, since step A13: four lines)
+     assert(DB.getNumCommandsExecuted()==before+1+1+4+1&&gDLL->m_log.size()==lines+4);
      assert(gDLL->m_log[lines+1].find("sqlite.log: elimination 2: slot 0, turn 151, CONQUERED by participant 3, not confirmed: thread 1")==0);
      // (The death is written before the standings: its line counts two commands, the end of Auto Play and itself.)
      { int commands=-1;assert(std::sscanf(gDLL->m_log[lines+1].c_str()+gDLL->m_log[lines+1].find(", commands "),", commands %d",&commands)==1&&commands==before+2); }
      assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+     // XANA: 12-21-2026 (Claude) In the file: the death that the game had not confirmed, of a participant that the file has as alive
+     archiveHasGame();assert(archived("SELECT group_concat(e.iParticipantID || '/' || e.bConfirmed || '/' || p.bAlive, ',') FROM Elimination AS e JOIN Participant AS p USING (iArchiveID, iParticipantID) ORDER BY e.iEliminationID;")=="1/1/0,2/1/0,0/0/1");
      // Then the game looks who has died (CvGame::testAlive, CvPlayer::setAlive): the record has ended.
      { Untouched after;die(0);assert(after.still()); }
      images[saved]=imageOf(raw()); }
@@ -2363,7 +2531,8 @@ static void standings()
  // that has a city again. Nor for one that is dead, a minor civ or the barbarians.
  { autoPlayGame();g_game.m_iTurn=100;g_testPlayers[1].m_iCities=0;loseLastCity(3,4,true);g_game.m_iTurn=102;loseLastCity(4,1,false);g_testPlayers[4].m_iCities=1;
    g_testPlayers[5].m_iCities=0;g_testPlayers[6].m_iCities=0;g_testPlayers[2].m_iCities=0;int const before=DB.getNumCommandsExecuted();win(4);
-   assert(text(ELIMINATIONS).empty()&&text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"&&DB.getNumCommandsExecuted()==before+1+4+1); }
+   assert(text(ELIMINATIONS).empty()&&text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0"&&DB.getNumCommandsExecuted()==before+1+4+1);
+   archiveHasGame(); }   // XANA: 12-21-2026 (Claude)
  // A dead player gets no such row, whatever its note says: here one that the
  // game declared dead while it had a city again (its death is OTHER, and the
  // note of its last city is of that turn and unused). Its death is on record
@@ -2371,7 +2540,8 @@ static void standings()
  { autoPlayGame();g_game.m_iTurn=100;loseLastCity(1,4,true);g_testPlayers[1].m_iCities=1;die(1);assert(text(ELIMINATIONS)=="0:100:1:OTHER:-:321:1"&&text(NOTES)=="1:100:CONQUERED:3");
    { CvString cause;int taker=-1;assert(SQLEliminationData().queryNote(1,101,cause,taker)); }                           // (the note could be used)
    g_game.m_iTurn=101;int const before=DB.getNumCommandsExecuted();win(4);
-   assert(text(ELIMINATIONS)=="0:100:1:OTHER:-:321:1"&&text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:456:1:2:0;3:789:1:3:0"&&DB.getNumCommandsExecuted()==before+1+4+1); }
+   assert(text(ELIMINATIONS)=="0:100:1:OTHER:-:321:1"&&text(ENDS)=="0:900:1:0:1;1:0:0:1:0;2:456:1:2:0;3:789:1:3:0"&&DB.getNumCommandsExecuted()==before+1+4+1);
+   archiveHasGame(); }   // XANA: 12-21-2026 (Claude)
  // Nothing is recorded after the ending: the database holds the game as it
  // ended. Wars, their ends, contacts, personalities, control, last cities,
  // deaths, a colony and its parent, the standings, a second ending. The same
@@ -2379,8 +2549,10 @@ static void standings()
  // then completes its record (it lacks nothing).
  { autoPlayGame();g_game.m_iTurn=60;declare(0,1);assert(!silentRecord());                          // (while the game records, the same calls do write)
    autoPlayGame();g_game.m_iTurn=60;declare(0,1);meet(0,4);g_game.m_iTurn=210;win(4);
+   archiveHasGame();Bytes const file=bytesOf(ARCHIVE);int const lookups=g_iPathLookups;   // XANA: 12-21-2026 (Claude) Nor does the archive file hear of any of it.
    Bytes const ended=imageOf(raw());assert(silentRecord());
    { Untouched again;win(1);const Facts retire={ true,"",-1,1,false,true,false,"" };finish(retire);assert(again.still()); }
+   assert(bytesOf(ARCHIVE)==file&&g_iPathLookups==lookups);   // XANA: 12-21-2026 (Claude)
    FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);assert(load(save.bytes()));assert(imageOf(raw())==ended);(void)shown(false);
    assert(silentRecord());{ Untouched loaded;g_game.completeDatabase();win(1);assert(loaded.still()); }
    // (Not by the game's state alone: the ending's row says it, whatever the state is.)
@@ -2389,7 +2561,8 @@ static void standings()
  // parent: it gets none afterwards. (The record of a colony's parent looks
  // for the newest participant, joined on this turn and without a parent.)
  { autoPlayGame();g_game.m_iTurn=210;g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);g_game.recordParticipant(g_testPlayers[2]);assert(who.query(P(2))==4);
-   win(4);Untouched after;assert(!who.setParent(P(2),P(0),210)&&who.queryParent(4)==-1);assert(after.still()); }
+   win(4);archiveHasGame();   // XANA: 12-21-2026 (Claude)
+   Untouched after;assert(!who.setParent(P(2),P(0),210)&&who.queryParent(4)==-1);assert(after.still()); }
  // A game that is not running and has no ending on record: a savegame of a
  // game that had ended before the DLL that wrote it recorded endings (schema
  // version 1), played on in extended play. When it has been loaded, the game
@@ -2456,11 +2629,14 @@ static void standings()
      g_game.recordWar(P(a),P(b),a,b,true,false,false,NO_PLAYER,WARPLAN_TOTAL,40-k,-k,P(b),40-k,-k,g_game.personalityOnRecord(P(a)),g_game.personalityOnRecord(P(b))); }
    for(int k=1;k<=12;k++) { g_game.m_iTurn=200+k;loseLastCity(static_cast<size_t>(k),17,true);die(static_cast<size_t>(k)); }
    g_game.m_iTurn=300;win(17);assert(DB.isValid());
+   archiveHasGame();size_t const archiveBytes=bytesOf(ARCHIVE).size();   // XANA: 12-21-2026 (Claude) the file with this game alone
    std::string const rows=text("SELECT (SELECT count(*) FROM Contact) || ' contacts, ' || (SELECT count(*) FROM War) || ' wars, ' || (SELECT count(*) FROM WarEvaluation) || ' evaluations, ' || (SELECT count(*) FROM ParticipantPersonality) || ' personality rows, '"
      " || (SELECT count(*) FROM Elimination) || ' eliminations, ' || (SELECT count(*) FROM ParticipantEnd) || ' end rows';");
    assert(rows.find("153 contacts, ")==0&&rows.find(" 12 eliminations, 18 end rows")!=std::string::npos&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
-   std::cout<<"a game of 18 civs: image "<<registered.size()<<" bytes registered, "<<imageOf(raw()).size()<<" bytes ended, with "<<rows<<", after "<<DB.getNumCommandsExecuted()<<" commands\n"; }
+   std::cout<<"a game of 18 civs: image "<<registered.size()<<" bytes registered, "<<imageOf(raw()).size()<<" bytes ended, with "<<rows<<", after "<<DB.getNumCommandsExecuted()<<" commands\n";
+   std::cout<<"the archive file with that game alone: "<<archiveBytes<<" bytes\n"; }   // XANA: 12-21-2026 (Claude)
  g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();
+ noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";   // XANA: 12-21-2026 (Claude) the tests that follow write no archive
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
  std::cout<<"the standings at the ending, and the stop after it: passed\n";
 }
@@ -2512,6 +2688,9 @@ int main(int argc,char** argv)
 #else
  if(argc>2&&std::string(argv[2])=="future") { future();return 0; }
  int const count=argc>1?std::atoi(argv[1]):400;
+ // XANA: 12-21-2026 (Claude) No archive file, except in the tests that are about it (endings, standings): a
+ // game that ends elsewhere adds one line to the log, which says that nothing is written.
+ defineInt("SQL_ARCHIVE_WRITE",0);
  records();gameSetup();saveAndLoad();badImages();statusOnScreen();wars();warEnds();endings();
  settings();names();personalities();controls();   // XANA: 12-21-2026 (Claude)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
@@ -2534,6 +2713,7 @@ BROKEN=r'''
 #include <cassert>
 #include <iostream>
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:"); unsigned long g_ulTestThread=1;
+int g_iPathLookups=0,g_iPathFolders=0;   // XANA: 12-21-2026 (Claude) (for the stand-in of getLocationForFile)
 static CvGame g_game; CvGame& TestGlobals::getGame()const { return g_game; }
 FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
@@ -2638,7 +2818,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h']: shutil.copy(DLL/n,d)   # XANA: 12-21-2026 (Claude) CvArchiveDatabaseSchema.h
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  # As in the other tests: only the Windows path discovery is replaced.
- manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool) { szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
+ # XANA: 12-21-2026 (Claude) Here the stand-in also counts how often it is asked, and how often for the folders: a game
+ # whose XML says "no archive" must not ask at all.
+ manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; extern int g_iPathLookups, g_iPathFolders; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder) { g_iPathLookups++; if (bMakeFolder) g_iPathFolders++; szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(part('STUB'));(d/'CvGame.h').write_text(part('GAME_H'));(d/'CvMessageControl.h').write_text(part('CONTROL_H'))
  (d/'test.cpp').write_text(TEST);(d/'broken.cpp').write_text(BROKEN)
  # XANA: 12-21-2026 (Claude) The reads of CvSQLStructs.cpp as C++ literals (their text between the quotes, as the
@@ -2760,6 +2942,30 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert '\tm_bRetiring = false; // XANA' in game_cpp
  assert ('\t\t\tm_bRetiring = true; // for the game\'s record of its ending (setGameState)\n\t\t\tsetGameState(GAMESTATE_OVER);\n\t\t\tm_bRetiring = false;\n'
   in (DLL/'CvGameInterface.cpp').read_text())
+ # XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+ # CvGame::recordEnding ends with its line, for the log only, and then hands the record on. CvGame::archiveRecord
+ # asks the XML's switch first, in one place, and only then the manager, which is the one that looks for a path.
+ # Nothing else in the DLL calls the manager's function or reads the switch.
+ TAG_A='// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)\n'
+ code_of=lambda t:re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',t,flags=re.S))   # (without its comments)
+ ending=game_cpp[game_cpp.index('void CvGame::recordEnding(',start):end];ending=ending[:ending.index('\n}\n')+3]
+ assert (ending.endswith('\tDB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);\n\tarchiveRecord(szEvent, false);\n\t'+TAG_A+'}\n') and
+  '\tsprintf(szEvent, "game ended: %.20s, turn %d", szEndKey, getGameTurn());\n\t'+TAG_A in ending and 'STATUS_NEWS' not in code_of(ending)),'the end of CvGame::recordEnding'
+ handing=game_cpp[game_cpp.index('void CvGame::archiveRecord(',start):end];handing=handing[:handing.index('\n}\n')+3]
+ assert handing==('void CvGame::archiveRecord(const char* szEvent, bool bSecondChance)\n{\n'
+  '\tif (defineInt("SQL_ARCHIVE_WRITE", 1) == 0)\n\t{\n\t\tchar szOff[160];\n'
+  '\t\tsprintf(szOff, "%.60s; not archived: SQL_ARCHIVE_WRITE is 0", szEvent);\n'
+  '\t\tDB.logState(szOff, CvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n'
+  '\tDB.archiveGame(szEvent, bSecondChance);\n}\n'),'CvGame::archiveRecord'
+ calls=[0,0,0]
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  code=code_of(path.read_text(errors='replace'))
+  for i,what in enumerate([r'\barchiveGame\(',r'SQL_ARCHIVE_WRITE',r'\barchiveRecord\(']):
+   found=len(re.findall(what,code));calls[i]+=found
+   assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.cpp'] if i==0 else ['CvGame.cpp'] if i==1 else ['CvGame.h','CvGame.cpp']),(path.name,what)
+ # (declared, defined, called once; the switch: asked once, named once in the log's line; declared, defined, called once)
+ assert calls==[3,2,3],calls
+ # XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
  # The stand-in declarations of the new CvGame functions are those of the real
  # CvGame.h, and the new functions of CvPlayerAI and UWAI are declared as used.
  norm=lambda t:re.sub(r'\s+',' ',t);game_h=norm((DLL/'CvGame.h').read_text());stand=norm(part('GAME_H'))
@@ -2768,7 +2974,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'recordContact','recordContacts',   # XANA: 12-21-2026 (Claude) first contacts
    'personalityOnRecord',   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the line after the next
    'recordLastCityLoss','recordElimination',   # XANA: 12-21-2026 (Claude) eliminations
-   'isAwaitingEnding','autoPlayHost','recordFinalStandings']:   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the next line
+   'isAwaitingEnding','autoPlayHost','recordFinalStandings',   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the line after the next
+   'archiveRecord']:   # XANA: 12-21-2026 (Claude) the archive file
   decl=re.search(r'(?:bool|void|int|PlayerTypes) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility

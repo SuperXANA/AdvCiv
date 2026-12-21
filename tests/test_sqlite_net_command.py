@@ -267,6 +267,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  std::map<int,int> m_scores; int getPlayerScore(PlayerTypes ePlayer)const { std::map<int,int>::const_iterator it=m_scores.find(ePlayer); return it==m_scores.end()?0:it->second; }
  // XANA: 12-21-2026 (Claude) The ending: declared as in CvGame.h
  bool isAwaitingEnding() const; PlayerTypes autoPlayHost() const; void recordFinalStandings(PlayerTypes eAutoPlayHost);
+ // XANA: 12-21-2026 (Claude) The archive file: declared as in CvGame.h
+ void archiveRecord(const char* szEvent, bool bSecondChance);
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

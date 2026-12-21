@@ -562,6 +562,9 @@ public:
 	PlayerTypes autoPlayHost() const;
 	void recordFinalStandings(PlayerTypes eAutoPlayHost);
 	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+	void archiveRecord(const char* szEvent, bool bSecondChance);
+	// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>

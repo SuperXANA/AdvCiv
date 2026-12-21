@@ -38,8 +38,10 @@ temporary folder:
   in CvDatabaseManager.cpp.
 
 This is not a Civ4 DLL build and not an in-game test: MSVC 7.1 has not
-compiled this code, and Windows' file layer has not run it. Nothing in
-CvGame.cpp calls archiveGame yet.
+compiled this code, and Windows' file layer has not run it. The call of
+archiveGame at a game's ending (CvGame::archiveRecord) is tested in
+tests/test_sqlite_savegame.py; here its switch is off, and every call is
+the test's own.
 
 Run from the repository root: python3 tests/test_sqlite_archive.py
 SQLITE_TEST_LIBRARY may name a prebuilt SQLite 3.55.0 static library.
@@ -500,8 +502,11 @@ static void win(int leader)
 // ... and when the human player retires
 static void retire() { g_game.m_eGameState=GAMESTATE_OVER;g_game.recordFinalStandings(NO_PLAYER);g_game.recordEnding(true,"",NO_PLAYER,1,false,true,false,1); }
 // How every game of this test is set up. (SQL_ARCHIVE_WRITE 0: the XML's
-// switch for the archive, which nothing reads yet. The calls of archiveGame
-// in this test are the test's own, whatever the game does at an ending.)
+// switch for the archive, which CvGame::archiveRecord asks when a game has
+// recorded its ending. With 0 an ending of this test adds one line to the
+// log and writes no file: every call of archiveGame here is the test's own.
+// What the game does at its ending with the switch on is tested in
+// tests/test_sqlite_savegame.py.)
 static void settings()
 { defineInt("SAVE_VERSION",14223);defineText("SQL_ARCHIVE_SERIES","League");defineText("SQL_ARCHIVE_SEASON","NONE");defineInt("SQL_ARCHIVE_WRITE",0);
   g_game.m_uiOptions=(1u<<1)|(1u<<4);g_game.m_uiVictories=(1u<<2)|(1u<<3);GC.getInitCore().m_szMapScriptName=L"Fractal.py";GC.getInitCore().m_eType=GAME_SP_NEW; }

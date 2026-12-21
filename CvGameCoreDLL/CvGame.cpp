@@ -6010,8 +6010,39 @@ void CvGame::recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes
 	}
 	char szEvent[160];
 	sprintf(szEvent, "game ended: %.20s, turn %d", szEndKey, getGameTurn());
-	DB.logState(szEvent, CvDatabaseManager::STATUS_NEWS);
+	// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+	/*	For the log only (it was the news until that day): the screen gets
+		the line that follows, which begins with this one and says what
+		became of the game's record. */
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+	archiveRecord(szEvent, false);
+	// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 }
+
+// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+/*	Hands the game's record to the archive file, now that the game has its
+	ending (CvDatabaseManager::archiveGame, which reports what became of
+	it), unless this installation writes no archive: SQL_ARCHIVE_WRITE in
+	GlobalDefines_advc.xml, 1 for "write"; a missing entry means that too.
+	The switch is asked here, once, before anything looks for a path: with
+	0 no folder is made and no file is opened or created, and one line in
+	the log says so.
+	szEvent: what has just happened ("game ended: VICTORY, turn 328"); the
+	archive's line begins with it.
+	bSecondChance: the ending was recorded earlier, and a savegame of the
+	ended game has been loaded. */
+void CvGame::archiveRecord(const char* szEvent, bool bSecondChance)
+{
+	if (defineInt("SQL_ARCHIVE_WRITE", 1) == 0)
+	{
+		char szOff[160];
+		sprintf(szOff, "%.60s; not archived: SQL_ARCHIVE_WRITE is 0", szEvent);
+		DB.logState(szOff, CvDatabaseManager::STATUS_LOG_ONLY);
+		return;
+	}
+	DB.archiveGame(szEvent, bSecondChance);
+}
+// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
