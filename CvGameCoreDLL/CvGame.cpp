@@ -5262,6 +5262,8 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	the end of the setup of a new game and at the end of regenerateMap, but
 	not when a savegame is loaded (the flag is read as true).
 	Does nothing if the game has no database or has its row already.
+	(XANA: 12-21-2026 (Claude) Nor does it register a game that is not
+	running: see the block in the function.)
 	The ID is made on this machine. That will not do for a network game,
 	where all machines need the same one; see docs/SQLiteGameDatabase.md. */
 void CvGame::registerInDatabase()
@@ -5271,6 +5273,27 @@ void CvGame::registerInDatabase()
 	SQLGameData kGameData;
 	if (kGameData.isRegistered())
 		return;
+	// XANA: 12-21-2026 A game is registered only while it is running (Claude)
+	/*	A game that is not running is not recorded (isRecordingHistory:
+		nobody would join it, and nothing would be written for it), so it
+		gets no row either. This is Regenerate Map in a game that has ended
+		and is played on. The menu offers it while no turn has elapsed, and
+		WorldBuilder has a button for it, which the EXE handles.
+		regenerateMap resets the database and sets the game up anew, and
+		the game's state stays what it was. (Until that day such a game got
+		its row and its settings, no participant, and the news "game
+		registered".) The database stays as the reset has left it, valid
+		and empty, for the rest of the game: nothing in the DLL sets a
+		game's state back to GAMESTATE_ON, and a game without its row
+		records nothing in any state. One line for the log says why; the
+		screen keeps the news of the reset. */
+	if (getGameState() != GAMESTATE_ON)
+	{
+		DB.logState("not registered: the game is not running",
+				CvDatabaseManager::STATUS_LOG_ONLY);
+		return;
+	}
+	// XANA: 12-21-2026 A game is registered only while it is running (Claude)
 	FILETIME kNow;
 	GetSystemTimeAsFileTime(&kNow);
 	std::pair<uint,uint> const kSeeds = getInitialRandSeed(); // (map, sync)

@@ -42,6 +42,9 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   and the deaths that the game has not confirmed
   (CvGame::recordFinalStandings), whose player AI Auto Play ran
   (autoPlayHost), and that nothing is recorded afterwards;
+- that a game which is not running when it is set up anew gets no row
+  (XANA: 12-21-2026 (Claude)): Regenerate Map in a game that has ended and
+  is played on;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -2931,6 +2934,72 @@ static void secondChances()
 }
 // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
 
+// XANA: 12-21-2026 A game is registered only while it is running (Claude)
+// CvGame::registerInDatabase in a game that is not running. That is Regenerate
+// Map in a game that has ended and is played on: CvGame::regenerateMap resets
+// the database and sets the game up anew, and the game's state stays what it
+// was (that function is not compiled here; the driver checks its text). Such a
+// game is not recorded, so it gets no row either. The database stays valid and
+// empty, one line for the log says why, and the screen has the news of the
+// reset and nothing of a registration. Nothing is written for the game
+// afterwards, a save and a load keep it so, and the archive file, which has
+// the game that ended, does not hear of it.
+static void notRunning()
+{
+ gameType(GAME_SP_NEW);defaultSettings();SQLGameData game;
+ undefine("SQL_ARCHIVE_WRITE");testDatabasePath=ARCHIVE;   // (an archive would be written, if anything asked for one)
+ const Facts retired={ true,"",-1,1,false,true,false,"" };
+ const GameStateTypes states[]={GAMESTATE_EXTENDED,GAMESTATE_OVER};
+ for(int k=0;k<2;k++)
+ { // A game that one person plays ends with a victory, is archived, and is played on (or is over).
+   teams();soloGame();win(4);assert(has(lastLog(),"game ended: VICTORY, turn 5; archived (game 1 of the file, record hash "));(void)shown(false);
+   g_game.m_eGameState=states[k];Bytes const file=bytesOf(ARCHIVE);int const lookups=g_iPathLookups;
+   // (A game that has its row is not asked about its state: no line. A savegame brings its rows along.)
+   { Untouched registered;g_game.registerInDatabase();assert(registered.still()); }
+   // Regenerate Map: the reset, turn 0, and the end of the setup, which asks for the registration.
+   assert(DB.reset()&&DB.isValid());Bytes const empty=imageOf(raw());g_game.m_iStartTurn=0;g_game.m_iTurn=0;
+   size_t const lines=gDLL->m_log.size();int const asserts=g_iFailedAsserts;
+   g_game.registerInDatabase();
+   assert(DB.isValid()&&!game.isRegistered()&&game.queryGameID().empty()&&DB.getNumCommandsExecuted()==0&&imageOf(raw())==empty&&g_iFailedAsserts==asserts);
+   assert(gDLL->m_log.size()==lines+1&&logged("not registered: the game is not running: thread 1 (database opened by 1), game type 0, image "));
+   assert(has(lastLog(),", commands 0, ")&&has(lastLog(),"rows Game|Participant|War 0|0|0, SQLite error 0")&&debugOutput().back()==lastLog());
+   // (The line has the size and the hash of the image as it is, the empty one, like every line of its kind.)
+   { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
+     assert(size==static_cast<int>(empty.size())&&hash==fnv(empty)); }
+   // The screen: the news of the reset, which says that no game is registered. Nothing else.
+   assert(shown(false)=="SQLite: new database. Database on: schema "+ver()+", game not registered yet, 0 participants, 0 commands."+nowSaid());assert(silent());
+   // Asked again (the game asks only when a setup ends): the line again, and that is all.
+   g_game.registerInDatabase();assert(gDLL->m_log.size()==lines+2&&logged("not registered: the game is not running: thread 1")&&imageOf(raw())==empty&&DB.getNumCommandsExecuted()==0&&silent());
+   // Nothing is written for such a game: by no hook (wars, their ends, contacts, personality, control, last cities,
+   // deaths, colonies and their parents), no settings and no names, no standings and no ending; and when it has
+   // been loaded, nothing is completed and nothing is handed to the archive.
+   assert(silentRecord()&&!g_game.isRecordingHistory()&&!g_game.isAwaitingEnding());
+   { Untouched none;g_game.recordSettings();g_game.nameParticipants();g_game.recordFinalStandings(NO_PLAYER);end(retired);
+     g_game.completeDatabase();g_game.archiveIfEnded();assert(none.still()&&imageOf(raw())==empty&&silent()); }
+   // A save and a load keep it so: the empty database comes back, and the game does not register it then
+   // (a load does not ask; the game's state is the savegame's).
+   // (The first save is news, as after any setup, and says the same of the game.)
+   { Bytes const save=savegame();
+     assert(logged("saved: thread 1")&&shown(false)=="SQLite: saved. Database on: schema "+ver()+", game not registered yet, 0 participants, 0 commands."+nowSaid());
+     assert(readSavegame(save));
+     assert(DB.isValid()&&!game.isRegistered()&&imageOf(raw())==empty&&DB.getNumCommandsExecuted()==0&&logged("loaded: thread 1"));
+     assert(shown(false)=="SQLite: loaded. Database on: schema "+ver()+", game not registered yet, 0 participants, 0 commands."+nowSaid());
+     assert(silentRecord()&&imageOf(raw())==empty); }
+   // The archive file is as the ending left it, and nobody has asked for its path since.
+   assert(bytesOf(ARCHIVE)==file&&g_iPathLookups==lookups);
+   // (The state alone decides: the same database in a game that is running gets the game's row and the four participants.)
+   g_game.m_eGameState=GAMESTATE_ON;g_game.registerInDatabase();assert(game.isRegistered()&&logged("game registered: thread 1")&&text("SELECT count(*) FROM Participant;")=="4");
+   assert(has(shown(false),("SQLite: game registered. Database on: schema "+ver()+", game ").c_str())); }
+ g_game.m_eGameState=GAMESTATE_ON;noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";   // (the tests that follow write no archive)
+ assert(DB.uninit());
+ // A game without a database is told nothing of this: no line, whatever its state.
+ for(int k=0;k<2;k++) { g_game.m_eGameState=states[k];Untouched none;g_game.registerInDatabase();assert(none.still()&&!DB.isValid()); }
+ g_game.m_eGameState=GAMESTATE_ON;
+ gDLL->m_log.clear();screen().clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
+ std::cout<<"a game that is not running is not registered: passed\n";
+}
+// XANA: 12-21-2026 A game is registered only while it is running (Claude)
+
 // The section of a played game (and what follows it), as a file for the second binary.
 static void writeFile(const char* name,const Bytes& b) { std::ofstream out(name,std::ios::binary);out.write(b.data(),static_cast<std::streamsize>(b.size()));assert(out.good()); }
 static Bytes readFile(const char* name) { std::ifstream in(name,std::ios::binary);std::stringstream ss;ss<<in.rdbuf();assert(in.good()||in.eof());return ss.str(); }
@@ -2985,6 +3054,7 @@ int main(int argc,char** argv)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
  contacts();evaluations();eliminations();standings();   // XANA: 12-21-2026 (Claude)
  secondChances();   // XANA: 12-21-2026 (Claude)
+ notRunning();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -3603,6 +3673,28 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ("inline PlayerTypes& testListedTwice() { static PlayerTypes eSlot=NO_PLAYER; return eSlot; }\n" in part('GAME_H') and
   'if(eStatus==EVER_ALIVE&&!m_bAgain&&g_testPlayers[m_i].m_eID==testListedTwice()) { m_bAgain=true;return *this; }' in part('GAME_H'))
  # XANA: 12-21-2026 One end row for a participant whose player is listed twice (Claude)
+ # XANA: 12-21-2026 A game is registered only while it is running (Claude)
+ # In the cut block: the registration asks the game's state once the game is known to have no row, and before
+ # it reads the clock or writes anything; a game that is not running gets one line for the log and nothing else.
+ TAG_R='\t// XANA: 12-21-2026 A game is registered only while it is running (Claude)\n'
+ reg=block[:block.index('\n}\n')]   # (registerInDatabase is the first function of the block)
+ assert reg.startswith('void CvGame::registerInDatabase()\n{\n\tif (!DB.isValid())\n\t\treturn;\n\tSQLGameData kGameData;\n\tif (kGameData.isRegistered())\n\t\treturn;\n'+TAG_R),'the start of CvGame::registerInDatabase'
+ assert ('\tif (getGameState() != GAMESTATE_ON)\n\t{\n\t\tDB.logState("not registered: the game is not running",\n\t\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n'
+  +TAG_R+'\tFILETIME kNow;\n' in reg and reg.count(TAG_R)==2 and reg.count('getGameState()')==1),'the game\'s state in CvGame::registerInDatabase'
+ # What that is for (none of it is compiled here; the text is all that can be checked). The game asks for the
+ # registration in one place, at the end of a setup (pinned above), which a new game and Regenerate Map reach.
+ # CvGame::regenerateMap resets a valid database on the way and does not touch the game's state. A new game is
+ # running (CvGame::reset), and in the DLL the state only ever leaves GAMESTATE_ON: a game that is not running
+ # when it is set up anew has ended, and stays without its row.
+ regen=game_cpp[game_cpp.index('void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)\n'):];regen=regen[:regen.index('\n}\n')]
+ assert (regen.index('\tsetFinalInitialized(false);\n')<regen.index('\tif (DB.isValid())\n\t\tDB.reset();\n')<regen.index('\tsetFinalInitialized(true);\n') and 'GameState' not in regen),'CvGame::regenerateMap'
+ assert len(re.findall(r'\bregisterInDatabase\(',nocomment(game_cpp)))==2   # (the call in setFinalInitialized, and the function)
+ assert '\tm_eGameState = GAMESTATE_ON;\n' in game_cpp and len(re.findall(r'm_eGameState\s*=[^=]',nocomment(game_cpp)))==2   # (CvGame::reset, CvGame::setGameState)
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  other=nocomment(path.read_text(errors='replace'))
+  assert not re.search(r'\bsetGameState\(\s*GAMESTATE_ON\b',other),path.name
+  if path.name not in ('CvGame.cpp','CvGame.h'): assert not re.search(r'\bm_eGameState\b|\bregisterInDatabase\(',other),path.name
+ # XANA: 12-21-2026 A game is registered only while it is running (Claude)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
