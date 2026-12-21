@@ -292,7 +292,9 @@ two game clients remain open.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Since December 21, 2026 the net-command test also covers UTF-8 text in
 commands (see "Adding a command" above). That code is tested on the host
-only: MSVC 7.1 has not compiled it.
+and compiles with MSVC 7.1
+([Buildkite #47](SQLiteGameDatabase.md#msvc-71-buildkite-47)); it has not
+run on Windows.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Historical SQLite 3.7.5 draft results

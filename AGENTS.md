@@ -14,7 +14,7 @@ Single-player games have a database since December 16, 2026
 ([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
-`SQL_SCHEMA_VERSION` 3 (2 in the DLL of Buildkite #46, the last one built).
+`SQL_SCHEMA_VERSION` 3 since the DLL of Buildkite #47 (2 in that of #46).
 Network, hotseat and PBEM games have none. No `.sql` file is read, and the
 game's own database opens no file; the one file is the archive of stage 2
 (below). Round 1 compiles with MSVC 7.1
@@ -50,9 +50,15 @@ The cross-save file is Round 2, stage 2
 ([the archive file](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)),
 in two builds. Its design questions were settled on December 21, 2026.
 
-**Build A, everything that writes, is built since December 21, 2026 and
-tested on the host only. MSVC 7.1 has not compiled it, and it has not run
-in the game or on Windows.**
+<!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
+**Build A, everything that writes, is built since December 21, 2026, tested
+on the host and compiled with MSVC 7.1
+([Buildkite #47](docs/SQLiteGameDatabase.md#msvc-71-buildkite-47): Release
+and Debug, 0 warnings and 0 errors, every line of the console check as
+expected on both builders). It has not run in the game, so none of its DLL
+code has run on Windows; only the console check has run there, in the
+build's own folder.**
+<!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 - A single-player game is written into
   `Documents\My Games\CvGameArchive\CvGameArchive.sqlite` when its ending
@@ -81,10 +87,12 @@ in the game or on Windows.**
   breakages, two rounds of review before the code and a final review of
   four lenses ([verification](docs/SQLiteGameDatabase.md#verification)). The hooks in
   `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and `CvGame::setWinner`,
-  `setGameState` and `onAllGameDataRead`, are compiled by no host test.
+  `setGameState` and `onAllGameDataRead`, are compiled by no host test;
+  MSVC 7.1 compiled them in #47, and the game is their first run.
 - [Known gaps of Build A](docs/SQLiteGameDatabase.md#known-gaps-of-build-a), and
   [what to check in the game](docs/SQLiteGameDatabase.md#what-to-check-in-the-game-build-a) at
-  its first run.
+  its first run, with the Debug DLL of #47 and the three new entries of
+  `Assets/XML/GlobalDefines_advc.xml`, which no artifact of a build holds.
 
 **Build B, the seed, is planned and not built:** a new game is to copy a
 summary of past games from the file into its own database
@@ -103,6 +111,6 @@ file name (`My Games\CvGameArchive\CvGameArchive.sqlite`), makes the two
 folders only when it is asked to and nothing above Documents, and says
 which step failed and what Windows answered
 ([the archive file's path](docs/SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)).
-That is tested on the host against imitated Windows calls; MSVC 7.1 has
-not compiled it and it has not run on Windows. See
-[UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).
+That is tested on the host against imitated Windows calls and compiles with
+MSVC 7.1 against the real ones (Buildkite #47); it has not run on Windows.
+See [UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).

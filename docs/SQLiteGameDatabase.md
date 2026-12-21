@@ -33,10 +33,12 @@ is to hold of a game, and
 [the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
 itself, `Documents\My Games\CvGameArchive\CvGameArchive.sqlite`, into which
 a single-player game is written when its ending is recorded. **It has been
-tested on the host only:** eight test drivers, five of them also with
-AddressSanitizer and UBSan, and more than 1,100 deliberate breakages
-([verification](#verification)). **MSVC 7.1 has not compiled it, and it has
-not run in the game or on Windows.**
+tested on the host** (eight test drivers, five of them also with
+AddressSanitizer and UBSan, and more than 1,100 deliberate breakages:
+[verification](#verification)) **and compiled with MSVC 7.1
+([Buildkite #47](#msvc-71-buildkite-47)). It has not run in the game, so
+none of its DLL code has run on Windows; only the console check has run
+there, in the build's own folder.**
 [What to check in the game: Build A](#what-to-check-in-the-game-build-a)
 lists what is to be seen there. Build B, the seed that a new game takes
 from the file, is planned and not built.
@@ -89,9 +91,9 @@ to E12 and the rules for a save hook) and
   [the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
   has what XANA decided, what Build A has built of it, and what waits for
   Build B (the seed that a new game takes from the file).
-- **Build A is tested on the host only.** MSVC 7.1 has not compiled it and
-  it has not run in the game or on Windows. Round 1 and stage 1 of Round 2
-  have both.
+- **Build A is tested on the host and compiled with MSVC 7.1**
+  ([Buildkite #47](#msvc-71-buildkite-47)). It has not run in the game.
+  Round 1 and stage 1 of Round 2 have.
 - **The savegame format is `uiFlag` 29**, on top of the flag-28 base of
   AdvCiv 1.14; Build A does not change it (the schema version is inside the
   image). A branch that is still at flag 27 needs the flag-28 change
@@ -767,7 +769,7 @@ the line printed before it, because the build shows the program's own
 output only when the program passes. What differs between Windows and the
 host is checked as far as the two agree (the layer is `win32` or `unix`,
 the clock gives a date and a time). The section also runs what stage 2
-calls and no build of this library has run on a file: the first 100 bytes
+calls and no build of this library had run on a file: the first 100 bytes
 before any statement (the magic, bytes 18 and 19, the encoding in bytes 56
 to 59); `xAccess` for a file that exists and one that does not;
 `sqlite3_db_config` for triggers and views, with a trigger that then does
@@ -779,7 +781,8 @@ image; UTF-8 text of 2, 3 and 4 bytes a character, read back byte for byte;
 a reader opened without `CREATE` (a missing file gives 14 and none is made,
 it reads while the other connection writes, a write under `query_only`
 gives 8); sums by group with `temp_store` in memory; and how long the busy
-timeout waits. 54 lines begin with `file ` (23 in #46; 49 with step A1,
+timeout waits. After step A10, 54 lines began with `file ` (23 in #46; 49
+with step A1,
 one that step A6 added for a read of the game's own connection,
 `NOT IN` with a subquery, three that step A8 added for the shape of
 the command that writes a first contact: a row taken from a `SELECT` over
@@ -790,8 +793,8 @@ recorded: `NOT EXISTS` with a subquery that names the outer row, and
 `BETWEEN`). Two lines of #46
 read differently: `image` has 5120 bytes, not 4096, because the memory
 database got a third table for the `LEFT JOIN`, and the closing line no
-longer says that none of the lines decides the check. **The new lines have
-run on the host only;** MSVC 7.1 has not built them.
+longer says that none of the lines decides the check. Until Buildkite #47
+(below) the new lines had run on the host only.
 
 Step A12 added ten more, 64 in all, for what the write to the archive and
 its record hash do and no earlier line had
@@ -806,6 +809,58 @@ first bytes read through one connection's handle while the other holds the
 write lock, that other connection taking the file exclusively, and the
 same read under that lock.
 
+<!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
+**All 67 lines passed on both Windows builders**
+([Buildkite #47](#msvc-71-buildkite-47), Release and Debug): 66 lines with
+a result, each checked before the build went on, and the closing line
+`file section finished: every line was checked`. 44 of them ran on Windows
+for the first time. So SQLite as MSVC 7.1 built it does on a file what it
+does on the host, in everything that the console check runs for stage 2.
+Of that, the write of Build A uses the first 100 bytes read under another
+connection's write lock and under its exclusive lock, triggers and views
+switched off, a `UNIQUE` column, a foreign key of two columns,
+`WITHOUT ROWID`, UTF-8 of 2, 3 and 4 bytes a character, the two halves of a
+64-bit number and the shapes of the archive's statements. The reader that
+Build B plans is to use an open without `CREATE`, `query_only` and the sums
+by group. Two things the section runs and the archive as built does not ask
+for: both forms of `ON CONFLICT`, which Build A has only in two commands of
+the game's own database, in memory (`ContactAdd`, `LastCityLossSet`), and a
+deferred foreign key, which no code of the DLL has (the archive writes the
+winner by an `UPDATE` once its participant is there). And the check's own C
+copy of the record hash's arithmetic, as this compiler built it, gives the
+three published values of FNV-1a; the DLL's own copy was compiled, not run.
+
+Four lines carry a value that no check fixes: the layer's name is one of
+two and the folder's length is free, the clock gives whatever date and time
+it is, the wait has to be half the timeout or more, and the system's number
+for the failed open is only printed. Every other line is the same, byte for
+byte, on both builders and on the host. The four came out so:
+
+| Line | Release (`CIV4-BUILD-SYS2`) | Debug (`CIV4-BUILD-SYS`) | Host |
+|---|---|---|---|
+| `layer` | `win32`, a folder of 29 bytes | `win32`, a folder of 27 bytes | `unix`, a folder of 2 bytes (started as `./check35x`) |
+| `clock` | `2026-12-21 19:00:05` | `2026-12-21 18:59:15` | the time of the run |
+| `the wait for that answer`, with a busy timeout of 200 ms | 297 ms | 297 ms | 202 ms |
+| `open without CREATE what is not there`: the system's number | 2 | 2 | 2 |
+
+The folder is the configuration's own (`temp_files\Release\sqlite35x\` and
+`temp_files\Debug\sqlite35x\`), and each clock is its builder's.
+
+The wait is the first one of this code that a Windows machine has timed.
+It is half as long again as the timeout because SQLite counts the sleeps
+it asks for and Windows makes each of them longer: the eleven sleeps of
+this wait add up to 200 ms, and rounded up to timer ticks of 15.6 ms they
+come to 19 ticks, 297 ms (computed from `sqlite/main.c`; the tick itself
+was not measured). The factor belongs to this short timeout. By the same
+count, the 2 seconds that the archive's write waits for a holder of the
+write lock come to about 2.3 seconds, and to less where the timer runs
+finer (computed, not timed;
+[the archive file](#the-archive-file-build-a-step-a12), item 2 of what is
+known and accepted, has the longer case as an upper estimate). The check
+still runs in the build's own folder and inside one process: what the file
+does in `Documents`, beside other programs, is to be seen in the game.
+<!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
+
 ## Round 2, stage 2: the archive file (Build A built, Build B planned)
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
@@ -815,8 +870,11 @@ Stage 2 is the cross-save file. It comes in two builds.
 fourteen steps of code, A1 to A14, each a commit of its own, five
 follow-ups from its reviews, and these docs (A15). It has passed eight host
 test drivers, plain and with the sanitizers, and more than 1,100 deliberate
-breakages ([verification](#verification)). **MSVC 7.1 has not compiled it,
-and it has not run in the game or on Windows.**
+breakages ([verification](#verification)), and MSVC 7.1 has compiled it
+([Buildkite #47](#msvc-71-buildkite-47): Release and Debug, 0 warnings and
+0 errors). **It has not run in the game, so none of its DLL code has run on
+Windows; only the console check has run there, in the build's own
+folder.**
 
 | Step | What it brought | Described in |
 |---|---|---|
@@ -952,7 +1010,9 @@ These apply to the decisions above as well.
    several other calls that stage 2 needs. The console check runs each of
    them first, as it did for the file code in #46. (As built: no step of
    Build A uses `ALTER TABLE`, and every call and statement shape that it
-   does use for the first time is a checked line of the console check.)
+   does use for the first time is a checked line of the console check; all
+   of them passed on both builders in
+   [Buildkite #47](#msvc-71-buildkite-47).)
 5. **Reading an XML define without the assertion of `getDefineINT`** takes
    `GC.getDefinesVarSystem()->GetValue`, which needs
    `#include "FVariableSystem.h"` in `CvGame.cpp`. No host test would
@@ -1224,9 +1284,11 @@ Known and accepted:
    Not examined.
 4. **Documents on a server that does not answer** is expected to hold up
    the calling thread for as long as Windows waits for the network.
-5. **Not compiled by MSVC 7.1 and never run on Windows.** The next
-   Buildkite build is its first compiler; its first run is the first
-   ending of a game.
+5. **Never run on Windows.** MSVC 7.1 compiled it against the real Windows
+   headers in [Buildkite #47](#msvc-71-buildkite-47), and the DLL links;
+   its first run is the first ending of a single-player game, or the first
+   load of a savegame of an ended game, unless `SQL_ARCHIVE_WRITE` is 0
+   (then nothing calls it).
 <!-- XANA: 12-21-2026 The archive file (Claude) -->
 
 ### UTF-8 text in commands (Build A, step A4)
@@ -1305,9 +1367,10 @@ Known and accepted:
 4. **A display name is in the language of the machine.** In a network game
    a command that carries one would differ between machines; a question for
    Round 3.
-5. **Not compiled by MSVC 7.1.** What the 16-bit `wchar_t` of Windows makes
-   of a surrogate pair is the path that the host runs with the pair as two
-   units.
+5. **Not run on Windows** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)). What the 16-bit `wchar_t` of
+   Windows makes of a surrogate pair is the path that the host runs with
+   the pair as two units.
 <!-- XANA: 12-21-2026 UTF-8 text in commands (Claude) -->
 
 ### Per-game schema version 3: the twelve tables (Build A, step A5)
@@ -1384,7 +1447,8 @@ Known and accepted:
    only by a new version.
 4. **SQLite as MSVC 7.1 built it has not run these steps.** Their one new
    shape, a `STRICT` table with a key of two columns (`Contact`), is a
-   checked line of the console check since step A8.
+   checked line of the console check since step A8, and passed on both
+   builders in [Buildkite #47](#msvc-71-buildkite-47).
 <!-- XANA: 12-21-2026 Schema version 3 of the game's database (Claude) -->
 
 ### Settings, names, personality and control (Build A, step A6)
@@ -1548,10 +1612,11 @@ Known and accepted:
    of its load.
 5. **Rise & Fall:** its changes of control arrive through its own calls of
    `setIsHuman`. Read in the source only.
-6. **Not compiled by MSVC 7.1 and not run in a game.** `CvGame.cpp` uses
-   `getUWAI()`, `FVariableSystem` and a function template in an unnamed
-   namespace for the first time; the three hooks in `CvPlayer.cpp` are
-   compiled by no host test.
+6. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)). `CvGame.cpp` uses `getUWAI()`,
+   `FVariableSystem` and a function template in an unnamed namespace for
+   the first time, which MSVC 7.1 took without a warning; the three hooks
+   in `CvPlayer.cpp` are compiled by no host test.
 <!-- XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) -->
 
 ### An older savegame is completed when it is loaded (Build A, step A7)
@@ -1662,7 +1727,8 @@ Known and accepted:
    written at the next load, with that load's turn.
 6. **What a load makes of the players' flags is read from the source,** not
    seen in a game, and the Rise & Fall case likewise.
-7. **Not compiled by MSVC 7.1 and not run in a game.**
+7. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)).
    `CvGame::onAllGameDataRead` and `CvPlayer::read` are compiled by no host
    test.
 <!-- XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude) -->
@@ -1746,7 +1812,8 @@ Known and accepted:
 5. **Whether a scenario's contacts and wars exist before the game
    registers** is the EXE's order, which the sources do not show. Either
    order gives coherent rows.
-6. **Not compiled by MSVC 7.1 and not run in a game.** The line in
+6. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)). On the host, the line in
    `CvTeam::meet` is held by its text only.
 <!-- XANA: 12-21-2026 First contacts in the game's database (Claude) -->
 
@@ -1831,7 +1898,8 @@ Known and accepted:
 3. **Each primary declaration costs eight more statements** than in stage 1
    (counted by the final review); wars from the war queue and wars under
    Always War cost none.
-4. **Not compiled by MSVC 7.1 and not run in a game.** The changes in
+4. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)). On the host, the changes in
    `CvTeam::declareWar` and `UWAI::warUtilityNow` are held by their text
    only.
 <!-- XANA: 12-21-2026 The evaluation record of a war (Claude) -->
@@ -1926,7 +1994,8 @@ Known and accepted:
 3. **The score is the one that the game has stored,** up to one update old.
    The ending does not compute scores anew, which would touch ranks and
    attitudes.
-4. **Not compiled by MSVC 7.1 and not run in a game.** The hooks in
+4. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)). On the host, the hooks in
    `CvPlayer::acquireCity` and `CvPlayer::setAlive` are held by their text
    only.
 <!-- XANA: 12-21-2026 Eliminations in the game's database (Claude) -->
@@ -2064,7 +2133,8 @@ Known and accepted:
    row.
 6. **A participant with an ID below 0,** which only a hand can make, gets
    no end row, as it gets no name.
-7. **Not compiled by MSVC 7.1 and not run in a game.**
+7. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)).
    `CvGame::setWinner` and `CvGame::setGameState` are compiled by no host
    test.
 <!-- XANA: 12-21-2026 The ending in the game's database (Claude) -->
@@ -2438,7 +2508,8 @@ asks of SQLite for the first time on the Windows compiler
 
 Known and accepted:
 
-1. **Not compiled by MSVC 7.1 and never run on Windows.** Read from
+1. **Never run on Windows** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)). Read from
    SQLite's Windows layer (`sqlite/os_win.c`: `winOpen`, `winRead`,
    `winDelete`, `winRetryIoerr`), not from a run: a program that has the
    file open and lets others read but not write shows as `read-only`, at
@@ -2457,7 +2528,11 @@ Known and accepted:
    its own sleeps, not the clock's: on Windows each of about 30 sleeps can
    run up to 16 ms long, and each try for a lock that another program holds
    exclusively adds up to 31 ms, so a step can take about 3.5 seconds, and
-   the 1.4 seconds of item 1 come on top (read from the source, not timed).
+   the 1.4 seconds of item 1 come on top (read from the source, not timed
+   in the game; the console check of
+   [Buildkite #47](#msvc-71-buildkite-47) timed one such wait, for a write
+   lock held inside the same process: 297 ms on both builders for a
+   timeout of 200 ms).
    (The look of a second chance is no
    such step: if it meets a lock, the write lock is waited for after it.
    See [step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14).)
@@ -2627,10 +2702,13 @@ Known and accepted:
    off there is no such line for the screen. XANA decided to keep it so:
    with the switch off an ending makes its two lines in the log and nothing
    else. It is part of the design, not an open point.
-2. **Not compiled by MSVC 7.1 and not run in a game.**
+2. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)).
 3. **The game's thread waits for the file** at the moment of the victory:
-   a few milliseconds normally, up to 2 seconds at a step while another
-   program holds the file.
+   a few milliseconds normally, up to the 2 seconds of the busy timeout at
+   a step while another program holds the file (2 seconds by SQLite's
+   count, longer on the clock:
+   [step A12](#the-archive-file-build-a-step-a12), item 2).
 4. **A game that ends again under the same game ID** (a savegame from before
    the ending, loaded and played to another ending) keeps its first record
    in the file. That is the rule of the file (one record per game ID, the
@@ -2786,7 +2864,8 @@ Known and accepted:
 5. **The chance comes only at a load:** not when the game is left and not
    at later saves ([decisions](#decisions-of-december-21-2026), "A write
    that fails").
-6. **Not compiled by MSVC 7.1 and not run in a game.**
+6. **Not run in a game** (compiled by MSVC 7.1 since
+   [Buildkite #47](#msvc-71-buildkite-47)).
    `CvGame::onAllGameDataRead` is compiled by no host test; whether the EXE
    has set the game's type by then (the database of a loaded game is valid
    only in single player) is known from the runs of stage 1, where
@@ -2866,11 +2945,13 @@ known and accepted for this build; the step named has the details.
     casual edits. Whoever edits a row and computes the hash anew is not
     caught; the type and range checks of every reader are what keep a game
     safe ([step A12](#the-archive-file-build-a-step-a12)).
-22. **Not compiled by MSVC 7.1, and not run in the game or on Windows.**
-    The hooks in `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and
-    `CvGame::setWinner`, `setGameState` and `onAllGameDataRead`, are
-    compiled by no host test: the driver holds their text, and the game is
-    their first run.
+22. **Not run in the game, so none of its DLL code has run on Windows.**
+    MSVC 7.1 has compiled all of its code for the DLL and the console check
+    ([Buildkite #47](#msvc-71-buildkite-47)), also the hooks in
+    `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and `CvGame::setWinner`,
+    `setGameState` and `onAllGameDataRead`, which no host test compiles:
+    the driver holds their text, and the game is their first run. Only the
+    console check has run on Windows, in the build's own folder.
 23. **A colony that is brought back to life** is not among the living
     major civs that the game lists until a savegame is loaded
     (`CvPlayer::setAlive` tells the game's lists only of a revived player
@@ -3315,9 +3396,11 @@ Rules that Build A added; a test holds each of the first three.
 Each is planned when it is reached.
 
 - **Round 2, stage 2: the archive file, single player.** Build A,
-  everything that writes, is built and tested on the host
-  ([the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned));
-  its build with MSVC 7.1 and its first run in a game are next. Build B, the
+  everything that writes, is built, tested on the host
+  ([the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned))
+  and compiled with MSVC 7.1 ([Buildkite #47](#msvc-71-buildkite-47)); its
+  first run in a game is next, with the Debug DLL of #47
+  ([the list](#what-to-check-in-the-game-build-a)). Build B, the
   seed with per-game schema version 4, is planned when Build A has run in a
   game ([what waits for Build B](#what-waits-for-build-b)).
   How the stage came about: a plan without a seed was reviewed on
@@ -3381,11 +3464,13 @@ Each is planned when it is reached.
 | Build A: review before any code | Two rounds, each part by a pair: one who explored or designed it, and a skeptic who ran the other's statements and code and corrected them. While the plan was written: the settings and names (where each setting is valid when a game registers, also after Regenerate Map), the note of a last city with eliminations, scores and the stop at the ending, UTF-8 text, and the archive's tables with the summary's queries. Then, as step A0 of the plan and in working copies in which each part was built and run: contacts (every way two teams meet, a team merges or a colony appears), identity (personality rows, the evaluation record, upgrade rows, the labels, `bUWAI`), and the archive (tables, copy statements, record hash). The skeptics' corrections were what the steps were built from. Besides these, the [two reviews from outside](#a-second-review-from-outside-of-the-plan-december-21-2026). |
 | Build A: the final review | Four lenses on the finished steps, each a reviewer and a skeptic who checked the reviewer's findings and looked for what it had missed. **MSVC 7.1, the database half:** every quoted piece of SQL measured (the longest has 96 characters, the longest joined literal 1,340; MSVC's limit is about 2,048 a piece), each of the 35 statements of the archive prepared as exactly one statement, the console check's longest literal 505 characters of the 509 that C89 allows; no finding in the code. **MSVC 7.1, the game half:** `CvGame.cpp`, `CvPlayer.cpp`, `CvTeam.cpp` and `UWAI.cpp` parsed against the real headers by another compiler in Microsoft mode, without an error or a warning on a changed line, and seven deliberate errors in changed lines all reported; no finding. That is still not MSVC. **The running game:** every hook followed through a new game, Regenerate Map, every kind of load, AI Auto Play, Rise & Fall and each ending. Three findings, none in what the code does: `bExtended` at an Auto Play victory, the `HUMAN` row there, the date in `szArchivedUTC`. They are corrected in these docs and in the code's comments. Its skeptic found two things in the code: two end rows for one participant when a colony takes a slot that had a holder, which would have cost such a game its database at its ending, and the registration of a game that is not running. Both are repaired. **The archive on Windows:** SQLite's Windows layer read against the write; a writer killed before and after each of the 22 changes on disk of a first write and the 51 of a second, 292 times, and every time the next write recovered; the hash computed anew by a script of its own for 15 records. Five findings: what `read-only` can mean, the extended codes, three more lines for the console check, the recipe in the header, the game whose turn number went back. With the two repairs and the corrections made, nothing that the review found stands in the way of the build. None of it ran MSVC or Windows. |
 | Build A: the summary's queries | The three statements of [what a new game would receive](#what-a-new-game-would-receive-three-queries-for-a-database-browser), taken out of this file by `tests/test_sqlite_archive.py` and run with Python's own SQLite on an archive file of thirteen known games: every number against values worked out by hand; the window edited as a reader may edit it; each in under a second on a file of 100 games. 66 deliberate breakages of the statements, all noticed; 29 more when the step was checked, of which four passed (which of a leader's several names is shown) and are noticed since. |
-| Build A: MSVC 7.1 and the game | Not done. MSVC 7.1 has not compiled Build A, and it has not run in the game or on Windows. The record of its Buildkite build is added with the build, as for #40, #43 and #46; [what to check in the game: Build A](#what-to-check-in-the-game-build-a) is the list for its first run. |
+| Build A with MSVC 7.1: [Buildkite #47](#msvc-71-buildkite-47), Release and Debug | The DLL code of Build A compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`: the hooks in `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, `CvGame::setWinner`, `setGameState` and `onAllGameDataRead`, which no host test compiles, and `getLocationForFile` against the real Windows headers. The console check's 67 `file` lines ran on both builders, each with the result that its check expects, 44 of them for the first time on Windows. This says nothing about behaviour in the game. |
+| Build A in the game | Not done. Nothing of Build A has run in the game, so none of its DLL code has run on Windows. [What to check in the game: Build A](#what-to-check-in-the-game-build-a) is the list for its first run. |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
-The seven rows above, from "Build A on the host" on, and the table below
-were written with step A15.
+The six rows from "Build A on the host" to "Build A: the summary's
+queries" and the table below were written with step A15; the two rows
+after them with the record of Buildkite #47.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Build A: deliberate breakages by step
@@ -3497,6 +3582,72 @@ How to recognise the two DLLs, read from the artifacts themselves:
 | Release | `0x700000` | `6B27A080` | `DLL of Dec 20 2026 04:28:04, assertions off` |
 
 The on-screen line also says `schema 2`.
+
+### MSVC 7.1: Buildkite #47
+
+<!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
+[Buildkite #47](https://buildkite.com/xana/advciv/builds/47) · December 21,
+2026 · checkout `068d835`, feature `5d1d91f` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/47#01a299f9-8346-45a5-8dbb-4eb0448cfb41) | `CIV4-BUILD-SYS2` | 00:04:17.79 | 0 | 0 | 7,352,320 | `713f34699720a2087c2398697519798e48068f616b75ab98c819766cc9db3725` |
+| [Debug](https://buildkite.com/xana/advciv/builds/47#01a299f9-8349-4927-9f1f-8cd6c65aa7f8) | `CIV4-BUILD-SYS` | 00:03:49.76 | 0 | 0 | 26,615,808 | `db161d8d72095adfdbac4d650d230323f70bbd3d1c5676f58fe86529143bc55e` |
+
+**This is the first time that MSVC 7.1 compiled Build A:** the 21 commits
+from `0254b5d` to `5d1d91f`, at the first attempt. Both jobs verified
+`_MSC_VER == 1310` and printed the `SQLite static check PASS 3.55.0` line,
+after the eight image lines (each `SAME-AS-HOST`) and the console check's
+file section, whose lines are checks since step A1 and are 67 now
+([what it found](#the-console-check-opens-a-file)). The warning, error and
+source-difference logs are empty in both. The provenance check passed: the
+checked-out `CvGameCoreDLL` tree equals base plus feature
+(`f3305059a04ec1c58f1290e256044a8f370939c5`). The Debug PDB has 72,756,224
+bytes (SHA-256
+`bdd916c1aabb7524d6254ad75940f456d0637db03e200a91e381c69bee20b1d3`).
+
+What the build says:
+
+- **All DLL code of Build A compiles and links** with VC++ 2003 under
+  `/W4 /WX` (the flags of `Project/Makefile.project`; each builder keeps
+  its own copy of that file, and the log does not print the flags), also
+  what no host test compiles: the hooks in `CvTeam.cpp`,
+  `CvPlayer.cpp` and `UWAI.cpp`, the whole of `CvGame.cpp` with `setWinner`,
+  `setGameState` and `onAllGameDataRead`, and `getLocationForFile` with the
+  real Windows headers in place of the host's imitation.
+- **Both DLLs hold the new code's texts,** read from the artifacts: the
+  twelve `CREATE TABLE` statements of schema version 3, the file name
+  `CvGameArchive.sqlite` (as UTF-16), the three defines' names
+  (`SQL_ARCHIVE_WRITE`, `SQL_ARCHIVE_SERIES`, `SQL_ARCHIVE_SEASON`), and
+  the log texts `against slot`, `; NOT archived: `, `archived before` and
+  `not registered: the game is not running`.
+- **The DLLs grew** by 57,344 bytes (Release) and 102,400 bytes (Debug)
+  since #46.
+
+What it does not say: anything about behaviour in the game; what the
+archive's code does in `Documents`, where the console check never writes;
+whether the game's thread tells the date right (the console check's clock
+line ran with the precision a new process has, not with the game's: item 24
+of [the list for the game](#what-to-check-in-the-game-build-a)); and
+anything about `Assets/XML/GlobalDefines_advc.xml`, which no build
+compiles or ships. Its three new entries come from the repository
+(`5d1d91f`), and a missing entry means the default: the write on, no
+labels.
+
+How to recognise the two DLLs, read from the artifacts themselves:
+
+| | Size in memory (the `ModLoad` addresses apart) | PE time stamp (`lm vm`) | On screen |
+|---|---|---|---|
+| Debug | `0x1985000` | `6B2977BF` | `DLL of Dec 21 2026 13:59:34, assertions on` |
+| Release | `0x70E000` | `6B29782B` | `DLL of Dec 21 2026 14:00:32, assertions off` |
+
+The on-screen line will also say `schema 3`. The date and time on screen
+are by each builder's own clock and in its local time, where Buildkite's
+times and the PE time stamps are UTC; the clock of `CIV4-BUILD-SYS` also
+ran most of a minute behind Buildkite's during this build. The database in
+a savegame written by either is refused by the DLL of #46, which knows
+schema version 2: the game goes on there without a database.
+<!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 ### First attempt in the game (December 18, 2026)
 
@@ -3760,8 +3911,15 @@ the Debug DLL of Buildkite #46.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Nothing of Build A has run in a game. This is the list for its first run,
-with the Debug DLL of its build, `LoggingEnabled = 1` and
-`NoEventMessages = 0`, as above. The texts are those of `sqlite.log`; the
+with the Debug DLL of [Buildkite #47](#msvc-71-buildkite-47),
+`LoggingEnabled = 1` and `NoEventMessages = 0`, as above. No artifact of
+the build holds `Assets/XML/GlobalDefines_advc.xml`: its three new entries
+(`SQL_ARCHIVE_SERIES`, `SQL_ARCHIVE_SEASON`, `SQL_ARCHIVE_WRITE`) are taken
+from the repository at `5d1d91f`. Without them the DLL takes the defaults,
+the write on and no labels, and item 16 needs the entry `SQL_ARCHIVE_WRITE`
+added first.
+
+The texts are those of `sqlite.log`; the
 debugger gets the same lines. Each line goes on with the fields of every
 line (`: thread N (database opened by N), game type G, image B bytes, hash
 H, commands C, digest D, rows Game|Participant|War g|p|w, SQLite error E`),
@@ -3909,7 +4067,9 @@ and K are slots, P is a participant's ID, N a row's number.
 21. **No assertion** from the new code in the Debug DLL, one thread in
     every line, and `SQLite error 0` in every line but that of item 15.
 22. **The console check's 67 `file` lines** in the Buildkite log of both
-    builders. A line that differs ends the build there.
+    builders. A line whose checked value differs ends the build there.
+    Seen in #47: all 67 on both builders
+    ([what they found](#the-console-check-opens-a-file)).
 23. Optional, **the file held by another program.** In PowerShell, the
     first line lets others read but not write, the second lets nobody in:
 
