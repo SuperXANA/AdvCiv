@@ -17,6 +17,12 @@ class and `sendSQLCommand` stay in place for a later round, and only
 `tests/test_sqlite_net_command.py` exercises the round trip.
 <!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Since December 21, 2026 (Build A) the game has 22 commands of its own, not
+three ([SQLiteGameDatabase.md](SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)).
+Still none of them may travel, and the DLL still sends no `CvNetSQLCommand`.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 ## The idea in one paragraph
 
 No SQL text is sent, and no Base64. A write is described by a `CvSQLCommand`:
@@ -122,16 +128,28 @@ per command (`MAX_SQLCOMMAND_*`); the size of the EXE's message buffer is not
 documented, so the limits are deliberately small. The largest message is
 331 bytes: 327 for the command and 4 for the sending player.
 
-Text must be 7-bit ASCII for now; anything else is refused on the sender's
-side (`sendSQLCommand` returns false). See "Text and the database encoding"
-below for the reason and for what is left to do before the limit can go.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Text is well-formed UTF-8 without a NUL since December 21, 2026; until then
+it had to be 7-bit ASCII. The two limits count bytes, not characters, and a
+command has at most two text values, so that the total can never be what
+refuses a text; `tests/test_sqlite_net_command.py` holds that for every row
+of the table. A command also has at most eight values. Anything else is
+refused on the sender's side (`sendSQLCommand` returns false) and again by
+every receiver. The game's own strings are not UTF-8 as they stand: a wide
+string goes through `CvSQLCommand::utf8FromWide`, a narrow string other
+than a type key through `CvSQLCommand::asciiFromNarrow`. See "Text and the
+database encoding" below for the reason of the old rule, and
+[UTF-8 text in commands](SQLiteGameDatabase.md#utf-8-text-in-commands-build-a-step-a4)
+for the new one.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ## What the draft checks on receipt
 
 Data from another machine is not trusted. `CvSQLCommand::read` bounds every
 count and length before using it. `CvNetSQLCommand::Execute` then runs the
 command only if the opcode exists, the number and types of the values are
-those of the table row, every text is ASCII and within the size limits, and
+those of the table row, every text is well-formed UTF-8 without a NUL and
+within the size limits (in bytes), and
 the row is marked as a network command. `SQLCOMMAND_WAR_DECLARED` (an example
 of the host tests) is not, and neither is any of the game's own commands, so a
 modified client cannot make the other machines record wars or participants. Because only opcodes
@@ -187,22 +205,34 @@ bytes, and two notes that differ only in such a byte came back identical.
 The result was the same on every machine, so it was not a desync, but it was
 not what was stored. Hence the ASCII rule for command text.
 
-What is left before the rule can go:
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+The rule ended on December 21, 2026 (Build A, step A4). What was left
+before it could go, and what became of each point:
 
-- `CvSQLCommand::isValid` still refuses non-ASCII text, and
-  `tests/test_sqlite_net_command.py` asserts that it does. Both change
-  together.
+- `CvSQLCommand::isValid` refused non-ASCII text, and
+  `tests/test_sqlite_net_command.py` asserted that it did. Both changed
+  together: `isValid` asks `CvSQLCommand::isWellFormedUTF8`, and the test
+  sends text of two, three and four bytes a character, expects it back byte
+  for byte with the same digest on another machine, and expects 22 kinds of
+  ill-formed text to be refused.
 - The encoding of a database is fixed when its first table is created. A
   file that an older DLL created stays UTF-16 when the new connection opens
-  it. Since the second update of 2026-12-16 the game opens no file at all,
-  and refuses an image whose header does not say UTF-8.
+  it. The game's own database is in memory, and an image whose header does
+  not say UTF-8 is refused. The archive file, which the game writes since
+  Build A, is created as UTF-8; a file in its place that says UTF-16 is
+  left alone (the reason `UTF-16`).
 - The bytes are stored as they are, without a meaning. A text in the game's
   ANSI code page is not valid UTF-8: a database browser will not show an
   accented letter as that letter, and `length`, `upper` and `LIKE` do not
-  treat it as one. To store real
-  UTF-8, convert before binding and back after reading, and have `isValid`
-  accept exactly the UTF-8 that SQLite keeps (no overlong forms, no
-  surrogates, not U+FFFE or U+FFFF, nothing above U+10FFFF).
+  treat it as one. So the game's text is converted before it is bound: a
+  wide string to UTF-8 (`utf8FromWide`), and a narrow string that is no
+  type key to printable ASCII (`asciiFromNarrow`), because no host test can
+  run a conversion from the ANSI code page. `isValid` accepts exactly
+  well-formed UTF-8: no overlong forms, no surrogates, nothing above
+  U+10FFFF. (U+FFFE and U+FFFF are well-formed and pass; a UTF-8 database
+  converts nothing.) Nothing is converted back after reading: no code of
+  the DLL reads a display name.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 <!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
 
 ### Detecting a divergence
@@ -258,6 +288,12 @@ from the repository root to exercise the message round trip with a stand-in for
 the Civ4 executable. The [persistence tests](../tests/test_sqlite_persistence.py)
 use a fixture. Loading the DLL in Civ4 and checking actual delivery between
 two game clients remain open.
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Since December 21, 2026 the net-command test also covers UTF-8 text in
+commands (see "Adding a command" above). That code is tested on the host
+only: MSVC 7.1 has not compiled it.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Historical SQLite 3.7.5 draft results
 

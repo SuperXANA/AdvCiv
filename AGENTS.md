@@ -14,8 +14,10 @@ Single-player games have a database since December 16, 2026
 ([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
-`SQL_SCHEMA_VERSION` 2. Network, hotseat and PBEM games have none. No file
-is opened and no `.sql` file is read. It compiles with MSVC 7.1
+`SQL_SCHEMA_VERSION` 3 (2 in the DLL of Buildkite #46, the last one built).
+Network, hotseat and PBEM games have none. No `.sql` file is read, and the
+game's own database opens no file; the one file is the archive of stage 2
+(below). Round 1 compiles with MSVC 7.1
 ([Buildkite #40](docs/SQLiteGameDatabase.md#msvc-71-buildkite-40)) and ran
 in a game on December 18, 2026: new game, saves and a load
 ([first run](docs/SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026)).
@@ -43,28 +45,59 @@ without an error or an assertion. The hooks in
 `CvTeam.cpp`, `UWAI::warUtilityNow` and `CvGame::setGameState` are still
 compiled by no host test.
 
-The cross-save file is Round 2, stage 2. Its design questions were settled
-on December 21, 2026. No code reads that file for the game yet; since
-Build A, step A13 a single-player game writes its record into it when its
-ending is recorded, and since step A14 again when a savegame of an ended
-game is loaded and the file lacks the game, unless `SQL_ARCHIVE_WRITE` is 0
-(host-tested only).
-[Decided, not built](docs/SQLiteGameDatabase.md#round-2-stage-2-decided-not-built)
-has the decisions (a fixed folder `Documents\My Games\CvGameArchive`, game
-settings, display names in UTF-8, personalities, contacts between civs, a
-total and a base utility and whom they are about, eliminations, scores, a
-record hash per archived game, a summary seed capped in
-`GlobalDefines_advc.xml`, two builds). The plan was approved that day;
-Build A (everything that writes) is being built.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+The cross-save file is Round 2, stage 2
+([the archive file](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)),
+in two builds. Its design questions were settled on December 21, 2026.
+
+**Build A, everything that writes, is built since December 21, 2026 and
+tested on the host only. MSVC 7.1 has not compiled it, and it has not run
+in the game or on Windows.**
+
+- A single-player game is written into
+  `Documents\My Games\CvGameArchive\CvGameArchive.sqlite` when its ending
+  is recorded, and again when a savegame of an ended game is loaded and the
+  file lacks the game, unless `SQL_ARCHIVE_WRITE` in
+  `Assets/XML/GlobalDefines_advc.xml` is 0
+  ([the write](docs/SQLiteGameDatabase.md#the-archive-file-build-a-step-a12),
+  [the call](docs/SQLiteGameDatabase.md#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13),
+  [the second chance](docs/SQLiteGameDatabase.md#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+  The file has ten ordinary tables ([`CvArchiveDatabaseSchema.h`](CvGameCoreDLL/CvArchiveDatabaseSchema.h)),
+  one record per game, the first that reaches it, and each record carries a
+  record hash. A database browser opens it.
+- For that the per-game database is at schema version 3
+  ([twelve more tables](docs/SQLiteGameDatabase.md#per-game-schema-version-3-the-twelve-tables-build-a-step-a5))
+  and records the game's settings, display names, leader heads and
+  personalities, who plays each participant (a person, AI Auto Play, the
+  AI), first contacts, whom the two utilities of a war are about with a
+  total and a base value, each death with its cause, and what each
+  participant had when the game ended. After its ending a game records
+  nothing more. 22 commands, none of which may arrive from the network.
+- Text in a `CvSQLCommand` is well-formed UTF-8 since that day (it had to
+  be ASCII): 127 bytes a value, 255 a command, at most two text values
+  ([UTF-8 text](docs/SQLiteGameDatabase.md#utf-8-text-in-commands-build-a-step-a4)).
+- Verified on the host: eight test drivers (`tests/test_sqlite_*.py`), five
+  of them also with `SQLITE_TEST_SANITIZE=1`, more than 1,100 deliberate
+  breakages, two rounds of review before the code and a final review of
+  four lenses ([verification](docs/SQLiteGameDatabase.md#verification)). The hooks in
+  `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and `CvGame::setWinner`,
+  `setGameState` and `onAllGameDataRead`, are compiled by no host test.
+- [Known gaps of Build A](docs/SQLiteGameDatabase.md#known-gaps-of-build-a), and
+  [what to check in the game](docs/SQLiteGameDatabase.md#what-to-check-in-the-game-build-a) at
+  its first run.
+
+**Build B, the seed, is planned and not built:** a new game is to copy a
+summary of past games from the file into its own database
+([what waits for Build B](docs/SQLiteGameDatabase.md#what-waits-for-build-b)). No code reads the
+file for the game yet.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
 [`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns; that
-function names the cross-save file, and since Build A, steps A13 and A14
-a game that records its ending, and an ended game that is loaded, call it
-(through `archiveGame`; see
-[the call](docs/SQLiteGameDatabase.md#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)).
-Since
+function names the cross-save file, and the write of a game calls it
+(`CvDatabaseManager::archiveGame`, which opens the file with a connection
+of its own for the length of one write). Since
 December 21, 2026 (Build A, step A2) it builds the fixed folder and the new
 file name (`My Games\CvGameArchive\CvGameArchive.sqlite`), makes the two
 folders only when it is asked to and nothing above Documents, and says

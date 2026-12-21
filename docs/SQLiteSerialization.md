@@ -142,7 +142,7 @@ design therefore makes every database loaded from its first statement.
 | E7 | Hand-made bad images | Empty, short, truncated, one page long, wrong magic or page size, marked as WAL, all 0xFF: refused before SQLite sees them. Extra trigger, view or table, missing index, other schema or `user_version`: refused by comparing `sqlite_schema` and the version. | These checks belong in the load hook. |
 | E7 | Each page of a 21-page image wiped in turn | `integrity_check` refuses 14 of 20. One passes with all rows intact (a free page). Five pass with changed rows, for instance the last page of a long text. | A structural check is not a content check. |
 | E7 | 1,055 distinct randomly damaged images | 1% refused by the size and header checks, 58% by `integrity_check` (`quick_check` would miss 12 of those 617), 2% by the schema comparison. 39% pass, and all of them took 200 more statements and a final `integrity_check` without error. No crash, also not in the instrumented build. | Use `integrity_check`. To notice accidental damage, store a hash of the image in the save. |
-| E8 | Text bytes | UTF-8 database: all 255 non-NUL byte values come back unchanged, also through an image. UTF-16 database: 255 bytes in, 447 out. | With UTF-8 the ASCII-only rule for command text can go. |
+| E8 | Text bytes | UTF-8 database: all 255 non-NUL byte values come back unchanged, also through an image. UTF-16 database: 255 bytes in, 447 out. | With UTF-8 the ASCII-only rule for command text can go. (It went on 2026-12-21: text in a command is well-formed UTF-8.) |
 | E8 | The database that the manager creates (since 2026-12-16) | Encoding UTF-8, page size 1024; all 255 non-NUL byte values come back unchanged, also through an image. | No `PRAGMA` is needed in the schema. |
 | E8 | Could the schema file choose encoding and page size? (Measured while the schema was a file; no longer run.) | `PRAGMA encoding` took effect (asked for UTF-16, got it). `PRAGMA page_size` did not: the manager had already begun its transaction. | The manager sets the page size before `BEGIN IMMEDIATE`, and the compiled-in schema must not contain a `PRAGMA`. |
 | E9 | Counter and digest in a one-row table | Travels with the image; same bytes after a reload. One page more; 9.0 instead of 7.6 us per statement. | An alternative to saving the two numbers separately. |
@@ -295,7 +295,7 @@ at the point where SQLite takes over.
 | `python3 tests/test_sqlite_serialize.py` | E5 (save, quit, load, join through `CvDatabaseManager` and `CvSQLCommand`) holds on the database as the connection creates it, with no `PRAGMA` in the schema file. The UTF-16 control still fails. Apart from the reworded lines, the new E8 line and timings, the output equals that of the run before the change. |
 | The wrappers, net-command and serialization tests with `SQLITE_TEST_SANITIZE=1`; the wrappers also with the schema fixture and injected authorizer faults | Clean under AddressSanitizer and UBSan. The path test always runs that way. |
 | MSVC 7.1: [Buildkite #36](#msvc-71-buildkite-36), Release and Debug | The connection and the path function compile and link with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. This says nothing about behaviour on Windows. (The path function of that build is the one from before December 21, 2026; no build has compiled the rewritten one yet.) |
-| Windows itself: a profile folder beyond ASCII, and a running game | The profile folder: not done. A game has run since, with the in-memory database of [SQLiteGameDatabase.md](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026); it opens no file. |
+| Windows itself: a profile folder beyond ASCII, and a running game | The profile folder: not done. A game has run since, with the in-memory database of [SQLiteGameDatabase.md](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026); it opens no file. Since December 21, 2026 a game that ends opens the archive file in the Documents folder ([Build A](SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)); that code has not run on Windows yet. |
 
 ### MSVC 7.1: Buildkite #36
 
@@ -325,7 +325,11 @@ type check rejects it at eight places, among them the call of
   first table is created, so opening such a file with the new call does not
   change it. Since the second update of 2026-12-16 the per-game database is
   in memory and no file is opened, and an image is refused unless its header
-  says UTF-8. The point returns with the cross-save file.
+  says UTF-8. The point has returned with the cross-save file, which a game
+  writes since December 21, 2026: its writer reads the encoding from the
+  file's first bytes before SQLite reads the file as a database, and leaves
+  a file alone that says UTF-16 (the reason `UTF-16` in
+  [the archive file](SQLiteGameDatabase.md#every-not-archived-reason-and-what-to-do-about-it)).
 - **The game name in the file name** is gone since December 21, 2026: the
   path function names one file, `CvGameArchive.sqlite`, in a fixed folder
   ([the archive file's path](SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)).
@@ -333,8 +337,11 @@ type check rejects it at eight places, among them the call of
   `CvGameDatabase-MP_<game name>.sqlite`, and what happens with characters
   that Windows does not allow in a file name (`?`, `:`, `"` and others) was
   never examined.
-- **The ASCII rule for command text** is unchanged; see
-  [Text and the database encoding](SQLiteNetMessage.md#text-and-the-database-encoding).
+- **The ASCII rule for command text** ended on December 21, 2026: a text
+  value is well-formed UTF-8 without a NUL, the limits (127 bytes a value,
+  255 a command) count bytes, and a command has at most two text values.
+  See [Text and the database encoding](SQLiteNetMessage.md#text-and-the-database-encoding)
+  and [UTF-8 text in commands](SQLiteGameDatabase.md#utf-8-text-in-commands-build-a-step-a4).
 <!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
 
 ## Rules for the save hook

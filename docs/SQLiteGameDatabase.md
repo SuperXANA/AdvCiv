@@ -26,40 +26,77 @@ declared by hand after it, and a Retire after a reload
 [What to check in the game](#what-to-check-in-the-game) lists what is still
 to be seen there.
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+**Round 2, stage 2, Build A** (December 21, 2026) is everything that writes
+the cross-save file: per-game schema version 3, which records what the file
+is to hold of a game, and
+[the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
+itself, `Documents\My Games\CvGameArchive\CvGameArchive.sqlite`, into which
+a single-player game is written when its ending is recorded. **It has been
+tested on the host only:** eight test drivers, five of them also with
+AddressSanitizer and UBSan, and more than 1,100 deliberate breakages
+([verification](#verification)). **MSVC 7.1 has not compiled it, and it has
+not run in the game or on Windows.**
+[What to check in the game: Build A](#what-to-check-in-the-game-build-a)
+lists what is to be seen there. Build B, the seed that a new game takes
+from the file, is planned and not built.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 Background: [SQLiteSerialization.md](SQLiteSerialization.md) (experiments E1
 to E12 and the rules for a save hook) and
 [SQLiteNetMessage.md](SQLiteNetMessage.md) (commands and their opcodes).
 
 ## Summary
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 - **Each game has its own database, in memory, and its image is part of the
   savegame.** Loading a save brings back the database as it was at that
   save. There is no per-game file, and no `-MP_<name>` file.
-- **Round 1 is single player only.** Network, hotseat and PBEM games have no
-  database yet. A savegame from before this change loads as before and gets
-  none.
+- **Single player only.** Network, hotseat and PBEM games have no database
+  yet. A savegame from before this change loads as before and gets none.
 - **The schema is compiled into the DLL**
   ([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h)); no
-  `.sql` file is read. Four tables so far: the game, who takes part in it
-  (colonies with their parent and generation), the wars between them with
-  what each war was worth to either side according to UWAI, and how the game
-  ended. The schema is a list of versioned steps, so that a later DLL can
-  load an older save and upgrade it; it is at version 2.
+  `.sql` file is read. It is a list of versioned steps, so that a later DLL
+  can load an older save and upgrade it, and it is at version 3: sixteen
+  tables. Versions 1 and 2 have the game, who takes part in it (colonies
+  with their parent and generation), the wars between them with what each
+  war was worth to either side according to UWAI, and how the game ended.
+  [Version 3](#per-game-schema-version-3-the-twelve-tables-build-a-step-a5)
+  adds how the game was set up (settings, options, victories), what each
+  participant is called, its leader head and personality and who plays it,
+  with every change of these, the first contact of each pair of
+  participants, whom the two utilities of a war are about, each death with
+  its cause, what each participant had when the game ended, and each upgrade
+  of the savegame from an older version.
+- **Text in a command is UTF-8** since December 21, 2026: well-formed,
+  without a NUL, at most 127 bytes a value and 255 a command, and at most
+  two text values a command
+  ([step A4](#utf-8-text-in-commands-build-a-step-a4)). Until then it had to
+  be ASCII.
 - **A bad or missing image never fails a load.** The game continues without
   a database.
-- **The cross-save file is designed here and partly built.** Since
-  December 21, 2026 (Build A, step A13) a single-player game writes its
-  record into `My Games\CvGameArchive\CvGameArchive.sqlite` when its ending
-  is recorded, unless `SQL_ARCHIVE_WRITE` is 0
+- **The cross-save file is written, and nothing reads it for the game
+  yet.** Since December 21, 2026 (Build A) a single-player game writes its
+  record into `Documents\My Games\CvGameArchive\CvGameArchive.sqlite` when
+  its ending is recorded, unless `SQL_ARCHIVE_WRITE` is 0
   ([the call](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)),
   and an ended game that is not in the file gets a second chance whenever
   one of its savegames is loaded
-  ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14));
-  nothing reads the file for the game yet. It is stage 2 of Round 2:
-  [decided, not built](#round-2-stage-2-decided-not-built) lists what XANA has settled for it.
-- **The savegame format is now `uiFlag` 29**, on top of the flag-28 base of
-  AdvCiv 1.14. A branch that is still at flag 27 needs the flag-28 change
+  ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+  The file keeps one record per game, the first that reaches it, and each
+  record carries a hash of its rows. A database browser opens the file.
+  After its ending a game records nothing more. This is stage 2 of Round 2:
+  [the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
+  has what XANA decided, what Build A has built of it, and what waits for
+  Build B (the seed that a new game takes from the file).
+- **Build A is tested on the host only.** MSVC 7.1 has not compiled it and
+  it has not run in the game or on Windows. Round 1 and stage 1 of Round 2
+  have both.
+- **The savegame format is `uiFlag` 29**, on top of the flag-28 base of
+  AdvCiv 1.14; Build A does not change it (the schema version is inside the
+  image). A branch that is still at flag 27 needs the flag-28 change
   before this one.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ## The design
 
@@ -73,27 +110,34 @@ different jobs:
 | When written | During play, by `CvSQLCommand` opcodes | Once per game, at its first ending |
 | Same on all machines | Yes, by construction | No, and it does not need to be |
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 The archive touches a game twice, and a third time only to repeat a write
-that failed (the second chance of stage 2, [decided, not built](#round-2-stage-2-decided-not-built)).
-(The first plan attached the
-file to the game's connection as schema `archive`. The plan for stage 2
-gives the work to a second connection that lives for the length of the copy:
-it opens the file and receives a copy of the game's image, so that nothing
-that goes wrong with a file can leave the game's own connection inside a
-transaction. See [Later rounds](#later-rounds).)
+that failed
+([the second chance](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+Of the two moments below, the second is built (Build A) and the first is
+planned (Build B).
+(The first plan attached the file to the game's connection as schema
+`archive`. As built, the work is done by a second connection that lives for
+the length of the copy: it opens the file and receives a copy of the game's
+image, so that nothing that goes wrong with a file can leave the game's own
+connection inside a transaction. See
+[the archive file](#the-archive-file-build-a-step-a12).)
 
-1. **Game start, seed.** Rows about this game's leaders are copied from the
-   archive into the per-game database. From then on the AI reads only the
-   per-game database. Memories are fixed when the world is created:
-   finishing another game in between does not change a running one.
-   (As decided for stage 2, the rows are a summary, not copies of past
+1. **Game start, seed (Build B, not built).** Rows about past games are
+   copied from the archive into the per-game database. From then on the AI
+   reads only the per-game database. Memories are fixed when the world is
+   created: finishing another game in between does not change a running
+   one. (As decided for stage 2, the rows are a summary, not copies of past
    games: one row per leader seen in the archive's window, whether or not
    that leader is in this game, and one per pair of leaders observed there:
-   [decided, not built](#round-2-stage-2-decided-not-built).)
-2. **First ending, merge.** The game's records are copied into the archive
-   in one transaction. The game ID is the primary key and a conflict does
-   nothing, so a later ending of the same game (reload and win, extended
-   play) adds nothing.
+   [the decisions](#decisions-of-december-21-2026).)
+2. **First ending, merge (Build A).** The game's records are copied into
+   the archive in one transaction. The game's own row goes first, and its
+   game ID is unique in the file: if the file has the ID already, nothing is
+   written, so a later ending of the same game (a reload and another
+   ending) adds nothing. After its ending a game records nothing more, so
+   extended play adds nothing either.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Why it is built this way:
 
@@ -101,7 +145,7 @@ Why it is built this way:
 |---|---|
 | A file per multiplayer game, named by game name or by seed | No per-game file at all. Seeds are not an identity: advc.027b reuses them to reproduce a game. The game ID is made once and stored in the per-game database, so it is in every save. |
 | `m_iNumSessions` as part of row keys | Not a key. A reload restores the database of that save, so the rows of an abandoned branch vanish with it, as units do; no timeline or occurrence IDs are needed. Two branches from one save also have the same count. Round 2 stores it once, at the ending, as `iSessions` for scoring. |
-| A second `CvDatabaseManager` in `CvGame` | One manager. `SQLiteStatement` and `SQLiteTransaction` are bound to `DB`, and the merge is one `INSERT ... SELECT` across an attached schema. |
+| A second `CvDatabaseManager` in `CvGame` | One manager. `SQLiteStatement` and `SQLiteTransaction` are bound to `DB`, and the merge is one `INSERT ... SELECT` across an attached schema. (As built in stage 2: the manager opens a second connection for the file, attaches a copy of the game's image to it, and copies with one `INSERT ... SELECT` per table.) |
 | An unsaved read-only copy of the archive for AI queries | For screens only. It would differ between machines and change under a running game. The AI gets its history from the seed. |
 | One `.sqlite` file per finished game | One archive. Aggregating over N files needs N attaches and breaks when a file is moved. `VACUUM INTO` (E12) can export a single game for a database browser. |
 | Player slot as the identity of a participant | A human-founded colony can reuse a dead player's slot (`CvPlayer::getSplitEmpirePlayer`). Participants have their own IDs, and each row has its parent and generation. |
@@ -123,9 +167,9 @@ written for a file that outlives reloads.
 | `sqlite3_malloc64`, `FREEONCLOSE`, `RESIZEABLE`, spare bytes, image hash, read-only validation, size limit | Yes; rules 4 to 9 of the serialization document. |
 | The host sends its seed rows as `CvNetSQLCommand`s | Round 3. Not as one large message: the EXE's size limit is unknown. |
 | Digest or image hash in `calculateSyncChecksum` | Round 3. |
-| Lift the ASCII rule for command text | Round 4 at first; moved to Round 2, stage 2 by the decisions of December 21, 2026. Round 1 stores XML type keys and a hexadecimal ID, which are ASCII. |
-| Natural keys: game ID plus XML type keys | Yes, in the archive. Inside one game, integer participant IDs. |
-| `ATTACH` and UPSERT for the merge; `VACUUM` only outside play | Round 2. |
+| Lift the ASCII rule for command text | Round 4 at first; moved to Round 2, stage 2 by the decisions of December 21, 2026, and done there ([step A4](#utf-8-text-in-commands-build-a-step-a4)). Round 1 stores XML type keys and a hexadecimal ID, which are ASCII. |
+| Natural keys: game ID plus XML type keys | Yes, in the archive: the game ID is unique there, and leaders and civilizations are type keys. Inside one game, integer participant IDs; the archive keeps them beside its own number of the game. |
+| `ATTACH` and UPSERT for the merge; `VACUUM` only outside play | Round 2, stage 2: the game's image is attached to the archive's connection. No UPSERT: the game's row is written first, and a game that the file has is left as it is. No `VACUUM`. |
 
 ## Round 1: what the code does
 
@@ -133,7 +177,9 @@ written for a file that outlives reloads.
 
 [`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h). These
 are the two tables of schema version 1; version 2 adds
-[two more](#tables-of-version-2). All tables are `STRICT`.
+[two more](#tables-of-version-2), and version 3
+[twelve](#per-game-schema-version-3-the-twelve-tables-build-a-step-a5). All
+tables are `STRICT`.
 
 | Table | Rows | Columns |
 |---|---|---|
@@ -150,8 +196,11 @@ are the two tables of schema version 1; version 2 adds
 - **`bHumanAtJoin`** is `isHuman() || isHumanDisabled()` when the row is
   written: in AI Auto Play it is still 1 for the human's player. It is not a
   record of who controlled the participant later (Rise and Fall, the debug
-  player switch, a human who retires). A later round can add a table of
-  control changes, written from `CvPlayer::setIsHuman`.
+  player switch, a human who retires). Since schema version 3 table
+  `ParticipantControl` has a row for each change of who plays a participant
+  ([step A6](#settings-names-personality-and-control-build-a-step-a6)), and
+  `ParticipantEnd.bAutoPlay` says whether AI Auto Play ran it when the game
+  ended.
 - **`szRulesetKey`** is the constant `SQL_RULESET_KEY` in
   `CvDatabaseSchema.h`, `AdvCiv.types.1` for now. Raise it by hand when a
   leader or civilization type key is renamed or reused for something else.
@@ -173,13 +222,15 @@ Rules that follow, written into the header:
 
 - **A shipped step is never edited**, not even a blank. A savegame holds its
   exact text, and the schema comparison would refuse every older save.
-  `tests/test_sqlite_savegame.py` holds a hash of the steps of each shipped
-  version (1 and 2) and fails if they change.
+  `tests/test_sqlite_savegame.py` holds a hash of the steps of each
+  version (1, 2 and 3) and fails if they change.
 - **A change is a new step with a new version**: `CREATE TABLE`,
   `CREATE INDEX`, or `ALTER TABLE ... ADD COLUMN` with a `DEFAULT` or
   allowing `NULL`, because rows of older games have no value for it. For
   example, an `iSeason` stamped at game start does not exist for games begun
-  under version 1.
+  under version 1. (Version 3 is twelve `CREATE TABLE` steps and no
+  `ALTER TABLE`: what is new has tables of its own, so that a missing row
+  means "not recorded".)
 - The root pages of the tables are not compared: an upgraded image can have
   its new table elsewhere than a new database has it.
 
@@ -189,26 +240,31 @@ it, is upgraded and can be played on, and the DLL's own binary refuses that
 binary's save and reads the rest of the savegame correctly. Since version 2
 it also builds an image from the steps of each earlier version, with a game
 and its participants in it, and checks that the DLL loads it, upgrades it,
-keeps its rows, counter and digest, and plays on.
+keeps its rows, counter and digest, and plays on. Since version 3 one of
+these images is a game of version 2 that has ended and was played on (a war
+that is over, one that was running at the ending, a colony of extended play
+with a war of its own).
 
 ### When things happen
 
 | Moment | Code | What happens |
 |---|---|---|
 | A game is set up or a save is about to be read | `CvGame::reset` → `DB.reset()` | A new, empty database with the schema, if the game is single player (`CvInitCore::getType` is `GAME_SP_NEW`, `GAME_SP_SCENARIO` or `GAME_SP_LOAD`). Page size 1024, UTF-8, foreign keys on, size limit 16 MiB. It is serialized and deserialized once, so that it is of the "loaded" kind from its first statement (rule 3). |
-| Setup of a new game is complete | `CvGame::setFinalInitialized(true)` → `registerInDatabase` | The `Game` row, then a `Participant` row for each major civ alive, in slot order. Not earlier: players are initialized after `CvGame::init`, and True Starts and advc.250c can still change leaders, civilizations and the start turn in `setInitialItems`. |
-| Regenerate Map | `CvGame::regenerateMap` | The database is reset; the game is registered again at the end, under a new ID. |
-| A player joins a running game (a colony, or one added by Python) | `CvPlayer::initInGame` → `CvGame::recordParticipant` | A `Participant` row. |
+| Setup of a new game is complete | `CvGame::setFinalInitialized(true)` → `registerInDatabase` | The `Game` row, then a `Participant` row for each major civ alive, in slot order. Not earlier: players are initialized after `CvGame::init`, and True Starts and advc.250c can still change leaders, civilizations and the start turn in `setInitialItems`. Since schema version 3 each participant also gets its names, its first personality row and, unless the AI plays it, its first control row; then come the settings and the contacts that the setup has made ([step A6](#settings-names-personality-and-control-build-a-step-a6), [step A8](#first-contacts-build-a-step-a8)). Only a game that is running is registered (next row). |
+| Regenerate Map | `CvGame::regenerateMap` | The database is reset; the game is registered again at the end, under a new ID. Not in a game that has ended and is played on: `regenerateMap` leaves the game's state as it is, a game that is not running records nothing, and so it is not registered either. The database stays valid and empty for the rest of that game, and the log has one line, `not registered: the game is not running`. |
+| A player joins a running game (a colony, or one added by Python) | `CvPlayer::initInGame` → `CvGame::recordParticipant` | A `Participant` row, since schema version 3 with its names and first rows as above. Only while the game is recording: a colony of extended play gets no row ([step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)). |
 | A colony gets its parent | `CvPlayer::setParent` | The row gets `iParentParticipantID` and `iGeneration`. |
 | Save | `CvGame::write` → `DB.saveImage` | The section below, as the last thing that `CvGame` writes. |
 | Load | `CvGame::read` → `DB.loadImage` | The image replaces the empty database, if it passes the checks. A save with `uiFlag` below 29 has no section: no database for that game. |
+| A savegame has been read | `CvGame::onAllGameDataRead`, after its line `savegame read` → `completeDatabase`, then `archiveIfEnded` | Since schema version 3: a savegame of an older version gets what it lacks ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)), and an ended game that the archive file lacks is written into it ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)). |
 
 All writes are `CvSQLCommand`s run with `execute()` from code that every
 machine runs (`SQLCOMMAND_GAME_REGISTER`, `PARTICIPANT_ADD`,
 `PARTICIPANT_SET_PARENT`). None of the three may arrive from the network.
 
 **If a participant's row cannot be written** after the game has been
-registered (the database is full, or a type key is not ASCII), the game gives
+registered (the database is full, or a leader or civilization key is not
+well-formed UTF-8 or has more than 127 bytes), the game gives
 up its database for the rest of the game. A slot could otherwise name its
 dead former holder, as a colony or as the parent of a later one, and wrong
 history would reach the archive. `CvGame::recordParticipant` does this, on
@@ -220,7 +276,9 @@ Known gaps: a player that Python adds gets a row but no parent. A player
 revived by `CvPlayer::verifyAlive` (WorldBuilder) passes neither hook and
 keeps its old row. Changing a living player's civilization or leader (the
 debug screen `Assets/Python/Contrib/ChangePlayer.py`) leaves the old keys
-in its row.
+in its row. (Since schema version 3 a changed leader has a row in
+`ParticipantPersonality`; a changed civilization stops that player's
+personality and control rows: [known gaps of Build A](#known-gaps-of-build-a).)
 
 ### The section in the savegame
 
@@ -257,9 +315,11 @@ The one case in which the section cannot be consumed is a size that
 damaged, and what follows the size in it cannot be located.
 
 These checks stop accidental damage and images that do not fit this DLL.
-They cannot tell changed rows from real ones: of the 341 distinct damaged
-images with a recomputed hash in the test, 223 were accepted, and then used
-without an error. Most of those have damage in bytes that SQLite does not
+They cannot tell changed rows from real ones: of the 321 distinct damaged
+images with a recomputed hash in the test, 195 are accepted, and then used
+without an error (as the test counts them with the sixteen tables of schema
+version 3; with the two tables of Round 1 they were 341 and 223). Most of
+those have damage in bytes that SQLite does not
 read: free space inside pages, and on page 1 stale copies of the schema rows
 that SQLite moved to later pages once they had grown. See E7.
 
@@ -292,7 +352,8 @@ saved: thread 3060 (database opened by 3060), game type 0, image 6144 bytes, has
 
 (A line of the first run. Since December 20, 2026 the row counts include
 the wars, `rows Game|Participant|War 1|18|0`, and the image of a new game
-is larger: it has two more tables.)
+is larger: it has two more tables. Since schema version 3 it has twelve
+more and 28672 bytes; the row counts in the line stay these three.)
 
 `image ... bytes, hash ...` is the image that a save wrote, or that a load
 read or refused. `new database`, `game registered` and `savegame read` give
@@ -318,6 +379,10 @@ SQLite 3.55.0, DLL of Dec 18 2026 05:12:44, assertions on. Image 6144 bytes, has
 SQLite: loaded. Database on: schema 1, game 01db5a7c3f2e9a11, 18 participants, 19 commands.
 SQLite 3.55.0, DLL of Dec 18 2026 05:12:44, assertions on. Image 6144 bytes, hash bf569506. One thread (3060).
 ```
+
+(Messages of the DLL of Round 1. With the DLL of Build A the first line
+says `schema 3`, and a registration of 18 civs takes 66 commands or more:
+[step A6](#settings-names-personality-and-control-build-a-step-a6).)
 
 | Part | Meaning |
 |---|---|
@@ -346,7 +411,16 @@ Which events reach the screen:
 | `refused: hash`, `header`, `version`, `content`, `deserialize`, `upgrade failed`, `size`, `out of memory`, `probe failed`, `no database (it could not be created)` | Problem: the image of the savegame was not used. |
 | `no database: the connection did not open`, `... could not be configured`, `the schema could not be installed`, `its image could not be made`, `the size limit could not be set`, `the previous one could not be closed`, `the game could not be registered` | Problem: the database could not be made. |
 | `given up: a participant's row could not be written` | Problem (see [When things happen](#when-things-happen)). |
+| `given up:` and one of fifteen more texts. Four end in `could not be written`: `the game's settings`, `a participant's names`, `a participant's personality`, `a participant's control`. Eleven end in `could not be recorded`: `the upgrade of the savegame`, `a war`, `a war's utility`, `a war's evaluation`, `a war's end`, `a war's loser`, `the game's ending`, `a contact`, `the loss of a last city`, `an elimination`, `a participant's end` | Problem: a command that writes the game's history failed although everything it needs was there, and the game has given up its database (`CvGame::giveUpHistory`). With SQLite's code. |
 | `savegame read` | Log only. It gives the game type at the end of reading. |
+| `not registered: the game is not running` | Log only: Regenerate Map in a game that has ended. The screen keeps the news of the reset, `new database`, whose line says `game not registered yet, 0 participants`. |
+| `savegame of schema version N completed` | Log only: a savegame of an older schema version has got what it lacked ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)). |
+| `war N: ...`, `war N ended: ...`, `war N: lost by team V`, `contact: ...`, `personality N: ...`, `control N: ...`, `last city: ...`, `elimination N: ...` | Log only: the game's history as it is recorded, one line per row. |
+| `game ended: KIND, turn T` | Log only since Build A (in stage 1 it was news). The line that follows begins with it and is the one for the screen. |
+| `game ended: KIND, turn T; archived`, `...; archived before`, `loaded an ended game; archived` | News: the archive file has the game ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13), [step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)). |
+| `loaded an ended game; archived before` | Log only: the ordinary case at the load of an ended game. |
+| `game ended: KIND, turn T; NOT archived: REASON`, `loaded an ended game; NOT archived: REASON` | Problem, with SQLite's code where SQLite was the cause ([the reasons](#every-not-archived-reason-and-what-to-do-about-it)). |
+| `game ended: KIND, turn T; not archived: SQL_ARCHIVE_WRITE is 0`, `loaded an ended game; not archived: SQL_ARCHIVE_WRITE is 0` | Log only: this installation writes no archive. |
 
 How and when the messages appear:
 
@@ -385,8 +459,20 @@ How and when the messages appear:
 
 ## Round 2, stage 1: the wars of a game and its ending
 
-XANA: 2026-12-20 (Claude). Schema version 2. Everything here is inside the
-savegame's database; no file is written yet.
+XANA: 2026-12-20 (Claude). Schema version 2. Everything in this stage is
+inside the savegame's database; stage 1 writes no file.
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Build A of stage 2 (December 21, 2026) changed four things that this
+section describes, and each passage says so where it stands. The game
+records only while it is running and stops at its ending; stage 1 went on
+recording in extended play. A war's line in the log names whom its two
+utilities are about. The ending's own line is for the log only, and the
+line of the archive takes its place on screen. And a game is written to a
+file when it ends. The record of the
+[third run](#third-run-in-the-game-reported-december-21-2026) and the check
+items 11 to 22 are of the DLL of #46 and stay as they were written.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Tables of version 2
 
@@ -425,12 +511,22 @@ savegame's database; no file is written yet.
 | `RISE_FALL` | A Rise & Fall game ended by its own rules |
 | `OTHER` | The state changed through a caller that the DLL does not know |
 
-`bExtended` is 1 if the game went straight on into extended play, as it does
-when it ends during AI Auto Play or under Autorun. `iSessions` is the number
-of times the game had been loaded, plus one.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+`bExtended` is 1 if the game's first new state was `GAMESTATE_EXTENDED`: the
+turn limit without a winner while AI Auto Play runs, or Autorun. **A victory
+under AI Auto Play is 0.** The Auto Play script switches Auto Play off in
+the victory event, before `CvGame::setWinner` chooses the state, so the game
+is over and the player gets the victory screen. `bExtended` does not mark
+games of Auto Play; `ParticipantEnd.bAutoPlay` does. (Until December 21,
+2026 this paragraph said 1 for any ending during AI Auto Play. The final
+review of Build A read the order of the calls, and the third run fits it:
+the war that was declared by hand right after its victory had no value for
+the human's side.) `iSessions` is the number of times the game had been
+loaded, plus one.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Team numbers are slots of one game, like `Participant.iPlayerID`. They serve
-to find the open war of two teams when it ends, and will not go into the
+to find the open war of two teams when it ends, and do not go into the
 archive. Keys are stored as text and not checked against a list: a key that
 this DLL does not know must not cost a game its database.
 
@@ -500,12 +596,21 @@ of evaluations.
 | Two teams make peace | `CvTeam::makePeace`, after the two `setAtWar(..., false)` lines → `CvGame::recordWarEnd` | The open war of the pair gets its end: `PEACE`, or `CAPITULATION` if the peace is part of a vassal agreement. |
 | A team becomes a capitulated vassal | `CvTeam::setVassal`, after its early return → `CvGame::recordCapitulation` | The war that the capitulation has just ended gets its loser. (Who capitulated is not known in `makePeace`.) |
 | A team has no living member any more | `CvTeam::changeAliveCount`, before it clears each at-war flag → `CvGame::recordWarEndOfTeam` | Each war of that team ends: `ELIMINATION` with the team as the loser, or `MERGED` if its last member lives on in another team. |
-| The game ends for the first time | `CvGame::setGameState`, after `m_eGameState = eNewValue;` → `CvGame::recordEnding` | The `GameEnd` row. |
+| The game ends for the first time | `CvGame::setGameState`, after `m_eGameState = eNewValue;` → `CvGame::recordEnding` | The `GameEnd` row. Since Build A `CvGame::recordFinalStandings` comes first (the deaths that the game has not confirmed, and a row of `ParticipantEnd` for each participant: [step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)), and the write to the archive file follows ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)). |
 
 - **The game is "recording"** (`CvGame::isRecordingHistory`) when it has a
-  database, its setup is through and it has its `Game` row. Not during the
-  setup: barbarians and minor civs declare their wars then, and a scenario's
-  wars are not declarations of this game.
+  database, its setup is through (final initialized), it has its `Game`
+  row, it has no ending on record, and it is running
+  (`getGameState() == GAMESTATE_ON`). Not during the setup: barbarians and
+  minor civs declare their wars then, and a scenario's wars are not
+  declarations of this game. And not after the ending: the last two
+  conditions came with Build A. Stage 1 asked the first three only and went
+  on recording in extended play. The state is asked besides the row of the
+  ending because a savegame of a game that had ended before endings were
+  recorded (schema version 1) has no such row. The functions that write the
+  ending itself ask `CvGame::isAwaitingEnding`, which is the same without
+  the state: `setGameState` has changed the state by the time it calls
+  them.
 - **Wars begin in one place and end in two.** `declareWar` holds the only
   `setAtWar(..., true)` calls; `makePeace` and `changeAliveCount` hold the
   only `setAtWar(..., false)` calls. The savegame test counts them, so that
@@ -524,8 +629,9 @@ of evaluations.
   limit, Retire, Rise & Fall. A hook in `setWinner` alone would miss four of
   these. (An earlier version of this document named `setWinner`.) The
   first change of state is the ending; what is played afterwards writes
-  nothing to `GameEnd`. Loading a savegame does not pass the setter, so a
-  savegame that is already over is never recorded.
+  nothing to `GameEnd` and, since Build A, nothing at all. Loading a
+  savegame does not pass the setter, so a savegame that is already over is
+  never recorded.
 - **Retiring is known for certain**: `CvGame::retire` sets `m_bRetiring`
   around its call of `setGameState`. The other kinds follow from what the
   game knows at that moment, in this order: a victory type is set; retired;
@@ -537,7 +643,8 @@ All of these writes are `CvSQLCommand`s run with `execute()`
 (`SQLCOMMAND_WAR_ADD`, `WAR_SET_UTILITY`, `WAR_END`, `WAR_SET_LOSER`,
 `GAME_END`); none may arrive from the network. The functions in `CvGame`
 take plain values (slots, team numbers, flags), so that the host test can
-run them without a team class.
+run them without a team class. (Build A adds fourteen commands, 22 in all,
+and none of them may arrive from the network either.)
 
 **If one of these rows cannot be written** although everything it needs is
 there (the database is full, or there is no memory), the game gives up its
@@ -548,8 +655,12 @@ a war that the database does not know, a second ending.
 
 ### In the log
 
-Wars are lines for `sqlite.log` and the debugger only; the ending is news
-for the screen as well.
+Wars are lines for `sqlite.log` and the debugger only. In stage 1 the ending
+was news for the screen as well. Since Build A the ending's own line is for
+the log only, and the screen gets the line that follows it, which begins
+with it and says what became of the game's record:
+`game ended: VICTORY, turn 210; archived`
+([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)).
 
 ```text
 war 3: slot 2 on 5, turn 87, DIRECT TOTAL, utility 37|none: thread 3376 (...), rows Game|Participant|War 1|18|4, SQLite error 0
@@ -562,6 +673,15 @@ game ended: VICTORY, turn 210: thread 3376 (...)
 `utility 37|none` is the declarer's and the target's value. The log line
 takes 160 characters of an event's text now (the screen's text keeps 60).
 
+Since Build A a war that has a value on either side also says whom the two
+values are about, after the values: ` against slot N`, the slot of the
+leader of the team that the declarer was weighed against. That is the
+target's own leader, or the leader of its master if the target is a vassal.
+The host test has turn 287 of the third run as a game of this DLL:
+`war 0: slot 4 on 17, turn 287, DIRECT DOGPILE, utility 20|-61 against slot 6`
+(17 was the vassal of 6). A war without a value has no such part
+([step A9](#the-evaluation-record-of-a-war-build-a-step-a9)).
+
 The line `no database in this kind of game ... game type -1`, which appeared
 just before every load in the second run, comes from the EXE: it resets the
 game before it loads another one, with no game type set. It now reads
@@ -571,13 +691,18 @@ game before it loads another one, with no game type set. It now reads
 
 1. Wars against barbarians and minor civs are not recorded.
 2. Wars that exist when the game is registered (a scenario's wars, Always
-   War contact during the setup) have no row.
+   War contact during the setup) have no row. (Since Build A the contact
+   row of such a pair says so: `Contact.bInheritedWar` is 1.)
 3. A game begun under schema version 1: the wars that were running when it
-   was upgraded have no row.
+   was upgraded have no row. (Since Build A: `bInheritedWar`, as in 2, on
+   the contact rows that the upgrade to version 3 writes.)
 4. Teams of several players: the row names the leader of the moment.
 5. A declaration that hits a vassal first: the `DIRECT` row and the two
    utilities (computed against the master) are on the vassal's row; the
    master's war follows as `QUEUED` or `FOLLOWER` without a utility.
+   (Since Build A table `WarEvaluation` names the master's leader as the
+   one that the two utilities are about. Rows of the DLL of #46 have no
+   such record.)
 6. Always War: its rows carry no utility. A declaration at first contact
    that is nested in another declaration can be written first, and as
    `QUEUED`.
@@ -593,9 +718,13 @@ game before it loads another one, with no game type set. It now reads
    let vassals scheme.
 10. A human player who is conquered: the ending is `DEFEAT` without a
     winner. The conqueror's victory would only be found on the next turn,
-    and the first ending is final.
+    and the first ending is final. (Since Build A the conqueror is on
+    record all the same: the human's row in table `Elimination` has the
+    cause `CONQUERED` and names it as the taker of the last city. The
+    ending stays `DEFEAT` without a winner.)
 11. On screen, the ending's news needs a turn of the human player. A
-    defeated human sees it only in `sqlite.log`.
+    defeated human sees it only in `sqlite.log`. (Since Build A the news is
+    the archive's line; the same holds for it.)
 12. Answered by the
     [third run](#third-run-in-the-game-reported-december-21-2026): the EXE
     does not call the exported `setGameState` when a game is left through
@@ -607,9 +736,9 @@ game before it loads another one, with no game type set. It now reads
 
 `BuildSQLite/check-file.h`, called by `check35x.c`, which both Windows
 builders run. The game's database lives in memory, and so did everything in
-the console check: no build of this library has ever opened a file. The
-archive of stage 2 will be one. The new section makes a small database file
-beside the executable and runs what the archive will need: a file name
+the console check: until Buildkite #46 no build of this library had ever
+opened a file. The archive of stage 2 is one. The section makes a small
+database file beside the executable and runs what the archive needs: a file name
 beyond ASCII, a memory image deserialized into an attached schema, a
 transaction that copies rows from the image into the file, a second
 connection that meets the write lock, the clock, and the file's first bytes
@@ -677,74 +806,97 @@ first bytes read through one connection's handle while the other holds the
 write lock, that other connection taking the file exclusively, and the
 same read under that lock.
 
-## Round 2, stage 2: decided, not built
+## Round 2, stage 2: the archive file (Build A built, Build B planned)
 
-Stage 2 is the cross-save file. **No game reads that file yet.**
-Build A is being built in steps. Of the file's own code the function that
-names it is there
-([the archive file's path](#the-archive-files-path-build-a-step-a2)), since
-step A12 the function that writes a game into it
-([the archive file](#the-archive-file-build-a-step-a12)), and since step
-A13 the call: a single-player game is written into the file when its
-ending is recorded
-([the game is archived](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)),
-and since step A14 again when a savegame of an ended game is loaded and the
-file does not have the game
-([a second chance](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
-XANA
-settled its design questions on December 21, 2026, after the
-[third run](#third-run-in-the-game-reported-december-21-2026); the table
-below holds the answers, and the points that a review from outside raised
-later that day are decided too
-([below](#raised-by-a-review-from-outside-on-december-21-2026-decided)).
-The plan that turns all of it into steps was approved the same day; it
-begins with a review of its newest parts, so details can still move. A
-first plan of that day,
-with a seed of whole records and the mod's own folder, was reviewed before
-these decisions; what that review found and still applies is listed after
-the table. Comments on the design are best made against this table.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Stage 2 is the cross-save file. It comes in two builds.
+
+**Build A, everything that writes, is built** (December 21, 2026):
+fourteen steps of code, A1 to A14, each a commit of its own, five
+follow-ups from its reviews, and these docs (A15). It has passed eight host
+test drivers, plain and with the sanitizers, and more than 1,100 deliberate
+breakages ([verification](#verification)). **MSVC 7.1 has not compiled it,
+and it has not run in the game or on Windows.**
+
+| Step | What it brought | Described in |
+|---|---|---|
+| A1 | The console check's file lines are checks, and it makes the calls that stage 2 makes for the first time | [The console check opens a file](#the-console-check-opens-a-file) |
+| A2 | The path of the file: a fixed folder, and why it failed | [The archive file's path](#the-archive-files-path-build-a-step-a2) |
+| A3 | `runSchemaSteps` takes the step array and its length, so that the archive's steps run through it; no change of behaviour | (`CvDatabaseManager.cpp`) |
+| A4 | Text in commands is UTF-8 | [UTF-8 text in commands](#utf-8-text-in-commands-build-a-step-a4) |
+| A5 | Per-game schema version 3: twelve tables | [The twelve tables](#per-game-schema-version-3-the-twelve-tables-build-a-step-a5) |
+| A6 | Settings, names, personality and control when a game registers, and at each change | [Settings, names, personality and control](#settings-names-personality-and-control-build-a-step-a6) |
+| A7 | An older savegame is completed when it is loaded; a load that ends AI Auto Play gets its control row | [An older savegame is completed](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7) |
+| A8 | First contacts between participants | [First contacts](#first-contacts-build-a-step-a8) |
+| A9 | The evaluation record of a war | [The evaluation record of a war](#the-evaluation-record-of-a-war-build-a-step-a9) |
+| A10 | Last cities and eliminations | [Last cities and eliminations](#last-cities-and-eliminations-build-a-step-a10) |
+| A11 | The standings at the ending, and the stop after it | [The standings at the ending](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11) |
+| A12 | The archive file: its tables, the write of a game, the record hash | [The archive file](#the-archive-file-build-a-step-a12) |
+| A13 | The game is archived when its ending is recorded | [The game is archived](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13) |
+| A14 | A second chance when an ended game is loaded | [A second chance](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14) |
+| A15 | These docs | [Known gaps of Build A](#known-gaps-of-build-a), [what to check in the game: Build A](#what-to-check-in-the-game-build-a) |
+
+**Build B, the seed, is planned and not built.** A new game is to copy a
+summary of past games from the file into its own database when it is set up
+(per-game schema version 4). Its plan is written when Build A has run in a
+game and the file has been looked at in a database browser.
+[What waits for Build B](#what-waits-for-build-b) lists what is settled for
+it and what is open. **No game reads the file yet.**
+
+XANA settled the design questions on December 21, 2026, after the
+[third run](#third-run-in-the-game-reported-december-21-2026). The table
+below holds the answers and says which of them Build A has built. The
+points that a review from outside raised later that day are decided too
+([below](#raised-by-a-review-from-outside-on-december-21-2026-decided)),
+and so are those of its second review, of the plan
+([below](#a-second-review-from-outside-of-the-plan-december-21-2026)). A
+first plan of that day, with a seed of whole records and the mod's own
+folder, was reviewed before these decisions; what that review found and
+still applies is listed after the table. The table, the findings and the two
+reviews are kept as the record of why the build is as it is.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Two things from [the design](#the-design) stay as they are. The archive is
 opened by a second connection that lives for the length of one copy or one
 read, and the game's own connection only hands out a copy of its image.
 And whatever the rules or the AI read has to be in the savegame, so that a
 reload gives the same game and, later, every machine of a network game
-holds the same data: the seed is therefore copied into the per-game
-database once, when the game is set up, and the file is not read again
-during play.
+holds the same data: the seed (Build B) is therefore copied into the
+per-game database once, when the game is set up, and the file is not read
+again during play.
 
 ### Decisions of December 21, 2026
 
-| Question | Decision |
-|---|---|
-| Where the file is | `Documents\My Games\CvGameArchive\CvGameArchive.sqlite`. A fixed folder that every mod carrying this code shares; the DLL creates it. (The first plan used the mod's own folder.) |
-| Telling mods apart in one file | Each game's record carries the mod ID (`SAVE_VERSION` of `GlobalDefines_advc.xml`, the number by which `CvReplayInfo` tells replays of different mods apart; 14223 in AdvCiv), the DLL's ruleset key (`SQL_RULESET_KEY`) and the mod's folder name. The seed takes only games whose mod ID and ruleset key both equal the running game's. |
-| Archive tables | Ordinary tables, not `STRICT`: a database browser with an SQLite older than 3.37 cannot open a file that has a `STRICT` table. The values are type-checked in the game's own `STRICT` tables before they are copied. |
-| Game settings | Recorded when the game is set up and copied to the archive: what `CvReplayInfo` keeps (difficulty, world size, climate, sea level, start era, game speed, calendar, start year, map script name, map width and height, the enabled game options, the valid victories), plus the AI's difficulty, the turn limit, whether it is a scenario, and the number of major civs at the start. |
-| The settings' shape | One row with a column for each single setting, XML type keys for the types; the options and the victories as lists, one row each. |
-| Text in commands | UTF-8 from this stage on: well-formed UTF-8 without a NUL, the byte limits (127 per value, 255 per command) unchanged. The map script name and the display names need it. This was a Round 4 item. |
-| Display names | Each participant also records the leader's name and the civ's short name, in the game's language at the time. For every slot, the human's included, the leader's name is the leader's XML name, not the name typed at setup. The XML keys stay what SQL and the AI match on. (For Round 3: text in the local language differs between the machines of a network game.) |
-| Older savegames | A savegame of schema version 2 gets its settings and names written when it is loaded and upgraded. |
-| At the ending | Each participant's score (`CvGame::getPlayerScore`), whether it is alive, and the leader of its team at that moment, so that every member of a winning team can be counted as a winner. For an eliminated participant the score it had when it died, because a dead player's score is 0 afterwards. No other number per participant. |
-| Eliminations | One row per death: the turn, who died, and a cause. `CONQUERED`: the last city was taken by conquest, with who took it (empty if not a major civ). `CEDED`: the last city left by culture flip, trade or a peace deal, with to whom. `OTHER`: no city change caused it. A civ that is brought back and dies again has two rows. A civ that has lost its last city but that the game has not yet declared dead when the game ends gets its row with the ending, marked as not confirmed ([second review](#a-second-review-from-outside-of-the-plan-december-21-2026), point 5). |
-| AI Auto Play | A flag per participant at the ending: its slot is the human's and AI Auto Play is running it (`CvPlayer::isHumanDisabled`). `bHumanAtJoin` stays what was true at setup; the two together tell a leader that the AI played from one that a person played. The flag is taken just before the victory event is reported, because the Auto Play script switches Auto Play off in that event, before the ending is recorded ([second review](#a-second-review-from-outside-of-the-plan-december-21-2026), point 1). Besides the flag, each change of control gets a row with its turn: human, Auto Play or AI, written when Auto Play is switched on or off and when the human's seat passes to another civ. A reader can then tell how many turns a leader was played by a person. (First decided as "not marked". Changed the same day: the seed would otherwise count the human's slot of an Auto Play game as human-played, and that could not be corrected for games already archived.) |
-| After the ending | Nothing more is recorded. (Stage 1 goes on recording in extended play; that changes.) The database then holds the game exactly as it ended. Recording also needs a game whose state is "running", so that a savegame of a game that ended before it had a database records nothing in extended play. |
-| Which endings reach the archive | Every ending, `RETIRED` included, when it is recorded. The record says how the game ended. |
-| A second ending after a reload | One record per game ID, and the first that reaches the archive stays. A later ending of the same game adds nothing. |
-| A write that fails | A second chance only when a savegame of the ended game is loaded. No retry when the game is left or at later saves. |
-| The seed | A summary, not whole records. Per-leader rows for every leader seen in the window, with AI-played and human-played participants apart (by who controlled them: `bHumanAtJoin`, the control rows and the Auto Play flag at the ending; Build B's plan says how they are read). Pair rows (leader A against leader B) for every pair observed in the window, so that a leader who joins a game late finds its history (first decided as "only between the leaders who start the new game", changed after the review from outside). Wars are counted separately for `DIRECT`, `HIRED` and the other causes, as declarer and as target; utilities as sums with their counts; wins, eliminations and conquests; the number of games per kind of ending. |
-| The seed's window | The newest N archived games of the same mod ID and ruleset key. Every such game counts, whatever its ending and its settings. |
-| XML, in `GlobalDefines_advc.xml` | `SQL_ARCHIVE_SEED_GAMES`, the N of the window: default 10, 0 for no seed, at most 1000, -1 for every archived game. `SQL_ARCHIVE_WRITE`: default 1; with 0 no folder is made and no file is written, and the seed still reads a file that exists. A missing entry means the default. |
-| Real-world time | None in the savegame. The archive notes when a game reached it. |
-| Old games in the file | Never deleted by the DLL. |
-| Contact between civs | A row when two participants first meet: who, whom, the turn. A pair that met and stayed at peace can then be told from a pair that never met. A savegame of an older schema gets the contacts of its living civs when it is loaded, with the turns the game itself has kept (`CvTeam::getHasMetTurn`). A contact row that is written from existing state says so when the two are at war and the database has no row for that war (a scenario's wars, the wars of an upgraded savegame): such a pair did not "meet and stay at peace". |
-| Total and base utility | Each side of a war gets both. They are equal in this DLL, where nothing reads the archive. A DLL with an aspect that reads it stores the value without that aspect as the base (`UWAI::warUtilityNow` hands out both). |
-| A vassal as the target | The war's record names whom the two utilities are about: the leader of the target's master, or the target itself. Rows written by the DLL of #46 have no such record and are not reinterpreted. |
-| Leader and personality | Each participant records its personality's XML key when it joins (`CvPlayer::getPersonalityType`), and a row with the turn at each later change. `szLeaderKey` stays the leader head. Each of these rows also holds the leader head of that moment (a leader can be changed in place), and a war's evaluation record names the row that was in effect for each side when the war was weighed, since a turn number cannot order a declaration and a change on the same turn. |
-| Upgraded savegames | A row per upgrade: from which schema version, to which, on which turn. A reader can leave such a game out or count only what lies after the upgrade. |
-| Series and season | Two text defines in `GlobalDefines_advc.xml`, `SQL_ARCHIVE_SERIES` and `SQL_ARCHIVE_SEASON`, stored with each game. Nothing reads them in stage 2. |
-| A record hash | Each archived game carries a hash over its recorded facts; the series and season labels are left out, so they can be edited. A later reader skips a game whose hash does not match. This shows accidents and casual edits; it is not a lock, because the recipe is public. The type and range checks of every reader are what keep the game safe. |
-| Delivery | Two builds. Build A is everything that writes: per-game schema version 3 (settings, names, personalities, contacts, the evaluation record, eliminations, scores, upgrade rows, the stop at the ending), the archive file with its record hash, the second chance on load. Build B, after A has run in a game and the file has been looked at in a database browser: the seed, with per-game schema version 4. |
+| Question | Decision | State |
+|---|---|---|
+| Where the file is | `Documents\My Games\CvGameArchive\CvGameArchive.sqlite`. A fixed folder that every mod carrying this code shares; the DLL creates it. (The first plan used the mod's own folder.) | Built: [step A2](#the-archive-files-path-build-a-step-a2); the folders are made by the write of [step A12](#the-archive-file-build-a-step-a12) |
+| Telling mods apart in one file | Each game's record carries the mod ID (`SAVE_VERSION` of `GlobalDefines_advc.xml`, the number by which `CvReplayInfo` tells replays of different mods apart; 14223 in AdvCiv), the DLL's ruleset key (`SQL_RULESET_KEY`) and the mod's folder name. The seed takes only games whose mod ID and ruleset key both equal the running game's. | Built: the three values are in `GameSettings` ([step A6](#settings-names-personality-and-control-build-a-step-a6)) and in the file's table `Game` ([step A12](#the-archive-file-build-a-step-a12)). The seed's filter: Build B |
+| Archive tables | Ordinary tables, not `STRICT`: a database browser with an SQLite older than 3.37 cannot open a file that has a `STRICT` table. The values are type-checked in the game's own `STRICT` tables before they are copied. | Built: [step A12](#the-archive-file-build-a-step-a12) |
+| Game settings | Recorded when the game is set up and copied to the archive: what `CvReplayInfo` keeps (difficulty, world size, climate, sea level, start era, game speed, calendar, start year, map script name, map width and height, the enabled game options, the valid victories), plus the AI's difficulty, the turn limit, whether it is a scenario, and the number of major civs at the start. | Built: [step A6](#settings-names-personality-and-control-build-a-step-a6) |
+| The settings' shape | One row with a column for each single setting, XML type keys for the types; the options and the victories as lists, one row each. | Built: [step A5](#per-game-schema-version-3-the-twelve-tables-build-a-step-a5), [step A6](#settings-names-personality-and-control-build-a-step-a6) |
+| Text in commands | UTF-8 from this stage on: well-formed UTF-8 without a NUL, the byte limits (127 per value, 255 per command) unchanged. The map script name and the display names need it. This was a Round 4 item. | Built: [step A4](#utf-8-text-in-commands-build-a-step-a4) |
+| Display names | Each participant also records the leader's name and the civ's short name, in the game's language at the time. For every slot, the human's included, the leader's name is the leader's XML name, not the name typed at setup. The XML keys stay what SQL and the AI match on. (For Round 3: text in the local language differs between the machines of a network game.) | Built: [step A6](#settings-names-personality-and-control-build-a-step-a6) |
+| Older savegames | A savegame of schema version 2 gets its settings and names written when it is loaded and upgraded. | Built, also for a savegame of version 1: [step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7) |
+| At the ending | Each participant's score (`CvGame::getPlayerScore`), whether it is alive, and the leader of its team at that moment, so that every member of a winning team can be counted as a winner. For an eliminated participant the score it had when it died, because a dead player's score is 0 afterwards. No other number per participant. | Built: [step A10](#last-cities-and-eliminations-build-a-step-a10) (the score at a death), [step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11) |
+| Eliminations | One row per death: the turn, who died, and a cause. `CONQUERED`: the last city was taken by conquest, with who took it (empty if not a major civ). `CEDED`: the last city left by culture flip, trade or a peace deal, with to whom. `OTHER`: no city change caused it. A civ that is brought back and dies again has two rows. A civ that has lost its last city but that the game has not yet declared dead when the game ends gets its row with the ending, marked as not confirmed ([second review](#a-second-review-from-outside-of-the-plan-december-21-2026), point 5). | Built: [step A10](#last-cities-and-eliminations-build-a-step-a10); the row that is not confirmed: [step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11) |
+| AI Auto Play | A flag per participant at the ending: its slot is the human's and AI Auto Play is running it (`CvPlayer::isHumanDisabled`). `bHumanAtJoin` stays what was true at setup; the two together tell a leader that the AI played from one that a person played. The flag is taken just before the victory event is reported, because the Auto Play script switches Auto Play off in that event, before the ending is recorded ([second review](#a-second-review-from-outside-of-the-plan-december-21-2026), point 1). Besides the flag, each change of control gets a row with its turn: human, Auto Play or AI, written when Auto Play is switched on or off and when the human's seat passes to another civ. A reader can then tell how many turns a leader was played by a person. (First decided as "not marked". Changed the same day: the seed would otherwise count the human's slot of an Auto Play game as human-played, and that could not be corrected for games already archived.) | Built: the control rows in [step A6](#settings-names-personality-and-control-build-a-step-a6), the flag in [step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11). A load can be a change too: [step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7) |
+| After the ending | Nothing more is recorded. (Stage 1 goes on recording in extended play; that changes.) The database then holds the game exactly as it ended. Recording also needs a game whose state is "running", so that a savegame of a game that ended before it had a database records nothing in extended play. | Built: [step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11) |
+| Which endings reach the archive | Every ending, `RETIRED` included, when it is recorded. The record says how the game ended. | Built: [step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13) |
+| A second ending after a reload | One record per game ID, and the first that reaches the archive stays. A later ending of the same game adds nothing. | Built: [step A12](#the-archive-file-build-a-step-a12) (the game's row is the gate), [step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13) |
+| A write that fails | A second chance only when a savegame of the ended game is loaded. No retry when the game is left or at later saves. | Built: [step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14) |
+| The seed | A summary, not whole records. Per-leader rows for every leader seen in the window, with AI-played and human-played participants apart (by who controlled them: `bHumanAtJoin`, the control rows and the Auto Play flag at the ending; Build B's plan says how they are read). Pair rows (leader A against leader B) for every pair observed in the window, so that a leader who joins a game late finds its history (first decided as "only between the leaders who start the new game", changed after the review from outside). Wars are counted separately for `DIRECT`, `HIRED` and the other causes, as declarer and as target; utilities as sums with their counts; wins, eliminations and conquests; the number of games per kind of ending. | Build B |
+| The seed's window | The newest N archived games of the same mod ID and ruleset key. Every such game counts, whatever its ending and its settings. | Build B |
+| XML, in `GlobalDefines_advc.xml` | `SQL_ARCHIVE_SEED_GAMES`, the N of the window: default 10, 0 for no seed, at most 1000, -1 for every archived game. `SQL_ARCHIVE_WRITE`: default 1; with 0 no folder is made and no file is written, and the seed still reads a file that exists. A missing entry means the default. | `SQL_ARCHIVE_WRITE`: built ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)). `SQL_ARCHIVE_SEED_GAMES`: Build B; the XML does not have the entry yet |
+| Real-world time | None in the savegame. The archive notes when a game reached it. | Built: `szArchivedUTC` in [step A12](#the-archive-file-build-a-step-a12). Computed without floating point: Build B |
+| Old games in the file | Never deleted by the DLL. | Built: the DLL has no statement that deletes from the file |
+| Contact between civs | A row when two participants first meet: who, whom, the turn. A pair that met and stayed at peace can then be told from a pair that never met. A savegame of an older schema gets the contacts of its living civs when it is loaded, with the turns the game itself has kept (`CvTeam::getHasMetTurn`). A contact row that is written from existing state says so when the two are at war and the database has no row for that war (a scenario's wars, the wars of an upgraded savegame): such a pair did not "meet and stay at peace". | Built: [step A8](#first-contacts-build-a-step-a8) |
+| Total and base utility | Each side of a war gets both. They are equal in this DLL, where nothing reads the archive. A DLL with an aspect that reads it stores the value without that aspect as the base (`UWAI::warUtilityNow` hands out both). | Built: [step A9](#the-evaluation-record-of-a-war-build-a-step-a9) |
+| A vassal as the target | The war's record names whom the two utilities are about: the leader of the target's master, or the target itself. Rows written by the DLL of #46 have no such record and are not reinterpreted. | Built: [step A9](#the-evaluation-record-of-a-war-build-a-step-a9) |
+| Leader and personality | Each participant records its personality's XML key when it joins (`CvPlayer::getPersonalityType`), and a row with the turn at each later change. `szLeaderKey` stays the leader head. Each of these rows also holds the leader head of that moment (a leader can be changed in place), and a war's evaluation record names the row that was in effect for each side when the war was weighed, since a turn number cannot order a declaration and a change on the same turn. | Built: [step A6](#settings-names-personality-and-control-build-a-step-a6), [step A9](#the-evaluation-record-of-a-war-build-a-step-a9) |
+| Upgraded savegames | A row per upgrade: from which schema version, to which, on which turn. A reader can leave such a game out or count only what lies after the upgrade. | Built: [step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7) |
+| Series and season | Two text defines in `GlobalDefines_advc.xml`, `SQL_ARCHIVE_SERIES` and `SQL_ARCHIVE_SEASON`, stored with each game. Nothing reads them in stage 2. | Built: [step A6](#settings-names-personality-and-control-build-a-step-a6) |
+| A record hash | Each archived game carries a hash over its recorded facts; the series and season labels are left out, so they can be edited. A later reader skips a game whose hash does not match. This shows accidents and casual edits; it is not a lock, because the recipe is public. The type and range checks of every reader are what keep the game safe. | Built: written and checked by [step A12](#the-archive-file-build-a-step-a12). The reader that skips a game: Build B |
+| Delivery | Two builds. Build A is everything that writes: per-game schema version 3 (settings, names, personalities, contacts, the evaluation record, eliminations, scores, upgrade rows, the stop at the ending), the archive file with its record hash, the second chance on load. Build B, after A has run in a game and the file has been looked at in a database browser: the seed, with per-game schema version 4. | Build A is built; Build B is planned |
 
 Measured for a game like the one of the third run (18 participants, 32
 wars), before these decisions: a per-leader summary adds about 3 KB to a
@@ -752,6 +904,22 @@ savegame for any N, and per-leader plus per-pair rows 9 to 10 KB. Whole
 records would have added 33 to 60 KB at N = 10 and 280 to 520 KB at
 N = 100, which is why the seed is a summary. A game takes 4 to 5 KB in the
 archive file without its settings, names and scores.
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+As built, with its settings, names, contacts, personalities, control rows,
+evaluations, eliminations and standings, a game of 18 civs takes about
+7.9 KB in the file ([sizes](#sizes-and-times-host-sqlite-3550)).
+
+Decided by XANA while Build A was being built, on questions that the
+implementers and their verifiers brought back:
+
+| Question | Decision |
+|---|---|
+| A savegame that was written while AI Auto Play ran is loaded with a person playing. Is that a change of control for the record? | Yes. The load writes one control row, `HUMAN` with the savegame's turn. It is the one command that a load adds to a savegame of schema version 3 which lacks nothing ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)). |
+| With `SQL_ARCHIVE_WRITE` 0, is the ending still told on screen? | No. The ending is in the log only, as built: two lines, and nothing on screen ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)). A commit that made it news was written and not taken. |
+| A civilization that is changed in place (`CvPlayer::changeCiv`) stops that player's personality and control rows | A known gap of Build A ([known gaps](#known-gaps-of-build-a)). XANA decides again when Build B is planned. |
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### What the review of the first plan found
 
@@ -781,11 +949,16 @@ These apply to the decisions above as well.
    found at the start of a turn, before the other players move.
 4. **The MSVC 7.1 build of SQLite has never run `ALTER TABLE`,** nor
    several other calls that stage 2 needs. The console check runs each of
-   them first, as it did for the file code in #46.
+   them first, as it did for the file code in #46. (As built: no step of
+   Build A uses `ALTER TABLE`, and every call and statement shape that it
+   does use for the first time is a checked line of the console check.)
 5. **Reading an XML define without the assertion of `getDefineINT`** takes
    `GC.getDefinesVarSystem()->GetValue`, which needs
    `#include "FVariableSystem.h"` in `CvGame.cpp`. No host test would
-   notice its absence, so a text assertion has to pin it.
+   notice its absence, so a text assertion has to pin it. (As built: the
+   DLL asks `GetVariable` and looks at the entry's type. `GetValue` asserts
+   in a Debug build when the entry is of another type than the one asked
+   for.)
 6. **The archive can be edited by hand.** A read has to judge every cell
    by its type, switch views and triggers off, and tell "cannot open" from
    "no file yet". A bad file costs the game its seed, never its database.
@@ -813,8 +986,11 @@ itself, also after Regenerate Map (a scenario's AI difficulty and start
 era depend on an order of calls in the EXE that only a game can show); the
 hooks for eliminations (a death can be noticed a turn later than the loss
 of the last city, with a savegame in between, so the loss is noted in the
-database). Being reviewed before any code: contacts, personalities, the
-evaluation record, the archive's tables and the record hash.
+database). Reviewed before any code as well (step A0 of the plan), each
+by a designer and a skeptic who built and ran their parts in working copies
+of their own: contacts; personalities, the evaluation record, upgrade rows
+and the two labels; the archive's tables, its copy statements and the
+record hash.
 
 Smaller points settled with the plan:
 
@@ -954,10 +1130,22 @@ fixture of schema version 3. Its notes for Build B (one read snapshot,
 command counter after a failed seed, no peaceful zero from an uncertain
 history) go into that plan.
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+All seven are in the code of Build A: the note of the Auto Play host and the
+control rows (1) in steps A11 and A6; the test of whose row a slot's newest
+row is, and the end rows by participant (2), in A6 and A11; the personality
+rows that a war's record names (3) in A9; the flag for an inherited war and
+the upgrade row (4) in A8 and A7; the death that is not confirmed (5) in
+A10 and A11; the identification of the file, the counts before the commit
+and the recovery of a write that died (6, 7) in A12; the switch before any
+path (7) in A13.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 ### The archive file's path (Build A, step A2)
 
 <!-- XANA: 12-21-2026 The archive file (Claude) -->
-In the code since December 21, 2026, and called by nothing yet:
+In the code since December 21, 2026, and called by the write of a game
+since [step A12](#the-archive-file-build-a-step-a12) (with `bMakeFolder`):
 `CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder)`
 returns `<Documents>\My Games\CvGameArchive\CvGameArchive.sqlite` as UTF-8.
 Until then the function built `My Games\<the mod's folder>\CvGameDatabase.sqlite`,
@@ -1037,8 +1225,848 @@ Known and accepted:
    the calling thread for as long as Windows waits for the network.
 5. **Not compiled by MSVC 7.1 and never run on Windows.** The next
    Buildkite build is its first compiler; its first run is the first
-   ending of a game once the archive's write calls it.
+   ending of a game.
 <!-- XANA: 12-21-2026 The archive file (Claude) -->
+
+### UTF-8 text in commands (Build A, step A4)
+
+<!-- XANA: 12-21-2026 UTF-8 text in commands (Claude) -->
+Since December 21, 2026 a text value of a command is any well-formed UTF-8
+without a NUL. Until then a byte above 127 was refused: the ASCII rule,
+from the time when the database was UTF-16 inside. The display names and
+the map script's name need more than ASCII.
+
+- **The rule is `CvSQLCommand::isValid`,** and it is the only guard: in a
+  UTF-8 database SQLite stores and returns any byte and checks nothing. A
+  text is refused if it has more than 127 bytes, if all texts of its
+  command together have more than 255, or if
+  `CvSQLCommand::isWellFormedUTF8` says no. That function follows table 3-7
+  of the Unicode Standard and refuses a NUL, a byte that UTF-8 does not have
+  (`C0`, `C1`, `F5` to `FF`), a continuation byte without its lead byte, a
+  sequence cut short, an overlong form, a surrogate, and anything above
+  U+10FFFF. Ill-formed text is refused because the archive file is read by
+  other programs, which replace or refuse it.
+- **The limits count bytes,** never characters: 127 bytes are 127 ASCII
+  letters, 63 accented Latin letters, 42 CJK characters or 31 characters
+  beyond U+FFFF.
+- **A command has at most two text values,** so that the total can never be
+  what refuses a text (2 × 127 is below 255). A test holds this for every
+  row of the command table.
+- **The sender and every receiver run the same test** before a command is
+  executed (`execute`, and `isNetworkCommand` for a command from the
+  network), and a refused command is neither executed nor in the digest.
+
+Three kinds of text come from the game, and each has its own way in:
+
+| The game's text | Goes in through | What can happen to it |
+|---|---|---|
+| An XML type key (a narrow string, ASCII by convention) | `SQLText::key` for the settings, the two lists and the personality; as it is for a participant's leader and civilization | Never cut. A key that is not well-formed UTF-8 or has more than 127 bytes is stored as `NULL` or left out of its list; for a participant's leader or civilization it makes the game give up its database |
+| A wide string: the leader's and the civilization's display name, the map script's name | `CvSQLCommand::utf8FromWide` | Cut between two characters at 127 bytes. A surrogate without its partner, and a number above U+10FFFF, become `?`. The result is always valid, so a name can never make a command invalid |
+| Any other narrow string of the game (the ANSI code page): the mod's folder name, the two labels | `CvSQLCommand::asciiFromNarrow` | Printable ASCII stays, every other byte becomes `?`; cut at 127 bytes |
+
+`utf8FromWide` takes a high surrogate followed by a low one as one
+character (a `wchar_t` of 16 bits, Windows) and a number up to U+10FFFF as
+one character (32 bits, the host tests).
+
+**In the log:** nothing of this. No line for `sqlite.log`, the debugger or
+the screen carries a name, a map script's name, a folder's name or a path.
+The lines hold fixed texts, numbers and keys that the DLL made.
+
+**Tests.** `tests/test_sqlite_net_command.py`: text of two, three and four
+bytes a character is sent, stored and read byte for byte, also from another
+machine, with the same digest; 22 kinds of ill-formed text are refused
+(Latin-1, lone continuation bytes, sequences cut short, overlong forms,
+surrogates, above U+10FFFF), five of them also on the wire; the three
+functions' own cases; and no row of the command table has more than two
+text values. In `tests/test_sqlite_savegame.py` the key `LEADER_` with the
+byte `C9` behind it stays refused: a lone `C9` is not UTF-8. The console
+check stores text of 2, 3 and 4 bytes a character in a file and reads it
+back byte for byte (step A1).
+
+The functions were written and run before the step, by an explorer with a
+skeptic: against an independent decoder on all 16,843,008 byte strings of 1
+to 3 bytes, against Python's strict decoder on 702,995 strings, and the
+converter against a Python reference on about 60,000 cases with a `wchar_t`
+of 32 bits and again of 16 bits. 32 deliberate breakages of the patch each
+made its test fail, and 14 of 16 more by the skeptic. The two that passed
+then (`asciiFromNarrow` replacing `~`, or keeping the bytes 10 to 31) fail
+the test as it was committed; both were run again for these docs.
+
+Known and accepted:
+
+1. **A name is cut at 127 bytes,** between two characters.
+2. **The mod's folder name and the two labels are ASCII in the record,**
+   with `?` for any other byte. The exact name would need a conversion from
+   the ANSI code page that no host test can run.
+3. **A text XML that was typed in another code page** than the one the game
+   reads it in gives other letters in the game, and the same other letters
+   in the file.
+4. **A display name is in the language of the machine.** In a network game
+   a command that carries one would differ between machines; a question for
+   Round 3.
+5. **Not compiled by MSVC 7.1.** What the 16-bit `wchar_t` of Windows makes
+   of a surrogate pair is the path that the host runs with the pair as two
+   units.
+<!-- XANA: 12-21-2026 UTF-8 text in commands (Claude) -->
+
+### Per-game schema version 3: the twelve tables (Build A, step A5)
+
+<!-- XANA: 12-21-2026 Schema version 3 of the game's database (Claude) -->
+`SQL_SCHEMA_VERSION` is 3 since December 21, 2026. The game's database gets
+twelve tables in one block of steps
+([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h)), all
+`STRICT` with `INTEGER` and `TEXT` columns only. No step is an
+`ALTER TABLE`: what is new has tables of its own, so that a missing row
+means "not recorded". The steps of versions 1 and 2 are as they were, and a
+savegame of version 1 or 2 is upgraded by the new steps when it is loaded.
+The rule behind the twelve: nothing can be added later to a game that is
+already archived, so the game records from its first turn whatever a later
+reader is known to need.
+
+| Table | Columns | When a row is written | Asked for by |
+|---|---|---|---|
+| `GameSettings` | Exactly one row: `iModID`, `szModName`, `szSeries`, `szSeason`, the eight type keys `szHandicapKey`, `szAIHandicapKey`, `szWorldSizeKey`, `szClimateKey`, `szSeaLevelKey`, `szStartEraKey`, `szGameSpeedKey`, `szCalendarKey`, then `iStartYear`, `szMapScriptName`, `iMapWidth`, `iMapHeight`, `iMaxTurns`, `bScenario`, `bUWAI`, `iMajorCivsAtStart` | When the game is registered. For a savegame from before version 3: when it is loaded, with the settings as they are then | The decisions "Telling mods apart in one file", "Game settings", "The settings' shape", "Series and season" |
+| `GameOption`, `GameVictory` | One XML type key per row, in the order of the XML: `iOptionID`, `szOptionKey`; `iVictoryID`, `szVictoryKey` | With the settings: the options that are on, the victories that are valid | "The settings' shape" |
+| `ParticipantName` | `iParticipantID`, `szLeaderName`, `szCivName` | With the participant's row; for an older savegame when it is loaded | "Display names" |
+| `ParticipantPersonality` | `iPersonalityID` (0, 1, 2, ... in the order of writing), `iParticipantID`, `iTurn`, `iWarsBefore`, `szLeaderKey` (the leader head of that moment), `szPersonalityKey` | When a participant joins, and at each later change of its leader head or its personality | "Leader and personality"; the [second review](#a-second-review-from-outside-of-the-plan-december-21-2026), points 2 and 3 |
+| `ParticipantControl` | `iControlID`, `iParticipantID`, `iTurn`, `iWarsBefore`, `szControlKey`: `HUMAN`, `AUTOPLAY` or `AI` | When a participant joins, unless the AI plays it, and at each change of who plays it. A participant without a row has been played by the AI all along | "AI Auto Play"; the second review, point 1 |
+| `Contact` | `iParticipantID`, `iOtherParticipantID` (the lower ID first; the pair is the key), `iTurn`, `bInheritedWar` | When two teams meet, for their leaders of that moment. Contacts that nothing recorded when they were made: at the registration, and when an older savegame is completed | "Contact between civs" (the [review from outside](#raised-by-a-review-from-outside-on-december-21-2026-decided), point 1); the second review, point 4 |
+| `WarEvaluation` | `iWarID` (the key), `iAgainstParticipantID`, `iDeclarerBaseUtility`, `iTargetBaseUtility`, `iDeclarerPersonalityID`, `iAgainstPersonalityID` | With the war's row, for a war that has a utility on either side | "Total and base utility", "A vassal as the target" (the review from outside, points 2 and 3); the second review, point 3 |
+| `LastCityLoss` | A working table, not for the archive: `iParticipantID` (the key), `iTurn`, `szCauseKey` (`CONQUERED` or `CEDED`), `iTakerParticipantID` | When a participant's last city changes its owner. A newer note takes the place of the older one | "Eliminations": a death can be noticed a turn after the loss, with a savegame in between |
+| `Elimination` | `iEliminationID`, `iTurn`, `iParticipantID`, `szCauseKey` (`CONQUERED`, `CEDED`, `OTHER`), `iTakerParticipantID`, `iScore`, `bConfirmed` | At each death (`bConfirmed` 1). With the ending, for a participant without a city that the game has not declared dead (`bConfirmed` 0) | "Eliminations", "At the ending"; the second review, point 5 |
+| `ParticipantEnd` | `iParticipantID`, `iScore`, `bAlive`, `iTeamLeaderParticipantID`, `bAutoPlay` | With the ending: one row for every row of `Participant` | "At the ending", "AI Auto Play"; the second review, points 1 and 2 |
+| `SchemaUpgrade` | `iFromVersion`, `iToVersion` (the key), `iTurn` | When a savegame of an older schema version has been loaded and upgraded | "Upgraded savegames" (the review from outside, point 7) |
+
+- **`iWarsBefore`**, in the two tables of revisions, is the number of rows
+  in table `War` when the row is written. A war with an `iWarID` below it
+  was recorded before the change and any other war after it. A turn number
+  alone cannot order a change and a declaration of the same turn, and this
+  number orders a change against every war of the game, also against wars
+  without an evaluation.
+- **Keys are text without a list of allowed values,** as in version 2: a
+  key that this DLL does not know must not cost a game its database.
+- **Twelve, not the eleven of the plan:** `ParticipantControl` came with
+  the second review.
+
+**Sizes** (host, SQLite 3.55.0, pages of 1024 bytes). The image of an empty
+database has 28,672 bytes, 28 pages; under version 2 it had 9,216. Each of
+the twelve tables and the index of `Contact`'s two-column key takes a page,
+and the schema's own table takes six more for their texts. The image of a
+registered game of 18 civs has the same 28,672 bytes: its rows fit into the
+pages that the empty tables have.
+
+**In the log:** an older image that is upgraded makes the line
+`loaded and upgraded from version 2` (or `1`), as before, and the screen
+says `schema 3`.
+
+**Tests.** `tests/test_sqlite_wrappers.py`: the version, the list of the
+schema's objects, and the size of an empty image as an exact number.
+`tests/test_sqlite_savegame.py`: after the upgrade of an image of version 1
+or 2 every table of version 3 is there and empty; a version-2 image of a
+game that has ended and was played on is accepted, upgraded, keeps its rows,
+counter and digest, and saved again loads with the same bytes; the tables'
+own rules are tried with direct statements; and the text of the twelve steps
+is frozen by its hash (sha256 `652fcebc...2ae5` by the test's formula, in
+the test's list since step A11, when the last step that could have changed
+a table was through). Deliberate breakages of the steps are counted with
+steps A6 and A7.
+
+Known and accepted:
+
+1. **A savegame of this DLL is refused by the DLL of Buildkite #46,** which
+   knows schema version 2: that game goes on there without a database.
+   Tables that ship now stay in every later savegame.
+2. **Every savegame grows by 19 KB:** 28,672 bytes for an empty database
+   where it had 9,216. A savegame of the third run had about 1.16 MB.
+3. **The steps are frozen by a hash of their text.** Until a DLL with them
+   has been released they can still be changed, with the hash; afterwards
+   only by a new version.
+4. **SQLite as MSVC 7.1 built it has not run these steps.** Their one new
+   shape, a `STRICT` table with a key of two columns (`Contact`), is a
+   checked line of the console check since step A8.
+<!-- XANA: 12-21-2026 Schema version 3 of the game's database (Claude) -->
+
+### Settings, names, personality and control (Build A, step A6)
+
+<!-- XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) -->
+Since December 21, 2026 a game that registers writes how it was set up,
+what its participants are called, whose face and personality each has and
+who plays it. Later changes of leader head, personality and control get a
+row each. Eight commands, 16 in all after this step.
+
+**What a registration writes, in this order** (`CvGame::registerInDatabase`,
+when the setup of a new game is complete):
+
+| # | What | Commands |
+|---|---|---|
+| 1 | The game's row | 1 |
+| 2 | For each major civ alive, in slot order: its row in `Participant`, its row in `ParticipantName`, its first row in `ParticipantPersonality`, and a row in `ParticipantControl` unless the AI plays it | 3 each, and 1 more for one that the AI does not play |
+| 3 | The settings: the row with its numbers and two of its texts (`SQLCOMMAND_SETTINGS_ADD`, eight values), the two labels and `bUWAI` (`SETTINGS_SET_LABELS`), and each of the eight type keys (`SETTINGS_SET_KEY`) | 10 |
+| 4 | A row for each game option that is on and each victory that is valid | 1 each |
+| 5 | The contacts that the setup has made ([step A8](#first-contacts-build-a-step-a8)) | 1 each |
+| 6 | The line `game registered`, which is news | |
+
+For 18 civs of which one is the human's that is 1 + 18 × 3 + 1 + 10 = 66
+commands, and one more for each option that is on, each valid victory and
+each contact of the setup. (The DLL of #46 took 19.)
+
+**Settings** (`CvGame::recordSettings`, once per game). They are not
+history: they say how the game is set up, so the function does not ask
+whether the game is recording.
+
+| Column | From |
+|---|---|
+| `iModID` | The XML define `SAVE_VERSION`, the number by which replays tell mods apart: 14223 in AdvCiv. Read without an assertion; 0 if the entry is missing |
+| `szModName` | The mod's folder on this machine (`GC.getModName().getName()`), as printable ASCII |
+| `szSeries`, `szSeason` | The text defines `SQL_ARCHIVE_SERIES` and `SQL_ARCHIVE_SEASON`. `NONE` (the shipped value), an empty text, a missing entry and an entry that is a number all mean no label: `NULL`. The DLL reads neither label again |
+| The eight type keys | `getHandicapType`, `getAIHandicap`, the map's world size, climate and sea level, `getStartEra`, `getGameSpeedType`, `getCalendar`. `NULL` for a type that the game does not have, or whose key a command does not take |
+| `iStartYear`, `iMaxTurns` | `getStartYear`; `getMaxTurns`, 0 for no turn limit |
+| `szMapScriptName`, `iMapWidth`, `iMapHeight` | The file name of the map script or scenario (`CvInitCore::getMapScriptName`), as UTF-8 and without any folder in front of it; the map's grid |
+| `bScenario` | `isScenario()` or `GC.getInitCore().getScenario()`: this does not depend on how far the EXE has got with a scenario's setup |
+| `bUWAI` | `getUWAI().isEnabled()`: whether UWAI is in charge of the AI's wars. Without it no war has a utility. The option list does not tell: the DLL switches `GAMEOPTION_AGGRESSIVE_AI` on whenever UWAI is in charge |
+| `iMajorCivsAtStart` | Counted by the command, from table `Participant`: the participants without a parent that joined on the first turn on which anyone joined |
+
+**Names** (`CvGame::nameParticipants`): a row for every participant that
+has none, from the two keys in its own row. The leader's name is
+`GC.getInfo(eLeader).getDescription()`, the civilization's is its
+`getShortDescription()`, both in the game's language at that moment and as
+UTF-8. By key and not by player, so that a participant whose slot has
+another holder by now is named as well, and nobody gets a name that a
+player typed. A key that the XML does not know gets `NULL` for its name.
+
+**Personality and control** (`CvGame::recordPersonality`, `recordControl`).
+Both read the participant's newest row first and write only a change: a
+command that changes nothing would still be counted and hashed. A row of
+personality has the XML type key of the leader head
+(`CvPlayer::getLeaderType`) and of the leader whose personality the AI has
+(`CvPlayer::getPersonalityType`); the two are the same unless the Random
+Personalities option, or code that sets a personality, says otherwise. A
+row of control says `AUTOPLAY` if AI Auto Play runs the player
+(`CvPlayer::isHumanDisabled`, asked first, because `isHuman` is off then),
+else `HUMAN` or `AI`.
+
+**Whose row is written** is decided in one place, the helper
+`participantOf`: the newest participant of the player's slot, if that row
+has the player's civilization key and the game's iterators list the player.
+A slot can have had another holder, and a newcomer is set up in its slot,
+and gets its personality, before `recordParticipant` gives it its row. The
+hooks write nothing then; the newcomer's first rows are written with its
+participant.
+
+| Hook (in `CvPlayer.cpp`) | Where | What it tells |
+|---|---|---|
+| `setPersonalityType` | After `AI().AI_updatePersonality()` | `recordPersonality`. A change of the leader head (`CvPlayer::changeLeader`) sets the personality anew and arrives here too |
+| `setHumanDisabled` | After `updateHuman()`, behind the function's early return | `recordControl`: AI Auto Play was switched on or off |
+| `setIsHuman`, twice | Where its first lines have ended AI Auto Play for a player whose `isHuman` was off already, after which the function returns; and after `setSlotStatus` | `recordControl`: the human's seat passes to another player (the Auto Play host dies; Rise & Fall) |
+
+**An AI Auto Play victory ends with a `HUMAN` row.** `CvGame::setWinner`
+notes the Auto Play host and then reports the victory. The Auto Play script
+switches Auto Play off in that event, which is a change of control while
+the game is still running: the host gets a row `HUMAN` with the turn of the
+ending, a span of no turns. Only then the standings and the ending are
+written. Who played a slot when the game ended is therefore not the newest
+control row but `ParticipantEnd.bAutoPlay`, which is `Participant.bAutoPlay`
+in the archive file: 1 here, from the note that was taken before the event
+([step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)).
+
+**In the log.** A registration makes its one line, `game registered`, with
+the number of commands. A change makes a line for `sqlite.log` and the
+debugger only; a participant's first rows make none. The number after the
+first word is the row's ID, and the slot is the player's:
+
+```text
+personality 4: slot 1, turn 60: thread 3376 (...)
+control 1: slot 0, turn 0, AUTOPLAY: thread 3376 (...)
+control 2: slot 0, turn 40, HUMAN: thread 3376 (...)
+```
+
+A command that fails makes the game give up its database, with one of
+`given up: the game's settings could not be written`,
+`given up: a participant's names could not be written`,
+`given up: a participant's personality could not be written`,
+`given up: a participant's control could not be written`.
+
+**Three defines** are new in `Assets/XML/GlobalDefines_advc.xml`:
+`SQL_ARCHIVE_SERIES` and `SQL_ARCHIVE_SEASON` (`DefineTextVal`, shipped as
+`NONE`) and `SQL_ARCHIVE_WRITE` (`iDefineIntVal`, shipped as 1 and read
+since step A13). A label is plain ASCII of at most 127 characters, and
+never more than 255, which is all the room the game has when it reads a
+text from that file. A game keeps the labels that it was set up with.
+
+**Sizes** (host, SQLite 3.55.0). The image of a registered game has 28,672
+bytes, as many as an empty database: for the tests' four participants and
+for 18. With 32 wars and 40 changes of personality on top it had 32,768.
+
+**Tests.** `tests/test_sqlite_savegame.py` runs `recordSettings`,
+`nameParticipants`, `recordPersonality` and `recordControl`, cut out of
+`CvGame.cpp`, against stand-ins for the map, the infos, the XML defines and
+UWAI. The settings: every column with two values, the two lists in the
+order of the XML, a setting that the game does not have, a type without a
+key, a key that a command refuses (128 bytes, or not UTF-8), a map script's
+name that is cut between two characters, the labels in every form. The
+names: by key, whatever the bytes per character, for a slot with two
+holders, for a key that the XML does not know. Personality and control:
+Random Personalities, a change, a change that changes nothing, there and
+back on one turn, a leader head changed in place, AI Auto Play from the
+first turn, `iWarsBefore`; and whose row is written for a dead player, a
+minor civ, the barbarians, a player that is being set up in a slot, a
+player that Python adds with the civilization of the slot's dead holder,
+and a civilization changed in place. A participant whose key has 128 bytes
+costs the game its database. What the functions never send, the tables
+themselves refuse. Each command that fails. It asks
+`EXPLAIN` for every command and every read of `CvSQLStructs.cpp`: none may
+need SQLite's temporary storage. Text assertions hold the three hooks, the
+include of `FVariableSystem.h`, the XML and the stand-ins.
+
+93 deliberate breakages by the implementer, each in a copy: 90 made a test
+fail. The three others are guards that no case reaches (an empty
+civilization key in `participantOf`, the strictly rising ID in
+`nameParticipants`, `NULL` in `SQLText::key`). A verifier made 121 more for
+steps A5 to A7. 19 passed at first, and 16 of them have an assertion now:
+among them an empty folder name stored as an empty text, `iWarsBefore`
+counting only the wars that are running, a key of exactly 127 bytes
+refused, the control line naming the participant instead of the slot, the
+civilization's description instead of its short description, and rules of
+two tables removed. Three are left because nothing can show them: a last
+line that only a statement which does not run reaches, the order of names
+and settings in `completeDatabase`, and a line of the manager's constructor
+that `uninit` repeats.
+
+Known and accepted:
+
+1. **A change of who is human that passes neither setter** (the EXE setting
+   a slot's status) is not recorded when it happens. The next load finds it
+   ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)).
+2. **A civilization that is changed in place** (`CvPlayer::changeCiv`) stops
+   that player's personality and control rows: the newest row of its slot
+   has another civilization key
+   ([known gaps](#known-gaps-of-build-a)).
+3. **A scenario's AI difficulty and start era** depend on an order of calls
+   in the EXE that only a game can show. `bScenario` does not.
+4. **The settings and labels of an older savegame** are those of the moment
+   of its load.
+5. **Rise & Fall:** its changes of control arrive through its own calls of
+   `setIsHuman`. Read in the source only.
+6. **Not compiled by MSVC 7.1 and not run in a game.** `CvGame.cpp` uses
+   `getUWAI()`, `FVariableSystem` and a function template in an unnamed
+   namespace for the first time; the three hooks in `CvPlayer.cpp` are
+   compiled by no host test.
+<!-- XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) -->
+
+### An older savegame is completed when it is loaded (Build A, step A7)
+
+<!-- XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude) -->
+A savegame of schema version 1 or 2 has none of what step A6 writes at a
+registration. Since December 21, 2026 `CvGame::completeDatabase` writes it
+when such a savegame has been loaded. `CvGame::onAllGameDataRead` calls the
+function directly after its line `savegame read`: the players are there
+then, and the game's iterators are up to date. The manager remembers the
+schema version of the image that it loaded
+(`CvDatabaseManager::getLoadedVersion`; 0 for a new database).
+
+| What is written | Under which condition | Commands |
+|---|---|---|
+| A row in `SchemaUpgrade`: from which version, to which, on which turn | The image was of an older version. Once | 1 |
+| Names and settings | The game has none: by what is there, not by the version. Also for a game that has ended, because they are not history. The settings and the labels are those of the moment of the load | 1 per participant; 10, and the two lists |
+| The first rows of personality, for every participant that still holds its slot, dead or alive; the first rows of control, for the living that the AI does not play. With the turn of the load | Only at the load that upgrades a savegame from before version 3, and only while the game is running and has no ending | 1 each |
+| The contacts of the living teams, with the turns that the game has kept for them ([step A8](#first-contacts-build-a-step-a8)) | The same two conditions | 1 each |
+| Who plays each living major civ now, if its newest control row says otherwise | At every load, while the game is recording | None, or 1 after AI Auto Play (below) |
+| The line `savegame of schema version N completed`, for the log only | One of the first four wrote a command | |
+
+**A savegame of version 3 loads without a command, unless it was written
+under AI Auto Play.** Its image, its command counter and its digest stay
+those of the save. The exception was decided by XANA after the step was
+built. A savegame that was written while AI Auto Play ran the human's
+player is loaded with a person playing: `CvPlayer::read` begins with a
+reset that clears the flag, and no such flag is saved;
+`CvGame::onAllGameDataRead` sets the game's counter to 0; and neither of
+`CvPlayer`'s two setters is called. The load is the change, so it gets its
+row: `HUMAN`, with the turn of the load, which is the savegame's. The same
+savegame gets the same row at every load, and the image is the same to the
+byte each time; saved after the load, it loads without a command. **A Rise &
+Fall game that is loaded into a retirement** is on Auto Play again by then
+(`CvPlayer::read` retires again, through `CvGame::setAIAutoPlay`), its
+newest row says `AUTOPLAY`, and nothing is written.
+
+**In the log**, for a savegame of the DLL of #46 and for a savegame of this
+DLL that was written under Auto Play:
+
+```text
+loaded and upgraded from version 2: thread 3376 (...)
+savegame read: thread 3376 (...)
+contact: slot 0 and 1, turn 12: thread 3376 (...)
+savegame of schema version 2 completed: thread 3376 (...)
+```
+
+```text
+loaded: thread 3376 (...)
+savegame read: thread 3376 (...)
+control 2: slot 0, turn 60, HUMAN: thread 3376 (...)
+```
+
+Each contact has its line; names, settings and first rows have none. The
+line `completed` is about what a savegame lacked: a savegame of version 3
+is not said to have been completed because Auto Play ended. After either
+kind of line the command counter and the digest are no longer those of the
+savegame, so "the `loaded` line has the numbers of the `saved` line" holds
+for the two lines themselves and not for what follows them. A failure makes
+the game give up its database:
+`given up: the upgrade of the savegame could not be recorded`, or one of
+the texts of step A6.
+
+**Sizes.** The tests' savegame of four participants gets 20 commands on top
+of its 5: the upgrade, 4 names, 10 for the settings, 4 rows of personality
+and 1 of control. A savegame of 18 civs gets up to 153 contacts besides;
+the final review counted about 1,600 statements for such a load, once.
+
+**Tests.** `completions()` in `tests/test_sqlite_savegame.py` runs images of
+versions 1 and 2 through the manager and the function: the rows, the
+commands, the line, a second call, save and load, the old image once more,
+a slot with two holders, a player whose civilization was changed, a game
+that has ended by its row and one by its state, a savegame of this version,
+a new game, the upgrade's row by itself, commands that fail. For the load
+after Auto Play: one command and its row (`2:0:60:2:HUMAN` for the game of
+two wars that was saved on turn 60), nothing when told again, nothing after
+a save, the same row and the same bytes when the autosave is loaded again,
+nothing for a game that is not running or has its ending, the AI in the
+seat, the player still on Auto Play, a player with another civilization
+than its participant, a row that cannot be written.
+
+34 deliberate breakages of the step: 32 made a test fail, and the two others
+change nothing that can be seen (a return after the database has been given
+up, a question for the game's row that every function called repeats). 14
+of the loop for the load after Auto Play: 11 failed the compiled test with
+the driver's rules for the text switched off, and the three others (the
+loop only for version 3 and later, over every player ever alive, without
+the question for a database) change nothing that a run can show and are
+held by the rule for the text. Its verifier made 15 more, which all fail a
+test, and added compiled assertions for five that only the text had held.
+
+Known and accepted:
+
+1. **The first rows of an older savegame have the turn of its load,** not
+   the turn on which the participant joined. `Participant.bHumanAtJoin` is
+   all that is known of the time before.
+2. **A dead participant gets no row of control,** and one whose slot has
+   passed to another participant gets no first row at all.
+3. **An older savegame of a game that has ended** gets the upgrade's row,
+   names and settings, and nothing else: nothing is added to the history of
+   a game that has ended.
+4. **A savegame that arrives as version 2 may have been upgraded from
+   version 1 by the DLL of #46 without a trace.** A game with an upgrade
+   row has an uncertain history before that row's turn: a rule for Build
+   B's reader.
+5. **The loop finds more than the end of Auto Play.** Any difference
+   between who plays a living major civ and its newest control row is
+   written at the next load, with that load's turn.
+6. **What a load makes of the players' flags is read from the source,** not
+   seen in a game, and the Rise & Fall case likewise.
+7. **Not compiled by MSVC 7.1 and not run in a game.**
+   `CvGame::onAllGameDataRead` and `CvPlayer::read` are compiled by no host
+   test.
+<!-- XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude) -->
+
+### First contacts (Build A, step A8)
+
+<!-- XANA: 12-21-2026 First contacts in the game's database (Claude) -->
+Since December 21, 2026 table `Contact` has one row for each pair of
+participants whose teams have met: the lower participant ID first, with the
+turn that the game itself keeps for the contact (`CvTeam::getHasMetTurn`).
+A pair that met and stayed at peace can then be told from a pair that never
+met.
+
+- **When two teams meet,** `CvTeam::meet` tells the game directly after its
+  two `makeHasMet` calls (`CvGame::recordContact`). The line is behind
+  `meet`'s early return for teams that have met already, so it is reached
+  once per pair of teams. Major civs with a living member only; the leaders
+  of the two teams at that moment; once per pair of participants.
+- **Contacts that nothing recorded when they were made** are written from
+  the game's own state (`CvGame::recordContacts`, every pair of teams in
+  ascending order): at the end of the registration, for a scenario's
+  contacts, neighbours of the setup and what Regenerate Map leaves behind;
+  and when a savegame from before version 3 is completed
+  ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)).
+  A team that has died is left out: the slot of its leader may have another
+  holder by now.
+- **`bInheritedWar`** is 1 only on a row that was written from existing
+  state, if the two teams are at war then and table `War` has no open row
+  for them: a scenario's war, a war of the setup, a war from before table
+  `War`. Such a pair did not "meet and stay at peace", and nothing else is
+  known of its war: no turn, no declarer and no utility is invented. It is
+  never 1 when `CvTeam::meet` is the caller: `CvTeam::declareWar` lets two
+  teams meet after it has set them at war and before the war has its row.
+- **`iTurn`** can lie before `Game.iStartTurn` and before the two
+  `iTurnJoined`: a contact of the setup.
+- **One command,** `SQLCOMMAND_CONTACT_ADD` (18 in all): an
+  `INSERT ... SELECT` over table `Participant` with `ON CONFLICT` on the two
+  key columns `DO NOTHING`. It is the one command of the game that is
+  neither `INSERT ... VALUES` nor a plain `UPDATE`; SQLite runs it as a
+  co-routine, without a temporary table. `recordContact` asks first whether
+  the pair has its row, so that no command is issued for nothing.
+
+**In the log,** for the log and the debugger only. The slots are those of
+the two leaders:
+
+```text
+contact: slot 4 and 0, turn 13: thread 3376 (...)
+contact: slot 0 and 1, turn 0, inherited war: thread 3376 (...)
+```
+
+A command that fails:
+`given up: a contact could not be recorded`.
+
+**Sizes** (host, SQLite 3.55.0). A registered game of 18 civs has an image
+of 28,672 bytes; with all 153 contacts it has 32,768, whether they are
+written as they come or in one go.
+
+**Tests.** `contacts()` in `tests/test_sqlite_savegame.py`, against a
+stand-in for teams (alive, major, leader, the turns of contact, at war): a
+first contact, told again, who is left out, the turn, a reused slot, the
+command and the table by themselves, the flag in every combination, save
+and load, a command that fails, the registration, savegames of versions 1
+and 2 completed, and 153 contacts of 18 civs. The console check runs the
+command's shape where foreign keys are enforced, as three checked lines.
+41 deliberate breakages: 40 made a test fail. The one that passes changes
+nothing that can be seen: the sweep going on to the barbarians' team, which
+`recordContact` refuses.
+
+Known and accepted:
+
+1. **A colony in a team whose other members are all dead** never meets the
+   teams that the dead team had met, because the game does not reset the
+   team. It has no contact rows with them.
+2. **A minor civ that becomes a major civ later** has no rows for the
+   contacts that it made as a minor civ.
+3. **Teams of several players:** a row names the two leaders of the moment.
+   A later leader has no row for a contact that its team made before.
+4. **Under Always War the war's row comes before the contact's row,** and
+   the contact's flag is 0: the first `makeHasMet` declares the war, and
+   the contact is recorded after the second.
+5. **Whether a scenario's contacts and wars exist before the game
+   registers** is the EXE's order, which the sources do not show. Either
+   order gives coherent rows.
+6. **Not compiled by MSVC 7.1 and not run in a game.** The line in
+   `CvTeam::meet` is held by its text only.
+<!-- XANA: 12-21-2026 First contacts in the game's database (Claude) -->
+
+### The evaluation record of a war (Build A, step A9)
+
+<!-- XANA: 12-21-2026 The evaluation record of a war (Claude) -->
+Since December 21, 2026 a war that has a utility says whom its two
+utilities are about, what they are without an aspect that reads the
+cross-save file, and which personalities held when it was weighed: a row in
+table `WarEvaluation`, beside the war's own row.
+
+- **Who is "against".** `CvTeam::declareWar` weighs a war against the
+  target's master team, which is the target's own team unless the target is
+  a vassal ([what a war was worth](#what-a-war-was-worth-the-two-utilities)).
+  `iAgainstParticipantID` is the leader of that team. `War.iDeclarerUtility`
+  is what the war was worth to the declarer against that team, and
+  `War.iTargetUtility` is what starting it would have been worth to that
+  team: to the master, not to the vassal that the war's row names as its
+  target. For a target that is no vassal the two participants are the same.
+- **Base and total.** `UWAI::warUtilityNow` has a fourth parameter,
+  `int* piBaseUtility = NULL`, which receives the utility without what an
+  aspect that reads the cross-save file adds to it, so that history does not
+  feed on itself. No aspect of this DLL reads that file, so the base is the
+  same number as the total; a DLL whose `WarEvaluator` has
+  `getBaseUtility()` passes that instead. `iDeclarerBaseUtility` and
+  `iTargetBaseUtility` are `NULL` where a side has no value.
+- **The personality rows that it names.** `iDeclarerPersonalityID` and
+  `iAgainstPersonalityID` are the rows of `ParticipantPersonality` that
+  held for the leader of the declaring team and for the participant named,
+  read when the two values were computed (`CvGame::personalityOnRecord`):
+  before the declaration, when nothing has changed yet. A personality that
+  changes later on the same turn has a row with a higher ID. `NULL` if
+  there was no row at that moment.
+- **When the row is written.** `CvGame::recordWar` writes it as a third
+  command, after the war and its utilities: only for a war that has a
+  utility on at least one side, and only if the leader named has a
+  participant. One command, `SQLCOMMAND_WAR_EVALUATION_ADD` (19 in all).
+- **A war without a row** has no utility, or was recorded by the DLL of
+  #46. The utilities of that DLL were weighed against the target's master
+  as well, but its record does not say who that was, and those rows are
+  not reinterpreted.
+
+**In the log** the war's line gains ` against slot N`, the slot of the
+leader named, when the row is written:
+
+```text
+war 0: slot 4 on 17, turn 287, DIRECT DOGPILE, utility 20|-61 against slot 6: thread 3376 (...)
+war 3: slot 13 on 6, turn 287, FOLLOWER DOGPILE, utility none|none: thread 3376 (...)
+```
+
+The first line is the declaration of the third run that hit a vassal, as
+the host test has it for this DLL: slot 17 was the vassal of slot 6. The
+second is one of the three wars that followed it, without a value. A
+command that fails:
+`given up: a war's evaluation could not be recorded`.
+
+**Sizes.** Not measured by themselves. The game of 18 civs of
+[step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)
+has its 32 rows of `WarEvaluation` in an image of 36,864 bytes.
+
+**Tests.** `evaluations()` in `tests/test_sqlite_savegame.py`: a war with a
+value, a vassal as the target, base values that differ from the totals, one
+side without a value, no value at all, nobody named or somebody without a
+participant, a slot with two holders, the longest line, the command and the
+table by themselves, `personalityOnRecord` in every case, personality IDs
+that name no row, save and load, a command that fails. And turn 287 of the
+third run as a game of this schema: slot 4 on vassal 17, weighed against
+master 6 with 20 and -61, and three follower wars without a value; the
+personality of slot 6 changes before the evaluation and after it, that of
+slot 4 after it, and the row names the two rows that held in between.
+40 deliberate breakages, 12 of them in `CvTeam.cpp`, `UWAI.cpp` and the two
+headers, which only the driver's rules for the text hold: 39 made a test
+fail. The one that passes cannot be seen: the line's buffer at its old 160
+bytes, which the keys that the game has never fill.
+
+Known and accepted:
+
+1. **The base equals the total in this DLL.** The two columns are there for
+   a DLL with an aspect that reads the archive.
+2. **A human side has no value,** as before, and AI Auto Play's side has
+   one.
+3. **Each primary declaration costs eight more statements** than in stage 1
+   (counted by the final review); wars from the war queue and wars under
+   Always War cost none.
+4. **Not compiled by MSVC 7.1 and not run in a game.** The changes in
+   `CvTeam::declareWar` and `UWAI::warUtilityNow` are held by their text
+   only.
+<!-- XANA: 12-21-2026 The evaluation record of a war (Claude) -->
+
+### Last cities and eliminations (Build A, step A10)
+
+<!-- XANA: 12-21-2026 Eliminations in the game's database (Claude) -->
+Since December 21, 2026 the death of a participant has a row in table
+`Elimination`: the turn, who died, a cause, who took its last city, the
+score that it had, and whether the game has confirmed the death.
+
+- **The note of a last city.** `CvPlayer::acquireCity` tells the game when
+  the city that changes its owner was the old owner's last
+  (`CvGame::recordLastCityLoss`): directly after the old city is gone,
+  before the new one exists and before `cityAcquired` is reported. One row
+  per participant in the working table `LastCityLoss`: the turn,
+  `CONQUERED` or `CEDED`, and who got the city if that is a participant. A
+  newer note takes the place of the older one.
+- **Why a note, and why in the database.** A death can be noticed later
+  than the loss, with a savegame in between: the human's player is not
+  killed inside `acquireCity` while AI Auto Play runs it, but when the game
+  is next updated, on that turn or the next. If the game ends first, the
+  death is not noticed at all
+  ([step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)).
+- **The death.** `CvPlayer::setAlive` tells the game of a death first of
+  all (`CvGame::recordElimination`), while the player still has its cities
+  and the game its score: a row with the turn, the stored score
+  (`CvGame::getPlayerScore`; afterwards a dead player's score is 0), and
+  `bConfirmed` 1.
+- **The cause and the taker come from the note under three conditions.**
+  The player has no city when it dies. The note is of the turn of the death
+  or of the turn before. And no earlier death has used it: there is no
+  elimination of that participant with another cause than `OTHER` and a
+  turn that is not before the note's (a player can be brought back to life
+  and die again). Otherwise the cause is `OTHER` and nobody is named. The
+  first condition is the count of cities in `recordElimination`; the other
+  two are one read, `SQLEliminationData::queryNote`.
+
+| `szCauseKey` | The death | `iTakerParticipantID` |
+|---|---|---|
+| `CONQUERED` | The last city was taken by conquest | Who took it; `NULL` if that is no participant (the barbarians, a minor civ) |
+| `CEDED` | The last city changed its owner in another way: a trade, a peace deal, a liberation, a vote, a purchase, a culture flip | Who got it; `NULL` likewise |
+| `OTHER` | No change of owner explains it. The player still has a city (the City Elimination option); its last city was destroyed and not taken (razed by a culture flip to a One-City Challenge player, a random event, WorldBuilder, Python); it never had one; or the three conditions do not hold | `NULL` |
+
+Two commands, 21 in all: `SQLCOMMAND_LAST_CITY_LOSS_SET`, an
+`INSERT ... VALUES` with `ON CONFLICT (iParticipantID) DO UPDATE`, and
+`SQLCOMMAND_ELIMINATION_ADD`, with plain values. A civ that is brought back
+and dies again has two rows.
+
+**In the log,** for the log and the debugger only. In the first line both
+slots are players'; in the second the slot is the dead player's, and the
+taker is named by its participant ID:
+
+```text
+last city: slot 1 lost it to slot 4, turn 40, CONQUERED: thread 3376 (...)
+elimination 0: slot 1, turn 40, CONQUERED by participant 3: thread 3376 (...)
+elimination 2: slot 1, turn 41, OTHER: thread 3376 (...)
+elimination 0: slot 3, turn 200, CONQUERED by participant 3, not confirmed: thread 3376 (...)
+```
+
+The last form is a row of the ending (step A11). A command that fails:
+`given up: the loss of a last city could not be recorded`,
+`given up: an elimination could not be recorded`.
+
+**Sizes.** Not measured by themselves. The game of 18 civs of
+[step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)
+has its 12 rows of `Elimination` in an image of 36,864 bytes.
+
+**Tests.** `eliminations()` in `tests/test_sqlite_savegame.py`: conquered
+and dead in one call; brought back and dead again, twice; ceded, with a
+savegame between the loss and a death one turn later (loaded: the same
+bytes); no note; a note of the same turn, one turn old, two turns old, and
+of a later turn; a newer loss in place of the older; a death with cities
+left; takers that are no participants; losers without a participant; a slot
+with two holders, as the loser and as the taker; rows that are not
+confirmed; the struct's functions and the two tables by themselves; two
+commands that fail. The console check runs the read before a death as one
+checked line (`NOT EXISTS` with a subquery that names the outer row, and
+`BETWEEN`). 61 deliberate breakages, 16 of them in `CvPlayer.cpp` and
+`CvCity.cpp`, which only the rules for the text hold, and 3 of the console
+line: all made a test fail. Two had passed at first: a line that set what
+was set already, which is gone, and the taker taken as the first holder of
+its slot, for which a case was added.
+
+Known and accepted:
+
+1. **A civ that is brought back to life, loses a last city again and dies
+   again, all on the turn of an earlier death that used a note,** gets
+   `OTHER` for the second death: the two notes cannot be told apart by
+   their turn. It needs Python or WorldBuilder within one turn.
+2. **Deaths that pass no change of owner are `OTHER`.**
+3. **The score is the one that the game has stored,** up to one update old.
+   The ending does not compute scores anew, which would touch ranks and
+   attitudes.
+4. **Not compiled by MSVC 7.1 and not run in a game.** The hooks in
+   `CvPlayer::acquireCity` and `CvPlayer::setAlive` are held by their text
+   only.
+<!-- XANA: 12-21-2026 Eliminations in the game's database (Claude) -->
+
+### The standings at the ending, and the stop after it (Build A, step A11)
+
+<!-- XANA: 12-21-2026 The ending in the game's database (Claude) -->
+Since December 21, 2026 a game records with its ending what each
+participant has at that moment, and the deaths that the game has not got
+round to. After its ending it records nothing.
+
+**What the first ending writes, in this order** (`CvGame::setGameState`,
+the first time the game leaves its running state):
+
+| # | What | Rows |
+|---|---|---|
+| 1 | `CvGame::recordFinalStandings`: for every living major civ that has no city, and whose note of a last city can be used (step A10), a row in `Elimination` with `bConfirmed` 0, the turn of the ending, and the cause and the taker of the note | Usually none |
+| 2 | A row in `ParticipantEnd` for the participant that holds each slot, with what its player has | One per slot that has a participant |
+| 3 | A row in `ParticipantEnd` for each participant that is left: its slot has passed to a later participant. Score 0, not alive, `NULL` in the last two columns | One per former holder |
+| 4 | `CvGame::recordEnding`: the row of `GameEnd`, as in stage 1 | 1 |
+| 5 | The write to the archive file ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)) | None in the game's database |
+
+| Column of `ParticipantEnd` | For the holder of a slot |
+|---|---|
+| `iScore` | The score that the game has stored for its player (`CvGame::getPlayerScore`); 0 for a dead player, whose stored score need not be 0 yet |
+| `bAlive` | Whether its player is alive, as the game has it. 1 also for a player whose death of row 1 is not confirmed |
+| `iTeamLeaderParticipantID` | The leader of its team at that moment, so that every member of a winning team is found |
+| `bAutoPlay` | 1 if its player is the one that `CvGame::setWinner` noted, or if `CvPlayer::isHumanDisabled` holds at that moment |
+
+- **Why a death can be unconfirmed.** The game tests for a victory before
+  it looks who has died (`CvGame::update`: `doTurn`, then `testAlive`), and
+  the conquest victory counts cities. The human's player under AI Auto
+  Play is not killed inside `acquireCity`. If it is the last rival and
+  loses its last city, the game ends while it is alive without a city.
+- **The Auto Play note.** `CvGame::setWinner` reports the victory before it
+  calls `setGameState`, and the Auto Play script ends Auto Play in that
+  event (`AIAutoPlay.py`, `onVictory`), so `isHumanDisabled` is off when
+  the ending is recorded. `setWinner` therefore notes whose player Auto
+  Play runs before the event (`m_eAutoPlayHost`, a member that is not
+  saved) and forgets it at its end. An ending without a victory event
+  (Retire, a defeat, the turn limit) has no note, and the flag of the
+  moment tells.
+- **One row per participant, also when the game lists its player twice.**
+  The iterator over the players that were ever alive can hand out a player
+  twice: when a colony takes the slot of a dead player, which
+  `CvPlayer::getSplitEmpirePlayer` allows a human player once no slot is
+  unused, `CvAgents::colonyCreated` adds the slot's player to a sequence
+  that still has the former holder's entry, until a savegame is loaded. A
+  second row would fail on the table's key, and the game would give up its
+  database at its ending. The loop therefore skips a participant that has
+  its row. The final review found this before any game did.
+
+**The stop.**
+
+| Asked by | Condition |
+|---|---|
+| Every hook of the history: wars and their ends, contacts, personalities, control, last cities, deaths, and the two evaluations in `CvTeam::declareWar` (`CvGame::isRecordingHistory`) | A database, final initialized, registered, no row in `GameEnd`, and `getGameState() == GAMESTATE_ON` |
+| The functions of the ending: `recordFinalStandings`, `recordEnding`, and `recordElimination` for a death that is not confirmed (`CvGame::isAwaitingEnding`) | The same without the state, which `setGameState` has changed by then |
+| `CvGame::recordParticipant` | The game is recording: a colony of extended play gets no row |
+| `SQLParticipantData::setParent` | No row in `GameEnd` |
+| Names and settings of an older savegame (step A7), and the second chance (step A14) | Their own: they are no history |
+
+The database then holds the game as it ended. Stage 1 went on recording in
+extended play; the DLL of #46 recorded a war that was declared by hand
+after the victory of the third run, and this DLL does not. The state is
+asked besides the row because a savegame of a game that had ended before
+endings were recorded (schema version 1) has no such row: it records
+nothing in extended play either.
+
+**In the log.** The rows of `ParticipantEnd` make no line. A victory under
+AI Auto Play shows the change of control, the death that is not confirmed
+if there is one, and the two lines of the ending (the numbers are
+examples):
+
+```text
+control 1: slot 0, turn 210, HUMAN: thread 3376 (...)
+elimination 0: slot 0, turn 210, CONQUERED by participant 3, not confirmed: thread 3376 (...)
+game ended: VICTORY, turn 210: thread 3376 (...)
+game ended: VICTORY, turn 210; archived (game 1 of the file, record hash 5f78c56d9412a3f8): thread 3376 (...), SQLite error 0
+```
+
+After that no line of a war, a contact, a death or a change follows in
+that game. A command that fails:
+`given up: a participant's end could not be recorded`, or the text of the
+elimination.
+
+**Sizes** (host, SQLite 3.55.0). A game of 18 civs with 153 contacts, 32
+wars with their evaluations, 55 rows of personality, 12 eliminations and
+its ending has an image of 36,864 bytes after 396 commands; registered, it
+had 28,672.
+
+**Tests.** `standings()` in `tests/test_sqlite_savegame.py`, with helpers
+that do what `setWinner` and `setGameState` do. A victory under Auto Play:
+the host just before the event, nobody on entering `setGameState`, and the
+flag in the rows; without the note; an ending without a winner. The dead as
+0. A civ brought back to life that dies again, and one that lives. A team
+of two that wins, found by `iTeamLeaderParticipantID`. A slot taken over by
+a colony that wins, with and without a savegame in between, and with the
+slot's player listed twice. A participant without a player. The last rival
+as Auto Play host losing its last city, with and without a savegame before
+the ending. Players without a city that get no row. Everything that a hook
+can tell the record: after the ending, after loading the ended game, and in
+a savegame of versions 1 and 2 that is not running. A parent for a
+participant of the ending's turn. Three commands that fail. The driver
+holds the text of `setWinner`, of the first-ending block of `setGameState`,
+of the member and its reset, and of the Auto Play script's `onVictory`.
+
+54 deliberate breakages, 12 of them in what only the rules for the text
+hold: 53 made a test fail. The one that passes cannot be seen: no return
+after the database has been given up over a death, where the loops that
+follow find nothing. A verifier made 201 more for steps A8 to A11. Four
+passed and showed a missing assertion, and all four are caught now: the
+unconfirmed deaths asked of every player ever alive, the Auto Play host
+looked for among the living only, and two reads that needed a temporary
+table, which no rule had covered for reads. Four are left because no run
+can show them, among them the contact sweep and the missing return named
+above. Six breakages of the guard for a player that is listed twice each
+fail the compiled test.
+
+Known and accepted:
+
+1. **A player whose death is not confirmed** keeps `bAlive` 1 and its
+   stored score in `ParticipantEnd`. Its row in `Elimination` says the
+   rest.
+2. **That the EXE tests for a victory before it looks who has died,** and
+   that the script's `onVictory` runs inside the victory event before the
+   state changes, is read from the sources and not seen in a game: a check
+   item.
+3. **`bAutoPlay` in a Rise & Fall game:** `isHumanDisabled` serves that
+   game's own purposes there. Not examined.
+4. **Nothing of extended play is recorded:** no war, no colony, no death.
+5. **`setParent` asks for the row of the ending only,** not for the game's
+   state. In a game that is not running and has no such row it still
+   writes nothing, because `recordParticipant` has refused the colony's
+   row.
+6. **A participant with an ID below 0,** which only a hand can make, gets
+   no end row, as it gets no name.
+7. **Not compiled by MSVC 7.1 and not run in a game.**
+   `CvGame::setWinner` and `CvGame::setGameState` are compiled by no host
+   test.
+<!-- XANA: 12-21-2026 The ending in the game's database (Claude) -->
 
 ### The archive file (Build A, step A12)
 
@@ -1090,6 +2118,21 @@ says. `szArchivedUTC` is the moment of the write by this machine's clock
 (`2026-12-21 17:05:09`). IDs inside a game are the savegame's: `iWarsBefore`
 and the two personality columns of a war mean what they mean there.
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+**`szArchivedUTC` is for people only.** Nothing may order or select by it;
+the order of arrival is `iArchiveID`. SQLite works the date out with
+floating point divisions (`datetime('now')`), and the library is built
+without SSE2, so that arithmetic follows the precision that the calling
+thread has set. If the game's thread computes with a 24-bit significand,
+which is not confirmed, the date is wrong on a few days: SQLite's own code,
+run on the host with that precision, gave `2029-02-31` for 2028-02-29, was
+wrong on every 29 February from 2026 to 2065 and on no other day, and had
+the time of day right throughout. The console check runs with full
+precision and cannot show it. The column is outside the record hash, and
+nothing reads it. Build B is to compute the time stamp without floating
+point.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 **Compatibility between archive versions** (decided before the first file
 exists): a later version may only add tables, or columns that allow `NULL`
 or have a default. It never changes or removes what version 1 has and never
@@ -1131,7 +2174,9 @@ does not count; a database browser's `ANALYZE` leaves a table
    archive and has the game, that is the answer (`archived before`), and
    nothing waits for another program. Any other result leaves the decision
    to the next steps.
-8. A file that the system only lets this user read stops here (`read-only`).
+8. A file that SQLite got for reading only stops here (`read-only`): the
+   system lets this user only read it, or, on Windows, another program had
+   it open and let others read but not write.
 9. **`BEGIN IMMEDIATE`**, the write lock. From here on nobody else changes
    the file.
 10. **Whose file is it?** Asked again under the lock. 0 bytes: a new archive;
@@ -1200,7 +2245,7 @@ loaded
 | `wrong thread` | | Not the thread that opened the game's database | | Report it: no caller does this |
 | `transaction` | | The game's connection is inside a transaction | | Report it: no caller does this |
 | `no path` | what Windows said, as in [step A2](#the-archive-files-path-build-a-step-a2) | The path or its folders could not be had | | See the table there (`folder 2, error 5`: no right to make the folder) |
-| `open failed` | | SQLite could not open or create the file | 14 | Is `CvGameArchive.sqlite` a folder, or is its folder gone? |
+| `open failed` | | SQLite could not open or create the file | 14; 266 if the file's first bytes could not be read (SQLite reads them when it opens a file); on Windows 526 if a folder has the file's name | Is `CvGameArchive.sqlite` a folder, or is its folder gone? May this user make no file in the folder (then 14 at once)? Has another program opened the file and let nobody else in (SQLite's Windows layer then tries for about 1.4 seconds first)? Later |
 | `settings` | `temp_store`, `foreign_keys` or `triggers and views` | The connection could not be set up | as SQLite says | Report it |
 | `not a file` | `the file's first bytes` | The connection has no file behind it | | Report it (the host tests' `:memory:`) |
 | `unreadable` | the step: `the file's first bytes`, `the file's size`, `ATTACH`, `the file's marks and tables`, `the look for the game`, `the highest number in the file`, `check N` | The file layer or SQLite failed while reading | 11 damaged, 10 the disk, 7 no memory | 11: the file is damaged; move it away, a new one is made at the next ending |
@@ -1209,9 +2254,9 @@ loaded
 | `WAL mode` | `the file's first bytes` | Somebody has switched the file to write-ahead logging | | `PRAGMA journal_mode = DELETE;` in a database browser, or move the file away |
 | `UTF-16` | `the file's first bytes` | The database is not UTF-8 | | It is not an archive of this DLL; move it away |
 | `no image` | `sqlite3_serialize` or `sqlite3_deserialize` | No memory for the copy of the game's image | 7 | Later |
-| `read-only` | | The system lets this user only read the file | | Change the file's rights (a second chance still finds a game that is in it) |
-| `no lock` | `BEGIN IMMEDIATE` | The write transaction did not begin, and not because of another program | as SQLite says | Report it |
-| `not created` | `the archive's tables` | A new file could not get its tables | as SQLite says (13 disk full) | Free space; later |
+| `read-only` | | SQLite got the file for reading only. Either the system lets this user only read it (the read-only attribute, the file's rights; Windows' protection of `Documents` against programs that it does not know is expected to show so). Or, on Windows, another program had the file open and let others read but not write, as a program that synchronizes or backs up the folder may: SQLite's Windows layer then opens the file for reading at once and does not try again | | Once: nothing, it was another program; later. Every time: change the file's rights (a second chance still finds a game that is in it) |
+| `no lock` | `BEGIN IMMEDIATE` | The write transaction did not begin, and not because of another program. For a file of 0 bytes this is the first write: SQLite makes the journal file here | as SQLite says: 13 the disk is full, 14 the journal file could not be made | 13: free space; later. 14: may files be made in the folder `CvGameArchive`? Otherwise report it |
+| `not created` | `the archive's tables` | A new file could not get its tables | as SQLite says (a full disk does not show here but as `no lock` or `write failed`) | Later; report it if it stays |
 | `not ours` | `application_id`, `user_version` or `table <name>` | A database that is no archive by the rule above | | Look at the file; move it away if the archive is to live there |
 | `no number` | `the highest number in the file` | A hand has put something that is no number, or 2147483647, into an `iArchiveID` | | Repair the column; no game can be added until then |
 | `no ending` | | The game's image has no row in `GameEnd` | | Nothing: no caller archives such a game |
@@ -1222,14 +2267,36 @@ loaded
 A game that is refused for what its own rows are (`incomplete`, `no hash`,
 787) is refused at every attempt.
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+**SQLite's code in the log and on screen is the extended one.** Where the
+table says 10, the number shown is 10 plus 256 times the call that failed:
+266 a read, 522 a read that got fewer bytes than the file had a moment
+before, 778 a write, 1034 a flush to the disk, 1546 a truncation, 1802 the
+file's size, 2570 the journal could not be deleted (the write is then taken
+back at the next open), 3338 the file layer could not say whether a journal
+exists. Others: 14 if the journal file cannot be made, with `write failed`
+(`the game's row`) for a file that has games and with `no lock` for a file
+of 0 bytes (SQLite makes a new file's journal when the write transaction
+begins); 13 in the same two places if the disk is full when the journal is
+written, and with `write failed` (`COMMIT`) if it is full when the file is;
+26 with `unreadable` for a file whose first 100 bytes pass and whose first
+page is no database's; 776 with `unreadable` for a file that needs its
+journal rolled back and could only be opened for reading; on Windows 526
+with `open failed` if a folder has the file's name. The final review ran
+these cases on the host, with the DLL's own block behind a file layer that
+imitates each failure; in every one the file was left byte for byte or at 0
+bytes, and the next call archived the game. Nothing of it has run on
+Windows.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 #### The record hash
 
-Each game's row carries `szRecordHash`, 16 hexadecimal digits, and
-`iRecordHashVersion`, 1. A reader computes the hash anew from the game's
-rows and leaves the game out if it differs
-(`CvDatabaseManager::isRecordIntact`, on any connection whose `main` is an
-archive; `computeRecordHash` for the hash alone). The recipe of version 1,
-complete:
+Each game's row carries `szRecordHash`, 16 lowercase hexadecimal digits
+that a reader compares as bytes, and `iRecordHashVersion`, 1. A reader
+computes the hash anew from the game's rows and leaves the game out if it
+differs (`CvDatabaseManager::isRecordIntact`, on any connection whose
+`main` is an archive; `computeRecordHash` for the hash alone). The recipe
+of version 1, complete:
 
 - **The function** is 64-bit FNV-1a (offset basis `cbf29ce484222325`, prime
   `100000001b3`) over a stream of bytes. The DLL computes it in two halves
@@ -1267,7 +2334,10 @@ that its own row names. The test spells out the hashes of two fixed games
 (`c923c2e4fca59342`, a stream of 243 bytes, and `1562c61b86b76980`, 2,194
 bytes) and computes them three times: with the DLL's routine, with the
 test's own 64-bit arithmetic, and in Python with its own SQLite and whole
-numbers, from this description.
+numbers, from this description. The recipe is also in the comment before
+the hash list in `CvArchiveDatabaseSchema.h`, complete, so that the header
+alone is enough to compute a game's hash anew; the final review did so for
+15 records with a script of its own.
 
 #### Sizes and times (host, SQLite 3.55.0)
 
@@ -1367,18 +2437,37 @@ asks of SQLite for the first time on the Windows compiler
 
 Known and accepted:
 
-1. **Not compiled by MSVC 7.1 and never run on Windows.** What Windows'
-   file layer does in `Documents`, beside
-   a virus scanner or a synchronizing program, is not known; a sharing
-   violation is expected to show as `open failed` or `write failed`.
+1. **Not compiled by MSVC 7.1 and never run on Windows.** Read from
+   SQLite's Windows layer (`sqlite/os_win.c`: `winOpen`, `winRead`,
+   `winDelete`, `winRetryIoerr`), not from a run: a program that has the
+   file open and lets others read but not write shows as `read-only`, at
+   once; one that lets nobody in shows as `open failed` (14) after ten more
+   attempts in about 1.4 seconds; a virus scanner that holds the new
+   journal file when SQLite wants to delete it shows as `write failed`
+   (`COMMIT`, 2570) after the same 1.4 seconds, and the rows of that write
+   are taken back when the file is opened next. These waits are not part of
+   the busy timeout. What a synchronizing program does with the file
+   between two writes is not known. (Until the final review this item
+   expected a sharing conflict to show as `open failed` or `write failed`
+   only.)
 2. **The game's thread waits** for as long as another program holds the
    file, up to the 2 seconds of the busy timeout, at one step; the call
-   stops at the first step that fails. (The look of a second chance is no
+   stops at the first step that fails. The 2 seconds are SQLite's count of
+   its own sleeps, not the clock's: on Windows each of about 30 sleeps can
+   run up to 16 ms long, and each try for a lock that another program holds
+   exclusively adds up to 31 ms, so a step can take about 3.5 seconds, and
+   the 1.4 seconds of item 1 come on top (read from the source, not timed).
+   (The look of a second chance is no
    such step: if it meets a lock, the write lock is waited for after it.
    See [step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14).)
-3. **A game whose turn number went back** (Python can set it) can hold a
-   row with a turn above the ending's that an earlier row needs. The copy
-   then fails with 787 at every attempt.
+3. **A game whose turn number went back** (Python can set it; no Python of
+   this mod does) holds rows with a turn above the ending's that are older
+   than the ending. They are left out like rows from after an ending: a
+   war, a death, a contact or a change of personality is then missing from
+   the file although it happened, and the record hash covers what is left,
+   so nothing marks the game. If a row that is kept needs one that is left
+   out (a war's personality row, the winner, a team's leader), the copy
+   fails with 787 at every attempt.
 4. **SQLite's own repair is SQLite's.** A file that is not an archive, with
    a journal of its name beside it, gets the one read of step 4 like any
    other; SQLite then deletes a journal that is none and rolls back one
@@ -1460,7 +2549,9 @@ The row of table `Game` carries the row of `GameEnd` unchanged:
 | `OTHER` | A caller that the DLL does not know | `NULL` |
 
 `bExtended` is 1 where the game went on in extended play instead of being
-over (AI Auto Play after a victory or at the turn limit), and `iSessions`
+over (the turn limit without a winner under AI Auto Play, or Autorun; a
+victory under AI Auto Play is 0, see
+[the tables of version 2](#tables-of-version-2)), and `iSessions`
 is the game's count of sessions. With it come the game's settings, its options and victories, every
 participant with its two names and with what it had at the end, its
 personalities, who played it, the contacts, the wars (one that was running
@@ -1483,7 +2574,7 @@ with the manager, and lets its games write a real file in the test's
 folder. All games of the test have one game ID (its clock stands still), so
 the file is removed before each game.
 
-- **Every kind of ending** (20 combinations of what `setGameState` knows):
+- **Every kind of ending** (18 combinations of what `setGameState` knows):
   two lines in the log with the same image, the news on screen, one request
   for the path with its folders, and the file's rows against the game's own
   tables, table by table (the game's row with ending and settings, options,
@@ -1532,7 +2623,9 @@ Known and accepted:
 1. **With `SQL_ARCHIVE_WRITE` 0 the screen says nothing about the ending.**
    Until this step `game ended: ...` was news on screen; it is now in the
    log only, because the archive's line begins with it, and with the switch
-   off there is no such line for the screen.
+   off there is no such line for the screen. XANA decided to keep it so:
+   with the switch off an ending makes its two lines in the log and nothing
+   else. It is part of the design, not an open point.
 2. **Not compiled by MSVC 7.1 and not run in a game.**
 3. **The game's thread waits for the file** at the moment of the victory:
    a few milliseconds normally, up to 2 seconds at a step while another
@@ -1702,6 +2795,129 @@ Known and accepted:
    on that turn: they cannot be told apart.
 <!-- XANA: 12-21-2026 A second chance when an ended game is loaded (Claude) -->
 
+### Known gaps of Build A
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+One list of what Build A does not record or does not do. Each item is
+known and accepted for this build; the step named has the details.
+
+1. **A game that is left without an ending never reaches the archive.**
+   Leaving a game through the menu records no ending
+   ([gap 12 of stage 1](#known-gaps-of-stage-1)).
+2. **The archive keeps the first ending of a game that reaches it.** A
+   savegame from before that ending, played to another ending, adds
+   nothing ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)).
+3. **The second chance needs a savegame that was written after the
+   ending.** The autosave of the ending's own turn is normally older than
+   the ending ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+4. **A record that the file refuses for what its rows are** (`incomplete`,
+   `no hash`, 787) is reported as a problem at every load of its savegames
+   ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+5. **A game that ended under schema version 1** has no ending on record and
+   is never archived ([step A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)).
+6. **A savegame of the DLL of #46** goes into the file with what that DLL
+   recorded and what the upgrade adds: names, settings and the upgrade's
+   row for an ended game; for a running game also personalities and control
+   from the turn of the upgrade on, and the contacts of its living teams.
+   It has no evaluation record, no eliminations from before the upgrade and
+   no contacts of civs that were dead by then; rows that it wrote on the
+   ending's own turn after the ending cannot be told apart and stay
+   ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7), [step A12](#the-archive-file-build-a-step-a12)).
+7. **Nothing of extended play is recorded:** no war, no colony, no death
+   ([step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)).
+8. **Regenerate Map in a game that has ended** registers nothing: that game
+   has an empty database from then on, and nothing of it is archived
+   ([when things happen](#when-things-happen)).
+9. **A civilization that is changed in place** (`CvPlayer::changeCiv`): the
+   player's later changes of personality and control are not recorded,
+   because the newest row of its slot has another civilization key. XANA
+   decides again when Build B is planned ([step A6](#settings-names-personality-and-control-build-a-step-a6)).
+10. **A change of who is human that passes neither of `CvPlayer`'s two
+    setters** is recorded only at the next load, with that load's turn
+    ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)).
+11. **A colony in a team whose other members are all dead** gets no contact
+    rows for the teams that the dead team had met ([step A8](#first-contacts-build-a-step-a8)).
+12. **A minor civ that is made a major civ later** has no rows for the
+    contacts that it made before ([step A8](#first-contacts-build-a-step-a8)).
+13. **A civ that is brought back, conquered again and dead again on the
+    turn of an earlier death that used a note** gets `OTHER` for the second
+    death ([step A10](#last-cities-and-eliminations-build-a-step-a10)).
+14. **A game whose turn number went back** (Python can set it) can be
+    archived with rows missing and a valid hash, or be refused with 787 at
+    every attempt ([step A12](#the-archive-file-build-a-step-a12)).
+15. **Teams of several players:** a war, a contact and an evaluation name
+    the leader of the moment. The end rows name each participant's team
+    leader, so the members of a winning team can be found
+    ([step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)).
+16. **Names are in the language of the moment** in which their row was
+    written ([step A6](#settings-names-personality-and-control-build-a-step-a6)).
+17. **Three values differ between machines:** the mod's folder name, the
+    display names and perhaps the map script's name. A question for
+    Round 3; Build A is single player.
+18. **A program that holds the file for longer than the wait** makes that
+    write fail. The message says so, and the next load of a savegame of the
+    ended game tries again ([step A12](#the-archive-file-build-a-step-a12)).
+19. **`szArchivedUTC` may show a wrong date on a 29 February**
+    ([step A12](#the-archive-file-build-a-step-a12)). It is for people only.
+20. **With `SQL_ARCHIVE_WRITE` 0 the screen says nothing about an ending**
+    ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)): decided so.
+21. **The record hash is evidence, not a lock.** It shows accidents and
+    casual edits. Whoever edits a row and computes the hash anew is not
+    caught; the type and range checks of every reader are what keep a game
+    safe ([step A12](#the-archive-file-build-a-step-a12)).
+22. **Not compiled by MSVC 7.1, and not run in the game or on Windows.**
+    The hooks in `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and
+    `CvGame::setWinner`, `setGameState` and `onAllGameDataRead`, are
+    compiled by no host test: the driver holds their text, and the game is
+    their first run.
+23. **A colony that is brought back to life** is not among the living
+    major civs that the game lists until a savegame is loaded
+    (`CvPlayer::setAlive` tells the game's lists only of a revived player
+    without a parent). Until that load its changes of personality and
+    control are not recorded, and it gets no unconfirmed elimination at an
+    ending. Nothing fails; found by the review of the last fixes.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
+### What waits for Build B
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Settled for Build B, and not built:
+
+- **The seed.** A new game copies a summary of past games from the file
+  into its own database when it is set up: rows per leader, AI-played and
+  human-played apart, and rows per observed pair of leaders
+  ([the decisions](#decisions-of-december-21-2026), "The seed"). Per-game
+  schema version 4.
+- **Its window:** the newest N archived games of the same mod ID and
+  ruleset key, N from `SQL_ARCHIVE_SEED_GAMES` in `GlobalDefines_advc.xml`
+  (default 10, 0 for no seed, at most 1000, -1 for every game). The XML
+  does not have the entry yet.
+- **The reader.** A connection that cannot write, with views and triggers
+  off; one read snapshot for the candidates, the hash checks and the sums;
+  every cell judged by its type; a game whose record hash does not match is
+  left out and counted in the log; a lower limit on the length of a cell.
+  A bad file costs the game its seed, never its database.
+  `CvDatabaseManager::isRecordIntact` is there for it since step A12
+  (private to the manager and `CvGame` so far).
+- **A debug export** (decided by XANA on December 21, 2026): a switch in
+  `GlobalDefines_advc.xml` that writes the game's own database to a file
+  beside the archive, so that every per-game table, the seed included, can
+  be looked at in a database browser.
+- **The time stamp without floating point** ([step A12](#the-archive-file-build-a-step-a12)).
+
+Open for the plan of Build B:
+
+- Whether the seed's rows are keyed by leader, by personality or by both.
+- The vote rows of the specification of December 18 (one per past game and
+  direction), and what a pair that met and stayed at peace contributes. No
+  peaceful zero may come from a pair with an inherited war or from a game
+  with an upgrade row.
+- What "human-played" is: from `bHumanAtJoin`, the control rows and
+  `bAutoPlay`.
+- Whether a game that fails its hash takes a place among the newest N.
+- The changed-civ gap of Build A (item 9 above).
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 ## Rules for code that uses the database
 
 1. **Writes that the game depends on go through a `CvSQLCommand`**, with
@@ -1715,7 +2931,9 @@ Known and accepted:
    `CvSQLStructs.cpp` for this.
 3. **Integers and text only.** No floating point columns, no `random()`, no
    `'now'`, no `last_insert_rowid()`: see "Where byte equality ends" in the
-   serialization document.
+   serialization document. (The archive file's own connection writes
+   `datetime('now')` into `szArchivedUTC`. That is not the game's database,
+   and nothing reads the column.)
 4. **Never keep a transaction or a statement at a row across the end of a
    function that the EXE can interrupt with a save.** `saveImage` refuses to
    save inside a transaction and writes the game without a database rather
@@ -1723,19 +2941,48 @@ Known and accepted:
 5. **XML type keys, not enum numbers**, for anything that will reach the
    archive: the numbers change with the order of the XML.
 
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Rules that Build A added; a test holds each of the first three.
+
+6. **A command has at most eight values and at most two text values.**
+   Text is well-formed UTF-8 of at most 127 bytes. Display text goes
+   through `CvSQLCommand::utf8FromWide`, any other narrow string of the
+   game through `CvSQLCommand::asciiFromNarrow`, and a type key is never
+   cut ([step A4](#utf-8-text-in-commands-build-a-step-a4)).
+7. **No statement of the game's connection may need a temporary table, an
+   automatic index or a sorter.** A command is `INSERT ... VALUES` with
+   scalar subqueries, or a plain `UPDATE` (the one exception, the contact
+   command, runs as a co-routine). `tests/test_sqlite_savegame.py` asks
+   `EXPLAIN` for every command and every read.
+8. **"Nothing new to write" is decided before a command is issued,** by a
+   read that gives the same answer on every machine: an executed command
+   counts in the counter and the digest also if it changes nothing. A
+   savegame that lacks nothing has to load without a command.
+9. **A line for the log or the screen holds fixed texts, numbers and keys
+   that the DLL made:** no name, no map script's name, no folder's name and
+   no path, which would hold the name of the Windows profile.
+10. **A command must not be able to fail for ordinary data.** A command
+    that fails all the same makes the game give up its database
+    (`CvGame::giveUpHistory`): a history with a hole is not carried on.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
 ## Later rounds
 
 Each is planned when it is reached.
 
-- **Round 2, stage 2: the archive file, single player.** Its design
-  questions are settled and nothing is written yet:
-  [decided, not built](#round-2-stage-2-decided-not-built). A plan
-  without a seed was reviewed on December 20, 2026. On December 21 the
-  seed came into this stage; a first plan for that, with a seed of whole
-  records, was reviewed, and the decisions that followed changed the
-  folder and widened the stage (settings, names, eliminations, scores, a
-  summary as the seed). The plan is being rewritten. What stays from the
-  plan of December 20:
+- **Round 2, stage 2: the archive file, single player.** Build A,
+  everything that writes, is built and tested on the host
+  ([the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned));
+  its build with MSVC 7.1 and its first run in a game are next. Build B, the
+  seed with per-game schema version 4, is planned when Build A has run in a
+  game ([what waits for Build B](#what-waits-for-build-b)).
+  How the stage came about: a plan without a seed was reviewed on
+  December 20, 2026. On December 21 the seed came into this stage; a first
+  plan for that, with a seed of whole records, was reviewed, and the
+  decisions that followed changed the folder and widened the stage
+  (settings, names, eliminations, scores, a summary as the seed). The plan
+  was rewritten, reviewed twice from outside, and approved that day. What
+  stayed from the plan of December 20, as it is built now:
   - The file is named `CvGameArchive.sqlite`. Not `CvGameDatabase.sqlite`:
     a DLL of the earlier design opens that name as its game database at
     every game start, and a file that such a DLL left there would block the
@@ -1747,23 +2994,27 @@ Each is planned when it is reached.
   - A second connection, which lives for the length of the copy, opens the
     file; a copy of the game's image is attached to it. It looks at the
     file's first bytes before SQLite reads it as a database, identifies the
-    file by `application_id` and `user_version` inside the write
-    transaction, and leaves alone whatever is not an archive of this
-    version. The game's own connection only hands out the copy.
-  - Tables keyed by the game ID. Ordinary tables, not `STRICT`: a database
+    file by `application_id`, `user_version` and its tables inside the
+    write transaction, and leaves alone whatever is not an archive. The
+    game's own connection only hands out the copy.
+  - One row per game with a unique game ID; the other tables are keyed by
+    the file's number of the game. Ordinary tables, not `STRICT`: a database
     browser with an SQLite older than 3.37 cannot open a file that has a
     `STRICT` table.
-  - First, the console check's file section becomes a test: no build of
+  - First, the console check's file section became a test: no build of
     this library had opened a file before #46.
-  - Not in stage 2: seasons, and screens that read the file.
+  - Not in stage 2: seasons, and screens that read the file. (Two labels,
+    a series and a season, are stored with each game; nothing reads them.)
 - **Round 3, multiplayer.** First, two machines in a real game:
   `CvNetSQLCommand` delivery, order and size. Then the host makes the game ID
   and sends its seed rows as opcodes (`registerInDatabase` makes the ID on
   the local machine today, which is right only for single player); the
   digest goes into `calculateSyncChecksum`; hotseat and PBEM.
 - **Round 4, consumers.** AI recollection, Mastery Victory, season scoring,
-  screens. (UTF-8 text in commands, once a Round 4 item, moves to stage 2
-  of Round 2.)
+  screens. The AI and the rules read the per-game database, with the seed
+  of Build B in it; screens can read the archive file, whose two labels
+  (series and season) are there for them. (UTF-8 text in commands, once a
+  Round 4 item, was done in stage 2 of Round 2.)
 
 ## Verification
 
@@ -1780,6 +3031,50 @@ Each is planned when it is reached.
 | Round 2, stage 1 on the host (December 20, 2026) | `tests/test_sqlite_savegame.py`: the five new commands prepare against the production schema; `recordWar`, `recordWarEnd`, `recordWarEndOfTeam`, `recordCapitulation` and `recordEnding`, cut out of `CvGame.cpp`, against the stand-ins. Every cause key and war plan key; a sponsor with and without a participant; utilities as numbers, 0, negative and `NULL`; a second war of one pair; a war closed from either side; the loser taken from the row, also after a team number is used again; never two open wars of one pair; 17 combinations of facts and the kind of ending each gives; a second ending, an ending after loading a finished game, wars of extended play. What must write nothing leaves the image, the command counter and the log as they were (no database, the setup, before registration, a side without a participant, a war that the database does not know). A command that fails although everything is in place (a trigger stands in for a full database) makes the game give up its database, with SQLite's code in the log and on screen, for each of the five. Save, play on, load and repeat gives the same image and digest. An image built from the version-1 steps loads, is upgraded and plays on. Text assertions hold the places that no host test compiles: the calls in `CvTeam::declareWar`, `makePeace`, `changeAliveCount` and `setVassal`, in `CvGame::setGameState` and `retire`, and the copy and restore around the evaluation in `UWAI::warUtilityNow`. `tests/test_sqlite_serialize.py` expects every line of the console check's file section. **Not tested on the host: anything in `CvTeam.cpp`, `UWAI.cpp`, `CvPlayerAI.cpp` or `setGameState` as running code.** Buildkite is their first compiler and the game their first run. |
 | Round 2, stage 1: deliberate breakages | 132, each in a copy of the code, and each made a test fail: sides, teams, causes, plans, utilities and sponsors stored wrongly; ends of the wrong kind, with the wrong loser, twice, or for wars that ended; the capitulation looked for on another turn or pair; every guard of the record functions; giving up the database for each command; the order of the kinds of ending; each hook line in `CvTeam.cpp`, `setGameState` and `retire`; the copy and the restore of the resource values and what they copy; the guards of `warUtilityNow`, its silent report, the war plan and the sponsor that it passes; the declarations in `CvGame.h`, `CvPlayerAI.h` and `UWAI.h` that the test's stand-ins mirror; the log's length and row count; the file section's cleanup. Also clean under AddressSanitizer and UBSan. |
 | Round 2, stage 1: review before the build | Four reviewers read the draft, each with a skeptic for its findings: MSVC 7.1 compile (every changed line against the real declarations: no finding), the game hooks (every way a war begins or ends, the setup, loading and leaving a game, assertions on the way: no finding), the UWAI evaluation (what it may change in the game, assertions, the number: a hired war was weighed as a total war when its declarer planned one, fixed), the SQL and the tests (94 breakages of their own; ten slipped through, and the skeptic found eight more; test assertions added for all eighteen). |
+| Build A on the host (December 21, 2026) | Eight test drivers, run again for these docs: every one ends with 0. `tests/test_sqlite_savegame.py`: the manager, the 22 commands and the record functions of Build A, cut out of `CvGame.cpp`, against stand-ins for players, teams, the infos, the map, the XML defines and UWAI; the cases of each step are listed in its section ([A5](#per-game-schema-version-3-the-twelve-tables-build-a-step-a5) to [A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11), [A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13), [A14](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14)); `EXPLAIN` of every command and every read; the frozen text of the steps of versions 1 to 3; text assertions for every hook that no host test compiles. `tests/test_sqlite_archive.py`: the write on real files, other processes, a writer that is killed, memory that runs out, the record hash three ways ([A12](#the-archive-file-build-a-step-a12)). `tests/test_sqlite_net_command.py`: UTF-8 text and the rule of two text values ([A4](#utf-8-text-in-commands-build-a-step-a4)). `tests/test_sqlite_serialize.py`: each of the 67 `file` lines of the console check, compiled as C89 with `-pedantic-errors`, and four copies with a check turned around, which must fail. `tests/test_sqlite_wrappers.py`: version 3, the list of the schema's objects, the size of an empty image. `tests/test_sqlite_windows_path.py`: the path function against imitated Windows calls ([A2](#the-archive-files-path-build-a-step-a2)). `tests/test_sqlite_persistence.py` and `tests/test_sqlite_value_conversions.py` are not changed by Build A and pass. **Not tested on the host: anything in `CvTeam.cpp`, `CvPlayer.cpp`, `UWAI.cpp`, `CvGame::setWinner`, `setGameState` or `onAllGameDataRead` as running code, and nothing on Windows.** |
+| Build A with `SQLITE_TEST_SANITIZE=1` | The savegame, wrappers, net-command, serialize and archive tests under AddressSanitizer and UBSan, where any report ends the run: all five end with 0. |
+| Build A: deliberate breakages | 1,124 in the reports of the steps, each a single change in a copy of the sources, most of them with the drivers' rules for the text switched off so that the compiled test has to notice: [by step](#build-a-deliberate-breakages-by-step). |
+| Build A: review before any code | Two rounds, each part by a pair: one who explored or designed it, and a skeptic who ran the other's statements and code and corrected them. While the plan was written: the settings and names (where each setting is valid when a game registers, also after Regenerate Map), the note of a last city with eliminations, scores and the stop at the ending, UTF-8 text, and the archive's tables with the summary's queries. Then, as step A0 of the plan and in working copies in which each part was built and run: contacts (every way two teams meet, a team merges or a colony appears), identity (personality rows, the evaluation record, upgrade rows, the labels, `bUWAI`), and the archive (tables, copy statements, record hash). The skeptics' corrections were what the steps were built from. Besides these, the [two reviews from outside](#a-second-review-from-outside-of-the-plan-december-21-2026). |
+| Build A: the final review | Four lenses on the finished steps, each a reviewer and a skeptic who checked the reviewer's findings and looked for what it had missed. **MSVC 7.1, the database half:** every quoted piece of SQL measured (the longest has 96 characters, the longest joined literal 1,340; MSVC's limit is about 2,048 a piece), each of the 35 statements of the archive prepared as exactly one statement, the console check's longest literal 505 characters of the 509 that C89 allows; no finding in the code. **MSVC 7.1, the game half:** `CvGame.cpp`, `CvPlayer.cpp`, `CvTeam.cpp` and `UWAI.cpp` parsed against the real headers by another compiler in Microsoft mode, without an error or a warning on a changed line, and seven deliberate errors in changed lines all reported; no finding. That is still not MSVC. **The running game:** every hook followed through a new game, Regenerate Map, every kind of load, AI Auto Play, Rise & Fall and each ending. Three findings, none in what the code does: `bExtended` at an Auto Play victory, the `HUMAN` row there, the date in `szArchivedUTC`. They are corrected in these docs and in the code's comments. Its skeptic found two things in the code: two end rows for one participant when a colony takes a slot that had a holder, which would have cost such a game its database at its ending, and the registration of a game that is not running. Both are repaired. **The archive on Windows:** SQLite's Windows layer read against the write; a writer killed before and after each of the 22 changes on disk of a first write and the 51 of a second, 292 times, and every time the next write recovered; the hash computed anew by a script of its own for 15 records. Five findings: what `read-only` can mean, the extended codes, three more lines for the console check, the recipe in the header, the game whose turn number went back. With the two repairs and the corrections made, nothing that the review found stands in the way of the build. None of it ran MSVC or Windows. |
+| Build A: MSVC 7.1 and the game | Not done. MSVC 7.1 has not compiled Build A, and it has not run in the game or on Windows. The record of its Buildkite build is added with the build, as for #40, #43 and #46; [what to check in the game: Build A](#what-to-check-in-the-game-build-a) is the list for its first run. |
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+The six rows above, from "Build A on the host" on, and the table below
+were written with step A15.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
+### Build A: deliberate breakages by step
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Each number is taken from the report of the step's implementer or of its
+verifier. A breakage is one change to the code, made in a copy, after which
+a test has to fail. "Left" are the changes that pass every test although
+they are changes, with the reason why no test is asked of them.
+
+| Step | By its implementer | By its review or verifier | Left, and why |
+|---|---:|---:|---|
+| A1, the console check | 26 | 74; 32 passed the test as first written | 5: a leak that the sanitized run reports, and four that no line of the host can show |
+| A2, the path | 60 | 35; 4 got through and are caught since | 3: a caller cannot see them |
+| A5 to A7: the twelve tables, the registration, the completion | 93 for A6, 34 for A7 | 121; 19 passed at first, 16 of them have an assertion now | 5 of the implementer's and 3 of the verifier's: guards that no case reaches, an order on which nothing depends, a line that is repeated elsewhere |
+| A7, the load after AI Auto Play | 14 | 15 | None. 3 of the implementer's and 1 of the verifier's change nothing that a run can show and are held by the rules for the text |
+| A8, contacts | 41 | (with A11) | 1: the sweep going on to the barbarians' team, which is refused a line later |
+| A9, the evaluation record | 40 | (with A11) | 1: the line's buffer at its old size, which no key of the game fills |
+| A10, eliminations | 61 | (with A11) | None |
+| A11, the ending | 54 | 201 for A8 to A11; 4 showed a missing assertion, which is there now | 1 of the implementer's and 1 more of the verifier's: a missing return after which the loops find nothing, and the Auto Play note for a host that is dead at a victory, which cannot happen in single player |
+| A11, one end row for a player that is listed twice | 6 | not counted; 1 showed a gap in a rule for the text, which is closed | None |
+| A6, registered only while running | 7 | not counted; 2 passed and have an assertion now | None |
+| A1, the first bytes under a lock | 4 | not counted; 1 passed, and the driver compiles with `-pedantic-errors` since | None |
+| A12, the archive file | 99 | (with A14) | None: the branch of the one that passed is gone |
+| A13, the call at the ending | 17 | (with A14) | None |
+| A14, the second chance | 18 | 104 for A12 to A14; 9 passed at first, 7 have a test now, 1 a rule for the text | 1: "busy" told by SQLite's plain code alone, which changes nothing for a file with a rollback journal. 2 of the implementer's are held by the rule for the text |
+| Sum | 574 | 550 | |
+
+Not in the sums: the breakages that the reviews before the code ran on
+their drafts (UTF-8 text: 32 and 16; the events: 54; contacts: 67 and 14;
+identity: 73 and 32; the archive: 47 and 41), and those of the verifier of
+the last three follow-ups, whose commits name the ones that passed and give
+no count.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### MSVC 7.1: Buildkite #40
 
@@ -2071,8 +3366,9 @@ among them (see [Status](#status-on-screen-for-the-debugger-in-sqlitelog)).
 10. **AI Auto Play from turn 0** (an AI Survivor game): the human's row still
    has `bHumanAtJoin` 1. Seen as far as the log goes: `game registered`
    comes while the game is still loading, before Auto Play can be switched
-   on. The row itself needs a look at the tables, which the archive file of
-   stage 2 will allow.
+   on. The row itself needs a look at the tables, which the archive file
+   allows since Build A
+   ([Build A, item 9](#what-to-check-in-the-game-build-a)).
 
 **Round 2, stage 1.** The lines are in `sqlite.log` and the debugger; only
 the ending is on screen. "Seen" means in the
@@ -2114,3 +3410,172 @@ the Debug DLL of Buildkite #46.
     wars.
 22. **The console check's file lines** in the Buildkite log of both
     builders (search for `file `). Seen in #46: every line as expected.
+
+### What to check in the game: Build A
+
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
+Nothing of Build A has run in a game. This is the list for its first run,
+with the Debug DLL of its build, `LoggingEnabled = 1` and
+`NoEventMessages = 0`, as above. The texts are those of `sqlite.log`; the
+debugger gets the same lines. Each line goes on with the fields of every
+line (`: thread N (database opened by N), game type G, image B bytes, hash
+H, commands C, digest D, rows Game|Participant|War g|p|w, SQLite error E`),
+which are left out below unless they are what to look at. T is a turn, S
+and K are slots, P is a participant's ID, N a row's number.
+
+1. **Which DLL is running:** as [above](#what-to-check-in-the-game). The
+   status messages on screen say `schema 3`.
+2. **New single-player game.** `new database` with `image 28672 bytes`,
+   then `game registered` with `rows Game|Participant|War 1|18|0` for 18
+   civs and `commands 66` or more: 66 for 18 civs of which one is the
+   human's, and one more for each game option that is on, each valid
+   victory and each contact that the setup has made. The image has 28672
+   bytes or a few pages of 1024 more (the host tests' game of 18 civs has
+   28672). On screen:
+   `SQLite: game registered. Database on: schema 3, game G, 18 participants, C commands.`
+3. **Contacts.** `contact: slot S and K, turn T` when two civs meet for the
+   first time, once per pair. It ends with `, inherited war` only for a
+   pair that is at war when the game registers (a scenario) or when an
+   older savegame is upgraded.
+4. **A war that an AI declares.** The line of stage 1 with ` against slot K`
+   at its end: `war N: slot S on K, turn T, DIRECT TOTAL, utility 37|-12 against slot K`.
+   For a declaration on a vassal, K is the slot of the master's leader, not
+   the target's. `FOLLOWER` and `QUEUED` lines, and any war with
+   `utility none|none`, have no such part. A war that the human declares
+   has `none` for its own side and still names whom the target's value is
+   about.
+5. **AI Auto Play switched on, then off.**
+   `control N: slot S, turn T, AUTOPLAY`, then
+   `control N: slot S, turn T, HUMAN`, each once. Started on the first
+   turn (an AI Survivor game), the first line has `turn 0`. A turn that
+   passes under Auto Play makes no line.
+6. **A death.** `last city: slot S lost it to slot K, turn T, CONQUERED`
+   (or `CEDED`), then `elimination N: slot S, turn T, CONQUERED by participant P`,
+   then the lines of stage 1 for its wars
+   (`war N ended: turn T, ELIMINATION, lost by team V`). P is a participant
+   ID, the taker's place in the order of joining: its slot, if the game's
+   civs fill the slots from 0 on and no colony has joined. A death without
+   a change of owner: `elimination N: slot S, turn T, OTHER`.
+7. **A victory under AI Auto Play.** In this order:
+   `control N: slot S, turn T, HUMAN` for the human's slot (the Auto Play
+   script ends Auto Play in the victory event); `game ended: VICTORY, turn T`;
+   and `game ended: VICTORY, turn T; archived (game 1 of the file, record hash H)`
+   (1 for the file's first game).
+   The two `game ended` lines have the same image size and hash. If the
+   human's civ had lost its last city and the game had not declared it
+   dead, `elimination N: slot S, turn T, CONQUERED by participant P, not confirmed`
+   stands between the control line and the first `game ended` line. On
+   screen: `SQLite: game ended: VICTORY, turn T; archived. Database on: ...`
+   and the victory screen. No line of a war, a contact, a death or a change
+   follows in that game, also not for a war that is declared by hand
+   afterwards (with the DLL of #46 such a war was recorded: item 20 of the
+   list above).
+8. **The file in a database browser:**
+   `Documents\My Games\CvGameArchive\CvGameArchive.sqlite`, made at the
+   first ending. For the game of item 7:
+
+   | Table | What to look at |
+   |---|---|
+   | `Game` | One row. `szEndKey` `VICTORY`, `iEndTurn`, `szVictoryKey`, `iWinnerParticipantID`. **`bExtended` 0** although Auto Play ran. `iModID` 14223, `szRulesetKey` `AdvCiv.types.1`, `szModName` the mod's folder; the eight type keys, `szMapScriptName`, the map's width and height, `bUWAI` 1, `iMajorCivsAtStart` 18, `iGameSchemaVersion` 3. `szSeries` and `szSeason` empty (`NULL`). `szArchivedUTC` in UTC, not local time. `szRecordHash`: the 16 digits of the log's line |
+   | `GameOption`, `GameVictory` | The options that were on (`GAMEOPTION_AGGRESSIVE_AI` among them, because UWAI is in charge) and the valid victories |
+   | `Participant` | 18 rows. `szLeaderName` and `szCivName` as the game shows them, accented letters as letters. `bHumanAtJoin` 1 and **`bAutoPlay` 1** for the human's slot, 0 for the others. `iScore` and `bAlive`: 0 and 0 for the dead. `iTeamLeaderParticipantID`: its own ID where every civ is a team by itself |
+   | `ParticipantPersonality` | 18 rows of turn 0 with `iWarsBefore` 0, and one for each later change |
+   | `ParticipantControl` | For the human's participant: `HUMAN` with its turn of joining, `AUTOPLAY` with the turn on which Auto Play began, and `HUMAN` with the turn of the ending |
+   | `Contact` | One row per pair that met, the lower ID first; at most 153 for 18 civs |
+   | `War` | The wars of the log. Where a war has a utility: `iAgainstParticipantID`, the two base utilities equal to the two utilities, and the two personality rows. A war that was running at the ending has no end |
+   | `Elimination` | One row per death, `bConfirmed` 1; 0 for the row of item 7 |
+   | `SchemaUpgrade` | Empty |
+
+9. **AI Auto Play from turn 0** (item 10 of the list above): in
+   `Participant` the human's row has `bHumanAtJoin` 1, and `bAutoPlay` 1 if
+   Auto Play ran to the end.
+10. **Retire.** `game ended: RETIRED, turn T`, then
+    `game ended: RETIRED, turn T; archived (game N of the file, record hash H)`.
+    The file has one more row in `Game`.
+11. **A save during AI Auto Play, then a load of it.** `loaded`,
+    `savegame read`, then `control N: slot S, turn T, HUMAN` with the
+    savegame's turn, and the command count one above the `loaded` line's.
+    Auto Play is off after the load. Saved again and loaded: no `control`
+    line.
+12. **An autosave of the game of #46 from extended play** (after its
+    victory on turn 328). `loaded and upgraded from version 2`,
+    `savegame read`, `savegame of schema version 2 completed`, then
+    `loaded an ended game; archived (game N of the file, record hash H)`,
+    which is news on screen. In the file: no war that began after turn 328.
+    The war that was declared by hand on turn 328 itself, after the
+    victory, stays: rows of the ending's own turn cannot be told apart. A
+    row in `SchemaUpgrade` (from 2 to 3, with the savegame's turn); names
+    and settings of the moment of the load; no scores, no contacts, no
+    personalities and no control rows (the game had ended); no
+    `iAgainstParticipantID`. Loaded once more:
+    `loaded an ended game; archived before (game N of the file)`, in the
+    log only.
+13. **A savegame of a running game of #46** (the autosave of turn 327).
+    The first three lines of item 12, with one `contact:` line for each
+    pair of living civs that has met between `savegame read` and the
+    `completed` line; no `loaded an ended game` line. Ended afterwards, the
+    game is archived with what #46 recorded and what this DLL adds from the
+    load on.
+14. **Reload from before an ending and end the game again** (the autosave
+    of the turn before, then Retire):
+    `game ended: RETIRED, turn T; archived before (game N of the file)`,
+    news. The file keeps the first ending.
+15. **The file open in the database browser with a change that is not
+    written yet, then an ending.** After a pause of about two seconds:
+    `game ended: KIND, turn T; NOT archived: file busy (BEGIN IMMEDIATE)`
+    with `SQLite error 5`, a problem on screen. Then play on, save by hand,
+    write or discard the browser's change, and load that save:
+    `loaded an ended game; archived`.
+16. **`SQL_ARCHIVE_WRITE` 0** in `GlobalDefines_advc.xml`, with the folder
+    `CvGameArchive` moved away first. An ending makes two lines in the log,
+    `game ended: KIND, turn T` and
+    `game ended: KIND, turn T; not archived: SQL_ARCHIVE_WRITE is 0`,
+    nothing on screen, and no folder. A load of a savegame from after that
+    ending: `loaded an ended game; not archived: SQL_ARCHIVE_WRITE is 0`.
+    With the switch at 1 again, the same load archives the game.
+17. **A scenario start.** In the file's `Game` row: `bScenario` 1, and
+    `szAIHandicapKey` and `szStartEraKey` as the scenario has them (they
+    depend on an order of calls in the EXE that the sources do not show).
+    In `Contact`: the scenario's contacts. If they exist when the game
+    registers, they are written then, with `bInheritedWar` 1 for pairs that
+    the scenario starts at war; if the EXE sets them up afterwards, they
+    arrive as ordinary `contact:` and `war` lines. Which of the two is the
+    second question of this item.
+18. **The last rival as Auto Play host loses its last city,** once with a
+    save and load between the loss and the ending if the game allows it.
+    Expected: the lines of item 7 with the `not confirmed` line, because
+    the game tests for a victory before it looks who has died. If the game
+    declares the host dead first, the log has instead, on one turn:
+    `control N: slot S, turn T, AI` for the old host,
+    `elimination N: slot S, turn T, CONQUERED by participant P`, one line
+    `war N ended: turn T, ELIMINATION, lost by team V` for each of its
+    wars, then `control N: slot K, turn T, HUMAN` and
+    `control N: slot K, turn T, AUTOPLAY` for the new host. Which of the
+    two the EXE does is the question of this item.
+19. **A game in another language than English,** if one is at hand:
+    `szLeaderName` and `szCivName` in that language, with their accented
+    letters as letters in the browser.
+20. **Regenerate Map on turn 0:** `new database` and `game registered`
+    again, as before, with the command count of item 2.
+21. **No assertion** from the new code in the Debug DLL, one thread in
+    every line, and `SQLite error 0` in every line but that of item 15.
+22. **The console check's 67 `file` lines** in the Buildkite log of both
+    builders. A line that differs ends the build there.
+23. Optional, **the file held by another program.** In PowerShell, the
+    first line lets others read but not write, the second lets nobody in:
+
+    ```text
+    $f = [System.IO.File]::Open((Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\CvGameArchive\CvGameArchive.sqlite'), 'Open', 'Read', 'Read')
+    $f = [System.IO.File]::Open((Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\CvGameArchive\CvGameArchive.sqlite'), 'Open', 'Read', 'None')
+    ```
+
+    End a game while `$f` is open. Expected for the first:
+    `NOT archived: read-only`, at once. For the second:
+    `NOT archived: open failed` after a pause of about 1.4 seconds. Then
+    `$f.Close()`, and a load of a savegame from after the ending archives
+    the game. Both expectations are read from SQLite's source, not seen.
+24. Optional, **the date.** With the system clock set to 29 February 2028,
+    end a game. `szArchivedUTC` reads `2028-02-29 ...` if the game's thread
+    computes with full precision, and `2029-02-31 ...` if it computes with
+    24 bits.
+<!-- XANA: 12-21-2026 Build A as built (Claude) -->
