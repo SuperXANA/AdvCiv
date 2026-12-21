@@ -34,9 +34,15 @@ UWAI when it was declared, how each war ended, and how the game ended
 It compiles with MSVC 7.1
 ([Buildkite #46](docs/SQLiteGameDatabase.md#msvc-71-buildkite-46)), where
 the console check also wrote and read a database file on both builders for
-the first time. It has not run in a game: the hooks in `CvTeam.cpp`,
-`UWAI::warUtilityNow` and `CvGame::setGameState` are compiled by no host
-test. The cross-save file is stage 2 and not written yet.
+the first time. It ran in a game with the Debug DLL of #46
+([third run, reported December 21, 2026](docs/SQLiteGameDatabase.md#third-run-in-the-game-reported-december-21-2026)):
+a whole AI Auto Play game of 328 turns with 31 wars, 27 war ends and a
+victory, one more war declared by hand after it, a Retire after a reload,
+and the upgrade of a savegame of schema version 1, on one thread and
+without an error or an assertion. The hooks in
+`CvTeam.cpp`, `UWAI::warUtilityNow` and `CvGame::setGameState` are still
+compiled by no host test. The cross-save file is stage 2 and not written
+yet.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until

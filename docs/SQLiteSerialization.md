@@ -391,8 +391,11 @@ notices writes that did not go through `CvSQLCommand`.
   is built with `SQLITE_THREADSAFE=0`); the size limit of a net message.
   The [first run](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026)
   (December 18, 2026) showed one thread for a new game, autosaves, a save by
-  hand and a load from the main menu. A quick save, a load from inside a
-  running game and a joining player have not been seen.
+  hand and a load from the main menu; the
+  [second run](SQLiteGameDatabase.md#second-run-in-the-game-reported-december-20-2026)
+  for a quick save and a load from inside a running game; the
+  [third run](SQLiteGameDatabase.md#third-run-in-the-game-reported-december-21-2026)
+  for the 530 saves of a whole game. A joining player has not been seen.
 - **A second, different ending of the same game**: decided on 2026-12-16:
   ignored, as in E10. The first ending is final.
 - **The game id**: in single player the local machine makes it when the

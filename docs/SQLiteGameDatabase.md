@@ -18,8 +18,11 @@ on the host, compiled with MSVC 7.1
 **Round 2, stage 1** (December 20, 2026) gives the database its first
 content beyond the game and its participants: the
 [wars of the game and how the game ended](#round-2-stage-1-the-wars-of-a-game-and-its-ending).
-It has been tested on the host and compiled with MSVC 7.1
-([Buildkite #46](#msvc-71-buildkite-46)). It has not run in a game yet.
+It has been tested on the host, compiled with MSVC 7.1
+([Buildkite #46](#msvc-71-buildkite-46)), and has run in a game: a whole
+AI Auto Play game of 328 turns with 31 wars and a victory, one more war
+declared by hand after it, and a Retire after a reload
+([third run](#third-run-in-the-game-reported-december-21-2026)).
 [What to check in the game](#what-to-check-in-the-game) lists what is still
 to be seen there.
 
@@ -356,8 +359,10 @@ How and when the messages appear:
   that `CvDLLInterfaceIFaceBase::addMessage` lets through then. In a Rise &
   Fall game it lets nothing through during Auto Play, so the news waits for
   the human.
-- **Whether the Dawn of Man screen covers the messages is not known.** They
-  are in the Event Log in any case.
+- **The Dawn of Man screen does not cover the messages.** In the
+  [third run](#third-run-in-the-game-reported-december-21-2026) they stood
+  on that screen until they timed out. They are in the Event Log in any
+  case.
 - **The messages are saved with the game**, like every event message: news
   for two turns, a problem (and anything shown during Auto Play) for 100.
   The Event Log of a loaded game can therefore list older `SQLite` lines
@@ -436,8 +441,13 @@ directly after its early return and before anything changes:
   one and as a limited war otherwise. For a war that the AI planned itself
   this is normally 0 or more; a small negative number is not an error. A
   hired war is always weighed as a limited war with its sponsor, as UWAI
-  weighs it before it lets itself be hired, and its number is negative:
-  the payment is not part of it.
+  weighs it before it lets itself be hired. The payment is not part of the
+  number, which can have either sign: the four hired wars of the
+  [third run](#third-run-in-the-game-reported-december-21-2026) had -17,
+  14, -12 and 5. (UWAI itself takes the number as at most -1 when it
+  decides whether it can be hired, `UWAI::Team::declareWarTrade`, and as
+  at most -2 when it names its price, `declareWarTradeVal`. The row keeps
+  the number as computed.)
 - `iTargetUtility`: the same question with the roles swapped. What would
   starting this war have been worth to the target? A negative number means
   that the target did not want this war.
@@ -572,10 +582,12 @@ game before it loads another one, with no game type set. It now reads
     and the first ending is final.
 11. On screen, the ending's news needs a turn of the human player. A
     defeated human sees it only in `sqlite.log`.
-12. Whether the EXE itself calls the exported `setGameState` when a game is
-    left is not known. If it did, leaving a game would be recorded as an
-    ending of the kind `OTHER`. One exit to the menu with `sqlite.log` open
-    settles it.
+12. Answered by the
+    [third run](#third-run-in-the-game-reported-december-21-2026): the EXE
+    does not call the exported `setGameState` when a game is left through
+    the menu. Leaving writes no ending, so a game that is left without one
+    has none. Seen once. (Before that run this gap read: not known, and if
+    it did, leaving would be recorded as an ending of the kind `OTHER`.)
 
 ### The console check opens a file
 
@@ -670,7 +682,7 @@ Each is planned when it is reached.
 | MSVC 7.1: [Buildkite #40](#msvc-71-buildkite-40), Release and Debug | Every file of Round 1 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`, without `SQL_EXAMPLE_COMMANDS`. This says nothing about behaviour in the game. The status code of December 18 is not in that build. |
 | MSVC 7.1: [Buildkite #43](#msvc-71-buildkite-43), Release and Debug | The status code of December 18 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. |
 | MSVC 7.1: [Buildkite #46](#msvc-71-buildkite-46), Release and Debug | Round 2, stage 1 compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`: the hooks in `CvTeam.cpp`, `setGameState` and `retire`, `UWAI::warUtilityNow` and the copy of the resource values, which no host test compiles. The console check's file section ran on both builders, with every line as expected. |
-| A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. [Second run](#second-run-in-the-game-reported-december-20-2026), with the Debug DLL of Buildkite #43: the status messages, loads from inside a game, quick save and quick load, Regenerate Map, a savegame from before the database. Round 2, stage 1 has not run in a game. |
+| A running game | [First run](#first-run-in-the-game-december-18-2026), with the DLL of Buildkite #40: new game, saves, load. [Second run](#second-run-in-the-game-reported-december-20-2026), with the Debug DLL of Buildkite #43: the status messages, loads from inside a game, quick save and quick load, Regenerate Map, a savegame from before the database. [Third run](#third-run-in-the-game-reported-december-21-2026), with the Debug DLL of Buildkite #46: Round 2, stage 1 in a whole AI Auto Play game. The upgrade of a savegame of schema version 1, 32 wars with their utilities (31 under Auto Play, one declared by hand after the victory), 27 war ends, a victory, a Retire after a reload, 530 saves on one thread, no error and no assertion. |
 | Round 2, stage 1 on the host (December 20, 2026) | `tests/test_sqlite_savegame.py`: the five new commands prepare against the production schema; `recordWar`, `recordWarEnd`, `recordWarEndOfTeam`, `recordCapitulation` and `recordEnding`, cut out of `CvGame.cpp`, against the stand-ins. Every cause key and war plan key; a sponsor with and without a participant; utilities as numbers, 0, negative and `NULL`; a second war of one pair; a war closed from either side; the loser taken from the row, also after a team number is used again; never two open wars of one pair; 17 combinations of facts and the kind of ending each gives; a second ending, an ending after loading a finished game, wars of extended play. What must write nothing leaves the image, the command counter and the log as they were (no database, the setup, before registration, a side without a participant, a war that the database does not know). A command that fails although everything is in place (a trigger stands in for a full database) makes the game give up its database, with SQLite's code in the log and on screen, for each of the five. Save, play on, load and repeat gives the same image and digest. An image built from the version-1 steps loads, is upgraded and plays on. Text assertions hold the places that no host test compiles: the calls in `CvTeam::declareWar`, `makePeace`, `changeAliveCount` and `setVassal`, in `CvGame::setGameState` and `retire`, and the copy and restore around the evaluation in `UWAI::warUtilityNow`. `tests/test_sqlite_serialize.py` expects every line of the console check's file section. **Not tested on the host: anything in `CvTeam.cpp`, `UWAI.cpp`, `CvPlayerAI.cpp` or `setGameState` as running code.** Buildkite is their first compiler and the game their first run. |
 | Round 2, stage 1: deliberate breakages | 132, each in a copy of the code, and each made a test fail: sides, teams, causes, plans, utilities and sponsors stored wrongly; ends of the wrong kind, with the wrong loser, twice, or for wars that ended; the capitulation looked for on another turn or pair; every guard of the record functions; giving up the database for each command; the order of the kinds of ending; each hook line in `CvTeam.cpp`, `setGameState` and `retire`; the copy and the restore of the resource values and what they copy; the guards of `warUtilityNow`, its silent report, the war plan and the sponsor that it passes; the declarations in `CvGame.h`, `CvPlayerAI.h` and `UWAI.h` that the test's stand-ins mirror; the log's length and row count; the file section's cleanup. Also clean under AddressSanitizer and UBSan. |
 | Round 2, stage 1: review before the build | Four reviewers read the draft, each with a skeptic for its findings: MSVC 7.1 compile (every changed line against the real declarations: no finding), the game hooks (every way a war begins or ends, the setup, loading and leaving a game, assertions on the way: no finding), the UWAI evaluation (what it may change in the game, assertions, the number: a hired war was weighed as a total war when its declarer planned one, fixed), the SQL and the tests (94 breakages of their own; ten slipped through, and the skeptic found eight more; test assertions added for all eighteen). |
@@ -850,6 +862,75 @@ colony, a network or hotseat game, AI Auto Play, a single-player save loaded
 through Hot Seat. What the tables hold could not be looked at: the image
 is inside the savegame, and no file is written yet.
 
+### Third run in the game (reported December 21, 2026)
+
+XANA ran the Debug DLL of Buildkite #46 under cdb, in one session of 603
+log lines: first a savegame of schema version 1, played on under AI Auto
+Play; then a new game on a custom map with 18 major civs, which AI Auto
+Play carried from turn 0 to a victory on turn 328; then the autosave of
+turn 327 of that game, loaded and retired. The debugger's `ModLoad` line
+gave an image of `0x196C000` bytes and the screen said
+`DLL of Dec 20 2026 04:26:08, assertions on`: both are that build's Debug
+DLL. It is the first run of the hooks in `CvTeam.cpp`, of
+`UWAI::warUtilityNow` and of the ending in `CvGame::setGameState`, which no
+host test compiles.
+
+Twenty of the 603 lines, in their order (the others are the 530 saves, 25
+more wars, 24 more war ends, one more loser, two `new database` lines and
+one `savegame read`):
+
+```text
+loaded and upgraded from version 1: thread 3648 (database opened by 3648), game type 2, image 6144 bytes, hash dc13b6d8, commands 19, digest 921d142f, rows Game|Participant|War 1|18|0, SQLite error 0
+savegame read: thread 3648 (database opened by 3648), game type 2, image 9216 bytes, hash 68a16e18, commands 19, digest 921d142f, rows Game|Participant|War 1|18|0, SQLite error 0
+no game is set up: no database: thread 3648 (database opened by 3648), game type -1, image 0 bytes, hash 00000000, commands 0, digest 811c9dc5, rows Game|Participant|War -, SQLite error 0
+new database: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash f30ce9de, commands 0, digest 811c9dc5, rows Game|Participant|War 0|0|0, SQLite error 0
+game registered: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash 898112f6, commands 19, digest 20494fd3, rows Game|Participant|War 1|18|0, SQLite error 0
+war 0: slot 12 on 0, turn 130, DIRECT LIMITED, utility 6|-211: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash a60f7493, commands 21, digest d0beb2bb, rows Game|Participant|War 1|18|1, SQLite error 0
+war 0 ended: turn 137, PEACE: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash 8a22dfa0, commands 22, digest 2a32f4de, rows Game|Participant|War 1|18|1, SQLite error 0
+war 7: slot 5 on 6, turn 217, HIRED DOGPILE, utility -17|-284: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash c99ff246, commands 39, digest 5a581db9, rows Game|Participant|War 1|18|8, SQLite error 0
+war 3 ended: turn 235, ELIMINATION, lost by team 15: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash 2f15a58b, commands 49, digest 03f9d75d, rows Game|Participant|War 1|18|12, SQLite error 0
+war 11 ended: turn 246, CAPITULATION: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash 6ebbef47, commands 56, digest 13f5fbea, rows Game|Participant|War 1|18|13, SQLite error 0
+war 11: lost by team 13: thread 3648 (database opened by 3648), game type 0, image 9216 bytes, hash 9c24ead4, commands 57, digest cc7a39ab, rows Game|Participant|War 1|18|13, SQLite error 0
+war 23: slot 4 on 17, turn 287, DIRECT DOGPILE, utility 20|-61: thread 3648 (database opened by 3648), game type 0, image 11264 bytes, hash ce102fa3, commands 84, digest c91e3643, rows Game|Participant|War 1|18|24, SQLite error 0
+war 24: slot 4 on 6, turn 287, FOLLOWER DOGPILE, utility none|none: thread 3648 (database opened by 3648), game type 0, image 11264 bytes, hash ad5293ef, commands 85, digest d2f38ee8, rows Game|Participant|War 1|18|25, SQLite error 0
+war 25: slot 13 on 17, turn 287, FOLLOWER DOGPILE, utility none|none: thread 3648 (database opened by 3648), game type 0, image 11264 bytes, hash 0756d8b6, commands 86, digest e229f4eb, rows Game|Participant|War 1|18|26, SQLite error 0
+war 26: slot 13 on 6, turn 287, FOLLOWER DOGPILE, utility none|none: thread 3648 (database opened by 3648), game type 0, image 11264 bytes, hash 756c0e1c, commands 87, digest 0b363af0, rows Game|Participant|War 1|18|27, SQLite error 0
+game ended: VICTORY, turn 328: thread 3648 (database opened by 3648), game type 0, image 11264 bytes, hash 3b4f1078, commands 104, digest d3e36bbc, rows Game|Participant|War 1|18|31, SQLite error 0
+war 31: slot 0 on 7, turn 328, DIRECT TOTAL, utility none|-75: thread 3648 (database opened by 3648), game type 0, image 11264 bytes, hash 599292f8, commands 106, digest e668d748, rows Game|Participant|War 1|18|32, SQLite error 0
+loaded: thread 3648 (database opened by 3648), game type 2, image 11264 bytes, hash 8dc4990c, commands 103, digest 04cd3fa2, rows Game|Participant|War 1|18|31, SQLite error 0
+game ended: RETIRED, turn 327: thread 3648 (database opened by 3648), game type 2, image 11264 bytes, hash d112ae7f, commands 104, digest d0e7a5e4, rows Game|Participant|War 1|18|31, SQLite error 0
+no game is set up: no database: thread 3648 (database opened by 3648), game type -1, image 0 bytes, hash 00000000, commands 0, digest 811c9dc5, rows Game|Participant|War -, SQLite error 0
+```
+
+In this game every slot is its own team, so the slot numbers of the war
+lines and the team numbers of the `lost by team` lines name the same civs.
+Slot 0 is the human's.
+
+| Seen | What it shows |
+|---|---|
+| `loaded and upgraded from version 1` with an image of 6144 bytes, then `savegame read` with 9216 bytes, the same 19 commands and the same digest; the screen said `schema 2` | A savegame of schema version 1 is upgraded in the game. The image grows by the two tables of version 2; the command counter and the digest stay. |
+| 201 `saved` lines of that game under AI Auto Play, every one with 0 wars | The upgraded game saves as before. No war was recorded in that stretch; the log cannot say whether one was declared. |
+| Exit to the main menu from the upgraded game, which had no ending: one line, `no game is set up: no database`, with game type -1, and no `game ended` line. (The session's second exit followed the Retire, so it shows nothing about this.) | The EXE does not call `setGameState` when a game is left through the menu. Leaving a game is not recorded as an ending. This answers [gap 12](#known-gaps-of-stage-1), from one observation. |
+| `new database` three times with 9216 bytes and the hash `f30ce9de` | An empty database of schema version 2 is the same bytes each time. |
+| `game registered` with 19 commands and 18 participants while the new game was still loading; the two status messages stood on the Dawn of Man screen until they timed out | The game is registered before the map is shown, so `bHumanAtJoin` is written before AI Auto Play can be switched on. In an AI Survivor game the human's slot is recorded as human. |
+| 32 lines `war N: slot ...`, numbered 0 to 31: 21 `DIRECT`, 4 `HIRED`, 6 `FOLLOWER`, 1 `QUEUED`. The first on turn 130 | `CvTeam::declareWar` recorded wars of four of the five causes; no `EVENT` war is in the log. The log holds what was recorded: it cannot say whether a war went unrecorded. |
+| The 20 `DIRECT` wars that an AI declared: 6 to 217 for the declarer, -61 to -330 for the target | `UWAI::warUtilityNow` ran in a game without an assertion. Every AI that began a war of its own saw a gain in it, and no target wanted the war. While Auto Play ran slot 0 it had values like any AI, as target (`war 0`) and as declarer (`war 8`). |
+| The 4 `HIRED` wars: -17, 14, -12 and 5 for the declarer | A hired war's value can have either sign. This document said "negative" before this run; [the passage](#what-a-war-was-worth-the-two-utilities) is corrected. |
+| The 6 `FOLLOWER` wars and the `QUEUED` war: `none` on both sides | A war that is not declared directly carries no value, as designed. |
+| Turn 287: `war 23`, slot 4 on 17, `DIRECT DOGPILE`, with 20 and -61; then the `FOLLOWER` wars 24, 25 and 26 (4 on 6, 13 on 17, 13 on 6) | [Gap 5](#known-gaps-of-stage-1) as it looks in a log. Team 17 had capitulated to 6 on turn 275 and team 13 to 4 on turn 246. The declaration hits the vassal and carries the values; the master and the declarer's own vassal follow without any. |
+| 27 war ends: 23 `PEACE`; 2 `CAPITULATION`, each followed by `war N: lost by team V` (teams 13 and 17); 2 `ELIMINATION, lost by team V` (team 15 on turn 235, team 12 on turn 274); no `MERGED` | The hooks in `makePeace`, `setVassal` and `changeAliveCount` each end the right war. A capitulation's loser arrives one command after its end, as the code orders it. |
+| `game ended: VICTORY, turn 328` with 104 commands, 31 wars (4 of them still running) and an image of 11264 bytes. The image had 9216 bytes until the 22nd war | The ending is recorded from `setGameState` while Auto Play runs. The history of a whole game takes 11 KB. |
+| After the ending, a war that XANA declared by hand: `war 31: slot 0 on 7, turn 328, DIRECT TOTAL`, with `none` for the declarer and -75 for the target | Recording goes on in extended play, and a human declarer has no value. |
+| The autosave of turn 327, loaded: `loaded` with 11264 bytes, the hash `8dc4990c`, 103 commands and 31 wars, as in the last 11 `saved` lines before the victory (the database did not change in those turns; the last of the 11 is the autosave of turn 328, written before the victory was found). Then Retire: `game ended: RETIRED, turn 327` | Save and load keep the wars. A savegame from before the ending has no ending and can end in another way. `retire` is told apart from a defeat. |
+| 530 `saved` lines (201 and 329), thread 3648 in all 603 lines, `SQLite error 0` in all of them, no assertion | One thread for everything, also over a whole game of autosaves. |
+| The last autosave of the game has about 1.16 MB. An autosave of a comparable game from before the database has about 1.18 MB | The database does not show in the size of a savegame. |
+
+Not seen yet: a war that ends as `MERGED`, an `EVENT` war, the endings
+`TIME`, `DEFEAT`, `RISE_FALL` and `OTHER`, a war in a game that was upgraded
+from schema version 1, a colony, a network or hotseat game, a single-player
+save loaded through Hot Seat. What the tables hold could still not be
+looked at: the image is inside the savegame, and no file is written yet.
+
 ### What to check in the game
 
 **First: which DLL is running?** Any one of these settles it.
@@ -894,36 +975,48 @@ among them (see [Status](#status-on-screen-for-the-debugger-in-sqlitelog)).
 9. **A single-player save loaded through Hot Seat or Direct IP:** `loaded`,
    then `saved without a database` with another game type.
 10. **AI Auto Play from turn 0** (an AI Survivor game): the human's row still
-   has `bHumanAtJoin` 1. This needs a look at the tables, which the archive
-   file of stage 2 will allow.
+   has `bHumanAtJoin` 1. Seen as far as the log goes: `game registered`
+   comes while the game is still loading, before Auto Play can be switched
+   on. The row itself needs a look at the tables, which the archive file of
+   stage 2 will allow.
 
-**Round 2, stage 1** (nothing of it has been seen yet). The lines are in
-`sqlite.log` and the debugger; only the ending is on screen.
+**Round 2, stage 1.** The lines are in `sqlite.log` and the debugger; only
+the ending is on screen. "Seen" means in the
+[third run](#third-run-in-the-game-reported-december-21-2026), with
+the Debug DLL of Buildkite #46.
 
 11. **A savegame of schema version 1** (any save made with the DLL of #40
-    or #43): `loaded and upgraded from version 1`, and the screen says
-    `schema 2`. The image is larger than the 6144 bytes it had: it has
-    two more tables.
-12. **Declare a war as the human player:**
-    `war N: slot A on B, turn T, DIRECT TOTAL, utility none|X`. The human
-    side has no value; the AI target's X is usually negative. The `rows`
-    field counts the war.
-13. **Wait for an AI to declare a war** (or use AI Auto Play): the declarer
-    has a number, not `none`, normally 0 or more. Vassals and defensive
-    pacts add `FOLLOWER` lines without values right after it.
-14. **Peace:** `war N ended: turn T, PEACE`.
-15. **A capitulation:** `war N ended: turn T, CAPITULATION`, then
-    `war N: lost by team V`.
-16. **An elimination:** one `war N ended: ..., ELIMINATION, lost by team V`
-    for each war that the dead team was in. It must not say `MERGED`.
-17. **Save and load with wars recorded:** the `loaded` line has the War
-    count of the save.
-18. **Retire:** `game ended: RETIRED, turn T`.
-19. **Leave a game through the menu without ending it:** no `game ended`
-    line may appear (see gap 12). If one does, it says `OTHER`.
-20. **A victory during AI Auto Play:** `game ended: VICTORY, turn T`, and
-    play goes on; wars after that are still recorded.
+    or #43). Seen: `loaded and upgraded from version 1`, and the screen
+    says `schema 2`. The image has 9216 bytes instead of 6144: it has two
+    more tables.
+12. **Declare a war as the human player.** Seen, after the game's ending:
+    `war 31: slot 0 on 7, turn 328, DIRECT TOTAL, utility none|-75`. The
+    human side has no value; the AI target's is usually negative. The
+    `rows` field counts the war.
+13. **Wait for an AI to declare a war** (or use AI Auto Play). Seen, 20
+    times for a `DIRECT` war: the declarer has a number, not `none`, from 6
+    to 217. (The 4 `HIRED` wars have one too, from -17 to 14.) Vassals add
+    `FOLLOWER` lines without values right after it (seen 6 times, each
+    brought about by one of the game's two vassal agreements; a defensive
+    pact that pulls a team in has not been seen).
+14. **Peace.** Seen, 23 times: `war N ended: turn T, PEACE`.
+15. **A capitulation.** Seen, twice: `war N ended: turn T, CAPITULATION`,
+    then `war N: lost by team V`.
+16. **An elimination.** Seen, twice: `war N ended: ..., ELIMINATION, lost by
+    team V`, for the one war that the dead team was in each time. It must
+    not say `MERGED`, and did not. A team that dies in several wars at once
+    has not been seen.
+17. **Save and load with wars recorded.** Seen: the `loaded` line has the
+    War count of the save (31), and its size, hash and command count.
+18. **Retire.** Seen: `game ended: RETIRED, turn 327`.
+19. **Leave a game through the menu without ending it.** Seen, once (the
+    upgraded game): no `game ended` line appears, only
+    `no game is set up: no database` (gap 12 of stage 1 is answered). The
+    session's second exit came after the Retire and shows nothing.
+20. **A victory during AI Auto Play.** Seen: `game ended: VICTORY, turn 328`,
+    and play goes on; a war after that was still recorded.
 21. **No assertion** from the new code in a Debug DLL, in particular none
-    from UWAI when a war is declared.
+    from UWAI when a war is declared. Seen: none in a whole game of 32
+    wars.
 22. **The console check's file lines** in the Buildkite log of both
     builders (search for `file `). Seen in #46: every line as expected.
