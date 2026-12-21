@@ -80,16 +80,14 @@ enum SQLCommandTypes
 /*	Integers and text only. A floating point number can be transmitted
 	exactly, but computing one is where machines disagree; store such values
 	as integers (e.g. the percent or per-mille value that the game uses).
-	Text is limited to 7-bit ASCII for now. The rule dates from the time when
-	the database was opened with sqlite3_open16 and was therefore UTF-16
-	inside, while SQLiteStatement binds text as UTF-8: SQLite replaces every
-	byte sequence that is not valid UTF-8 (any accented Latin-1 character,
-	for one) when it converts, and ASCII is the part that comes back as it
-	went in.
-	XANA: 12-16-2026 (Claude) A database that SQLiteConnection creates is
-	UTF-8 now and returns every byte as it went in. The rule stays until
-	isValid and its tests are changed together; a file from before that date
-	is still UTF-16. */
+	XANA: 12-21-2026 (Claude) Text is UTF-8: well-formed and without a NUL
+	(isWellFormedUTF8). The limits below count bytes. The database is UTF-8
+	and returns every byte as it was bound, but only well-formed UTF-8 is
+	text to the programs that read the archive file. The game's narrow
+	strings are in the ANSI code page, not UTF-8: type keys are ASCII and go
+	in as they are, a wide string goes through utf8FromWide, any other
+	narrow string through asciiFromNarrow. (Until 12-21-2026 text had to be
+	7-bit ASCII, a rule from the time when the database was UTF-16 inside.) */
 enum SQLParamTypes
 {
 	SQLPARAM_INT,
@@ -101,7 +99,10 @@ enum SQLParamTypes
 	largest command takes 4 + 4 + 8 * 8 + 255 = 327 bytes on the wire, and
 	CvNetSQLCommand puts the sending player (4 bytes) in front of it.
 	The size of the EXE's message buffer is not documented; raise these only
-	after testing a full-size message between two machines. */
+	after testing a full-size message between two machines.
+	XANA: 12-21-2026 (Claude) A command has at most two text values, so that
+	the total can never be what refuses it (2 * 127 <= 255);
+	tests/test_sqlite_net_command.py holds this. */
 enum
 {
 	MAX_SQLCOMMAND_PARAMS = 8,
@@ -141,11 +142,29 @@ public:
 	SQLCommandTypes getType() const { return m_eCommand; }
 	int getNumValues() const { return static_cast<int>(m_values.size()); }
 	/*	True if the opcode is known, the number and types of the values are
-		those that the table demands, and every text is ASCII without a NUL
-		and within the size limits. */
+		those that the table demands, and every text is well-formed UTF-8
+		without a NUL and within the size limits (bytes). */
 	bool isValid() const;
 	// True if valid and allowed to arrive in a net message
 	bool isNetworkCommand() const;
+
+	// XANA: 12-21-2026 UTF-8 text in commands (Claude)
+	/*	Whether the iLength bytes at szText are well-formed UTF-8 and hold
+		no NUL. No byte beyond iLength is looked at. */
+	static bool isWellFormedUTF8(const char* szText, int iLength);
+	/*	szWide as UTF-8, at most iMaxBytes bytes, cut between characters.
+		A high surrogate followed by a low one is one character (wchar_t of
+		16 bits, Windows); a number up to 0x10FFFF is one character (wchar_t
+		of 32 bits, the host tests). A surrogate without its partner and a
+		number above 0x10FFFF become '?'. Ends at the first NUL. The result
+		always passes isWellFormedUTF8. */
+	static CvString utf8FromWide(const wchar_t* szWide,
+			int iMaxBytes = MAX_SQLCOMMAND_TEXT_LENGTH);
+	/*	For a narrow string of the game (ANSI code page): printable ASCII
+		stays, every other byte becomes '?'; at most iMaxBytes bytes. */
+	static CvString asciiFromNarrow(const char* szNarrow,
+			int iMaxBytes = MAX_SQLCOMMAND_TEXT_LENGTH);
+	// XANA: 12-21-2026 UTF-8 text in commands (Claude)
 
 	/*	Performs the write on this machine's database. Call this only where
 		every machine calls it at the same point of the game (see above).

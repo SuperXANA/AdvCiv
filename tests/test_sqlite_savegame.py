@@ -64,7 +64,7 @@ FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
 // The stand-ins that the two functions from CvGame.cpp see
 std::vector<CvPlayer> g_testPlayers;
-static const char* const LEADERS[]={"LEADER_A","LEADER_B","LEADER_C","LEADER_D","LEADER_E","LEADER_\xC9"}; // (the last is not ASCII)
+static const char* const LEADERS[]={"LEADER_A","LEADER_B","LEADER_C","LEADER_D","LEADER_E","LEADER_\xC9"}; // (the last is Latin-1, not UTF-8)
 static const char* const CIVS[]={"CIVILIZATION_A","CIVILIZATION_B","CIVILIZATION_C","CIVILIZATION_D","CIVILIZATION_E","CIVILIZATION_F"};
 TestInfo TestGlobals::getInfo(LeaderHeadTypes e)const { TestInfo i;i.m_szType=LEADERS[e];return i; }
 TestInfo TestGlobals::getInfo(CivilizationTypes e)const { TestInfo i;i.m_szType=CIVS[e];return i; }
@@ -178,7 +178,7 @@ static void records()
  assert(!who.setParent(static_cast<PlayerTypes>(1),static_cast<PlayerTypes>(0),240));              // a second parent (5, the newest, joined on 240)
  assert(!who.setParent(static_cast<PlayerTypes>(1),static_cast<PlayerTypes>(0),241));              // not the colony of this turn
  { int const asserts=g_iFailedAsserts;
-   assert(!who.add(static_cast<PlayerTypes>(6),"LEADER_\xC9","CIVILIZATION_G",false,300));         // not ASCII: refused as a command
+   assert(!who.add(static_cast<PlayerTypes>(6),"LEADER_\xC9","CIVILIZATION_G",false,300));         // not UTF-8: refused as a command
    assert(!who.add(static_cast<PlayerTypes>(6),"","CIVILIZATION_G",false,300));                    // an empty key: refused by the table
    assert(g_iFailedAsserts==asserts+1); }
  assert(text(PARTICIPANTS)==rows);assert(text("SELECT count(*) FROM Game;")=="1");
@@ -250,7 +250,7 @@ static void gameSetup()
  assert(DB.reset());g_game.recordParticipant(g_testPlayers[0]);assert(DB.getNumCommandsExecuted()==0);
  g_game.registerInDatabase();assert(text("SELECT count(*) FROM Participant;")=="5");
  // A participant whose row cannot be written (here: a key that is not
- // ASCII): the game gives up its database rather than map slots wrongly.
+ // UTF-8): the game gives up its database rather than map slots wrongly.
  { int const asserts=g_iFailedAsserts;g_game.m_iTurn=95;g_game.recordParticipant(CvPlayer(7,5,5,true,false,false));
    assert(g_iFailedAsserts==asserts+2);                                     // the refused command, and the giving up
    assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: a participant's row could not be written"));

@@ -319,19 +319,139 @@ bool CvSQLCommand::isValid() const
 			return false;
 		/*	The stored text has to be the text that was sent and hashed.
 			SQLiteStatement binds text as a C string, so a NUL would cut it
-			short, and SQLite alters bytes above 127 unless they happen to
-			form valid UTF-8 (see SQLParamTypes in the header). */
-		const char* szText = kValue.szValue.c_str();
-		for (int j = 0; j < iLength; j++)
-		{
-			unsigned char const ucChar = static_cast<unsigned char>(szText[j]);
-			if (ucChar == 0 || ucChar > 127)
-				return false;
-		}
+			short. Any other byte is stored as it is, but only well-formed
+			UTF-8 is text to the programs that read the archive file (see
+			SQLParamTypes in the header). */
+		if (!isWellFormedUTF8(kValue.szValue.c_str(), iLength)) // XANA: 12-21-2026 (Claude)
+			return false;
 		iTotalText += iLength;
 	}
 	return (iTotalText <= MAX_SQLCOMMAND_TOTAL_TEXT);
 }
+
+// XANA: 12-21-2026 UTF-8 text in commands (Claude)
+/*	The Unicode Standard, table 3-7. Refused: a NUL, a byte that UTF-8 does
+	not have (C0, C1, F5 to FF), a continuation byte without its lead byte, a
+	sequence cut short, an overlong form (E0 80..9F, F0 80..8F), a surrogate
+	(ED A0..BF) and anything above U+10FFFF (F4 90..BF). */
+bool CvSQLCommand::isWellFormedUTF8(const char* szText, int iLength)
+{
+	if (szText == NULL || iLength < 0)
+		return false;
+	const unsigned char* const pText = reinterpret_cast<const unsigned char*>(szText);
+	int i = 0;
+	while (i < iLength)
+	{
+		unsigned int const uiLead = pText[i];
+		int iMore = 0; // continuation bytes that follow the lead byte
+		// The range of the first continuation byte; the others: 80 to BF
+		unsigned int uiMin = 0x80;
+		unsigned int uiMax = 0xBF;
+		if (uiLead == 0)
+			return false;
+		if (uiLead >= 0x80)
+		{
+			if (uiLead >= 0xC2 && uiLead <= 0xDF)
+				iMore = 1;
+			else if (uiLead >= 0xE0 && uiLead <= 0xEF)
+			{
+				iMore = 2;
+				if (uiLead == 0xE0)
+					uiMin = 0xA0; // below: an overlong form
+				else if (uiLead == 0xED)
+					uiMax = 0x9F; // above: a surrogate
+			}
+			else if (uiLead >= 0xF0 && uiLead <= 0xF4)
+			{
+				iMore = 3;
+				if (uiLead == 0xF0)
+					uiMin = 0x90; // below: an overlong form
+				else if (uiLead == 0xF4)
+					uiMax = 0x8F; // above: beyond U+10FFFF
+			}
+			else return false; // 80 to C1, F5 to FF
+		}
+		if (iMore > iLength - i - 1)
+			return false; // cut short
+		for (int j = 1; j <= iMore; j++)
+		{
+			unsigned int const uiNext = pText[i + j];
+			if (uiNext < uiMin || uiNext > uiMax)
+				return false;
+			uiMin = 0x80;
+			uiMax = 0xBF;
+		}
+		i += iMore + 1;
+	}
+	return true;
+}
+
+CvString CvSQLCommand::utf8FromWide(const wchar_t* szWide, int iMaxBytes)
+{
+	std::string szUTF8;
+	if (szWide == NULL)
+		return CvString();
+	for (int i = 0; szWide[i] != 0; i++)
+	{
+		unsigned long ulChar = static_cast<unsigned long>(szWide[i]);
+		if (ulChar >= 0xD800 && ulChar <= 0xDBFF)
+		{
+			// (There is a unit after a high surrogate: the terminating NUL at the latest)
+			unsigned long const ulLow = static_cast<unsigned long>(szWide[i + 1]);
+			if (ulLow >= 0xDC00 && ulLow <= 0xDFFF)
+			{
+				ulChar = 0x10000 + ((ulChar - 0xD800) << 10) + (ulLow - 0xDC00);
+				i++;
+			}
+			else ulChar = '?';
+		}
+		else if ((ulChar >= 0xDC00 && ulChar <= 0xDFFF) || ulChar > 0x10FFFF)
+			ulChar = '?';
+		char aBytes[4];
+		int iBytes = 1;
+		if (ulChar < 0x80)
+			aBytes[0] = static_cast<char>(ulChar);
+		else if (ulChar < 0x800)
+		{
+			aBytes[0] = static_cast<char>(0xC0 | (ulChar >> 6));
+			aBytes[1] = static_cast<char>(0x80 | (ulChar & 0x3F));
+			iBytes = 2;
+		}
+		else if (ulChar < 0x10000)
+		{
+			aBytes[0] = static_cast<char>(0xE0 | (ulChar >> 12));
+			aBytes[1] = static_cast<char>(0x80 | ((ulChar >> 6) & 0x3F));
+			aBytes[2] = static_cast<char>(0x80 | (ulChar & 0x3F));
+			iBytes = 3;
+		}
+		else
+		{
+			aBytes[0] = static_cast<char>(0xF0 | (ulChar >> 18));
+			aBytes[1] = static_cast<char>(0x80 | ((ulChar >> 12) & 0x3F));
+			aBytes[2] = static_cast<char>(0x80 | ((ulChar >> 6) & 0x3F));
+			aBytes[3] = static_cast<char>(0x80 | (ulChar & 0x3F));
+			iBytes = 4;
+		}
+		if (static_cast<int>(szUTF8.length()) + iBytes > iMaxBytes)
+			break;
+		szUTF8.append(aBytes, static_cast<size_t>(iBytes));
+	}
+	return CvString(szUTF8);
+}
+
+CvString CvSQLCommand::asciiFromNarrow(const char* szNarrow, int iMaxBytes)
+{
+	std::string szASCII;
+	if (szNarrow == NULL)
+		return CvString();
+	for (int i = 0; szNarrow[i] != 0 && i < iMaxBytes; i++)
+	{
+		unsigned char const ucChar = static_cast<unsigned char>(szNarrow[i]);
+		szASCII += ((ucChar >= 32 && ucChar <= 126) ? szNarrow[i] : '?');
+	}
+	return CvString(szASCII);
+}
+// XANA: 12-21-2026 UTF-8 text in commands (Claude)
 
 bool CvSQLCommand::isNetworkCommand() const
 {

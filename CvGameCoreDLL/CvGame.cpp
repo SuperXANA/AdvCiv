@@ -5312,7 +5312,7 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 		return;
 	}
 	/*	The game is registered and a player that takes part has no row (the
-		database is full, or a type key is not ASCII). From now on, a slot
+		database is full, or a type key is not UTF-8). From now on, a slot
 		could name the wrong participant: its dead former holder, as the
 		colony or as the parent of a later one. The game gives up its
 		database rather than record wrong history. Every machine reaches

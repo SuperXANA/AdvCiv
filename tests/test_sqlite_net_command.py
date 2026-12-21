@@ -375,7 +375,12 @@ int main() {
  { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,INT_MAX);bad.push_back(s); } // huge text length
  { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,-1);bad.push_back(s); }
  { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,3);s.append("a\0b",3);bad.push_back(s); } // NUL inside a text
- { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,4);s.append("caf\xE9",4);bad.push_back(s); } // a byte above 127
+ { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,4);s.append("caf\xE9",4);bad.push_back(s); } // Latin-1: a byte above 127 that is not UTF-8
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
+ // Ill-formed UTF-8: an overlong form, a surrogate, above U+10FFFF, cut short, a continuation byte alone
+ { const char* illFormed[]={"\xC0\x80","\xED\xA0\x80","\xF4\x90\x80\x80","\xE2\x82","\x80"};
+   for (int k=0;k<5;k++) { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,4);put(s,0);put(s,1);put(s,0);put(s,47);put(s,0);put(s,9);put(s,1);put(s,static_cast<int>(std::strlen(illFormed[k])));s+=illFormed[k];bad.push_back(s); } }
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
  std::string truncated;put(truncated,SQLCOMMAND_LEADER_NOTE_SET);put(truncated,4);put(truncated,0);put(truncated,1);put(truncated,0);put(truncated,47);put(truncated,0);put(truncated,9);put(truncated,1);put(truncated,5);truncated.append("ab",2);
  bad.push_back(truncated);                                                                                             // text shorter than announced
  { std::string s;put(s,SQLCOMMAND_LEADER_NOTE_SET);put(s,MAX_SQLCOMMAND_PARAMS);for(int k=0;k<MAX_SQLCOMMAND_PARAMS;k++) { put(s,1);put(s,127);s.append(127,'x'); } bad.push_back(s); } // 8 * 127 bytes of text
@@ -389,6 +394,16 @@ int main() {
   asserts=g_iFailedAsserts;assert(!c.execute()&&g_iFailedAsserts==asserts+1);
   asserts=g_iFailedAsserts;assert(!CvMessageControl::getInstance().sendSQLCommand(c)&&g_iFailedAsserts==asserts+1);
  }
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
+ // Well-formed UTF-8 from another machine is taken as it is:
+ // the same bytes in the row, and the digest of a machine that ran the command itself.
+ { const char* szNote="\xE6\x96\x87\xE6\x98\x8E \xF0\x9F\x8E\xB2 caf\xC3\xA9";
+   CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9).addText(szNote);assert(c.isValid()&&c.isNetworkCommand());
+   CvSQLCommand copy;FDataStreamBase in(wire(c));copy.read(&in);assert(in.left()==0&&copy.isValid()&&copy.hash(7u)==c.hash(7u)&&wire(copy)==wire(c));
+   freshDatabase();deliver(packet(1,wire(c)));unsigned int const uiDelivered=DB.getCommandDigest();
+   assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(1),eLeader47)==szNote);
+   freshDatabase();assert(c.execute()&&DB.getCommandDigest()==uiDelivered);freshDatabase(); }
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
  // The limit on all text of one command, where read() applies it: 127+127+1
  // bytes are taken in, one byte more is not. (No row of the command table
  // has three text parameters, so isValid() cannot be driven to that limit.)
@@ -411,19 +426,42 @@ int main() {
  assert(!CvMessageControl::getInstance().sendSQLCommand(note)&&g_wire.size()==before);
  g_game.m_eActive=static_cast<PlayerTypes>(0);
 
- // 7. Text is ASCII and is stored as data: SQL in it is just characters, and
+ // 7. Text is UTF-8 and is stored as data: SQL in it is just characters, and
  //    all 127 ASCII codes (a text of the maximum length) come back unchanged.
  assert(SQLLeaderNoteData().send(eLeader3,"x'); DROP TABLE LeaderNotes; --"));
  assert(rows("LeaderNotes")==2&&SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader3)=="x'); DROP TABLE LeaderNotes; --");
  { std::string ascii;for(int ch=1;ch<=127;ch++) ascii+=static_cast<char>(ch);assert(ascii.size()==static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH));
    assert(SQLLeaderNoteData().send(eLeader3,CvString(ascii)));
    CvString stored=SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader3);assert(stored.size()==127&&stored==ascii); }
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
+ // Well-formed UTF-8 goes through as the bytes that it is: sent, on the wire,
+ // stored, read. Characters of two, three and four bytes; the first and the
+ // last code point of each length and those next to the surrogates; a text
+ // that fills the 127 bytes.
+ { const char* accepted[]={"caf\xC3\xA9","Z\xC3\xBCrich \xD0\x94\xD0\xBE\xD0\xBA \xE6\x96\x87 \xF0\x9F\x8E\xB2",
+     "\xC2\x80\xDF\xBF\xE0\xA0\x80\xED\x9F\xBF\xEE\x80\x80\xEF\xBF\xBF\xF0\x90\x80\x80\xF4\x8F\xBF\xBF"};
+   for (int k=0;k<3;k++) { size_t const sentBefore=g_wire.size();assert(SQLLeaderNoteData().send(eLeader3,accepted[k]));
+     assert(g_wire.size()==sentBefore+1&&g_wire.back().second.find(accepted[k])!=std::string::npos);
+     CvString stored=SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader3);assert(stored.size()==std::strlen(accepted[k])&&stored==accepted[k]); }
+   std::string full;for(int k=0;k<31;k++) full+="\xF0\x9F\x8E\xB2";full+="abc";assert(full.size()==static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH));
+   assert(SQLLeaderNoteData().send(eLeader3,CvString(full)));assert(SQLLeaderNoteData().query(static_cast<PlayerTypes>(0),eLeader3)==full);
+   // The limits of a command count bytes; length() in SQL counts characters.
+   { SQLiteStatement s("utf8-length","SELECT length(szNote), length(CAST(szNote AS BLOB)) FROM LeaderNotes WHERE iPlayerID = 0 AND iLeaderID = 3");assert(s.exec()&&s.getInt(0)==34&&s.getInt(1)==127); } }
  // Anything else is refused on the sender's side: nothing is sent or written.
  { size_t const sentBefore=g_wire.size();int const executedBefore=DB.getNumCommandsExecuted();
-   const char* refused[]={"caf\xE9","caf\xC3\xA9"}; // Latin-1 and UTF-8 spelling of the same word
-   for (int k=0;k<2;k++) { asserts=g_iFailedAsserts;assert(!SQLLeaderNoteData().send(eLeader3,refused[k]));assert(g_iFailedAsserts==asserts+1); }
+   const char* refused[]={"caf\xE9","\xE9t\xE9",                 // Latin-1, as the game's narrow strings have it
+     "\x80","a\xBF","\xC3\xC3\xA9","\xC3\xA9\xA9",                // a continuation byte without a lead byte, and the reverse
+     "\xC3","\xE2\x82","\xF0\x9F\x8E","\xE2\x82" "A",             // cut short
+     "\xC0\x80","\xC1\xBF","\xE0\x9F\xBF","\xF0\x8F\xBF\xBF",     // overlong forms
+     "\xED\xA0\x80","\xED\xBF\xBF","\xED\xA0\xBC\xED\xBE\xB2",    // surrogates, alone and as a pair
+     "\xF4\x90\x80\x80","\xF5\x80\x80\x80","\xF8\x88\x80\x80\x80","\xFE","\xFF"}; // above U+10FFFF; bytes that UTF-8 does not have
+   int const iRefused=static_cast<int>(sizeof(refused)/sizeof(refused[0]));assert(iRefused==22);
+   for (int k=0;k<iRefused;k++) { asserts=g_iFailedAsserts;assert(!SQLLeaderNoteData().send(eLeader3,refused[k]));assert(g_iFailedAsserts==asserts+1); }
    asserts=g_iFailedAsserts;assert(!SQLLeaderNoteData().send(eLeader3,CvString(std::string(128,'x'))));assert(g_iFailedAsserts==asserts+1);
+   // 32 characters of four bytes each: 128 bytes are one too many
+   { std::string tooLong;for(int k=0;k<32;k++) tooLong+="\xF0\x9F\x8E\xB2";asserts=g_iFailedAsserts;assert(!SQLLeaderNoteData().send(eLeader3,CvString(tooLong)));assert(g_iFailedAsserts==asserts+1); }
    assert(g_wire.size()==sentBefore&&DB.getNumCommandsExecuted()==executedBefore); }
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
  // The digest depends on every value, not only on the opcode.
  { CvSQLCommand a(SQLCOMMAND_LEADER_NOTE_SET);a.addInt(1).addInt(47).addInt(9).addText("ok");
    CvSQLCommand b(SQLCOMMAND_LEADER_NOTE_SET);b.addInt(1).addInt(47).addInt(10).addText("ok");
@@ -452,6 +490,42 @@ int main() {
  assert(DB.exec("DROP TRIGGER NoWar;"));assert(SQLWarHistoryData().record(eLeader47,eLeader3));
  assert(rows("WarHistory")==1&&DB.getNumCommandsExecuted()==2&&DB.m_statementPool["WarDeclared"].size()==1);
  assert(DB.uninit());
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
+ // 9. The text functions of CvSQLCommand.
+ // isWellFormedUTF8 looks at no byte beyond the length, and refuses a sequence that the length cuts.
+ assert(CvSQLCommand::isWellFormedUTF8("",0)&&CvSQLCommand::isWellFormedUTF8("\xC3\xA9",2)&&!CvSQLCommand::isWellFormedUTF8("\xC3\xA9",1));
+ assert(!CvSQLCommand::isWellFormedUTF8("\xE2\x82\xAC",2)&&!CvSQLCommand::isWellFormedUTF8("\xF0\x9F\x8E\xB2",3)&&CvSQLCommand::isWellFormedUTF8("ab\xFF",2));
+ assert(!CvSQLCommand::isWellFormedUTF8("a\0b",3)&&!CvSQLCommand::isWellFormedUTF8(NULL,0)&&!CvSQLCommand::isWellFormedUTF8("a",-1));
+ // utf8FromWide, given UTF-16 as on Windows: a high and a low surrogate are one character of four bytes.
+ { wchar_t const wide[]={0x61,static_cast<wchar_t>(0xD83C),static_cast<wchar_t>(0xDFB2),0xE9,0x20AC,0x7FF,0x800,static_cast<wchar_t>(0xFFFF),0};
+   std::string const utf8("a\xF0\x9F\x8E\xB2\xC3\xA9\xE2\x82\xAC\xDF\xBF\xE0\xA0\x80\xEF\xBF\xBF");
+   assert(CvSQLCommand::utf8FromWide(wide)==utf8);
+   // A limit cuts between characters: the bytes kept for a limit of 0, 1, 2, ... 18
+   static const int kept[]={0,1,1,1,1,5,5,7,7,7,10,10,12,12,12,15,15,15,18};
+   for (int max=-1;max<=20;max++) { CvString const part=CvSQLCommand::utf8FromWide(wide,max);
+     assert(part==utf8.substr(0,static_cast<size_t>(kept[max<0?0:(max>18?18:max)])));assert(CvSQLCommand::isWellFormedUTF8(part.c_str(),part.GetLength())); }
+   // A surrogate without its partner becomes a question mark.
+   wchar_t const lone[]={static_cast<wchar_t>(0xD83C),0x62,static_cast<wchar_t>(0xDFB2),static_cast<wchar_t>(0xDFB2),static_cast<wchar_t>(0xD83C),
+     static_cast<wchar_t>(0xD83C),static_cast<wchar_t>(0xDFB2),static_cast<wchar_t>(0xD83C),0};
+   assert(CvSQLCommand::utf8FromWide(lone)=="?b?" "?" "?\xF0\x9F\x8E\xB2?");
+   // Where wchar_t has 32 bits (this host), a unit can be a whole code point, or a number that is none.
+   if (sizeof(wchar_t)>2) { std::vector<wchar_t> big;big.push_back(static_cast<wchar_t>(0x1F3B2));big.push_back(static_cast<wchar_t>(0x10FFFF));
+     big.push_back(static_cast<wchar_t>(0x110000));big.push_back(static_cast<wchar_t>(-23));big.push_back(0);
+     assert(CvSQLCommand::utf8FromWide(&big[0])=="\xF0\x9F\x8E\xB2\xF4\x8F\xBF\xBF?" "?"); }
+   assert(CvSQLCommand::utf8FromWide(NULL).empty()&&CvSQLCommand::utf8FromWide(L"").empty());
+   // Without a limit: that of a command's text. The result is a text that a command takes.
+   std::vector<wchar_t> many(100,static_cast<wchar_t>(0xE9));many.push_back(0);assert(CvSQLCommand::utf8FromWide(&many[0]).size()==126);
+   CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9).addText(CvSQLCommand::utf8FromWide(&many[0]));assert(c.isValid()); }
+ // asciiFromNarrow: of a narrow string of the game (ANSI code page), printable ASCII stays.
+ assert(CvSQLCommand::asciiFromNarrow("AdvCiv 1.14")=="AdvCiv 1.14"&&CvSQLCommand::asciiFromNarrow("V\xF6lker\t\x7F")=="V?lker?" "?");
+ assert(CvSQLCommand::asciiFromNarrow("abcdef",3)=="abc"&&CvSQLCommand::asciiFromNarrow(NULL).empty()&&CvSQLCommand::asciiFromNarrow("a",0).empty());
+ // It keeps 32 and 126 and replaces 31 and 128
+ assert(CvSQLCommand::asciiFromNarrow(" ~\x1F\x80")==" ~?" "?");
+ // At most two texts per command: the limit on all text of a command can then never be reached
+ { int texts=0;for (int i=0;i<NUM_SQLCOMMAND_TYPES;i++) { const SQLCommandInfo* info=CvSQLCommand::getInfo(static_cast<SQLCommandTypes>(i));int n=0;
+     for (int j=0;j<info->iNumParams;j++) if(info->aParams[j].eType==SQLPARAM_TEXT) n++;
+     assert(2*MAX_SQLCOMMAND_TEXT_LENGTH<=MAX_SQLCOMMAND_TOTAL_TEXT&&n<=2);texts+=n; } assert(texts>0); }
+ // XANA: 12-21-2026 UTF-8 text in commands (Claude)
  std::cout<<"SQL command net message tests passed; runtime "<<sqlite3_libversion()<<"\n";
  return 0;
 }
