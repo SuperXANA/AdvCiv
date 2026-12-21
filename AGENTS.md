@@ -47,8 +47,11 @@ The cross-save file is Round 2, stage 2. Its design questions were settled
 on December 21, 2026 and nothing of it is written yet:
 [decided, not built](docs/SQLiteGameDatabase.md#round-2-stage-2-decided-not-built)
 has the decisions (a fixed folder `Documents\My Games\CvGameArchive`, game
-settings, display names in UTF-8, eliminations, scores, a summary seed
-capped in `GlobalDefines_advc.xml`, two builds).
+settings, display names in UTF-8, personalities, contacts between civs, a
+total and a base utility and whom they are about, eliminations, scores, a
+record hash per archived game, a summary seed capped in
+`GlobalDefines_advc.xml`, two builds). The plan was approved that day;
+Build A (everything that writes) is being built.
 
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until

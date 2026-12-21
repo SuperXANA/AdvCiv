@@ -81,7 +81,7 @@ transaction. See [Later rounds](#later-rounds).)
    finishing another game in between does not change a running one.
    (As decided for stage 2, the rows are a summary, not copies of past
    games: one row per leader seen in the archive's window, whether or not
-   that leader is in this game, and one per pair of this game's leaders:
+   that leader is in this game, and one per pair of leaders observed there:
    [decided, not built](#round-2-stage-2-decided-not-built).)
 2. **First ending, merge.** The game's records are copied into the archive
    in one transaction. The game ID is the primary key and a conflict does
@@ -628,8 +628,12 @@ does in `Documents`, beside other programs, is still to be seen.
 Stage 2 is the cross-save file. **Nothing of it is in the code.** XANA
 settled its design questions on December 21, 2026, after the
 [third run](#third-run-in-the-game-reported-december-21-2026); the table
-below holds the answers. The plan that turns them into steps is still being
-checked against the code, so details can move. A first plan of that day,
+below holds the answers, and the points that a review from outside raised
+later that day are decided too
+([below](#raised-by-a-review-from-outside-on-december-21-2026-decided)).
+The plan that turns all of it into steps was approved the same day; it
+begins with a review of its newest parts, so details can still move. A
+first plan of that day,
 with a seed of whole records and the mod's own folder, was reviewed before
 these decisions; what that review found and still applies is listed after
 the table. Comments on the design are best made against this table.
@@ -662,12 +666,19 @@ during play.
 | Which endings reach the archive | Every ending, `RETIRED` included, when it is recorded. The record says how the game ended. |
 | A second ending after a reload | One record per game ID, and the first that reaches the archive stays. A later ending of the same game adds nothing. |
 | A write that fails | A second chance only when a savegame of the ended game is loaded. No retry when the game is left or at later saves. |
-| The seed | A summary, not whole records. Per-leader rows for every leader seen in the window, with AI-played and human-played participants apart (by `bHumanAtJoin`). Pair rows (leader A against leader B) only between the leaders who start the new game. Wars are counted separately for `DIRECT`, `HIRED` and the other causes, as declarer and as target; utilities as sums with their counts; wins, eliminations and conquests; the number of games per kind of ending. |
+| The seed | A summary, not whole records. Per-leader rows for every leader seen in the window, with AI-played and human-played participants apart (by `bHumanAtJoin`). Pair rows (leader A against leader B) for every pair observed in the window, so that a leader who joins a game late finds its history (first decided as "only between the leaders who start the new game", changed after the review from outside). Wars are counted separately for `DIRECT`, `HIRED` and the other causes, as declarer and as target; utilities as sums with their counts; wins, eliminations and conquests; the number of games per kind of ending. |
 | The seed's window | The newest N archived games of the same mod ID and ruleset key. Every such game counts, whatever its ending and its settings. |
 | XML, in `GlobalDefines_advc.xml` | `SQL_ARCHIVE_SEED_GAMES`, the N of the window: default 10, 0 for no seed, at most 1000, -1 for every archived game. `SQL_ARCHIVE_WRITE`: default 1; with 0 no folder is made and no file is written, and the seed still reads a file that exists. A missing entry means the default. |
 | Real-world time | None in the savegame. The archive notes when a game reached it. |
 | Old games in the file | Never deleted by the DLL. |
-| Delivery | Two builds. Build A is everything that writes: per-game schema version 3 (settings, names, eliminations, scores, the stop at the ending), the archive file, the second chance on load. Build B, after A has run in a game and the file has been looked at in a database browser: the seed, with per-game schema version 4. |
+| Contact between civs | A row when two participants first meet: who, whom, the turn. A pair that met and stayed at peace can then be told from a pair that never met. A savegame of an older schema gets the contacts of its living civs when it is loaded, with the turns the game itself has kept (`CvTeam::getHasMetTurn`). |
+| Total and base utility | Each side of a war gets both. They are equal in this DLL, where nothing reads the archive. A DLL with an aspect that reads it stores the value without that aspect as the base (`UWAI::warUtilityNow` hands out both). |
+| A vassal as the target | The war's record names whom the two utilities are about: the leader of the target's master, or the target itself. Rows written by the DLL of #46 have no such record and are not reinterpreted. |
+| Leader and personality | Each participant records its personality's XML key when it joins (`CvPlayer::getPersonalityType`), and a row with the turn at each later change. `szLeaderKey` stays the leader head. |
+| Upgraded savegames | A row per upgrade: from which schema version, to which, on which turn. A reader can leave such a game out or count only what lies after the upgrade. |
+| Series and season | Two text defines in `GlobalDefines_advc.xml`, `SQL_ARCHIVE_SERIES` and `SQL_ARCHIVE_SEASON`, stored with each game. Nothing reads them in stage 2. |
+| A record hash | Each archived game carries a hash over its recorded facts; the series and season labels are left out, so they can be edited. A later reader skips a game whose hash does not match. This shows accidents and casual edits; it is not a lock, because the recipe is public. The type and range checks of every reader are what keep the game safe. |
+| Delivery | Two builds. Build A is everything that writes: per-game schema version 3 (settings, names, personalities, contacts, the evaluation record, eliminations, scores, upgrade rows, the stop at the ending), the archive file with its record hash, the second chance on load. Build B, after A has run in a game and the file has been looked at in a database browser: the seed, with per-game schema version 4. |
 
 Measured for a game like the one of the third run (18 participants, 32
 wars), before these decisions: a per-leader summary adds about 3 KB to a
@@ -729,16 +740,35 @@ These apply to the decisions above as well.
    archived there too, without a message; that changes nothing in the
    game.
 
-Still being checked against the code before the plan is final: the test
+Checked against the code since, by explorers with a skeptic each: the test
 for well-formed UTF-8 and a conversion from the game's wide strings that
 the host tests can run; where each setting is valid when a game registers
-itself, also for a scenario and after Regenerate Map; the hooks for
-eliminations (a death can be noticed later than the loss of the last city,
-with a savegame in between); the archive's tables, and that every number
-of the summary can be computed from them, because nothing can be added
-later to games that are already archived.
+itself, also after Regenerate Map (a scenario's AI difficulty and start
+era depend on an order of calls in the EXE that only a game can show); the
+hooks for eliminations (a death can be noticed a turn later than the loss
+of the last city, with a savegame in between, so the loss is noted in the
+database). Being reviewed before any code: contacts, personalities, the
+evaluation record, the archive's tables and the record hash.
 
-### Raised by a review from outside on December 21, 2026 (open)
+Smaller points settled with the plan:
+
+- The civ's display name is the XML short description for every slot, as
+  for the leader's name.
+- The mod's folder name is stored as printable ASCII, with `?` for any
+  other byte.
+- The settings also say whether UWAI was in charge. AdvCiv switches
+  Aggressive AI on whenever it is, so the option list alone does not tell,
+  and without UWAI no war has a utility.
+- An elimination stores the score the civ had when it died. The scores are
+  the ones the game has stored, up to one update old.
+- A civ that dies by the City Elimination option still owns cities; its
+  cause is `OTHER`.
+- `sqlite.log` gets no full path (it would hold the Windows profile name)
+  and no name: fixed texts, numbers and keys only.
+- No step uses `ALTER TABLE`. New facts go into new tables, so that "no
+  row" means "not recorded".
+
+### Raised by a review from outside on December 21, 2026 (decided)
 
 Another assistant, in one of XANA's other chats, reviewed stage 1 for how
 it fits two branches of this repository that are developed apart from it:
@@ -746,25 +776,29 @@ it fits two branches of this repository that are developed apart from it:
 `MultiversalConflict`) and `SQLiteArchiveSeed-ChatGPT` (a specification of
 December 18, 2026 for the seed, `docs/Loop-Archive-Round-2.md` on that
 branch). Its statements about those branches were checked against them and
-hold. **None of the points is decided.** Each concerns what the archive has
-to hold from its first game on, since nothing can be added later to games
-that are already archived.
+hold. Each concerns what the archive has to hold from its first game on,
+since nothing can be added later to games that are already archived.
+**XANA decided all of them the same day;** each point ends with its
+decision, and the [table](#decisions-of-december-21-2026) has them too.
 
 1. **Contact is not recorded.** That specification counts a pair that met
    and stayed at peace as a score of zero, and a pair that never met not at
    all. Two rows in `Participant` do not say that the two ever met.
    Recording the first contact of each pair would close that
    (`RememberedConflictGame::meet` does it on the other branch).
+   *Decided: a row at the first contact of each pair.*
 2. **The utilities are totals.** In this branch nothing reads the archive,
    so the total is the base value. A DLL that also has an aspect which
    reads the archive has to store the value without that aspect's
    contribution (`WarEvaluator::getBaseUtility` on the other branch), or
-   history feeds on itself.
+   history feeds on itself. *Decided: a total and a base value for each
+   side, from Build A on.*
 3. **Who was evaluated.** A declaration on a vassal is weighed against its
    master ([gap 5](#known-gaps-of-stage-1)), and the row names the vassal.
    A reader that joins the row with its participants gives the master's
    assessment to the vassal's leader. The row would have to say whom the
    evaluation was about; rows already recorded cannot be completed.
+   *Decided: the record names whom the evaluation was about.*
 4. **Writing the archive table by table can mix two lines of play:** an
    `INSERT OR IGNORE` per table lets a second ending add its wars to the
    first ending's record. The plan already avoids this: a game's rows are
@@ -777,15 +811,22 @@ Reading that specification beside the decisions raised three more:
    is the leader head (`CvPlayer::getLeaderType`). With Random
    Personalities, or a system of personality variants, the AI's behaviour
    belongs to `CvPlayer::getPersonalityType`. The specification asks for
-   both at the time of recording.
+   both at the time of recording. *Decided: the personality when a
+   participant joins, and at each change.*
 6. **Leaders who join late.** The specification freezes a sum and a count
    for every observed pair of personalities, so that a leader who arrives
    on turn 65 finds its history. Pair rows only between the leaders who
-   start the game ([decisions](#decisions-of-december-21-2026)) would give
-   such a leader none.
+   start the game, as first decided, would give such a leader none.
+   *Decided: every observed pair.*
 7. **Histories that are incomplete.** A game upgraded from an older schema
    lacks what that schema did not record (the wars before an upgrade from
-   version 1, for one), and nothing in its record says so.
+   version 1, for one), and nothing in its record says so. *Decided: a
+   row per upgrade.*
+
+Open for the plan of Build B: whether the seed's rows are keyed by leader,
+by personality or by both; whether they carry that specification's vote
+(one per past game and direction) beside the war counts; and what a pair
+that met and stayed at peace contributes.
 
 ## Rules for code that uses the database
 
