@@ -1064,73 +1064,125 @@ static CvString toUTF8(CvWString const& szWide)
 }
 // XANA: 12-16-2026 UTF-8 database connection (Claude)
 
-CvString CvDatabaseManager::getLocationForFile()
+// XANA: 12-21-2026 The archive file (Claude)
+/*	The archive file with its path, as UTF-8:
+	<Documents>\My Games\CvGameArchive\CvGameArchive.sqlite
+	The folder is a fixed one, shared by every mod that carries this code:
+	neither the name of the mod's folder nor the game's name is part of it.
+	bMakeFolder: "My Games" and "CvGameArchive" in it are made if they do not
+	exist. Windows has just named the Documents folder, so nothing above
+	"My Games" is asked for or made. Without bMakeFolder no folder is asked
+	for, and the path is returned whether or not its folders exist.
+	Empty if there is no path that can be used. szFailure then says which step
+	failed and what Windows answered:
+	"shell32, error 126", "kernel32, error 127": the library, or the function
+		in it, could not be loaded (GetLastError)
+	"Documents, error 0x80004005": the HRESULT of SHGetFolderPathW
+	"path too long, 252 characters": with "-journal" behind it, the path
+		would not stay below MAX_PATH
+	"UTF-8, error 1113": the conversion (GetLastError)
+	"folder 1, error 5", "folder 2, error 5": CreateDirectoryW for "My Games"
+		and for "CvGameArchive" (GetLastError)
+	szFailure is printable ASCII and holds no part of the path: the path has
+	the name of the Windows profile in it and must not reach a log. It is
+	empty after a success.
+	The length and the conversion are tested before the first folder is made,
+	so that nothing is made for a path that cannot be used. */
+CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder)
 {
-	typedef HRESULT (__stdcall *FN_SHGetFolderPathW)(HWND, int, HANDLE, DWORD, wchar_t*);
-	HMODULE hShell = LoadLibraryA("shell32.dll");
-	if (!hShell) return CvString(); // If we can't load "shell32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
-	FN_SHGetFolderPathW pGetOSFilePath = reinterpret_cast<FN_SHGetFolderPathW>(GetProcAddress(hShell, "SHGetFolderPathW"));
-	CvWString CvFilePath; // XANA: 12-16-2026 UTF-16 until the return (Claude)
-	if (pGetOSFilePath)
+	szFailure.clear();
+	char szStep[64]; // the step that has failed, for szFailure; empty while none has
+	szStep[0] = '\0';
+	CvWString szDocuments; // XANA: 12-16-2026 UTF-16 until the return (Claude)
 	{
-		wchar_t szPath[MAX_PATH];
-		szPath[0] = 0;
-		// CSIDL_PERSONAL refers to the "My Documents" folder.
-		// SHGFP_TYPE_CURRENT ensures we get the current path even if redirected (e.g., OneDrive).
-		if (SUCCEEDED(pGetOSFilePath(NULL, /* CSIDL_PERSONAL: 0x0005 */ 0x0005, NULL, /* SHGFP_TYPE_CURRENT: 0 */ 0, szPath)) && szPath[0])
+		typedef HRESULT (__stdcall *FN_SHGetFolderPathW)(HWND, int, HANDLE, DWORD, wchar_t*);
+		HMODULE hShell = LoadLibraryA("shell32.dll");
+		if (!hShell) // If we can't load "shell32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
 		{
-			CvFilePath += (CvWString(szPath) + L"\\My Games\\");  // XANA (note): We'll put the game database inside the usual My Games folder to keep it nominally safe from modification or deletion
-			CvFilePath += (CvWString(GC.getModName().getName()) + L"\\"); // XANA (note): We'll use the mod folder's name for simplictiy's sake and to keep everything neat and tidy around here
+			sprintf(szStep, "shell32, error %lu", GetLastError());
+			szFailure = szStep;
+			return CvString();
 		}
-	}
-	FreeLibrary(hShell);
-	if (!CvFilePath.empty()) // XANA (note): If we successfully found the user's valid, writable My Documents folder (path not empty)
-	{
-		bool bValidLocation = true;
+		FN_SHGetFolderPathW pGetOSFilePath = reinterpret_cast<FN_SHGetFolderPathW>(GetProcAddress(hShell, "SHGetFolderPathW"));
+		if (pGetOSFilePath)
 		{
-			typedef BOOL (WINAPI *PFN_CreateDirectoryW)(LPCWSTR, LPSECURITY_ATTRIBUTES);
-			HMODULE hKernel = LoadLibraryA("kernel32.dll");
-			if (!hKernel) return CvString(); // If we can't load "kernel32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
-			PFN_CreateDirectoryW pCreateOSDir = reinterpret_cast<PFN_CreateDirectoryW>(GetProcAddress(hKernel, "CreateDirectoryW"));
-			if (pCreateOSDir)
+			wchar_t szPath[MAX_PATH];
+			szPath[0] = 0;
+			// CSIDL_PERSONAL refers to the "My Documents" folder.
+			// SHGFP_TYPE_CURRENT ensures we get the current path even if redirected (e.g., OneDrive).
+			HRESULT const hResult = pGetOSFilePath(NULL, /* CSIDL_PERSONAL: 0x0005 */ 0x0005, NULL, /* SHGFP_TYPE_CURRENT: 0 */ 0, szPath);
+			// (What the buffer holds after a call that has failed is not a path to use)
+			if (SUCCEEDED(hResult) && szPath[0])
+				szDocuments.assign(szPath);
+			else sprintf(szStep, "Documents, error 0x%08lX", static_cast<unsigned long>(hResult) & 0xFFFFFFFFUL);
+		}
+		else sprintf(szStep, "shell32, error %lu", GetLastError());
+		FreeLibrary(hShell);
+	}
+	if (szDocuments.empty())
+	{
+		szFailure = szStep;
+		return CvString();
+	}
+	// (A Documents folder that is the root of a drive ends with its separator)
+	if (szDocuments.find_last_of(L"\\/") == szDocuments.length() - 1)
+		szDocuments.erase(szDocuments.length() - 1);
+	CvWString const szGames(szDocuments + L"\\My Games"); // XANA (note): We'll put the game database inside the usual My Games folder to keep it nominally safe from modification or deletion
+	CvWString const szFolder(szGames + L"\\CvGameArchive");
+	CvWString const szFile(szFolder + L"\\CvGameArchive.sqlite"); // XANA (note): If the file somehow gets removed, that's fine for Civ4, it won't affect actual gameplay much since the game doesn't depend on SQL to function
+	/*	Windows takes a path of fewer than MAX_PATH characters (UTF-16 units),
+		and SQLite puts "-journal", 8 more, behind the file's name while it
+		writes. */
+	if (szFile.length() + 8 >= static_cast<size_t>(MAX_PATH))
+	{
+		sprintf(szStep, "path too long, %lu characters", static_cast<unsigned long>(szFile.length()));
+		szFailure = szStep;
+		return CvString();
+	}
+	CvString const szUTF8(toUTF8(szFile)); // XANA: 12-16-2026 UTF-8 database connection (Claude)
+	if (szUTF8.empty())
+	{
+		sprintf(szStep, "UTF-8, error %lu", GetLastError());
+		szFailure = szStep;
+		return CvString();
+	}
+	if (bMakeFolder)
+	{
+		typedef BOOL (WINAPI *PFN_CreateDirectoryW)(LPCWSTR, LPSECURITY_ATTRIBUTES);
+		HMODULE hKernel = LoadLibraryA("kernel32.dll");
+		if (!hKernel) // If we can't load "kernel32.lib" Windows library dynamically, fail early to avoid loading sqlite3 data from an invalid location.
+		{
+			sprintf(szStep, "kernel32, error %lu", GetLastError());
+			szFailure = szStep;
+			return CvString();
+		}
+		PFN_CreateDirectoryW pCreateOSDir = reinterpret_cast<PFN_CreateDirectoryW>(GetProcAddress(hKernel, "CreateDirectoryW"));
+		if (pCreateOSDir)
+		{
+			// XANA (note): Create the location for the database file if needed (otherwise verify that the directory structure already exists)
+			// Folder 1 is "My Games", folder 2 is "CvGameArchive" in it. No other folder is made.
+			for (int i = 0; i < 2; i++)
 			{
-				// XANA (note): Create the location for the database file if needed (otherwise verify that the directory structure already exists)
-				size_t position = 0;
-				do
+				if (!pCreateOSDir((i == 0 ? szGames : szFolder).c_str(), NULL))
 				{
-					// Find the next slash (handle both \ and / just in case)
-					position = CvFilePath.find_first_of(L"\\/", position + 1);
-					std::wstring directory = CvFilePath.substr(0, position);
-					// Skip drive letters like "C:" to avoid access errors
-					if (directory.length() > 0 && directory[directory.length() - 1] != L':')
+					DWORD error = GetLastError();
+					// If it already exists, we are good to keep going, however if there was some other error then that is a problem and it means we should stop immediately
+					if (error != ERROR_ALREADY_EXISTS)
 					{
-						if (!pCreateOSDir(directory.c_str(), NULL))
-						{
-							DWORD error = GetLastError();
-							// If it already exists, we are good to keep going, however if there was some other error then that is a problem and it means we should stop immediately
-							if (error != ERROR_ALREADY_EXISTS)
-							{
-								bValidLocation = false;
-								break;
-							}
-						}
+						sprintf(szStep, "folder %d, error %lu", i + 1, error);
+						break;
 					}
 				}
-				while (position != std::wstring::npos);
 			}
-			else bValidLocation = false;
-			FreeLibrary(hKernel);
 		}
-		if (bValidLocation)
+		else sprintf(szStep, "kernel32, error %lu", GetLastError());
+		FreeLibrary(hKernel);
+		if (szStep[0] != '\0')
 		{
-			CvFilePath += L"CvGameDatabase"; // XANA (note): If the file somehow gets removed, that's fine for Civ4, it won't affect actual gameplay much since the game doesn't depend on SQL to function
-			if (GC.getGame().isGameMultiPlayer())
-			{
-				CvFilePath += (L"-MP_" + GC.getGame().getName());
-			}
-			CvFilePath += L".sqlite";
-			return toUTF8(CvFilePath); // XANA: 12-16-2026 UTF-8 database connection (Claude)
+			szFailure = szStep;
+			return CvString();
 		}
 	}
-	return CvString(); // If we reach this that means something has gone wrong with attempting sqlite database initialization, we shouldn't be trying to load any databases if we can't ensure the directory structure is okay to use
+	return szUTF8;
 }
+// XANA: 12-21-2026 The archive file (Claude)

@@ -289,12 +289,12 @@ at the point where SQLite takes over.
 
 | Evidence | What it establishes |
 |---|---|
-| `python3 tests/test_sqlite_windows_path.py` | The path function and the conversion type-check as C++03 against the constructors, conversions and operators that `CvString.h` declares. Run against imitations of its five Windows calls: folders are requested in UTF-16, outermost first; the returned name is the UTF-8 spelling, with two-, three- and four-byte sequences (the last from a surrogate pair); seven failures each give an empty path, and every library is released. The real `WideCharToMultiByte` is not called. |
+| `python3 tests/test_sqlite_windows_path.py` | The path function and the conversion type-check as C++03 against the constructors, conversions and operators that `CvString.h` declares. Run against imitations of its Windows calls: folders are requested in UTF-16; the returned name is the UTF-8 spelling, with two-, three- and four-byte sequences (the last from a surrogate pair); every failure gives an empty path, and every library is released. The real `WideCharToMultiByte` is not called. Since December 21, 2026 the function names the archive file, and the test follows it: two folders and nothing above them, the length limit, and a reason for each failure ([the archive file's path](SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)). Until then: every folder from the drive down, outermost first, and seven failures with nothing but an empty path. |
 | `python3 tests/test_sqlite_wrappers.py` | `SQLiteConnection` opened on a UTF-8 name beyond ASCII creates a file of that name (on Linux). `PRAGMA encoding` is UTF-8, and so is the encoding field of the file header. Each of the 255 non-NUL byte values comes back unchanged through `SQLiteStatement`, alone and in one text. Two notes that differ in one byte above 127 stay different. |
 | Two deliberate breakages | With the connection forced to UTF-16, the wrappers test fails at the encoding assertion; without that assertion, at the first byte that comes back changed. |
 | `python3 tests/test_sqlite_serialize.py` | E5 (save, quit, load, join through `CvDatabaseManager` and `CvSQLCommand`) holds on the database as the connection creates it, with no `PRAGMA` in the schema file. The UTF-16 control still fails. Apart from the reworded lines, the new E8 line and timings, the output equals that of the run before the change. |
 | The wrappers, net-command and serialization tests with `SQLITE_TEST_SANITIZE=1`; the wrappers also with the schema fixture and injected authorizer faults | Clean under AddressSanitizer and UBSan. The path test always runs that way. |
-| MSVC 7.1: [Buildkite #36](#msvc-71-buildkite-36), Release and Debug | The connection and the path function compile and link with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. This says nothing about behaviour on Windows. |
+| MSVC 7.1: [Buildkite #36](#msvc-71-buildkite-36), Release and Debug | The connection and the path function compile and link with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`. This says nothing about behaviour on Windows. (The path function of that build is the one from before December 21, 2026; no build has compiled the rewritten one yet.) |
 | Windows itself: a profile folder beyond ASCII, and a running game | The profile folder: not done. A game has run since, with the in-memory database of [SQLiteGameDatabase.md](SQLiteGameDatabase.md#first-run-in-the-game-december-18-2026); it opens no file. |
 
 ### MSVC 7.1: Buildkite #36
@@ -326,10 +326,13 @@ type check rejects it at eight places, among them the call of
   change it. Since the second update of 2026-12-16 the per-game database is
   in memory and no file is opened, and an image is refused unless its header
   says UTF-8. The point returns with the cross-save file.
-- **The game name in the file name.** In multiplayer the file is called
-  `CvGameDatabase-MP_<game name>.sqlite`. What happens with characters that
-  Windows does not allow in a file name (`?`, `:`, `"` and others) was not
-  examined. This predates the import.
+- **The game name in the file name** is gone since December 21, 2026: the
+  path function names one file, `CvGameArchive.sqlite`, in a fixed folder
+  ([the archive file's path](SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)).
+  Until then the file of a multiplayer game was called
+  `CvGameDatabase-MP_<game name>.sqlite`, and what happens with characters
+  that Windows does not allow in a file name (`?`, `:`, `"` and others) was
+  never examined.
 - **The ASCII rule for command text** is unchanged; see
   [Text and the database encoding](SQLiteNetMessage.md#text-and-the-database-encoding).
 <!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->

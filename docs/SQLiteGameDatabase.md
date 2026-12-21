@@ -625,7 +625,10 @@ does in `Documents`, beside other programs, is still to be seen.
 
 ## Round 2, stage 2: decided, not built
 
-Stage 2 is the cross-save file. **Nothing of it is in the code.** XANA
+Stage 2 is the cross-save file. **No code writes or reads that file yet.**
+Build A is being built in steps; of the file's own code only the function
+that names it is there, and nothing calls it
+([the archive file's path](#the-archive-files-path-build-a-step-a2)). XANA
 settled its design questions on December 21, 2026, after the
 [third run](#third-run-in-the-game-reported-december-21-2026); the table
 below holds the answers, and the points that a review from outside raised
@@ -887,6 +890,92 @@ fixture of schema version 3. Its notes for Build B (one read snapshot,
 64-bit sums that are checked, the 16 MiB ceiling for the whole image, the
 command counter after a failed seed, no peaceful zero from an uncertain
 history) go into that plan.
+
+### The archive file's path (Build A, step A2)
+
+<!-- XANA: 12-21-2026 The archive file (Claude) -->
+In the code since December 21, 2026, and called by nothing yet:
+`CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder)`
+returns `<Documents>\My Games\CvGameArchive\CvGameArchive.sqlite` as UTF-8.
+Until then the function built `My Games\<the mod's folder>\CvGameDatabase.sqlite`,
+with `-MP_<game name>` in a multiplayer game, and a failure gave an empty
+string and no reason. It no longer asks for the mod's name or for the game.
+
+- **Documents** is the folder that Windows names for `CSIDL_PERSONAL`
+  (`SHGetFolderPathW`, as before), wherever it has been moved to.
+- **Two folders, and only on request.** With `bMakeFolder` the function
+  asks `CreateDirectoryW` for `My Games` and then for `CvGameArchive` in it;
+  a folder that exists already is no failure. Nothing above Documents is
+  asked for. (The code before asked for every folder from the drive down:
+  for `\\server` when Documents is on a network share, and for `D:\` when
+  it is the root of a drive. Windows is expected to refuse both.) Without
+  `bMakeFolder` there is no such call, and the path comes back whether or
+  not its folders exist.
+- **Checked before a folder is made:** the path with the 8 characters of
+  SQLite's `-journal` behind it stays below `MAX_PATH` (260), counted in
+  UTF-16 units, so the Documents folder may have 207; and the path converts
+  to UTF-8. Otherwise nothing is made.
+- **A failure has a reason.** The path is then empty, and `szFailure` says
+  which step failed and what Windows answered. The reason is short
+  printable ASCII without any part of the path: the path holds the name of
+  the Windows profile and must not reach a log. After a success it is
+  empty.
+
+| `szFailure` | The step | The number |
+|---|---|---|
+| `shell32, error N` | `LoadLibraryA`, or `GetProcAddress` for `SHGetFolderPathW` | `GetLastError`: 126 no such library, 127 no such function |
+| `Documents, error 0xHHHHHHHH` | `SHGetFolderPathW` | Its `HRESULT`: `0x80004005` if there is no Documents folder; `0x00000000` if it succeeded with an empty path |
+| `path too long, N characters` | The length test | The file's path in UTF-16 units, 252 or more |
+| `UTF-8, error N` | `WideCharToMultiByte` | `GetLastError` |
+| `kernel32, error N` | `LoadLibraryA`, or `GetProcAddress` for `CreateDirectoryW` | As for `shell32` |
+| `folder 1, error N` | `CreateDirectoryW` for `My Games` | `GetLastError`: 5 access denied, 3 Documents is not there |
+| `folder 2, error N` | `CreateDirectoryW` for `CvGameArchive` | `GetLastError`: 5; 3 is expected if `My Games` is a file |
+
+The meaning of each number is taken from the documentation of Windows, not
+from a run.
+
+`tests/test_sqlite_windows_path.py` compiles the function as C++03 with the
+host compiler's warnings as errors and runs it against imitations of the
+Windows calls, which set
+error codes, fill the caller's buffer also when `SHGetFolderPathW` fails,
+and record every `CreateDirectoryW` call. Its cases: an ordinary Documents
+folder; characters of 2, 3 and 4 bytes in UTF-8 (the last as a surrogate
+pair), byte for byte in what is returned; a network share and a drive
+root, each with exactly the two calls; both folders there already; no call
+without `bMakeFolder`, kernel32 not even loaded; the length limit one
+below, at and one above, in units and not in bytes or characters; every
+row of the table with its text and the number of calls before it; a reason
+gone after the next success; an answer above 0 (`S_FALSE`) with a path,
+taken as a success; a Documents folder of 259 units, the longest that the
+buffer of `MAX_PATH` holds. The run is built with AddressSanitizer and
+UBSan, and where the compiler can (GCC 12 and later) a local variable that
+has not been set holds bytes of `0xFE`, so that reading one shows.
+
+60 deliberate breakages of the function, each in a copy, each made the test
+fail. The review of the step made 35 more. Four got through and are caught
+since: the step's text not emptied at the start, the buffer for Documents
+shorter than `MAX_PATH` (in two sizes), and only `S_OK` taken as a success.
+Three still pass, because a caller cannot see them: that buffer not emptied
+before the call, the reason cleared at the end instead of at the start, and
+an assignment inside a condition, which is for MSVC's `/W4` to report.
+
+Known and accepted:
+
+1. **A file named `CvGameArchive`** where the folder should be: Windows
+   answers "exists already" as for a folder, the path is returned, and
+   opening the file is what fails.
+2. **`UTF-8, error N`:** if the conversion ever failed without Windows
+   setting an error, N would be left over from an earlier call.
+3. **A Documents path that is not well-formed UTF-16** (half of a surrogate
+   pair): Windows is expected to convert it with a replacement character,
+   so that SQLite would look for another folder and fail to open the file.
+   Not examined.
+4. **Documents on a server that does not answer** is expected to hold up
+   the calling thread for as long as Windows waits for the network.
+5. **Not compiled by MSVC 7.1 and never run on Windows.** The next
+   Buildkite build is its first compiler; its first run is the first
+   ending of a game once the archive's write calls it.
+<!-- XANA: 12-21-2026 The archive file (Claude) -->
 
 ## Rules for code that uses the database
 

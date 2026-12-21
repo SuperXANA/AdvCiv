@@ -90,7 +90,15 @@ private:
 	void noteError(int iResult);
 	int lastError() const;
 	// XANA: 12-18-2026 Database status on screen (Claude)
-	CvString getLocationForFile(); // (not called at present; the cross-save file will use it)
+	// XANA: 12-21-2026 The archive file (Claude)
+	/*	The path of the archive file as UTF-8:
+		<Documents>\My Games\CvGameArchive\CvGameArchive.sqlite
+		The two folders are made only if bMakeFolder. Empty if there is no
+		path; szFailure then says which step failed and what Windows answered
+		("folder 2, error 5"), without any part of the path.
+		(Not called at present; the write to the archive will call it.) */
+	CvString getLocationForFile(CvString& szFailure, bool bMakeFolder);
+	// XANA: 12-21-2026 The archive file (Claude)
 	bool init();
 	bool uninit();
 	bool reset()

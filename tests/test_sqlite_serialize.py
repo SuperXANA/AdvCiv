@@ -981,7 +981,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
  for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvSQLStructs.h','BuildSQLite/check35x.c','BuildSQLite/check-image.h','BuildSQLite/check-file.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(include/'sqlite3.h',d/'sqlite')
- manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
+ manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool) { szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(stub.group(1));(d/'CvGame.h').write_text(game.group(1));(d/'experiments.cpp').write_text(TEST)
  # The image experiment alone, for a SQLite version that check35x.c does not accept.
  (d/'images.c').write_text('#include "check-image.h"\nint main(void) { printf("SQLite runtime %s\\n", sqlite3_libversion()); image_experiment(); puts("SQLite images PASS"); return 0; }\n')

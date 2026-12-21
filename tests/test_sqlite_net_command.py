@@ -542,7 +542,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
  for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  # As in test_sqlite_wrappers.py: only the Windows path discovery is replaced.
- manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile() { return testDatabasePath; }\n''';manager.write_text(s)
+ manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool) { szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  # XANA: 12-16-2026 (Claude) The schema is compiled in. SQL_EXAMPLE_COMMANDS adds the
  # example commands and their two tables, which must be those of the fixture.
  fixture=re.sub(r'--[^\n]*','',(ROOT/'tests/fixtures/sqlite/net_command_example.sql').read_text())

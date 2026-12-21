@@ -44,7 +44,7 @@ without an error or an assertion. The hooks in
 compiled by no host test.
 
 The cross-save file is Round 2, stage 2. Its design questions were settled
-on December 21, 2026 and nothing of it is written yet:
+on December 21, 2026 and no code writes or reads that file yet:
 [decided, not built](docs/SQLiteGameDatabase.md#round-2-stage-2-decided-not-built)
 has the decisions (a fixed folder `Documents\My Games\CvGameArchive`, game
 settings, display names in UTF-8, personalities, contacts between civs, a
@@ -56,7 +56,12 @@ Build A (everything that writes) is being built.
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
 [`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns; that
-function is kept for the cross-save file and not called at present. It
-still builds the mod's own folder and the old file name
-(`My Games\<mod>\CvGameDatabase.sqlite`); stage 2 changes both. See
+function names the cross-save file and is not called at present. Since
+December 21, 2026 (Build A, step A2) it builds the fixed folder and the new
+file name (`My Games\CvGameArchive\CvGameArchive.sqlite`), makes the two
+folders only when it is asked to and nothing above Documents, and says
+which step failed and what Windows answered
+([the archive file's path](docs/SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)).
+That is tested on the host against imitated Windows calls; MSVC 7.1 has
+not compiled it and it has not run on Windows. See
 [UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).
