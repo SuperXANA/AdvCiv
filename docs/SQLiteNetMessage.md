@@ -286,15 +286,18 @@ The separate Linux tests passed with the 87-file SQLite build. Run
 [`python3 tests/test_sqlite_net_command.py`](../tests/test_sqlite_net_command.py)
 from the repository root to exercise the message round trip with a stand-in for
 the Civ4 executable. The [persistence tests](../tests/test_sqlite_persistence.py)
-use a fixture. Loading the DLL in Civ4 and checking actual delivery between
-two game clients remain open.
+use a fixture. The DLL has been loaded in Civ4 since
+([four runs](SQLiteGameDatabase.md#fourth-run-in-the-game-reported-december-22-2026)), in
+single-player games, which send no such message. Checking actual delivery
+between two game clients remains open.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Since December 21, 2026 the net-command test also covers UTF-8 text in
 commands (see "Adding a command" above). That code is tested on the host
 and compiles with MSVC 7.1
-([Buildkite #47](SQLiteGameDatabase.md#msvc-71-buildkite-47)); it has not
-run on Windows.
+([Buildkite #47](SQLiteGameDatabase.md#msvc-71-buildkite-47)). In the game
+it has carried ASCII names and keys so far
+([fourth run](SQLiteGameDatabase.md#fourth-run-in-the-game-reported-december-22-2026)).
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Historical SQLite 3.7.5 draft results

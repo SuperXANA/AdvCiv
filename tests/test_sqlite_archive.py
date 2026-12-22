@@ -44,7 +44,8 @@ temporary folder:
   under a second).
 
 This is not a Civ4 DLL build and not an in-game test: MSVC 7.1 compiled this
-code in Buildkite #47, and Windows' file layer has not run it. The calls of
+code in Buildkite #47, and Windows' file layer ran it in the game's fourth
+run (docs/SQLiteGameDatabase.md), for two endings. The calls of
 archiveGame at a game's ending and when an ended game is loaded
 (CvGame::archiveRecord, CvGame::archiveIfEnded) are tested in
 tests/test_sqlite_savegame.py; here their switch is off, and every call

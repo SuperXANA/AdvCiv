@@ -55,9 +55,15 @@ in two builds. Its design questions were settled on December 21, 2026.
 on the host and compiled with MSVC 7.1
 ([Buildkite #47](docs/SQLiteGameDatabase.md#msvc-71-buildkite-47): Release
 and Debug, 0 warnings and 0 errors, every line of the console check as
-expected on both builders). It has not run in the game, so none of its DLL
-code has run on Windows; only the console check has run there, in the
-build's own folder.**
+expected on both builders). It ran in the game with the Debug DLL of #47
+([fourth run, reported December 22, 2026](docs/SQLiteGameDatabase.md#fourth-run-in-the-game-reported-december-22-2026)):**
+one game retired on turn 1 and one won under AI Auto Play on turn 331, both
+in the archive file that the DLL made on Windows, with 545 log lines, one
+thread and no error or assertion. The file was rebuilt on the host from an
+export of its tables: both record hashes match, computed anew by the
+documented recipe, and every contact and war equals its log line. **Not
+seen yet:** a death, the second chance on load, `archived before`, a write
+that is hindered, an older savegame.
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 - A single-player game is written into
@@ -88,10 +94,11 @@ build's own folder.**
   four lenses ([verification](docs/SQLiteGameDatabase.md#verification)). The hooks in
   `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and `CvGame::setWinner`,
   `setGameState` and `onAllGameDataRead`, are compiled by no host test;
-  MSVC 7.1 compiled them in #47, and the game is their first run.
+  MSVC 7.1 compiled them in #47, and the game is their only test.
 - [Known gaps of Build A](docs/SQLiteGameDatabase.md#known-gaps-of-build-a), and
-  [what to check in the game](docs/SQLiteGameDatabase.md#what-to-check-in-the-game-build-a) at
-  its first run, with the Debug DLL of #47 and the three new entries of
+  [what to check in the game](docs/SQLiteGameDatabase.md#what-to-check-in-the-game-build-a),
+  with a table of what has been seen and what is open. It needs the Debug
+  DLL of #47 and the three new entries of
   `Assets/XML/GlobalDefines_advc.xml`, which no artifact of a build holds.
 
 **Build B, the seed, is planned and not built:** a new game is to copy a
@@ -112,5 +119,6 @@ folders only when it is asked to and nothing above Documents, and says
 which step failed and what Windows answered
 ([the archive file's path](docs/SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)).
 That is tested on the host against imitated Windows calls and compiles with
-MSVC 7.1 against the real ones (Buildkite #47); it has not run on Windows.
+MSVC 7.1 against the real ones (Buildkite #47). In the game it has named
+the file at two endings; none of its failures has been seen on Windows.
 See [UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).

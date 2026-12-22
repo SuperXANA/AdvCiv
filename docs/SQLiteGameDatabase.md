@@ -36,11 +36,14 @@ a single-player game is written when its ending is recorded. **It has been
 tested on the host** (eight test drivers, five of them also with
 AddressSanitizer and UBSan, and more than 1,100 deliberate breakages:
 [verification](#verification)) **and compiled with MSVC 7.1
-([Buildkite #47](#msvc-71-buildkite-47)). It has not run in the game, so
-none of its DLL code has run on Windows; only the console check has run
-there, in the build's own folder.**
+([Buildkite #47](#msvc-71-buildkite-47)), and has run in the game: two
+games, one retired and one won under AI Auto Play, are in the archive file
+that the DLL made on Windows, and their record hashes were computed anew
+from an export of the file and match
+([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).**
 [What to check in the game: Build A](#what-to-check-in-the-game-build-a)
-lists what is to be seen there. Build B, the seed that a new game takes
+lists what has been seen there and what has not, a death and the second
+chance on load among the latter. Build B, the seed that a new game takes
 from the file, is planned and not built.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
@@ -91,8 +94,9 @@ to E12 and the rules for a save hook) and
   [the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
   has what XANA decided, what Build A has built of it, and what waits for
   Build B (the seed that a new game takes from the file).
-- **Build A is tested on the host and compiled with MSVC 7.1**
-  ([Buildkite #47](#msvc-71-buildkite-47)). It has not run in the game.
+- **Build A is tested on the host, compiled with MSVC 7.1**
+  ([Buildkite #47](#msvc-71-buildkite-47)) **and has run in the game**
+  ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)), as
   Round 1 and stage 1 of Round 2 have.
 - **The savegame format is `uiFlag` 29**, on top of the flag-28 base of
   AdvCiv 1.14; Build A does not change it (the schema version is inside the
@@ -523,8 +527,10 @@ games of Auto Play; `ParticipantEnd.bAutoPlay` does. (Until December 21,
 2026 this paragraph said 1 for any ending during AI Auto Play. The final
 review of Build A read the order of the calls, and the third run fits it:
 the war that was declared by hand right after its victory had no value for
-the human's side.) `iSessions` is the number of times the game had been
-loaded, plus one.
+the the human's side.) `iSessions` is the number of times the game had been
+loaded, plus one. A game that Regenerate Map made out of a loaded savegame
+starts with that savegame's count instead of 1
+([known gaps of Build A](#known-gaps-of-build-a), item 24).
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Team numbers are slots of one game, like `Participant.iPlayerID`. They serve
@@ -857,8 +863,10 @@ write lock come to about 2.3 seconds, and to less where the timer runs
 finer (computed, not timed;
 [the archive file](#the-archive-file-build-a-step-a12), item 2 of what is
 known and accepted, has the longer case as an upper estimate). The check
-still runs in the build's own folder and inside one process: what the file
-does in `Documents`, beside other programs, is to be seen in the game.
+still runs in the build's own folder and inside one process. The archive
+file has been written in `Documents` since
+([fourth run](#fourth-run-in-the-game-reported-december-22-2026));
+what happens there while another program holds it is still to be seen.
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 ## Round 2, stage 2: the archive file (Build A built, Build B planned)
@@ -872,9 +880,9 @@ follow-ups from its reviews, and these docs (A15). It has passed eight host
 test drivers, plain and with the sanitizers, and more than 1,100 deliberate
 breakages ([verification](#verification)), and MSVC 7.1 has compiled it
 ([Buildkite #47](#msvc-71-buildkite-47): Release and Debug, 0 warnings and
-0 errors). **It has not run in the game, so none of its DLL code has run on
-Windows; only the console check has run there, in the build's own
-folder.**
+0 errors). **It has run in the game since: the DLL made the file, wrote two
+games into it, and both records are intact**
+([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).
 
 | Step | What it brought | Described in |
 |---|---|---|
@@ -896,8 +904,10 @@ folder.**
 
 **Build B, the seed, is planned and not built.** A new game is to copy a
 summary of past games from the file into its own database when it is set up
-(per-game schema version 4). Its plan is written when Build A has run in a
-game and the file has been looked at in a database browser.
+(per-game schema version 4). Its plan was to wait until Build A has run in a
+game and the file has been looked at in a database browser. Both have
+happened ([fourth run](#fourth-run-in-the-game-reported-december-22-2026));
+the plan is the next step.
 [What waits for Build B](#what-waits-for-build-b) lists what is settled for
 it and what is open. **No game reads the file yet.**
 
@@ -1284,11 +1294,12 @@ Known and accepted:
    Not examined.
 4. **Documents on a server that does not answer** is expected to hold up
    the calling thread for as long as Windows waits for the network.
-5. **Never run on Windows.** MSVC 7.1 compiled it against the real Windows
-   headers in [Buildkite #47](#msvc-71-buildkite-47), and the DLL links;
-   its first run is the first ending of a single-player game, or the first
-   load of a savegame of an ended game, unless `SQL_ARCHIVE_WRITE` is 0
-   (then nothing calls it).
+5. **On Windows only the good case has been seen:** two endings, each with
+   a path that SQLite could open
+   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).
+   None of the failures in the table, and no folder with letters beyond
+   ASCII that anyone has reported. With `SQL_ARCHIVE_WRITE` 0 nothing calls
+   the function.
 <!-- XANA: 12-21-2026 The archive file (Claude) -->
 
 ### UTF-8 text in commands (Build A, step A4)
@@ -1367,10 +1378,10 @@ Known and accepted:
 4. **A display name is in the language of the machine.** In a network game
    a command that carries one would differ between machines; a question for
    Round 3.
-5. **Not run on Windows** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)). What the 16-bit `wchar_t` of
-   Windows makes of a surrogate pair is the path that the host runs with
-   the pair as two units.
+5. **On Windows only ASCII names have been seen,** 18 leaders and 18 civs
+   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).
+   What the 16-bit `wchar_t` of Windows makes of a surrogate pair is the
+   path that the host runs with the pair as two units.
 <!-- XANA: 12-21-2026 UTF-8 text in commands (Claude) -->
 
 ### Per-game schema version 3: the twelve tables (Build A, step A5)
@@ -1445,7 +1456,9 @@ Known and accepted:
 3. **The steps are frozen by a hash of their text.** Until a DLL with them
    has been released they can still be changed, with the hash; afterwards
    only by a new version.
-4. **SQLite as MSVC 7.1 built it has not run these steps.** Their one new
+4. **SQLite as MSVC 7.1 built it has run these steps** in the
+   [fourth run](#fourth-run-in-the-game-reported-december-22-2026):
+   an empty database had the 28,672 bytes of the host. Their one new
    shape, a `STRICT` table with a key of two columns (`Contact`), is a
    checked line of the console check since step A8, and passed on both
    builders in [Buildkite #47](#msvc-71-buildkite-47).
@@ -1612,11 +1625,11 @@ Known and accepted:
    of its load.
 5. **Rise & Fall:** its changes of control arrive through its own calls of
    `setIsHuman`. Read in the source only.
-6. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)). `CvGame.cpp` uses `getUWAI()`,
-   `FVariableSystem` and a function template in an unnamed namespace for
-   the first time, which MSVC 7.1 took without a warning; the three hooks
-   in `CvPlayer.cpp` are compiled by no host test.
+6. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
+   settings, names, personalities, and the control rows of AI Auto Play
+   switched on and ended by a victory. Not seen: a change of leader or
+   personality during a game, and the control row `AI`. The three hooks in
+   `CvPlayer.cpp` are compiled by no host test.
 <!-- XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) -->
 
 ### An older savegame is completed when it is loaded (Build A, step A7)
@@ -1727,8 +1740,9 @@ Known and accepted:
    written at the next load, with that load's turn.
 6. **What a load makes of the players' flags is read from the source,** not
    seen in a game, and the Rise & Fall case likewise.
-7. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)).
+7. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
+   a savegame of version 3 loads without a command. Not seen: a savegame of
+   an older version, and a load that ends AI Auto Play.
    `CvGame::onAllGameDataRead` and `CvPlayer::read` are compiled by no host
    test.
 <!-- XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude) -->
@@ -1812,9 +1826,10 @@ Known and accepted:
 5. **Whether a scenario's contacts and wars exist before the game
    registers** is the EXE's order, which the sources do not show. Either
    order gives coherent rows.
-6. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)). On the host, the line in
-   `CvTeam::meet` is held by its text only.
+6. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
+   all 153 pairs of 18 civs, each once. Not seen: a contact that exists
+   when the game registers, and one with `bInheritedWar` 1. On the host,
+   the line in `CvTeam::meet` is held by its text only.
 <!-- XANA: 12-21-2026 First contacts in the game's database (Claude) -->
 
 ### The evaluation record of a war (Build A, step A9)
@@ -1898,10 +1913,11 @@ Known and accepted:
 3. **Each primary declaration costs eight more statements** than in stage 1
    (counted by the final review); wars from the war queue and wars under
    Always War cost none.
-4. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)). On the host, the changes in
-   `CvTeam::declareWar` and `UWAI::warUtilityNow` are held by their text
-   only.
+4. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
+   16 wars with an evaluation. Not seen: a declaration on a vassal, whose
+   evaluation is about the master, and a war that a person declares. On the
+   host, the changes in `CvTeam::declareWar` and `UWAI::warUtilityNow` are
+   held by their text only.
 <!-- XANA: 12-21-2026 The evaluation record of a war (Claude) -->
 
 ### Last cities and eliminations (Build A, step A10)
@@ -1994,10 +2010,10 @@ Known and accepted:
 3. **The score is the one that the game has stored,** up to one update old.
    The ending does not compute scores anew, which would touch ranks and
    attitudes.
-4. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)). On the host, the hooks in
-   `CvPlayer::acquireCity` and `CvPlayer::setAlive` are held by their text
-   only.
+4. **Not seen in a game yet:** no civ lost its last city or died in the
+   [fourth run](#fourth-run-in-the-game-reported-december-22-2026).
+   On the host, the hooks in `CvPlayer::acquireCity` and
+   `CvPlayer::setAlive` are held by their text only.
 <!-- XANA: 12-21-2026 Eliminations in the game's database (Claude) -->
 
 ### The standings at the ending, and the stop after it (Build A, step A11)
@@ -2133,10 +2149,12 @@ Known and accepted:
    row.
 6. **A participant with an ID below 0,** which only a hand can make, gets
    no end row, as it gets no name.
-7. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)).
-   `CvGame::setWinner` and `CvGame::setGameState` are compiled by no host
-   test.
+7. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
+   the standings at a Retire and at a victory under AI Auto Play, with
+   `bAutoPlay` 1 for the human's slot. Not seen: a dead participant's row,
+   an unconfirmed elimination, and that nothing is recorded in extended
+   play. `CvGame::setWinner` and `CvGame::setGameState` are compiled by no
+   host test.
 <!-- XANA: 12-21-2026 The ending in the game's database (Claude) -->
 
 ### The archive file (Build A, step A12)
@@ -2508,8 +2526,9 @@ asks of SQLite for the first time on the Windows compiler
 
 Known and accepted:
 
-1. **Never run on Windows** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)). Read from
+1. **On Windows two writes have been seen, both without a hindrance**
+   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).
+   What a hindrance looks like is read from
    SQLite's Windows layer (`sqlite/os_win.c`: `winOpen`, `winRead`,
    `winDelete`, `winRetryIoerr`), not from a run: a program that has the
    file open and lets others read but not write shows as `read-only`, at
@@ -2702,8 +2721,9 @@ Known and accepted:
    off there is no such line for the screen. XANA decided to keep it so:
    with the switch off an ending makes its two lines in the log and nothing
    else. It is part of the design, not an open point.
-2. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)).
+2. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
+   a Retire that made the file, and a victory that added the second game to
+   it. Not seen: `NOT archived`, `archived before`, and the switch at 0.
 3. **The game's thread waits for the file** at the moment of the victory:
    a few milliseconds normally, up to the 2 seconds of the busy timeout at
    a step while another program holds the file (2 seconds by SQLite's
@@ -2864,8 +2884,9 @@ Known and accepted:
 5. **The chance comes only at a load:** not when the game is left and not
    at later saves ([decisions](#decisions-of-december-21-2026), "A write
    that fails").
-6. **Not run in a game** (compiled by MSVC 7.1 since
-   [Buildkite #47](#msvc-71-buildkite-47)).
+6. **Not seen in a game yet:** the one load of the
+   [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
+   was of a running game, which rightly made no line here.
    `CvGame::onAllGameDataRead` is compiled by no host test; whether the EXE
    has set the game's type by then (the database of a loaded game is valid
    only in single player) is known from the runs of stage 1, where
@@ -2945,19 +2966,27 @@ known and accepted for this build; the step named has the details.
     casual edits. Whoever edits a row and computes the hash anew is not
     caught; the type and range checks of every reader are what keep a game
     safe ([step A12](#the-archive-file-build-a-step-a12)).
-22. **Not run in the game, so none of its DLL code has run on Windows.**
-    MSVC 7.1 has compiled all of its code for the DLL and the console check
-    ([Buildkite #47](#msvc-71-buildkite-47)), also the hooks in
-    `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, and `CvGame::setWinner`,
-    `setGameState` and `onAllGameDataRead`, which no host test compiles:
-    the driver holds their text, and the game is their first run. Only the
-    console check has run on Windows, in the build's own folder.
+22. **Not everything has been seen in the game.** The
+    [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
+    ran the hooks in `CvTeam.cpp` and `UWAI.cpp`, `CvGame::setWinner` and
+    `setGameState`, and the archive's write on Windows. No civ has died in a
+    game of Build A, no older savegame and no ended game has been loaded, and
+    no write has been hindered; no host test compiles the hooks. The
+    [list for the game](#what-to-check-in-the-game-build-a) says for each
+    item what has been seen.
 23. **A colony that is brought back to life** is not among the living
     major civs that the game lists until a savegame is loaded
     (`CvPlayer::setAlive` tells the game's lists only of a revived player
     without a parent). Until that load its changes of personality and
     control are not recorded, and it gets no unconfirmed elimination at an
     ending. Nothing fails; found by the review of the last fixes.
+24. **`iSessions` of a game that Regenerate Map made out of a loaded
+    savegame** begins with that savegame's count: `CvGame::regenerateMap`
+    gives the game a new ID and leaves `m_iNumSessions` as it is. Seen in
+    the [fourth run](#fourth-run-in-the-game-reported-december-22-2026):
+    a game that was never loaded has `iSessions` 2. Whoever scores a game by
+    its reloads (Build B or later) has to know it. The number is right for
+    every game that was set up in the ordinary way.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### What waits for Build B
@@ -2990,6 +3019,15 @@ Settled for Build B, and not built:
 
 Open for the plan of Build B:
 
+- **Games that were left right after their start.** A Retire on turn 1 is an
+  ending like any other. In the
+  [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
+  such a game counts as an appearance of all 18 leaders with their starting
+  score (12 or 29) and takes a place among the newest N. Whether a game
+  needs a least number of turns, or of contacts, to count is to be decided.
+- **What an "observed pair" is, now with a real file.** One game of 18 civs
+  that all met gives 306 rows in the query `pairs` (both orders of 153
+  pairs). 16 of the 153 pairs were at war at some time.
 - Whether the seed's rows are keyed by leader, by personality or by both.
 - The vote rows of the specification of December 18 (one per past game and
   direction), and what a pair that met and stayed at peace contributes. No
@@ -3465,12 +3503,13 @@ Each is planned when it is reached.
 | Build A: the final review | Four lenses on the finished steps, each a reviewer and a skeptic who checked the reviewer's findings and looked for what it had missed. **MSVC 7.1, the database half:** every quoted piece of SQL measured (the longest has 96 characters, the longest joined literal 1,340; MSVC's limit is about 2,048 a piece), each of the 35 statements of the archive prepared as exactly one statement, the console check's longest literal 505 characters of the 509 that C89 allows; no finding in the code. **MSVC 7.1, the game half:** `CvGame.cpp`, `CvPlayer.cpp`, `CvTeam.cpp` and `UWAI.cpp` parsed against the real headers by another compiler in Microsoft mode, without an error or a warning on a changed line, and seven deliberate errors in changed lines all reported; no finding. That is still not MSVC. **The running game:** every hook followed through a new game, Regenerate Map, every kind of load, AI Auto Play, Rise & Fall and each ending. Three findings, none in what the code does: `bExtended` at an Auto Play victory, the `HUMAN` row there, the date in `szArchivedUTC`. They are corrected in these docs and in the code's comments. Its skeptic found two things in the code: two end rows for one participant when a colony takes a slot that had a holder, which would have cost such a game its database at its ending, and the registration of a game that is not running. Both are repaired. **The archive on Windows:** SQLite's Windows layer read against the write; a writer killed before and after each of the 22 changes on disk of a first write and the 51 of a second, 292 times, and every time the next write recovered; the hash computed anew by a script of its own for 15 records. Five findings: what `read-only` can mean, the extended codes, three more lines for the console check, the recipe in the header, the game whose turn number went back. With the two repairs and the corrections made, nothing that the review found stands in the way of the build. None of it ran MSVC or Windows. |
 | Build A: the summary's queries | The three statements of [what a new game would receive](#what-a-new-game-would-receive-three-queries-for-a-database-browser), taken out of this file by `tests/test_sqlite_archive.py` and run with Python's own SQLite on an archive file of thirteen known games: every number against values worked out by hand; the window edited as a reader may edit it; each in under a second on a file of 100 games. 66 deliberate breakages of the statements, all noticed; 29 more when the step was checked, of which four passed (which of a leader's several names is shown) and are noticed since. |
 | Build A with MSVC 7.1: [Buildkite #47](#msvc-71-buildkite-47), Release and Debug | The DLL code of Build A compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`: the hooks in `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, `CvGame::setWinner`, `setGameState` and `onAllGameDataRead`, which no host test compiles, and `getLocationForFile` against the real Windows headers. The console check's 67 `file` lines ran on both builders, each with the result that its check expects, 44 of them for the first time on Windows. This says nothing about behaviour in the game. |
-| Build A in the game | Not done. Nothing of Build A has run in the game, so none of its DLL code has run on Windows. [What to check in the game: Build A](#what-to-check-in-the-game-build-a) is the list for its first run. |
+| Build A in the game: the [fourth run](#fourth-run-in-the-game-reported-december-22-2026) | Two games in the archive file, made on Windows by the Debug DLL of #47: 18 participants each, 153 contacts, 22 wars, a Retire and a victory under AI Auto Play. From XANA's export of the file's ten tables the file was rebuilt on the host: both record hashes, computed by the recipe of [step A12](#the-record-hash), equal the ones the DLL stored and logged; every contact and war equals its line in `sqlite.log`; the three queries give the rows that XANA's database browser gave. No death, no second chance on load and no hindered write yet: [the list](#what-to-check-in-the-game-build-a). |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 The six rows from "Build A on the host" to "Build A: the summary's
 queries" and the table below were written with step A15; the two rows
-after them with the record of Buildkite #47.
+after them with the record of Buildkite #47. The last of these has been
+rewritten with the record of the fourth run.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Build A: deliberate breakages by step
@@ -3816,6 +3855,86 @@ from schema version 1, a colony, a network or hotseat game, a single-player
 save loaded through Hot Seat. What the tables hold could still not be
 looked at: the image is inside the savegame, and no file is written yet.
 
+### Fourth run in the game (reported December 22, 2026)
+
+<!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
+**The first run of Build A, and the first archive file.** XANA ran the
+Debug DLL of Buildkite #47 in one session of 545 log lines and then exported
+every table of `CvGameArchive.sqlite`, and the results of the
+[three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser),
+from a database browser. The screen said
+`DLL of Dec 21 2026 13:59:34, assertions on` and `schema 3`: that build's
+Debug DLL. XANA reports no crash, no hang and no assertion.
+
+The session: a new game on a custom map with 18 major civs, retired on turn
+1; a savegame of that game from before the Retire, loaded, and its map
+regenerated, which makes another game; that game carried by AI Auto Play
+from turn 1 to a space race victory on turn 331.
+
+Twenty of the 545 lines, in their order (the others are 333 more saves, 152
+more contacts, 19 more wars, 18 more war ends, two more `new database`
+lines and one more `no game is set up`):
+
+```text
+new database: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 43930108, commands 0, digest 811c9dc5, rows Game|Participant|War 0|0|0, SQLite error 0
+game registered: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 8bb24f93, commands 74, digest 1e2da061, rows Game|Participant|War 1|18|0, SQLite error 0
+saved: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 8bb24f93, commands 74, digest 1e2da061, rows Game|Participant|War 1|18|0, SQLite error 0
+game ended: RETIRED, turn 1: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 5ff29403, commands 93, digest d3edd6b4, rows Game|Participant|War 1|18|0, SQLite error 0
+game ended: RETIRED, turn 1; archived (game 1 of the file, record hash 8d3c7e962c9bc194): thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 5ff29403, commands 93, digest d3edd6b4, rows Game|Participant|War 1|18|0, SQLite error 0
+no game is set up: no database: thread 3208 (database opened by 3208), game type -1, image 0 bytes, hash 00000000, commands 0, digest 811c9dc5, rows Game|Participant|War -, SQLite error 0
+loaded: thread 3208 (database opened by 3208), game type 2, image 28672 bytes, hash 8bb24f93, commands 74, digest 1e2da061, rows Game|Participant|War 1|18|0, SQLite error 0
+savegame read: thread 3208 (database opened by 3208), game type 2, image 28672 bytes, hash 8bb24f93, commands 74, digest 1e2da061, rows Game|Participant|War 1|18|0, SQLite error 0
+game registered: thread 3208 (database opened by 3208), game type 2, image 28672 bytes, hash 4d9080f6, commands 74, digest dbc68834, rows Game|Participant|War 1|18|0, SQLite error 0
+control 1: slot 0, turn 1, AUTOPLAY: thread 3208 (database opened by 3208), game type 2, image 28672 bytes, hash 99d9cd45, commands 75, digest 5b4ff54c, rows Game|Participant|War 1|18|0, SQLite error 0
+contact: slot 12 and 10, turn 2: thread 3208 (database opened by 3208), game type 2, image 28672 bytes, hash a599d2f5, commands 76, digest 1f37c774, rows Game|Participant|War 1|18|0, SQLite error 0
+war 0: slot 10 on 12, turn 132, DIRECT LIMITED, utility 64|-249 against slot 12: thread 3208 (database opened by 3208), game type 2, image 28672 bytes, hash c1bc3e88, commands 136, digest 34ecf090, rows Game|Participant|War 1|18|1, SQLite error 0
+war 3 ended: turn 199, CAPITULATION: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 7b36c777, commands 244, digest c3b9eb55, rows Game|Participant|War 1|18|5, SQLite error 0
+war 3: lost by team 12: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 6b15cfed, commands 245, digest 478522dd, rows Game|Participant|War 1|18|5, SQLite error 0
+war 14: slot 4 on 14, turn 305, DIRECT TOTAL, utility 25|-77 against slot 14: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 458d2d98, commands 281, digest 684012a1, rows Game|Participant|War 1|18|15, SQLite error 0
+war 15: slot 7 on 4, turn 305, FOLLOWER DOGPILE, utility none|none: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 882a0396, commands 282, digest 3b919314, rows Game|Participant|War 1|18|16, SQLite error 0
+war 14 ended: turn 323, PEACE: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 2d80cd28, commands 300, digest 77b0447e, rows Game|Participant|War 1|18|21, SQLite error 0
+control 2: slot 0, turn 331, HUMAN: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 10a11c44, commands 304, digest 7b3c5f0e, rows Game|Participant|War 1|18|22, SQLite error 0
+game ended: VICTORY, turn 331: thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 013f2a14, commands 323, digest 90e7738f, rows Game|Participant|War 1|18|22, SQLite error 0
+game ended: VICTORY, turn 331; archived (game 2 of the file, record hash ba432336409b979e): thread 3208 (database opened by 3208), game type 2, image 32768 bytes, hash 013f2a14, commands 323, digest 90e7738f, rows Game|Participant|War 1|18|22, SQLite error 0
+```
+
+In this game every slot is its own team and its own participant ID. Slot 0
+is the human's.
+
+| Seen | What it shows |
+|---|---|
+| **The record hashes.** The file was rebuilt on the host from the ten exported tables, and each game's hash computed by [the recipe](#the-record-hash) with Python's whole numbers: `8d3c7e962c9bc194` (a stream of 6,129 bytes) and `ba432336409b979e` (18,444 bytes). Both equal the hash in the file and the one in the log | The DLL's two-halves arithmetic, compiled by MSVC 7.1 and run inside the game, gives the hash of the recipe. And no covered cell was changed on the way from the game into the file, the browser, the export and back. |
+| **The tables against the log:** all 153 contacts (pair and turn) and all 22 wars (sides, turn, cause, plan, both utilities, whom they are about, end, loser) are the same in both | What the game recorded is what the file holds. Foreign keys and `integrity_check` of the rebuilt file are clean. |
+| **The three queries:** 19 rows of leaders, 306 of pairs, 2 of endings, each equal to what the same statement gives on the rebuilt file | XANA's browser runs the statements as they stand in this document. |
+| `game ended: RETIRED, turn 1; archived (game 1 of the file, ...)`, then `game ended: VICTORY, turn 331; archived (game 2 of the file, ...)`. Each time the line before it has the same image, hash, command count and digest | The DLL found Documents, made the file at the first ending and opened it again at the second. The write leaves the game's own database as it was. `getLocationForFile` and `archiveGame` ran on Windows for the first time. |
+| `game registered` with 74 commands, in both games | 66 for 18 civs, plus 2 game options and 6 victories, as [the list](#what-to-check-in-the-game-build-a) computes it. No contact existed when the game registered. |
+| `control 1: slot 0, turn 1, AUTOPLAY`, then `control 2: slot 0, turn 331, HUMAN` directly before `game ended: VICTORY`. In the file: `bAutoPlay` 1 for the human's participant, `bExtended` 0, and the control rows `HUMAN` 0, `AUTOPLAY` 1, `HUMAN` 331 | The order of the victory event as read from the source: Python ends Auto Play first, and the note taken in `setWinner` keeps the flag. **A leader that the AI played for the human can be told from one that a person played:** the query `leaders` gives the human's leader two rows, one as a person's (the retired game) and one as the AI's (the won one). |
+| 153 `contact` lines, from turn 2 to turn 206, none with `inherited war` | Every pair of 18 civs met, each pair once. The line names the two slots in the order in which `CvTeam::meet` has them; the table has the lower ID first. |
+| 22 wars, the first on turn 132: 16 `DIRECT` (4 to 64 for the declarer, -77 to -389 for the target), 5 `FOLLOWER`, 1 `QUEUED`, no `HIRED`. Every `DIRECT` line ends with `against slot K`, K being the target | As in the third run, every AI that began a war saw a gain in it, and no target wanted the war. The six others have no value and no `against`, as designed. In the table the base utilities equal the utilities, as they must in this DLL, and each of the 16 names the only personality row that each side has. |
+| Turn 305: `war 14`, slot 4 on 14, then slots 7, 15 and 16 on 4 as `FOLLOWER DOGPILE`; those three end on turns 312, 315 and 317, war 14 itself on turn 323 | **The first defensive pact in a log.** In `CvTeam::declareWar` a third team is set on the declarer only by `triggerDefensivePacts`; vassals of the target are attacked, and do not declare. Slot 7, the first in the war queue, therefore had a pact with 14. Slots 15 and 16 had one too, or followed slot 7 as its vassals; that they made peace on turns of their own speaks for pacts. The follower wars of turn 301 (8 and 12 on 1, beside 10 on 1) are the other kind: the declarer's vassals, whose wars end with their master's on turn 311. (12 had capitulated to 10 on turn 199. That 8 was a vassal then is read from that common end; the log has no line for a voluntary vassal.) |
+| 20 war ends: 19 `PEACE`, one `CAPITULATION` with `war 3: lost by team 12`. Two wars ran at the ending and have no end in the file | As in the third run. |
+| `loaded`, then `savegame read`, both with the size, hash, 74 commands and digest of the `saved` line before the Retire; no line after them | A savegame of schema version 3 loads without a command, and a running game gets no second chance. |
+| After that load, `new database` and `game registered` under another game ID | Regenerate Map works on a loaded savegame, and the new game does not collide with the archived one of the old ID. |
+| `iSessions` is 2 for the second game, which was never loaded | A small gap that this run found: [item 24](#known-gaps-of-build-a). The count comes from the savegame that the map was regenerated from. |
+| The image: 28,672 bytes until turn 158, 30,720 until turn 168, then 32,768 to the end; 323 commands. The rebuilt file with both games has 57,344 bytes (the size of XANA's own file is not reported) | The sizes that the host tests gave ([step A13](#sizes-host-sqlite-3550)); this game had fewer wars than the test's. |
+| `szArchivedUTC` `2026-12-21 21:15:39` and `2026-12-22 02:34:03` | The dates are right on the days of the run; [item 24 of the list](#what-to-check-in-the-game-build-a) is about a 29 February. |
+| 334 `saved` lines, each with the state of the line before it; thread 3208 and `SQLite error 0` in all 545 lines | One thread for everything, and saving changes nothing. |
+
+What the file says about the game itself: all 18 civs lived to the end. The
+winner, slot 3, had the second highest score (2,723; slot 10 had 3,530) and
+was in no war at all. Three others were in none either (slots 0, 6 and 9);
+the four came 2nd, 3rd, 4th and 8th by score.
+
+Not seen yet: a last city lost, an elimination, an unconfirmed one; the
+second chance on load; `archived before`; any `NOT archived`; the write
+switch at 0; a savegame of the DLL of #46; a load during AI Auto Play; a
+change of leader or personality; a declaration on a vassal and one by a
+person; a colony; a scenario; a name with accented letters; series and
+season labels (both are `NULL`, which is right for `NONE` and for missing
+entries alike, so the run does not say whether the new XML was in place);
+play after the ending (the session went back to the main menu).
+<!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
+
 ### What to check in the game
 
 **First: which DLL is running?** Any one of these settles it.
@@ -3862,8 +3981,10 @@ among them (see [Status](#status-on-screen-for-the-debugger-in-sqlitelog)).
 10. **AI Auto Play from turn 0** (an AI Survivor game): the human's row still
    has `bHumanAtJoin` 1. Seen as far as the log goes: `game registered`
    comes while the game is still loading, before Auto Play can be switched
-   on. The row itself needs a look at the tables, which the archive file
-   allows since Build A
+   on. In the archive file of the
+   [fourth run](#fourth-run-in-the-game-reported-december-22-2026), with
+   Auto Play from turn 1, the row has `bHumanAtJoin` 1. A game with Auto
+   Play from turn 0 has not been looked at in the file
    ([Build A, item 9](#what-to-check-in-the-game-build-a)).
 
 **Round 2, stage 1.** The lines are in `sqlite.log` and the debugger; only
@@ -3884,7 +4005,8 @@ the Debug DLL of Buildkite #46.
     to 217. (The 4 `HIRED` wars have one too, from -17 to 14.) Vassals add
     `FOLLOWER` lines without values right after it (seen 6 times, each
     brought about by one of the game's two vassal agreements; a defensive
-    pact that pulls a team in has not been seen).
+    pact that pulls a team in was first seen in the
+    [fourth run](#fourth-run-in-the-game-reported-december-22-2026)).
 14. **Peace.** Seen, 23 times: `war N ended: turn T, PEACE`.
 15. **A capitulation.** Seen, twice: `war N ended: turn T, CAPITULATION`,
     then `war N: lost by team V`.
@@ -3910,7 +4032,20 @@ the Debug DLL of Buildkite #46.
 ### What to check in the game: Build A
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
-Nothing of Build A has run in a game. This is the list for its first run,
+<!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
+**State after the [fourth run](#fourth-run-in-the-game-reported-december-22-2026)**
+(December 22, 2026). An item's own text says what is expected; what this
+table does not call seen is still open.
+
+| Items | State |
+|---|---|
+| 1, 2, 3, 7, 8, 10, 20, 21, 22 | **Seen**, as expected. Of 3: no `inherited war`. Of 7: without the `not confirmed` line, and nothing was done after the victory; the screen at the victory is not reported. Of 8: `Elimination` was empty, because nobody died. 20: on a loaded savegame |
+| 4, 5, 9 | **Seen in part.** 4: `DIRECT`, `FOLLOWER` and `QUEUED`, not a declaration on a vassal nor one by a person. 5: Auto Play switched on, and ended by the victory, not by hand. 9: Auto Play began on turn 1, not on turn 0; the two flags are as expected |
+| 6, 11, 12, 13, 14, 15, 16, 17, 18, 19 | **Open.** The ones that matter most before Build B reads the file: 6 (a death), 12 and 14 (the second chance, and the first record stays), 15 (the file is held by the browser) |
+| 23, 24 | Open, optional |
+<!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
+
+This list was written for the first run of Build A,
 with the Debug DLL of [Buildkite #47](#msvc-71-buildkite-47),
 `LoggingEnabled = 1` and `NoEventMessages = 0`, as above. No artifact of
 the build holds `Assets/XML/GlobalDefines_advc.xml`: its three new entries
