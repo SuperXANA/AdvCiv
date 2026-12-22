@@ -1,5 +1,16 @@
 # AdvCiv SQLite NetMessage
 
+## December 22, 2026 · SQLiteSerialize-ChatGPT
+
+This branch records one elimination per death, including repeat conquests on
+one turn. [Revival and attribution](docs/SQLiteRevival.md) covers schema 4,
+the living-player caches, the Windows build and the open gameplay checks.
+Save flag 29 and the archive and record hash versions stay unchanged.
+Run `python3 tests/test_revival_sql.py` and `python3 tests/test_colony_revival.py`
+alongside the eight SQLite drivers. Keep every shipped schema step unchanged.
+
+## Build A and its predecessors
+
 The verified engine on `SQLiteNetMessage-3231-ChatGPT` is **SQLite 3.55.0**.
 The `3231` suffix is historical. [Buildkite #33](docs/SQLite-3.55.0-Buildkite-33.md)
 records the exact AdvCiv 1.14, feature and workflow commits, both Windows
