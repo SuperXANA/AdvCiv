@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-22",
+  "finding": "Build A gap 24",
+  "repository": "SuperXANA/AdvCiv",
+  "branch": "SQLiteSerialize-ChatGPT",
+  "parent": "aa0896498ed45ac973a16f46b7d1053e4616c20e",
+  "source": "0480fff3db34ea747d0d9b8fb8b70afd644c1ca7",
+  "build_commit": "9fe295ec8b7babc986f28cae698d7ea2ec6c4a11",
+  "build_number": 49,
+  "url": "https://buildkite.com/xana/advciv/builds/49",
+  "build_state": "passed",
+  "native_jobs": [
+    {
+      "configuration": "Release",
+      "job_url": "https://buildkite.com/xana/advciv/builds/49#01a29ee4-5bc6-4fce-962c-f55d1c9bb8ce",
+      "job_state": "passed",
+      "compiler": "MSVC 7.1 (1310)",
+      "warnings": 0,
+      "errors": 0,
+      "source_hashes_match": true,
+      "sqlite_static_check": "3.55.0 passed",
+      "dll_bytes": 7352320,
+      "dll_sha256": "06ea8cf27681f4f013269a630d90d6893ce86b3d096c4a440668a301a6f453a0"
+    },
+    {
+      "configuration": "Debug",
+      "job_url": "https://buildkite.com/xana/advciv/builds/49#01a29ee4-5bc9-4172-bc80-3801465b85ec",
+      "job_state": "passed",
+      "compiler": "MSVC 7.1 (1310)",
+      "warnings": 0,
+      "errors": 0,
+      "source_hashes_match": true,
+      "sqlite_static_check": "3.55.0 passed",
+      "dll_bytes": 26615808,
+      "dll_sha256": "4633b73027143714eb6284963344ad360d4ba3c6fe109cbca71af284af9ea17e"
+    }
+  ],
+  "advciv_base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow": "28e934c0908f14e9a4d6067f80a9002208e8ed53",
+  "dll_tree": "f6af8b331da29c501b379b32ee3fccb7470812c9",
+  "source_manifest_sha256": "2928d75f881309a6f7c42707a59310f16f085c0cfd7a6c858af942b6c6930721",
+  "verified_root_sources": 368,
+  "save_flag": 29,
+  "per_game_schema": 4,
+  "archive_version": 1,
+  "record_hash_version": 1,
+  "host": {
+    "regression": "C++03 regeneration with engine and map spies, reset, session I/O and automatic setup excerpts",
+    "archive_fixture": "Counts from the regeneration test passed to CvGame::recordEnding using the existing savegame fixture and bundled SQLite 3.55.0. Four unique IDs and four intact record hashes.",
+    "turn_331_victories": [
+      {
+        "loads": 0,
+        "iSessions": 1
+      },
+      {
+        "loads": 1,
+        "iSessions": 2
+      },
+      {
+        "loads": 2,
+        "iSessions": 3
+      }
+    ],
+    "equus": "SuperXANA/MLPCiv@23d785755f8c4b75be5cff4e8cdb4c4d39ae012b PrivateMaps/Equus.py, mocked Civ APIs, grid and engine choices only, no beforeInit implementation",
+    "negative_controls": [
+      "Build A unpatched",
+      "early reset without saved callback decision",
+      "late reset without saved callback decision",
+      "manual-only reset",
+      "reset before scenario guard",
+      "unconditional callback",
+      "missing load increment",
+      "network increment"
+    ],
+    "sanitizers": "ASan and UBSan on regenerated session harness and extended savegame host fixture. Leak detection disabled. SQLite static library not instrumented. LeakSanitizer cannot operate under host tracing. The Windows path test passed after disabling leak detection.",
+    "drivers_passed": [
+      "tests/test_colony_revival.py",
+      "tests/test_regenerated_sessions.py",
+      "tests/test_revival_sql.py",
+      "tests/test_sqlite_archive.py",
+      "tests/test_sqlite_net_command.py",
+      "tests/test_sqlite_persistence.py",
+      "tests/test_sqlite_savegame.py",
+      "tests/test_sqlite_serialize.py",
+      "tests/test_sqlite_value_conversions.py",
+      "tests/test_sqlite_windows_path.py",
+      "tests/test_sqlite_wrappers.py"
+    ],
+    "patch_checked_against": {
+      "Buildkite 47 source": "5d1d91f65f147826aff6b9c04b88a16089adaa91",
+      "post-Buildkite 48 head": "aa0896498ed45ac973a16f46b7d1053e4616c20e"
+    }
+  },
+  "open": [
+    "Live BtS gameplay on the new DLL including map-script callbacks and the initial autosave.",
+    "Counts inherited in old saves and archived rows cannot be reconstructed reliably."
+  ]
+}

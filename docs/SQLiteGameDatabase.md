@@ -56,6 +56,8 @@ to E12 and the rules for a save hook) and
 **December 22, 2026 · SQLiteSerialize-ChatGPT.** [Schema 4 and revival](SQLiteRevival.md)
 supersede the Build A behavior in gaps 13 and 23. The Build A sections
 below describe the original version 3 implementation and its tests.
+The [session fix for gap 24](SQLiteRegeneratedSessions.md) also applies
+to newly regenerated maps on this branch, without a format change.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 - **Each game has its own database, in memory, and its image is part of the
@@ -532,10 +534,10 @@ games of Auto Play; `ParticipantEnd.bAutoPlay` does. (Until December 21,
 2026 this paragraph said 1 for any ending during AI Auto Play. The final
 review of Build A read the order of the calls, and the third run fits it:
 the war that was declared by hand right after its victory had no value for
-the the human's side.) `iSessions` is the number of times the game had been
-loaded, plus one. A game that Regenerate Map made out of a loaded savegame
-starts with that savegame's count instead of 1
-([known gaps of Build A](#known-gaps-of-build-a), item 24).
+the human's side.) `iSessions` is one plus the number of loads along the
+game's save history. In Build A a regenerated map inherited the discarded
+map's count ([item 24](#known-gaps-of-build-a)). On this branch a new
+single-player game [restarts at one](SQLiteRegeneratedSessions.md).
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Team numbers are slots of one game, like `Participant.iPlayerID`. They serve
@@ -2990,7 +2992,8 @@ known and accepted for this build; the step named has the details.
     without a parent). Until that load its changes of personality and
     control are not recorded, and it gets no unconfirmed elimination at an
     ending. Nothing fails; found by the review of the last fixes.
-24. **`iSessions` of a game that Regenerate Map made out of a loaded
+24. [Fixed for new regenerations on this branch](SQLiteRegeneratedSessions.md).
+    In Build A, **`iSessions` of a game that Regenerate Map made out of a loaded
     savegame** begins with that savegame's count: `CvGame::regenerateMap`
     gives the game a new ID and leaves `m_iNumSessions` as it is. Seen in
     the [fourth run](#fourth-run-in-the-game-reported-december-22-2026):

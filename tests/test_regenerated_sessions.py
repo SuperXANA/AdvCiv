@@ -195,6 +195,10 @@ int main() {
     g.reset(); GC.autoMaps = 3; g.setInitialItems();
     assert(GC.events == "EGEGEG" && DB.resets == 3 && g.m_iMapRegens == 3);
     assert(!g.finalized && !g.saved); g.setFinalInitialized(true); assert(g.finalized == 1);
+    // Exercise the automated entry point directly with a nontrivial saved count.
+    g.reset(); g.load(next); GC.autoMaps = 3; g.regenerateMap(true);
+    assert(GC.events == "EBGEBG" && g.m_iNumSessions == 1 && g.m_iMapRegens == 3);
+    assert(!g.finalized && !g.saved && DB.resets == 2);
     g.reset(); g.load(start); GC.autoMaps = 3; g.regenerateMap();
     assert(GC.events == "EBGEBGEBGFS" && g.saved == 1 && GC.calls == 3);
     assert(g.m_iMapRegens == 3 && DB.resets == 3);
@@ -220,6 +224,9 @@ int main() {
     assert(g.saved == 2 && GC.calls == 1);
     g.reset(); g.load(start); g.otherMP = true; g.regenerateMap();
     assert(g.saved == 2 && GC.calls == 1);
+    Stream legacy; legacy.Write(4);
+    g.reset(); g.load(legacy, 15); assert(g.m_iNumSessions == 5 && g.m_iMapRegens == 0);
+    g.regenerateMap(); assert(g.saved == 1 && GC.calls == 1);
     g.reset(); g.regenerateMap(); assert(GC.calls == 0 && g.saved == 1);
     std::cout << "Regeneration, callbacks, restrictions and session I/O passed\n";
 }
