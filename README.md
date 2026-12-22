@@ -1,5 +1,9 @@
 # AdvCiv 1.14 · SQLite NetMessage
 
+[Loop Mastery and the proposed Build B seed](docs/SQLiteLoopMastery.md) includes an
+[offline SQLite lab](tests/loop_mastery/README.md) and an isolated C++03 reducer
+verified in Buildkite #51. No live seed or AI behavior is enabled.
+
 On `SQLiteSerialize-ChatGPT`, [schema 4 and the revival tests](docs/SQLiteRevival.md)
 cover same-turn reconquest, delayed deaths, migration and the return of a
 colony to living-player iterators.
