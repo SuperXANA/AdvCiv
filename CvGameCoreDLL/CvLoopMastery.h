@@ -70,8 +70,10 @@ namespace LoopMastery
 		std::vector<std::string> aszRun;
 		std::set<std::string> collected;
 		bool bStrictAward, bCollectionAward;
-		bool apply(Outcome eOutcome, std::string const& szRoute,
+		bool apply(Outcome eOutcome, std::string szRoute,
 				std::set<std::string> const& required);
+	private:
+		std::set<std::string> m_required;
 	};
 }
 #endif

@@ -98,15 +98,32 @@ namespace LoopMastery
 		return true;
 	}
 
-	bool Progress::apply(Outcome eOutcome, std::string const& szRoute,
+	bool Progress::apply(Outcome eOutcome, std::string szRoute,
 		std::set<std::string> const& required)
 	{
-		if (required.empty() || required.size() > 128)
+		if (required.empty() || required.size() > 128 ||
+			(!m_required.empty() && m_required != required))
 			return false;
 		if (eOutcome == REQUIRED_WIN)
 		{
-			if (!validKey(szRoute) || required.count(szRoute) == 0)
+			if (required.count(szRoute) == 0)
 				return false;
+		}
+		else if (!szRoute.empty() || (eOutcome != NEUTRAL && eOutcome != LOSS &&
+			eOutcome != FORFEIT && eOutcome != OTHER_WIN))
+			return false;
+		if (m_required.empty())
+		{
+			for (std::set<std::string>::const_iterator key = required.begin();
+				key != required.end(); ++key)
+			{
+				if (!validKey(*key))
+					return false;
+			}
+			m_required = required;
+		}
+		if (eOutcome == REQUIRED_WIN)
+		{
 			// Keep the longest suffix whose routes are all different.
 			for (std::vector<std::string>::iterator it = aszRun.begin();
 				it != aszRun.end(); ++it)
@@ -125,13 +142,8 @@ namespace LoopMastery
 				bCollectionAward = true;
 			return true;
 		}
-		if (!szRoute.empty())
-			return false;
-		if (eOutcome == NEUTRAL)
-			return true;
-		if (eOutcome != LOSS && eOutcome != FORFEIT && eOutcome != OTHER_WIN)
-			return false;
-		aszRun.clear();
+		if (eOutcome != NEUTRAL)
+			aszRun.clear();
 		return true;
 	}
 }

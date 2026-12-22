@@ -11,8 +11,14 @@ int main()
 	Game g;
 	int n, m;
 	// Test tokens are ASCII without spaces, "." encodes the absent field.
-	while (cin >> g.iArchiveID >> g.szEnd >> g.szVictory >> g.iWinner >> n >> m)
+	for (;;)
 	{
+		cin >> ws;
+		if (cin.eof())
+			break;
+		if (!(cin >> g.iArchiveID >> g.szEnd >> g.szVictory >> g.iWinner >> n >> m)
+			|| n < 1 || n > 4096 || m < 0 || m > 128)
+			return 4;
 		if (g.szVictory == ".")
 			g.szVictory.clear();
 		g.aPlayers.resize(n);
