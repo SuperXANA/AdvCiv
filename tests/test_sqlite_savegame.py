@@ -3790,7 +3790,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # running (CvGame::reset), and in the DLL the state only ever leaves GAMESTATE_ON: a game that is not running
  # when it is set up anew has ended, and stays without its row.
  regen=game_cpp[game_cpp.index('void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)\n'):];regen=regen[:regen.index('\n}\n')]
- assert (regen.index('\tsetFinalInitialized(false);\n')<regen.index('\tif (DB.isValid())\n\t\tDB.reset();\n')<regen.index('\tsetFinalInitialized(true);\n') and 'GameState' not in regen),'CvGame::regenerateMap'
+ # XANA: 12-22-2026 (ChatGPT) Gap 24 permits one read for session accounting. Still forbid state changes.
+ session_guard='if (!isGameMultiPlayer() && getGameState() == GAMESTATE_ON)\n\t\tm_iNumSessions = 1;'
+ assert (regen.index('\tsetFinalInitialized(false);\n')<regen.index('\tif (DB.isValid())\n\t\tDB.reset();\n')<regen.index(session_guard)<regen.index('\tsetFinalInitialized(true);\n')
+  and 'GameState' not in regen.replace(session_guard,'',1)),'CvGame::regenerateMap'
  assert len(re.findall(r'\bregisterInDatabase\(',nocomment(game_cpp)))==2   # (the call in setFinalInitialized, and the function)
  assert '\tm_eGameState = GAMESTATE_ON;\n' in game_cpp and len(re.findall(r'm_eGameState\s*=[^=]',nocomment(game_cpp)))==2   # (CvGame::reset, CvGame::setGameState)
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):

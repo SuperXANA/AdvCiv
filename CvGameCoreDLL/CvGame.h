@@ -1113,6 +1113,7 @@ protected:
 	bool m_bDoMShown; // advc.004x
 	bool m_bLayerFromSavegame; // advc.004m
 	bool m_bFPTestDone; // advc.003g
+	bool m_bCallBeforeInitOnRegen; // XANA: 12-22-2026 (ChatGPT) Set on load, not saved.
 
 	HandicapTypes m_eHandicap;
 	HandicapTypes m_eAIHandicap; // advc.127
