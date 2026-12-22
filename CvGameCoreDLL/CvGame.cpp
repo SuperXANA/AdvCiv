@@ -6270,8 +6270,9 @@ void CvGame::recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bo
 	The cause and the taker come from the note of its last city
 	(recordLastCityLoss) under three conditions. The player has no city: one
 	that dies with cities left (the City Elimination option) has not died of
-	that loss. The note is of this turn or of the one before. And no earlier
-	death has used it (a player can be brought back to life and die again).
+	that loss. The note is of this turn or of the one before.
+	XANA: 12-22-2026 (ChatGPT) No death of this participant has followed
+	the loss, even on this turn. A revival needs its own last-city loss.
 	Otherwise the cause is OTHER, and nobody is named: the last city was
 	destroyed and not taken (razed by a culture flip to a One-City
 	Challenge player, a random event, WorldBuilder, Python), the player

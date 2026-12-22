@@ -448,12 +448,10 @@ namespace ArchiveDatabaseSchema
 		The first nine: the file has as many rows of the game as the image
 		has under the condition that the copy used; counted without the
 		copy's other joins, so that a row which a join has lost is noticed.
-		The last: a game whose database was never upgraded was recorded by
-		this DLL from its start, so its image has its settings, and a name
-		and an end row for every participant. Without them something went
-		wrong in the recording, and such a game is not archived (the LEFT
-		JOINs of the copy would hide it). An upgraded savegame may lack
-		them. (?1 is not used there.) */
+		XANA: 12-22-2026 (ChatGPT) The last check requires settings, names
+		and standings unless an upgrade from before version 3 could explain
+		their absence. Upgrading only the last-city notes cannot explain
+		missing standings. (?1 is not used here.) */
 	const char* const aCheckRows[] =
 	{
 		"SELECT (SELECT count(*) FROM main.GameOption WHERE iArchiveID = ?1) - "
@@ -489,7 +487,7 @@ namespace ArchiveDatabaseSchema
 		"(SELECT count(*) FROM game.GameEnd AS e "
 		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn);",
 
-		"SELECT CASE WHEN EXISTS (SELECT 1 FROM game.SchemaUpgrade) THEN 0 ELSE "
+		"SELECT CASE WHEN EXISTS (SELECT 1 FROM game.SchemaUpgrade WHERE iFromVersion < 3) THEN 0 ELSE "
 		"(SELECT count(*) FROM game.GameEnd AS e "
 		"WHERE NOT EXISTS (SELECT 1 FROM game.GameSettings)) + "
 		"(SELECT count(*) FROM game.GameEnd AS e "

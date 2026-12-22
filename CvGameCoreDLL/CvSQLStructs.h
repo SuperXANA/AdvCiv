@@ -297,9 +297,9 @@ struct SQLEliminationData
 			PlayerTypes eTaker);
 	/*	The note that a death of a participant on iTurn can take its cause
 		and its taker from: the participant's note, if it is of iTurn or of
-		the turn before, and no death of that participant has used it (a
-		row of table Elimination with another cause than OTHER and a turn
-		that is not before the note's).
+		the turn before, and the participant has not died since this loss.
+		XANA: 12-22-2026 Compare elimination IDs within one turn (ChatGPT).
+		An ambiguous note from schema 3 cannot establish a cause.
 		True if there is such a note; szCauseKey and iTakerParticipantID
 		(-1: nobody is named) are set then, and left as they are otherwise. */
 	bool queryNote(int iParticipantID, int iTurn, CvString& szCauseKey,

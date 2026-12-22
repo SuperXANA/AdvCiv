@@ -652,10 +652,11 @@ bool SQLEliminationData::queryNote(int iParticipantID, int iTurn, CvString& szCa
 			"ifnull(max(iTakerParticipantID), -1) FROM LastCityLoss "
 			"WHERE iParticipantID = :iParticipantID "
 			"AND iTurn BETWEEN :iTurn - 1 AND :iTurn "
+			// XANA: 12-22-2026 Any death ends the life in which the note was made (ChatGPT)
+			"AND iEliminationsBefore IS NOT NULL "
 			"AND NOT EXISTS (SELECT 1 FROM Elimination "
-			"WHERE Elimination.iParticipantID = LastCityLoss.iParticipantID "
-			"AND Elimination.szCauseKey <> 'OTHER' "
-			"AND Elimination.iTurn >= LastCityLoss.iTurn);");
+			"WHERE Elimination.iEliminationID >= LastCityLoss.iEliminationsBefore "
+			"AND Elimination.iParticipantID = LastCityLoss.iParticipantID);");
 	if (!kStatement.bind(":iParticipantID", iParticipantID) ||
 		!kStatement.bind(":iTurn", iTurn) || !kStatement.next() ||
 		kStatement.getInt(0) <= 0)

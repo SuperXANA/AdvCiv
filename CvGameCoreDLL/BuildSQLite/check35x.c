@@ -88,6 +88,54 @@ static int checkSignedZero(sqlite3 *db)
 }
 #endif
 
+/* XANA: 12-22-2026 Exercise schema 4 in the Windows static check (ChatGPT).
+   A spent v3 note and one still pending. Repeat the first conquest on turn
+   40, then check that its new note is good only until the second death.
+   The C++03 savegame tests run the production statements and archive path. */
+static int checkRevival(sqlite3 *db)
+{
+    const char *eligible =
+        "SELECT count(*) FROM LastCityLoss WHERE iParticipantID = 1 "
+        "AND iTurn BETWEEN 40 - 1 AND 40 "
+        "AND iEliminationsBefore IS NOT NULL "
+        "AND NOT EXISTS (SELECT 1 FROM Elimination "
+        "WHERE Elimination.iEliminationID >= LastCityLoss.iEliminationsBefore "
+        "AND Elimination.iParticipantID = LastCityLoss.iParticipantID);";
+    CHECK(sqlite3_exec(db,
+        "CREATE TABLE LastCityLoss (iParticipantID INTEGER PRIMARY KEY, "
+        "iTurn INTEGER, iTakerParticipantID INTEGER) STRICT;"
+        "CREATE TABLE Elimination (iEliminationID INTEGER PRIMARY KEY, "
+        "iTurn INTEGER, iParticipantID INTEGER) STRICT;"
+        "INSERT INTO LastCityLoss VALUES (1,40,3),(2,39,3);"
+        "INSERT INTO Elimination VALUES (0,40,1);", 0, 0, 0) == SQLITE_OK);
+    CHECK(sqlite3_exec(db,
+        "ALTER TABLE LastCityLoss ADD COLUMN iEliminationsBefore "
+        "INTEGER CHECK (iEliminationsBefore >= 0);"
+        "UPDATE LastCityLoss SET iEliminationsBefore = "
+        "(SELECT count(*) FROM Elimination) "
+        "WHERE NOT EXISTS (SELECT 1 FROM Elimination "
+        "WHERE Elimination.iParticipantID = LastCityLoss.iParticipantID "
+        "AND Elimination.iTurn >= LastCityLoss.iTurn);", 0, 0, 0) == SQLITE_OK);
+    CHECK(file_number(db, eligible) == 0);
+    CHECK(file_number(db, "SELECT iEliminationsBefore FROM LastCityLoss "
+        "WHERE iParticipantID = 2;") == 1);
+    CHECK(sqlite3_exec(db,
+        "INSERT INTO LastCityLoss VALUES (1,40,2,(SELECT count(*) FROM Elimination)) "
+        "ON CONFLICT (iParticipantID) DO UPDATE SET iTurn = excluded.iTurn, "
+        "iTakerParticipantID = excluded.iTakerParticipantID, "
+        "iEliminationsBefore = excluded.iEliminationsBefore;"
+        "INSERT INTO Elimination VALUES (1,40,2);", 0, 0, 0) == SQLITE_OK);
+    CHECK(file_number(db, eligible) == 1);
+    CHECK(file_number(db, "SELECT iTakerParticipantID FROM LastCityLoss "
+        "WHERE iParticipantID = 1;") == 2);
+    CHECK(sqlite3_exec(db, "INSERT INTO Elimination VALUES (2,40,1);",
+        0, 0, 0) == SQLITE_OK);
+    CHECK(file_number(db, eligible) == 0);
+    puts("SQLite revival check: v3 migration, same-turn loss, one credit");
+    return 0;
+}
+/* XANA: 12-22-2026 End schema 4 check (ChatGPT) */
+
 int main(int argc, char **argv) /* XANA: 12-20-2026 (Claude) for check-file.h */
 {
     sqlite3 *db = 0, *copy = 0;
@@ -115,6 +163,7 @@ int main(int argc, char **argv) /* XANA: 12-20-2026 (Claude) for check-file.h */
     }
 #endif
     CHECK(checkFeatures(db) == 0);
+    CHECK(checkRevival(db) == 0); /* XANA: 12-22-2026 (ChatGPT) */
 #if SQLITE_VERSION_NUMBER >= 3055000
     CHECK(checkSignedZero(db) == 0);
 #endif

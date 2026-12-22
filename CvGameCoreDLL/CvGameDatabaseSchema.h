@@ -457,6 +457,23 @@ namespace GameDatabaseSchema
 			") STRICT;" },
 		// XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
 
+		// XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
+		/*	Elimination IDs start at zero and are never reused. A loss
+			remembers the next ID at the moment it happened. A death
+			of that participant at or above this ID closes that life.
+			For version 3, carry forward only notes with no death of
+			that participant on or after the loss turn. With equal
+			turns there is no way to tell which happened first. Leave
+			ambiguous or spent notes NULL until a new loss replaces them. */
+		{ 4, "ALTER TABLE LastCityLoss ADD COLUMN iEliminationsBefore "
+				"INTEGER CHECK (iEliminationsBefore >= 0);" },
+		{ 4, "UPDATE LastCityLoss SET iEliminationsBefore = "
+				"(SELECT count(*) FROM Elimination) "
+				"WHERE NOT EXISTS (SELECT 1 FROM Elimination "
+				"WHERE Elimination.iParticipantID = LastCityLoss.iParticipantID "
+				"AND Elimination.iTurn >= LastCityLoss.iTurn);" },
+		// XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));

@@ -470,14 +470,18 @@ namespace
 			without a participant (-1, the barbarians, a minor civ) gives
 			NULL. */
 		{
+			// XANA: 12-22-2026 Refresh the next elimination ID even for an identical loss (ChatGPT)
 			"LastCityLossSet",
 			"INSERT INTO LastCityLoss (iParticipantID, iTurn, szCauseKey, "
-			"iTakerParticipantID) VALUES (:iParticipantID, :iTurn, :szCauseKey, "
+			"iTakerParticipantID, iEliminationsBefore) "
+			"VALUES (:iParticipantID, :iTurn, :szCauseKey, "
 			"(SELECT max(iParticipantID) FROM Participant "
-			"WHERE iPlayerID = :iTakerPlayerID)) "
+			"WHERE iPlayerID = :iTakerPlayerID), (SELECT count(*) FROM Elimination)) "
 			"ON CONFLICT (iParticipantID) DO UPDATE SET iTurn = excluded.iTurn, "
 			"szCauseKey = excluded.szCauseKey, "
-			"iTakerParticipantID = excluded.iTakerParticipantID;",
+			"iTakerParticipantID = excluded.iTakerParticipantID, "
+			"iEliminationsBefore = excluded.iEliminationsBefore;",
+			// XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
 			false,
 			4,
 			{
