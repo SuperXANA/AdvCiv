@@ -8715,6 +8715,18 @@ void CvPlayer::setAlive(bool bNewValue)
 	bool const bEverAlive = isEverAlive();
 	m_bAlive = bNewValue;
 	CvGame& kGame = GC.getGame();
+	// XANA: 12-22-2026 Restore a returning player's UWAI cache (ChatGPT)
+	/*	Defeat can free the military branches. A save skips a dead player's
+		cache, but a living major's save must contain every branch. init
+		sets the owner before updateLeaderID can transfer team data. Include
+		units already placed before verifyAlive noticed the revival. */
+	if (isAlive() && bEverAlive && isMajorCiv())
+	{
+		AI().uwai().init(getID());
+		FOR_EACH_UNIT(pUnit, *this)
+			AI().uwai().getCache().reportUnitCreated(pUnit->getUnitType());
+	}
+	// XANA: 12-22-2026 Restore a returning player's UWAI cache (ChatGPT)
 	// <advc.opt>
 	if (isAlive() && !bEverAlive && getParent() == NO_PLAYER && !isBarbarian())
 		kGame.changeCivPlayersEverAlive(1);
@@ -8723,13 +8735,17 @@ void CvPlayer::setAlive(bool bNewValue)
 	// <advc.agent>
 	if (!isAlive())
 		GC.getAgents().playerDefeated(getID());
-	else if (bEverAlive && getParent() == NO_PLAYER) // Colonies are handled by initInGame
+	// XANA: 12-22-2026 Rejoin the living iterators before Python sees a revival (ChatGPT)
+	/*	initInGame resets bEverAlive and calls colonyCreated after registration.
+		A returning colony retains its parent and its existing participant. */
+	else if (bEverAlive)
 	{
 		GC.getAgents().playerRevived(getID());
 		// <advc.104r> (UWAI data gets deleted upon death)
-		if (getUWAI().isEnabled())
+		if (isMajorCiv() && getUWAI().isEnabled())
 			getUWAI().processNewPlayerInGame(getID()); // </advc.104r>
 	}
+	// XANA: 12-22-2026 Rejoin the living iterators before Python sees a revival (ChatGPT)
 	// </advc.agent>
 	// Report event to Python
 	CvEventReporter::getInstance().setPlayerAlive(getID(), bNewValue);

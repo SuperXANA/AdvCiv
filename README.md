@@ -1,5 +1,13 @@
 # AdvCiv 1.14 · SQLite NetMessage
 
+[Loop Mastery and the proposed Build B seed](docs/SQLiteLoopMastery.md) includes an
+[offline SQLite lab](tests/loop_mastery/README.md) and an isolated C++03 reducer
+verified in Buildkite #51. No live seed or AI behavior is enabled.
+
+On `SQLiteSerialize-ChatGPT`, [schema 4 and the revival tests](docs/SQLiteRevival.md)
+cover same-turn reconquest, delayed deaths, migration and the return of a
+colony to living-player iterators.
+
 **SQLite 3.55.0 passed Debug and Release with MSVC 7.1 on December 15, 2026.**
 The branch name `SQLiteNetMessage-3231-ChatGPT` retains the previous 3.23.1 label.
 See the [Buildkite #33 record](docs/SQLite-3.55.0-Buildkite-33.md) for the exact inputs, Windows jobs and checksums.

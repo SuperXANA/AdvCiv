@@ -695,7 +695,7 @@ static std::string dumpOfGame()
    +"\nElimination "+text(db,"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed FROM Elimination ORDER BY iEliminationID;")+"\n"; }
 // The game of playGame in the file, spelled out ("ID" stands for its game ID).
 static const char* const PLAYED=
- "Game ID|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|1|0|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|4|3|19|1\n"
+ "Game ID|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|1|0|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|4|4|19|1\n"
  "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\n"
  "GameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\n"
  "SchemaUpgrade \n"
@@ -1030,7 +1030,7 @@ static const char* const NEW_ROWS=
  "INSERT INTO ParticipantControl VALUES (0, 0, 0, 0, 'HUMAN'), (1, 0, 40, 1, 'AUTOPLAY');"
  "INSERT INTO Contact VALUES (0, 1, 3, 0), (0, 2, 9, 0), (1, 2, 4, 1), (1, 3, 60, 0), (2, 3, 61, 0);"
  "INSERT INTO WarEvaluation VALUES (0, 2, 31, -40, 1, 2), (1, 1, -5, NULL, 2, 1), (2, 0, 12, NULL, 1, 0);"
- "INSERT INTO LastCityLoss VALUES (3, 91, 'CONQUERED', 2);"
+ "INSERT INTO LastCityLoss (iParticipantID, iTurn, szCauseKey, iTakerParticipantID) VALUES (3, 91, 'CONQUERED', 2);"
  "INSERT INTO Elimination VALUES (0, 91, 3, 'CONQUERED', 2, 140, 1), (1, 100, 2, 'CEDED', 1, 1500, 0);"
  "INSERT INTO ParticipantEnd VALUES (0, 900, 1, 0, 1), (1, 2100, 1, 1, 0), (2, 1500, 1, 1, 0), (3, 0, 0, NULL, NULL);";
 // The row that a savegame of the DLL before gets when this DLL loads it.
@@ -1053,7 +1053,7 @@ static const char* const LATE_NEW_ROWS=
  "INSERT INTO SchemaUpgrade (iFromVersion, iToVersion, iTurn) VALUES (2, 3, 125);";
 // That game in the file (without the rows from after its ending, whatever the image holds of them)
 static const char* const FIXTURE=
- "Game aaaaaaaaaaaaaaaa|AdvCiv.types.1|0|100|VICTORY|VICTORY_CONQUEST|1|1|2|14223|Test Mod|NONE|Season 1|HANDICAP_NOBLE|HANDICAP_NOBLE|WORLDSIZE_SMALL|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|0|0|1|3|3|19|1\n"
+ "Game aaaaaaaaaaaaaaaa|AdvCiv.types.1|0|100|VICTORY|VICTORY_CONQUEST|1|1|2|14223|Test Mod|NONE|Season 1|HANDICAP_NOBLE|HANDICAP_NOBLE|WORLDSIZE_SMALL|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|0|0|1|3|4|19|1\n"
  "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\n"
  "GameVictory 0|VICTORY_CONQUEST\n"
  "SchemaUpgrade \n"
@@ -1080,6 +1080,12 @@ static void testOldSavegames()
 	if(dumpOf(file,1)!=FIXTURE) { std::cerr<<"expected:\n"<<FIXTURE<<"the file has:\n"<<dumpOf(file,1);assert(false); }
 	assert(in(file,COUNTS)=="1/2/1/0/4/5/2/5/3/2");
 	std::string const hash=in(file,"SELECT szRecordHash FROM Game;");
+	// XANA: 12-22-2026 A completed Build A game upgrades only its working notes.
+	removeFile(file);r=archiveLoaded(image(oldRows+newRows,3),true);
+	assert(r.in&&allIntact(file)==1&&dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 3|4|240\n"));
+	// The upgrade row alone cannot excuse standings missing from a game begun under Build A.
+	removeFile(file);r=archiveLoaded(image(oldRows+newRows+"DELETE FROM ParticipantEnd WHERE iParticipantID = 1;",3),true);
+	assert(is(refusal(r),"incomplete (check 9)|0")&&fileBytes(file).empty());
 	// 2. A savegame from extended play, with rows of every kind from after the ending: the file gets the game as it ended. The late
 	// rows stay out, the end of a war that ended later too, the foreign keys hold, and but for the upgrade's row the record is the same.
 	removeFile(file);r=archiveLoaded(image(oldRows+newRows+LATE_ROWS+LATE_NEW_ROWS));
@@ -1114,8 +1120,8 @@ static void testOldSavegames()
 	  assert(gDLL->m_log[lines+1].find("sqlite.log: loaded and upgraded from version 2: thread 1")==0&&lastLog().find("sqlite.log: loaded an ended game; archived (game 1 of the file")==0);
 	  assert(r.in&&r.kind=="news"&&r.screen=="loaded an ended game; archived"&&allIntact(file)==1&&in(file,COUNTS)=="1/2/2/1/4/0/0/0/2/0");
 	  std::string const expect=
-	   "Game 0123456789abcdef|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|0|1|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|3|3|19|1\n"
-	   "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\nGameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\nSchemaUpgrade 2|3|240\n"
+	   "Game 0123456789abcdef|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|0|1|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|3|4|19|1\n"
+	   "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\nGameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\nSchemaUpgrade 2|4|240\n"
 	   "Participant 0|0|LEADER_A|CIVILIZATION_A|1|-|0|0|416C6578616E646572|477265656365|-|-|-|-;1|1|LEADER_B|CIVILIZATION_B|0|-|0|0|426AC3B6726E|4E6F7276C3A86765|-|-|-|-;"
 	   "2|2|LEADER_C|CIVILIZATION_C|0|-|0|0|E7A7A6E5A78BE79A87|4368696E61|-|-|-|-;3|3|LEADER_D|CIVILIZATION_D|0|0|1|120|4469646F20F09F8EB2|4361727468616765|-|-|-|-\n"
 	   "ParticipantPersonality \nParticipantControl \nContact \n"
@@ -1656,7 +1662,7 @@ def static_checks():
   counted.append(m.group(1))
  assert counted==tables[1:],counted
  last=checks[-1]
- assert last.startswith('SELECT CASE WHEN EXISTS (SELECT 1 FROM game.SchemaUpgrade) THEN 0 ELSE ') and last.endswith(' END;') and 'main.' not in last
+ assert last.startswith('SELECT CASE WHEN EXISTS (SELECT 1 FROM game.SchemaUpgrade WHERE iFromVersion < 3) THEN 0 ELSE ') and last.endswith(' END;') and 'main.' not in last
  for need in ['NOT EXISTS (SELECT 1 FROM game.GameSettings)','NOT EXISTS (SELECT 1 FROM game.ParticipantName AS n WHERE n.iParticipantID = p.iParticipantID)','NOT EXISTS (SELECT 1 FROM game.ParticipantEnd AS c WHERE c.iParticipantID = p.iParticipantID)','CROSS JOIN game.Participant AS p ON p.iTurnJoined <= e.iEndTurn']: assert last.count(need)==1,need
  # The record hash: bounded, in the order of the key, every column of the table but the six that it leaves out, in the table's order.
  for i,(table,st) in enumerate(zip(tables,hash1)):

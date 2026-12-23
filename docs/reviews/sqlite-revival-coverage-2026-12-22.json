@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-22",
+  "repository": "SuperXANA/AdvCiv",
+  "branch": "SQLiteSerialize-ChatGPT",
+  "parent_branch": "SQLiteSerialize-ClaudeAI",
+  "parent": "ea67f20d1d89aa008b04c724b983b941a6ba62a2",
+  "source": "8b7febb22d9d542a91186621c0ef14ef12d628f4",
+  "build_commit": "b70ee1e5a2d0d3e0765e23d6505a47bd1d962ba6",
+  "build_number": 48,
+  "url": "https://buildkite.com/xana/advciv/builds/48",
+  "build_state": "passed",
+  "native_jobs": [
+    {
+      "configuration": "Release",
+      "job_url": "https://buildkite.com/xana/advciv/builds/48#01a29c74-8dcf-43cd-87ab-dca2d46ee147",
+      "job_state": "passed",
+      "compiler": "MSVC 7.1 (1310), C and C++",
+      "warnings": 0,
+      "errors": 0,
+      "source_hashes_match": true,
+      "sqlite_static_check": "3.55.0 passed",
+      "revival_sql_check": "passed",
+      "dll_bytes": 7352320,
+      "dll_sha256": "f310f2b27a7bbe6ced05f8e1219054690cfede5f409782916af9825cb45afd5e"
+    },
+    {
+      "configuration": "Debug",
+      "job_url": "https://buildkite.com/xana/advciv/builds/48#01a29c74-8dd5-45a6-80e2-32e209bb3b73",
+      "job_state": "passed",
+      "compiler": "MSVC 7.1 (1310), C and C++",
+      "warnings": 0,
+      "errors": 0,
+      "source_hashes_match": true,
+      "sqlite_static_check": "3.55.0 passed",
+      "revival_sql_check": "passed",
+      "dll_bytes": 26615808,
+      "dll_sha256": "e9b0c46d66f10b5a3759bee610d233ab9caee3f650cc2aad372940c03f0c3e7a"
+    }
+  ],
+  "advciv_base": "5970334b64a875b5cdb370c94fc9a98db4eacda6",
+  "workflow": "28e934c0908f14e9a4d6067f80a9002208e8ed53",
+  "dll_tree": "c696f64dd4941cfccf3043afdd0f386b3677719e",
+  "source_manifest_sha256": "a34f07b5c890f82874b0171a0d13dfce9bbf22e8a9f90b19e111cff7a19fb24b",
+  "host": {
+    "drivers_passed": [
+      "tests/test_sqlite_archive.py",
+      "tests/test_sqlite_net_command.py",
+      "tests/test_sqlite_persistence.py",
+      "tests/test_sqlite_savegame.py",
+      "tests/test_sqlite_serialize.py",
+      "tests/test_sqlite_value_conversions.py",
+      "tests/test_sqlite_windows_path.py",
+      "tests/test_sqlite_wrappers.py",
+      "tests/test_colony_revival.py",
+      "tests/test_revival_sql.py"
+    ],
+    "sqlite": "3.55.0",
+    "sanitizers": {
+      "asan_ubsan": [
+        "tests/test_sqlite_savegame.py",
+        "tests/test_colony_revival.py"
+      ],
+      "leak_detection": false,
+      "scope": "C++03 host executable with a prebuilt SQLite library for the savegame test. Tracing prevents LeakSanitizer."
+    },
+    "loss_model_comparison": {
+      "seed": 20261222,
+      "losses": 2055,
+      "deaths": 1233,
+      "image_reloads": 412,
+      "mismatches": 0
+    }
+  },
+  "schema": {
+    "per_game": 4,
+    "previous": 3,
+    "archive": 1,
+    "record_hash": 1,
+    "save_flag": 29
+  },
+  "open": [
+    "In-game BtS test of restoration, saved UWAI state and reconquest",
+    "Schema 3 same-turn event order is ambiguous. No retroactive correction of archived deaths."
+  ]
+}

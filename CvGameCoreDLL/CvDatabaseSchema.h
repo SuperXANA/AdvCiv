@@ -3,7 +3,8 @@
 #ifndef CV_SQLITESCHEMA_H
 #define CV_SQLITESCHEMA_H
 
-#define SQL_SCHEMA_VERSION (3)
+// XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
+#define SQL_SCHEMA_VERSION (4)
 
 /*	XANA: 12-16-2026 (Claude) Stored with every game (table Game). Says how
 	the XML type keys in the database are to be read. Raise the number by

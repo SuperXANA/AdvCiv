@@ -60,6 +60,12 @@ to E12 and the rules for a save hook) and
 
 ## Summary
 
+**December 22, 2026 · SQLiteSerialize-ChatGPT.** [Schema 4 and revival](SQLiteRevival.md)
+supersede the Build A behavior in gaps 13 and 23. The Build A sections
+below describe the original version 3 implementation and its tests.
+The [session fix for gap 24](SQLiteRegeneratedSessions.md) also applies
+to newly regenerated maps on this branch, without a format change.
+
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 - **Each game has its own database, in memory, and its image is part of the
   savegame.** Loading a save brings back the database as it was at that
@@ -69,8 +75,9 @@ to E12 and the rules for a save hook) and
 - **The schema is compiled into the DLL**
   ([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h)); no
   `.sql` file is read. It is a list of versioned steps, so that a later DLL
-  can load an older save and upgrade it, and it is at version 3: sixteen
-  tables. Versions 1 and 2 have the game, who takes part in it (colonies
+  can load an older save and upgrade it. Version 4 keeps all sixteen
+  tables and adds `LastCityLoss.iEliminationsBefore`. Versions 1 and 2 have
+  the game, who takes part in it (colonies
   with their parent and generation), the wars between them with what each
   war was worth to either side according to UWAI, and how the game ended.
   [Version 3](#per-game-schema-version-3-the-twelve-tables-build-a-step-a5)
@@ -534,10 +541,10 @@ games of Auto Play; `ParticipantEnd.bAutoPlay` does. (Until December 21,
 2026 this paragraph said 1 for any ending during AI Auto Play. The final
 review of Build A read the order of the calls, and the third run fits it:
 the war that was declared by hand right after its victory had no value for
-the the human's side.) `iSessions` is the number of times the game had been
-loaded, plus one. A game that Regenerate Map made out of a loaded savegame
-starts with that savegame's count instead of 1
-([known gaps of Build A](#known-gaps-of-build-a), item 24).
+the human's side.) `iSessions` is one plus the number of loads along the
+game's save history. In Build A a regenerated map inherited the discarded
+map's count ([item 24](#known-gaps-of-build-a)). On this branch a new
+single-player game [restarts at one](SQLiteRegeneratedSessions.md).
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Team numbers are slots of one game, like `Participant.iPlayerID`. They serve
@@ -1935,6 +1942,10 @@ Known and accepted:
 
 ### Last cities and eliminations (Build A, step A10)
 
+**Schema 4 update.** The turn still sets the age limit. The next
+elimination ID at the time of the loss decides whether the same
+participant has since died. [Details and migration](SQLiteRevival.md).
+
 <!-- XANA: 12-21-2026 Eliminations in the game's database (Claude) -->
 Since December 21, 2026 the death of a participant has a row in table
 `Elimination`: the turn, who died, a cause, who took its last city, the
@@ -2217,8 +2228,8 @@ file.
 Not in the file: the savegame's working table `LastCityLoss`, the two team
 numbers of a war, and the `iSingleton` keys. `iGameSchemaVersion` is the
 schema version of the game's database when it was copied, which is this
-DLL's (3); whether the game began under an older one is what `SchemaUpgrade`
-says. `szArchivedUTC` is the moment of the write by this machine's clock
+DLL's (4 here, 3 in Build A). `SchemaUpgrade` records earlier upgrades.
+`szArchivedUTC` is the moment of the write by this machine's clock
 (`2026-12-21 17:05:09`). IDs inside a game are the savegame's: `iWarsBefore`
 and the two personality columns of a war mean what they mean there.
 
@@ -2303,11 +2314,10 @@ does not count; a database browser's `ANALYZE` leaves a table
     Upgrade rows are not filtered. Rows of the ending's own turn cannot be
     told apart and stay.
 13. **Counted before the commit:** each table of the file has as many rows
-    of the game as the image has under the same condition. And a game
-    without an upgrade row has its settings, and a name and an end row for
-    every participant: this DLL recorded it from its start, so anything
-    missing means that the recording went wrong, and the `LEFT JOIN`s of
-    the copy would hide it. Otherwise nothing is written (`incomplete`).
+    of the game as the image has under the same condition. Check 9 requires
+    settings, names and end rows unless an upgrade from before version 3
+    could explain their absence. A 3 to 4 upgrade alone keeps this check
+    active. An incomplete game fails the copy before commit.
 14. **The record hash** is computed from the file's own rows and stored in
     the game's row. Then `COMMIT`.
 
@@ -2962,7 +2972,8 @@ known and accepted for this build; the step named has the details.
     rows for the teams that the dead team had met ([step A8](#first-contacts-build-a-step-a8)).
 12. **A minor civ that is made a major civ later** has no rows for the
     contacts that it made before ([step A8](#first-contacts-build-a-step-a8)).
-13. **A civ that is brought back, conquered again and dead again on the
+13. [Resolved for new losses in schema 4](SQLiteRevival.md). In Build A,
+    **a civ that is brought back, conquered again and dead again on the
     turn of an earlier death that used a note** gets `OTHER` for the second
     death ([step A10](#last-cities-and-eliminations-build-a-step-a10)).
 14. **A game whose turn number went back** (Python can set it) can be
@@ -2999,13 +3010,15 @@ known and accepted for this build; the step named has the details.
     No host test compiles the hooks. The
     [list for the game](#what-to-check-in-the-game-build-a) says for each
     item what has been seen.
-23. **A colony that is brought back to life** is not among the living
+23. [Revival hook corrected on this branch](SQLiteRevival.md). In Build A,
+    **a colony that is brought back to life** is not among the living
     major civs that the game lists until a savegame is loaded
     (`CvPlayer::setAlive` tells the game's lists only of a revived player
     without a parent). Until that load its changes of personality and
     control are not recorded, and it gets no unconfirmed elimination at an
     ending. Nothing fails; found by the review of the last fixes.
-24. **`iSessions` of a game that Regenerate Map made out of a loaded
+24. [Fixed for new regenerations on this branch](SQLiteRegeneratedSessions.md).
+    In Build A, **`iSessions` of a game that Regenerate Map made out of a loaded
     savegame** begins with that savegame's count: `CvGame::regenerateMap`
     gives the game a new ID and leaves `m_iNumSessions` as it is. Seen in
     the [fourth run](#fourth-run-in-the-game-reported-december-22-2026):

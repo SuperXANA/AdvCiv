@@ -169,12 +169,30 @@ void CvAgents::playerSetAliveInGame(PlayerTypes ePlayer, bool bRevive)
 	CvTeamAI* pTeam = &GET_TEAM(ePlayer);
 	if (!bRevive)
 		insertIntoVector(teamSeqCache(CIV_EVER_ALIVE), pTeam, false);
-	insertIntoVector(teamSeqCache(CIV_ALIVE), pTeam);
-	insertIntoVector(teamSeqCache(MAJOR_ALIVE), pTeam);
+	// XANA: 12-22-2026 Mirror playerDefeated on return to life (ChatGPT)
+	/*	setAlive has already counted the player. A surviving teammate
+		kept the team listed. Use the current master, since a colony
+		keeps its parent even after its vassal agreement has ended. */
+	if (pTeam->getAliveCount() == 1)
+	{
+		insertIntoVector(teamSeqCache(CIV_ALIVE), pTeam);
+		if (!pTeam->isMinorCiv())
+		{
+			insertIntoVector(teamSeqCache(MAJOR_ALIVE), pTeam);
+			if (pTeam->isAVassal())
+				insertIntoVector(teamPerTeamSeqCache(VASSAL_ALIVE, pTeam->getMasterTeam()), pTeam);
+		}
+	}
 	if (!bRevive)
 		insertIntoVector(playerSeqCache(CIV_EVER_ALIVE), pPlayer, false);
 	insertIntoVector(playerSeqCache(CIV_ALIVE), pPlayer);
-	insertIntoVector(playerSeqCache(MAJOR_ALIVE), pPlayer);
+	if (!pPlayer->isMinorCiv())
+	{
+		insertIntoVector(playerSeqCache(MAJOR_ALIVE), pPlayer);
+		if (pPlayer->isAVassal())
+			insertIntoVector(memberSeqCache(VASSAL_ALIVE, pPlayer->getMasterTeam()), pPlayer);
+	}
+	// XANA: 12-22-2026 Mirror playerDefeated on return to life (ChatGPT)
 	#ifdef FASSERT_ENABLE
 	PlayerVector const& members =
 	#endif

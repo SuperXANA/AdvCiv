@@ -998,7 +998,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
   # XANA: 12-21-2026 (Claude) -pedantic-errors (was -pedantic): what C89 does not have ends this build, as it ends the
   # build of MSVC 7.1 with /TC. GCC only said so until then: a declaration after a statement compiled here.
   subprocess.run(['gcc','-std=c89','-pedantic-errors','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(d/('images.c' if SOURCE else 'check35x.c')),lib,'-lm','-ldl','-o',str(d/'check35x')],check=True)
-  subprocess.run(['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-Wno-unused-function','-O1','-g','-DSQL_EXAMPLE_COMMANDS']+cflags()+san+['-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),lib,'-ldl','-lpthread','-o',str(d/'experiments')],check=True)
+  subprocess.run(['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-Wno-unused-function','-O1','-g','-DSQL_EXAMPLE_COMMANDS']+cflags()+san+['-I',str(d),'-I',str(d/'sqlite')]+[str(d/(n+'.cpp')) for n in names]+[str(d/'experiments.cpp'),lib,'-ldl','-lpthread','-o',str(d/'experiments')],check=True)
  lib=os.environ.get('SQLITE_TEST_LIBRARY') if not SANITIZE and not SOURCE else None
  if not lib: lib=library(d,'sqlite3',libsan)
  build(lib)
@@ -1024,6 +1024,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
  # different is noticed on the host. "more" are the lines that are new since
  # Buildkite #46, in the order in which they are printed, then the three old
  # ones that the list below did not have.
+ need('SQLite revival check: v3 migration, same-turn loss, one credit' in out,'the schema 4 revival check did not run')
  files=dict(re.findall(r'^file ([^:\n]+): (.*)$',out,re.M))
  more=[('an empty file','rc=0 writable=1, a file that was never made: writable=0 '),('switch triggers and views off','rc=0 triggers=0 views=0 '),
    ('rows changed','rc=0 game=1 wars=2, a copy of no row=0 '),('autocommit around the transaction','rc=0 before=1 inside=0 after=1 '),

@@ -330,7 +330,7 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 	kMap.erasePlots();
 
 	// <advc.001>
-	if (m_iNumSessions > 1)
+	if (m_bCallBeforeInitOnRegen) // XANA: 12-22-2026 (ChatGPT) See read().
 	{	// Will not have been called when regenerating from a savegame
 		GC.getPythonCaller()->callMapFunction("beforeInit");
 	} // </advc.001>
@@ -364,6 +364,13 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 	setStartTurnYear();
 	m_iElapsedGameTurns = 0;
 	// </advc.251>
+	// XANA: 12-22-2026 (ChatGPT) Build A gap 24
+	/*	A new single-player game starts in session one, even when the
+		discarded map came from a save. Do this before setInitialItems
+		can regenerate again and before the initial autosave. */
+	if (!isGameMultiPlayer() && getGameState() == GAMESTATE_ON)
+		m_iNumSessions = 1;
+	// XANA: 12-22-2026 (ChatGPT) Build A gap 24
 	/*	advc.001: Reset minutesPlayed to (almost) 0. All the way to 0 causes the EXE
 		to hang when regenerating via WIDGET_WB_REGENERATE_MAP (WorldBuilder). */
 	setTurnSlice(1);
@@ -628,6 +635,7 @@ void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 	m_initialRandSeed.uiMap = m_initialRandSeed.uiSync = 0; // advc.027b
 
 	m_iNumSessions = 1;
+	m_bCallBeforeInitOnRegen = false; // XANA: 12-22-2026 (ChatGPT)
 	m_iMapRegens = 0; // advc.tsl
 
 	m_iNumCultureVictoryCities = 0;
@@ -6270,8 +6278,9 @@ void CvGame::recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bo
 	The cause and the taker come from the note of its last city
 	(recordLastCityLoss) under three conditions. The player has no city: one
 	that dies with cities left (the City Elimination option) has not died of
-	that loss. The note is of this turn or of the one before. And no earlier
-	death has used it (a player can be brought back to life and die again).
+	that loss. The note is of this turn or of the one before.
+	XANA: 12-22-2026 (ChatGPT) No death of this participant has followed
+	the loss, even on this turn. A revival needs its own last-city loss.
 	Otherwise the cause is OTHER, and nobody is named: the last city was
 	destroyed and not taken (razed by a culture flip to a One-City
 	Challenge player, a random event, WorldBuilder, Python), the player
@@ -10319,6 +10328,11 @@ void CvGame::read(FDataStreamBase* pStream)
 		pStream->Read(&m_iMapRegens); // </advc.tsl>
 	if (!isNetworkMultiPlayer())
 		m_iNumSessions++;
+	// XANA: 12-22-2026 (ChatGPT) Build A gap 24
+	/*	Keep AdvCiv's beforeInit decision for every regeneration after
+		this load. The session count now restarts on each new map. */
+	m_bCallBeforeInitOnRegen = (m_iNumSessions > 1);
+	// XANA: 12-22-2026 (ChatGPT) Build A gap 24
 	/*	<advc.enum> In part based on code from obsolete structs
 		PlotExtraYield, PlotExtraCost. */
 	if (uiFlag < 21)
