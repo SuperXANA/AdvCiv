@@ -1752,8 +1752,11 @@ def static_checks():
  assert max(len(r) for r in reasons)==12 and code.count('notArchived(kOutcome, ')==len(re.findall(r'notArchived\(kOutcome, (?:"|busyOr\(|szRefused,|\w+ != SQLITE_OK \? busyOr\()',code))
  assert '"%.60s; NOT archived: %.12s"' in code and '"%.60s; %s", szEvent, kOutcome.bBefore ? "archived before" : "archived"' in code
  # The copy of the image belongs to SQLite from the call that takes it: nothing in the block releases anything.
- # XANA: 12-23-2026 (Claude) Twice since the debug copy: the archive's write takes a copy of the image, and so does the debug copy.
- assert 'sqlite3_free' not in code and len(re.findall(r'SQLITE_DESERIALIZE_FREEONCLOSE\)',code))==2 and 'SQLITE_DESERIALIZE_READONLY' not in code and 'SQLITE_DESERIALIZE_RESIZEABLE' not in code
+ # Only the flag-30 debug copy grows to receive the frozen history.
+ assert 'sqlite3_free' not in code and 'SQLITE_DESERIALIZE_READONLY' not in code
+ assert re.findall(r'sqlite3_deserialize\((\w+), "[^"]+", pImage, iBytes, iBytes,\s*([^)]*)\)',code)==[
+  ('pArchive','SQLITE_DESERIALIZE_FREEONCLOSE'),
+  ('pCopy','SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE')]
  # Every function of SQLite that the block calls is one that the console check makes in the MSVC build (BuildSQLite), or
  # that the DLL's code from before the archive makes. A call that neither makes gets a checked line in check-file.h first.
  ran=''.join(f.read_text(errors='replace') for f in sorted((DLL/'BuildSQLite').glob('check*')))+manager[:start]+''.join((DLL/n).read_text() for n in ['SQLiteConnection.cpp','SQLiteStatement.cpp','SQLiteTransaction.cpp'])
@@ -1941,7 +1944,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlarchive-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h','CvSeedData.h']: shutil.copy(DLL/n,d)
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h','CvSeedData.h','CvSeedSnapshot.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  # As in the other tests, only the Windows path discovery is replaced. Here the stand-in also counts how often it is asked, and
  # how often for the folders; and it fails as the real one does, with what Windows said.
@@ -1952,7 +1955,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlarchive-') as td:
  # The functions of CvGame.cpp that record a game, exactly as CvGame.cpp has them (see tests/test_sqlite_savegame.py).
  game_cpp=(DLL/'CvGame.cpp').read_text()
  start=game_cpp.index('void CvGame::registerInDatabase()\n');end=game_cpp.index('// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n',start)
- (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
+ (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedSnapshot.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.

@@ -153,6 +153,10 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getBetterRankDifferenceAttitudeChange() const { return m_iBetterRankDifferenceAttitudeChange; }
 	int getCloseBordersAttitudeChange() const { return m_iCloseBordersAttitudeChange; }
 	int getLostWarAttitudeChange() const { return m_iLostWarAttitudeChange; }
+	int getLoopMemoryPercent() const { return m_iLoopMemoryPercent; }
+	int getLoopGrudgeAttitudeChange() const { return m_iLoopGrudgeAttitudeChange; }
+	int getLoopGrudgeAttitudeDivisor() const { return m_iLoopGrudgeAttitudeDivisor; }
+	int getLoopGrudgeAttitudeChangeLimit() const { return m_iLoopGrudgeAttitudeChangeLimit; }
 	int getAtWarAttitudeDivisor() const { return m_iAtWarAttitudeDivisor; }
 	int getAtWarAttitudeChangeLimit() const { return m_iAtWarAttitudeChangeLimit; }
 	int getAtPeaceAttitudeDivisor() const { return m_iAtPeaceAttitudeDivisor; }
@@ -273,6 +277,10 @@ protected:
 	int m_iBetterRankDifferenceAttitudeChange;
 	int m_iCloseBordersAttitudeChange;
 	int m_iLostWarAttitudeChange;
+	int m_iLoopMemoryPercent;
+	int m_iLoopGrudgeAttitudeChange;
+	int m_iLoopGrudgeAttitudeDivisor;
+	int m_iLoopGrudgeAttitudeChangeLimit;
 	int m_iAtWarAttitudeDivisor;
 	int m_iAtWarAttitudeChangeLimit;
 	int m_iAtPeaceAttitudeDivisor;

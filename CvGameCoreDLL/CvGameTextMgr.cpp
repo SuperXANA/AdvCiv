@@ -16312,6 +16312,9 @@ void CvGameTextMgr::getAttitudeString(CvWStringBuffer& szBuffer, PlayerTypes ePl
 				iTotal += iAttitudeChange;
 			}
 		}
+		appendToAttitudeBreakdown(szBreakdown, iPass,
+				kPlayer.AI_getLoopHistoryAttitude(eTargetPlayer), iTotal,
+				"TXT_KEY_LOOP_RESPECT", "TXT_KEY_LOOP_GRUDGE");
 		// advc.sha: Moved down along with WarAttitude (see below); keep these together.
 		appendToAttitudeBreakdown(szBreakdown, iPass,
 				kPlayer.AI_getPeaceAttitude(eTargetPlayer), iTotal,

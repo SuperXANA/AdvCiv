@@ -45,6 +45,10 @@
 	<ElementType name="iBetterRankDifferenceAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iCloseBordersAttitudeChange" content="textOnly" dt:type="int"/>
 	<ElementType name="iLostWarAttitudeChange" content="textOnly" dt:type="int"/>
+	<ElementType name="iLoopMemoryPercent" content="textOnly" dt:type="int"/>
+	<ElementType name="iLoopGrudgeAttitudeChange" content="textOnly" dt:type="int"/>
+	<ElementType name="iLoopGrudgeAttitudeDivisor" content="textOnly" dt:type="int"/>
+	<ElementType name="iLoopGrudgeAttitudeChangeLimit" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtWarAttitudeDivisor" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtWarAttitudeChangeLimit" content="textOnly" dt:type="int"/>
 	<ElementType name="iAtPeaceAttitudeDivisor" content="textOnly" dt:type="int"/>
@@ -242,6 +246,10 @@
 		<element type="iBetterRankDifferenceAttitudeChange"/>
 		<element type="iCloseBordersAttitudeChange"/>
 		<element type="iLostWarAttitudeChange" minOccurs="0"/>
+		<element type="iLoopMemoryPercent" minOccurs="0"/>
+		<element type="iLoopGrudgeAttitudeChange" minOccurs="0"/>
+		<element type="iLoopGrudgeAttitudeDivisor" minOccurs="0"/>
+		<element type="iLoopGrudgeAttitudeChangeLimit" minOccurs="0"/>
 		<element type="iAtWarAttitudeDivisor" minOccurs="0"/>
 		<element type="iAtWarAttitudeChangeLimit" minOccurs="0"/>
 		<element type="iAtPeaceAttitudeDivisor" minOccurs="0"/>

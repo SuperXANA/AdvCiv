@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Civ4GameText>
+	<TEXT>
+		<Tag>TXT_KEY_LOOP_RESPECT</Tag>
+		<English>%D1: "In another life, you defeated us. You earned our respect."</English>
+		<French>%D1 : "Dans une autre vie, vous nous avez vaincus. Vous avez gagné notre respect."</French>
+		<German>%D1: "In einem anderen Leben habt Ihr uns besiegt. Ihr habt unseren Respekt verdient."</German>
+		<Italian>%D1: "In un'altra vita ci avete sconfitto. Avete guadagnato il nostro rispetto."</Italian>
+		<Spanish>%D1: "En otra vida nos derrotasteis. Os ganasteis nuestro respeto."</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_LOOP_GRUDGE</Tag>
+		<English>%D1: "We still remember our defeat at your hands in another life."</English>
+		<French>%D1 : "Nous nous souvenons encore de la défaite que vous nous avez infligée dans une autre vie."</French>
+		<German>%D1: "Wir erinnern uns noch, wie Ihr uns in einem anderen Leben besiegt habt."</German>
+		<Italian>%D1: "Ricordiamo ancora la sconfitta che ci avete inflitto in un'altra vita."</Italian>
+		<Spanish>%D1: "Aún recordamos la derrota que sufrimos a vuestras manos en otra vida."</Spanish>
+	</TEXT>
+</Civ4GameText>

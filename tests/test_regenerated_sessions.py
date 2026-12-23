@@ -32,7 +32,7 @@ def source():
     write = between(cpp, 'void CvGame::write(', '\n}\n')
     setup = between(cpp, 'void CvGame::setInitialItems()', '\n}\n')
     regen = between(cpp, 'void CvGame::regenerateMap(', '\n}\n') + '\n}\n'
-    assert 'reset(NO_HANDICAP);' in read and '\tuiFlag = 29;' in write
+    assert 'reset(NO_HANDICAP);' in read and '\tuiFlag = 30;' in write
     assert 'm_bCallBeforeInitOnRegen' not in write
     assert 'getText("TXT_KEY_MISC_RELOAD", m_iNumSessions)' in read
     assert 'isOption(GAMEOPTION_RISE_FALL), m_iNumSessions);' in between(
@@ -126,11 +126,14 @@ struct CvGame {
     /* FLAG */
     int m_iNumSessions, m_iMapRegens, m_iElapsedGameTurns, m_eInitialActivePlayer;
     int state, finalized, saved;
+    int historyClears;
+    void clearLoopHistory() { ++historyClears; }
     bool network, otherMP;
     struct { int uiMap, uiSync; } m_initialRandSeed;
     Engine* m_pRiseFall;
     CvGame() { reset(); }
     void reset() {
+        historyClears = 0;
         GC = Engine(); DB.valid = true; DB.resets = 0; m_pRiseFall = &GC;
         network = otherMP = false; state = GAMESTATE_ON; saved = finalized = 0;
         m_initialRandSeed.uiMap = m_initialRandSeed.uiSync = 77;
@@ -139,7 +142,7 @@ struct CvGame {
     bool isNetworkMultiPlayer() { return network; }
     bool isGameMultiPlayer() { return network || otherMP; }
     int getGameState() { return state; }
-    void load(Stream data, unsigned uiFlag = 29) {
+    void load(Stream data, unsigned uiFlag = 30) {
         Stream* pStream = &data;
         /* READ */
         assert(data.pos == data.words.size());
@@ -173,11 +176,11 @@ int main() {
     Stream start = g.save();
     assert(g.m_iNumSessions == 1 && g.m_iMapRegens == 0);
     g.regenerateMap();
-    assert(GC.events == "EGFS" && g.saved == 1 && DB.resets == 1);
+    assert(GC.events == "EGFS" && g.saved == 1 && DB.resets == 1 && g.historyClears == 1);
     g.regenerateMap();
     assert(GC.events == "EGFSEGFS" && g.m_iMapRegens == 2 && g.saved == 1);
 
-    g.reset(); g.load(start); assert(g.m_iNumSessions == 2);
+    g.reset(); g.load(start, 29); assert(g.m_iNumSessions == 2);
     g.regenerateMap();
     assert(GC.events == "EBGFS" && g.finalized == 1 && g.saved == 1);
     Stream regenerated = g.save();

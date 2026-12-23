@@ -1,0 +1,68 @@
+# Remembering a past defeat
+
+An AI that meets a former conqueror can start with respect or resentment.
+The attitude breakdown gives the reason in the leader's voice. This term
+affects the ordinary attitude calculation before the war adjustment. It
+doesn't add a second penalty for a declaration or a separate UWAI score.
+
+## Tuning a personality
+
+In Assets/XML/Civilizations/CIV4LeaderHeadInfos.xml, place the optional
+elements after iLostWarAttitudeChange (or iCloseBordersAttitudeChange if
+omitted) and before iAtWarAttitudeDivisor. Include the updated
+CIV4CivilizationsSchema.xml and Text/CIV4GameText_LoopRecall.xml with the DLL.
+
+```xml
+<iLoopMemoryPercent>50</iLoopMemoryPercent>
+<iLoopGrudgeAttitudeChange>-1</iLoopGrudgeAttitudeChange>
+<iLoopGrudgeAttitudeDivisor>30</iLoopGrudgeAttitudeDivisor>
+<iLoopGrudgeAttitudeChangeLimit>2</iLoopGrudgeAttitudeChangeLimit>
+```
+
+- Percent gives each defeat a 0 to 100 percent chance of recall. Two defeats
+  at 50 percent give about a 75 percent chance of remembering at least one.
+- Change gives signed points per recalled defeat. Positive means respect.
+- Divisor gives peace counter units per point lost from either sign. Zero
+  preserves the initial value. AdvCiv adjusts the peace counter for game
+  speed. The smaller of that counter and turns since meeting is used.
+- Limit caps the magnitude before peace reduces it. Keep it small. Zero
+  disables the term, as does zero change or zero percent.
+
+The example is Gandhi. Two recalled defeats give -2, then -1 at 30 and
+zero at 60. A war by either side resets the peace counter and restores -2.
+Alexander uses 60 percent, +1, 40 and 2. LEADER_DEFAULTS disables recall.
+The fields belong to the active personality and use its XML values directly.
+
+## Which past counts
+
+The [frozen snapshot](SQLiteGameHistory.md) supplies ordered pairs in the
+strategy window. Look up the other leader as winner and the observer as
+victim. Both leader and personality keys must match. A missing historical
+personality is not a wildcard. Combine AI, PLAYER and MIXED rows before
+rolling. A change of controller alone doesn't erase a rivalry. Identical
+leader keys are excluded to avoid blaming a duplicate for its own defeat.
+
+Each credited conquest and forced capitulation counts equally. A death
+without a known conqueror, a general victory and the reverse pair contribute
+nothing. The snapshot has counts, so there is no claim about dates or the
+specific game. At most four occurrences per kind get rolls, even for very
+large counts. Rolls use the two saved initial random seeds, ordered XML
+identities, kind and ordinal. Identical inputs reproduce identical rolls,
+including across games with identical seeds. No gameplay RNG draws, SQL
+queries, new save fields or archive changes are needed. WINS_ONLY retains
+the pair rows. Empty history gives zero.
+
+## Verification
+
+```sh
+g++ -std=c++03 -Wall -Wextra -pedantic -Werror tests/test_loop_recall.cpp -o /tmp/recall
+/tmp/recall
+```
+
+Also run the five drivers in the history note. The standalone test exercises
+the production calculation. Windows DLL compilation and in-game checks
+remain separate. For a controlled game, select a known credited pair from
+the debug export, set the victim to 100 percent and check the tooltip on
+contact, after a save and reload without the archive, at the peace threshold
+and after war. Reverse the sign and try zero recall in fresh games. Check
+the reverse relationship separately. Clear stale XML caches when switching DLLs.

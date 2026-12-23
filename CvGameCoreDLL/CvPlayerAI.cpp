@@ -1,5 +1,6 @@
 #include "CvGameCoreDLL.h"
 #include "CvPlayerAI.h"
+#include "CvLoopRecall.h"
 #include "CitySiteEvaluator.h"
 #include "CoreAI.h"
 #include "CvCityAI.h"
@@ -7716,6 +7717,7 @@ void CvPlayerAI::AI_updateAttitude(PlayerTypes ePlayer, /* advc.130e: */ bool bU
 		iAttitude += AI_getMemoryAttitude(ePlayer, eLoopMemory);
 
 	//iAttitude += AI_getColonyAttitude(ePlayer); // advc.130r
+	iAttitude += AI_getLoopHistoryAttitude(ePlayer);
 	iAttitude += AI_getAttitudeExtra(ePlayer);
 	/*  advc.sha: Moved to the end and added parameter; the partial result for
 		iAttitude now factors in. */
@@ -8504,6 +8506,34 @@ int CvPlayerAI::AI_getBonusTradeCounter(TeamTypes eTo) const
 		iR += AI_getBonusTradeCounter(it->getID());
 	return iR;
 } // </advc.130p>
+
+
+int CvPlayerAI::AI_getLoopHistoryAttitude(PlayerTypes ePlayer) const
+{
+	if (ePlayer == getID() || isHuman() || getPersonalityType() == NO_LEADER)
+		return 0;
+	CvLeaderHeadInfo const& kPers = GC.getInfo(getPersonalityType());
+	if (kPers.getLoopMemoryPercent() <= 0)
+		return 0;
+	CvPlayerAI const& kOther = GET_PLAYER(ePlayer);
+	CvTeamAI const& kTeam = GET_TEAM(getTeam());
+	TeamTypes const eOther = kOther.getTeam();
+	if (getTeam() == eOther || !kTeam.isHasMet(eOther) ||
+		kOther.getPersonalityType() == NO_LEADER || getLeaderType() == NO_LEADER ||
+		kOther.getLeaderType() == NO_LEADER)
+		return 0;
+	Seed::Stage const& kHistory = GC.getGame().getLoopHistory();
+	if (kHistory.pairs.empty())
+		return 0;
+	std::pair<uint,uint> const seeds = GC.getGame().getInitialRandSeed();
+	return LoopRecall::attitude(kHistory, seeds.first, seeds.second,
+			GC.getInfo(getLeaderType()).getType(), kPers.getType(),
+			GC.getInfo(kOther.getLeaderType()).getType(),
+			GC.getInfo(kOther.getPersonalityType()).getType(),
+			kPers.getLoopMemoryPercent(), kPers.getLoopGrudgeAttitudeChange(),
+			kPers.getLoopGrudgeAttitudeChangeLimit(), kPers.getLoopGrudgeAttitudeDivisor(),
+			std::min(kTeam.AI_getAtPeaceCounter(eOther), kTeam.AI_getHasMetCounter(eOther)));
+}
 
 
 int CvPlayerAI::AI_getMemoryAttitude(PlayerTypes ePlayer, MemoryTypes eMemory) const

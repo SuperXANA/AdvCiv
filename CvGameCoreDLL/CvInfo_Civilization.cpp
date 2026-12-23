@@ -437,6 +437,10 @@ m_iWorseRankDifferenceAttitudeChange(0),
 m_iBetterRankDifferenceAttitudeChange(0),
 m_iCloseBordersAttitudeChange(0),
 m_iLostWarAttitudeChange(0),
+m_iLoopMemoryPercent(0),
+m_iLoopGrudgeAttitudeChange(0),
+m_iLoopGrudgeAttitudeDivisor(0),
+m_iLoopGrudgeAttitudeChangeLimit(0),
 m_iAtWarAttitudeDivisor(0),
 m_iAtWarAttitudeChangeLimit(0),
 m_iAtPeaceAttitudeDivisor(0),
@@ -701,6 +705,10 @@ void CvLeaderHeadInfo::read(FDataStreamBase* stream)
 	stream->Read(&m_iBetterRankDifferenceAttitudeChange);
 	stream->Read(&m_iCloseBordersAttitudeChange);
 	stream->Read(&m_iLostWarAttitudeChange);
+	stream->Read(&m_iLoopMemoryPercent);
+	stream->Read(&m_iLoopGrudgeAttitudeChange);
+	stream->Read(&m_iLoopGrudgeAttitudeDivisor);
+	stream->Read(&m_iLoopGrudgeAttitudeChangeLimit);
 	stream->Read(&m_iAtWarAttitudeDivisor);
 	stream->Read(&m_iAtWarAttitudeChangeLimit);
 	stream->Read(&m_iAtPeaceAttitudeDivisor);
@@ -837,6 +845,10 @@ void CvLeaderHeadInfo::write(FDataStreamBase* stream)
 	stream->Write(m_iBetterRankDifferenceAttitudeChange);
 	stream->Write(m_iCloseBordersAttitudeChange);
 	stream->Write(m_iLostWarAttitudeChange);
+	stream->Write(m_iLoopMemoryPercent);
+	stream->Write(m_iLoopGrudgeAttitudeChange);
+	stream->Write(m_iLoopGrudgeAttitudeDivisor);
+	stream->Write(m_iLoopGrudgeAttitudeChangeLimit);
 	stream->Write(m_iAtWarAttitudeDivisor);
 	stream->Write(m_iAtWarAttitudeChangeLimit);
 	stream->Write(m_iAtPeaceAttitudeDivisor);
@@ -957,6 +969,10 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iBetterRankDifferenceAttitudeChange, "iBetterRankDifferenceAttitudeChange");
 	GetChildXmlValByName(m_iCloseBordersAttitudeChange, "iCloseBordersAttitudeChange");
 	GetChildXmlValByName(m_iLostWarAttitudeChange, "iLostWarAttitudeChange");
+	GetChildXmlValByName(m_iLoopMemoryPercent, "iLoopMemoryPercent");
+	GetChildXmlValByName(m_iLoopGrudgeAttitudeChange, "iLoopGrudgeAttitudeChange");
+	GetChildXmlValByName(m_iLoopGrudgeAttitudeDivisor, "iLoopGrudgeAttitudeDivisor");
+	GetChildXmlValByName(m_iLoopGrudgeAttitudeChangeLimit, "iLoopGrudgeAttitudeChangeLimit");
 	GetChildXmlValByName(m_iAtWarAttitudeDivisor, "iAtWarAttitudeDivisor");
 	GetChildXmlValByName(m_iAtWarAttitudeChangeLimit, "iAtWarAttitudeChangeLimit");
 	GetChildXmlValByName(m_iAtPeaceAttitudeDivisor, "iAtPeaceAttitudeDivisor");

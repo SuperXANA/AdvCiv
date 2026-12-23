@@ -1,0 +1,63 @@
+// g++ -std=c++03 -Wall -Wextra -pedantic tests/test_loop_recall.cpp -o /tmp/recall
+#include "../CvGameCoreDLL/CvLoopRecall.h"
+#include "../CvGameCoreDLL/CvSeedSnapshot.h"
+#include <cassert>
+#include <climits>
+
+static int score(Seed::Stage const& h, int chance = 100, int weight = -1,
+		int peace = 0, int divisor = 40, unsigned int seed = 1)
+{
+	return LoopRecall::attitude(h, seed, 2, "A", "P", "B", "Q",
+			chance, weight, 2, divisor, peace);
+}
+
+int main()
+{
+	Seed::Stage h;
+	assert(score(h) == 0);
+	Seed::Leader a, b;
+	a.szLeaderKey = "A";
+	a.szPersonalityKey = "P";
+	b.szLeaderKey = "B";
+	b.szPersonalityKey = "Q";
+	h.leaders.push_back(a);
+	a.iPlayed = Seed::PLAYED_MIXED;
+	h.leaders.push_back(a);
+	b.iPlayed = Seed::PLAYED_PLAYER;
+	h.leaders.push_back(b);
+	Seed::Pair p;
+	p.iLeader = 2;
+	p.iOther = 0;
+	p.aiValue[Seed::PAIR_CONQUESTS] = 1;
+	h.pairs.push_back(p);
+	assert(score(h) == -1 && score(h, 0) == 0);
+	assert(LoopRecall::attitude(h, 1, 2, "B", "Q", "A", "P", 100, -1, 2, 40, 0) == 0);
+	assert(LoopRecall::attitude(h, 1, 2, "A", "Z", "B", "Q", 100, -1, 2, 40, 0) == 0);
+	std::vector<unsigned char> bytes;
+	assert(Seed::encodeSnapshot(h, "SEEDED", bytes));
+	Seed::Stage copy;
+	std::string state;
+	assert(Seed::decodeSnapshot(&bytes[0], static_cast<int>(bytes.size()), copy, state));
+	assert(state == "SEEDED");
+	int hits = 0;
+	for (unsigned int i = 0; i < 10000; ++i)
+	{
+		int const result = score(h, 50, 1, 0, 40, i);
+		assert(score(copy, 50, 1, 0, 40, i) == result);
+		hits += result;
+	}
+	assert(hits > 4750 && hits < 5250);
+	p.iOther = 1;
+	p.aiValue[Seed::PAIR_CONQUESTS] = 0;
+	p.aiValue[Seed::PAIR_CAPITULATIONS] = 1;
+	h.pairs.push_back(p);
+	h.bWinsOnly = true;
+	assert(score(h, 100, 1, 39) == 2);
+	assert(score(h, 100, -1, 40) == -1);
+	assert(score(h, 100, -1, 80) == 0);
+	assert(score(h, 100, -1, 80, 0) == -2);
+	h.pairs[0].aiValue[Seed::PAIR_CONQUESTS] = INT_MAX;
+	assert(score(h, 100, INT_MIN, 40) == -1);
+	assert(score(h, 100, INT_MAX, 0) == 2);
+	return 0;
+}

@@ -223,6 +223,10 @@
 			<iBetterRankDifferenceAttitudeChange>0</iBetterRankDifferenceAttitudeChange>
 			<iCloseBordersAttitudeChange>0</iCloseBordersAttitudeChange>
 			<iLostWarAttitudeChange>-1</iLostWarAttitudeChange>
+			<iLoopMemoryPercent>0</iLoopMemoryPercent>
+			<iLoopGrudgeAttitudeChange>0</iLoopGrudgeAttitudeChange>
+			<iLoopGrudgeAttitudeDivisor>40</iLoopGrudgeAttitudeDivisor>
+			<iLoopGrudgeAttitudeChangeLimit>2</iLoopGrudgeAttitudeChangeLimit>
 			<iAtWarAttitudeDivisor>-5</iAtWarAttitudeDivisor>
 			<iAtWarAttitudeChangeLimit>5</iAtWarAttitudeChangeLimit>
 			<iAtPeaceAttitudeDivisor>60</iAtPeaceAttitudeDivisor>
@@ -884,6 +888,10 @@
 			<iWorseRankDifferenceAttitudeChange>-2</iWorseRankDifferenceAttitudeChange>
 			<iBetterRankDifferenceAttitudeChange>0</iBetterRankDifferenceAttitudeChange>
 			<iCloseBordersAttitudeChange>-4</iCloseBordersAttitudeChange>
+			<iLoopMemoryPercent>60</iLoopMemoryPercent>
+			<iLoopGrudgeAttitudeChange>1</iLoopGrudgeAttitudeChange>
+			<iLoopGrudgeAttitudeDivisor>40</iLoopGrudgeAttitudeDivisor>
+			<iLoopGrudgeAttitudeChangeLimit>2</iLoopGrudgeAttitudeChangeLimit>
 			<iSameReligionAttitudeChangeLimit>4</iSameReligionAttitudeChangeLimit>
 			<!-- advc.130n: was iDifferentReligionAttitudeChange -->
 			<iDifferentReligionAttitudeChangeLimit>-1</iDifferentReligionAttitudeChangeLimit>
@@ -3888,6 +3896,10 @@
 			<iWorseRankDifferenceAttitudeChange>0</iWorseRankDifferenceAttitudeChange>
 			<iBetterRankDifferenceAttitudeChange>1</iBetterRankDifferenceAttitudeChange>
 			<iCloseBordersAttitudeChange>-2</iCloseBordersAttitudeChange>
+			<iLoopMemoryPercent>50</iLoopMemoryPercent>
+			<iLoopGrudgeAttitudeChange>-1</iLoopGrudgeAttitudeChange>
+			<iLoopGrudgeAttitudeDivisor>30</iLoopGrudgeAttitudeDivisor>
+			<iLoopGrudgeAttitudeChangeLimit>2</iLoopGrudgeAttitudeChangeLimit>
 			<iSameReligionAttitudeChangeLimit>4</iSameReligionAttitudeChangeLimit>
 			<!-- advc.130n: was iDifferentReligionAttitudeChange -->
 			<iDifferentReligionAttitudeChangeLimit>-1</iDifferentReligionAttitudeChangeLimit>
