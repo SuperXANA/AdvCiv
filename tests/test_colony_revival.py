@@ -53,6 +53,11 @@ using std::size_t;
 #define SAFE_DELETE(p) delete (p)
 enum TeamTypes { NO_TEAM = -1, HOME, ISLAND, ALLY, SMALL, NTEAMS };
 enum PlayerTypes { NO_PLAYER = -1, PIMEDASUS, COLONY, PARTNER, MINOR, NPLAYERS };
+// XANA: 12-23-2026 A returning player's histories reach the current turn (Claude)
+enum PlayerHistoryTypes { HISTORY_SCORE, HISTORY_ECONOMY, NUM_HISTORIES };
+#define FOR_EACH_ENUM(T) for (int eLoop##T = 0; eLoop##T < NUM_HISTORIES; ++eLoop##T)
+// As PlayerHistory::grow: one value for every turn up to iSize.
+struct History { int size; History() : size(0) {} void grow(int iSize) { if (iSize >= size) size = iSize + 1; } };
 '''
 
 STUBS = r'''
@@ -127,6 +132,7 @@ struct CvPlayer {
     bool m_bAlive, m_bEverAlive;
     UWAI::Player ai;
     Unit units[2]; int count;
+    History m_playerHistory[NUM_HISTORIES]; // XANA: 12-23-2026 (Claude)
     PlayerTypes getID() const { return id; }
     PlayerTypes getParent() const { return parent; }
     TeamTypes getTeam() const { return team; }
@@ -151,6 +157,7 @@ CvTeamAI& GET_TEAM(TeamTypes t) { return teams[t]; }
 
 struct CvGame {
     int deaths, births;
+    int turn; int getGameTurn() const { return turn; } // XANA: 12-23-2026 (Claude)
     void changeCivPlayersEverAlive(int n) { births += n; }
     void recordElimination(CvPlayer const& p) { assert(p.isAlive()); ++deaths; }
 };
@@ -187,6 +194,10 @@ void CvTeamAI::updateLeaderID() {
 }
 void UWAI::processNewPlayerInGame(PlayerTypes id) {
     assert(listed(id) == 1);
+    // XANA: 12-23-2026 (Claude) The update that this stands for reads the player's
+    // histories up to the turn before the current one (CvTeamAI::AI_estimateDemographic).
+    for (int h = 0; h < NUM_HISTORIES; ++h)
+        assert(players[id].m_playerHistory[h].size >= GC.game.turn);
     ++updates;
     players[id].ai.m_cache.clear(true);
 }
@@ -243,8 +254,11 @@ int main() {
     a.gameStart(false);
     planner.enabled = true;
     CvPlayer& p = players[COLONY];
+    GC.game.turn = 40; // XANA: 12-23-2026 (Claude)
     p.setAlive(true);
     assert(listed(COLONY) == 0 && planner.updates == 0);
+    // XANA: 12-23-2026 (Claude) A first activation leaves the histories to initContainers.
+    assert(p.m_playerHistory[HISTORY_SCORE].size == 0 && p.m_playerHistory[HISTORY_ECONOMY].size == 0);
     a.colonyCreated(COLONY);
     p.ai.init(COLONY);
     p.parent = PIMEDASUS;
@@ -257,8 +271,13 @@ int main() {
     teams[ISLAND].master = ISLAND;
     a.vassalFreed(ISLAND, HOME);
     p.units[0].type = 3; p.units[1].type = 5; p.count = 2;
+    // XANA: 12-23-2026 A returning player's histories reach the current turn (Claude)
+    // Dead on turn 40, back on turn 45: a value for each of the turns 0 to 45 before the
+    // AI's update reads them (the stand-in of processNewPlayerInGame looks).
+    GC.game.turn = 45;
     p.setAlive(true);
     p.setAlive(true);
+    assert(p.m_playerHistory[HISTORY_SCORE].size == 46 && p.m_playerHistory[HISTORY_ECONOMY].size == 46);
     assert(planner.updates == 1 && p.parent == PIMEDASUS);
     assert(p.ai.m_cache.m_iNonNavalUnits == 2);
     assert(p.ai.m_cache.m_militaryPower[1]->power == 8);

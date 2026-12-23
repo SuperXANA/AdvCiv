@@ -8716,6 +8716,24 @@ void CvPlayer::setAlive(bool bNewValue)
 	bool const bEverAlive = isEverAlive();
 	m_bAlive = bNewValue;
 	CvGame& kGame = GC.getGame();
+	// XANA: 12-23-2026 A returning player's histories reach the current turn (Claude)
+	/*	A dead player's histories stop on the turn of its death: they grow
+		in CvPlayer::doTurn. Once the player is back, the AI reads them up to
+		the turn before the current one, first of all in the UWAI update
+		below (CvTeamAI::AI_estimateDemographic through UWAICache::update).
+		For a player that returns on a later turn than it died on, that was
+		a read beyond their end: an assertion in a Debug build, and whatever
+		lay behind the array otherwise. They are filled up with -1, which
+		the readers leave out, as initContainers fills them for a player
+		that joins late. (Found by the review of the merged revival code.
+		The base had it for a returning civ without a parent; the merge
+		brought a returning colony to the same place.) */
+	if (isAlive() && bEverAlive)
+	{
+		FOR_EACH_ENUM(PlayerHistory)
+			m_playerHistory[eLoopPlayerHistory].grow(kGame.getGameTurn());
+	}
+	// XANA: 12-23-2026 A returning player's histories reach the current turn (Claude)
 	// XANA: 12-22-2026 Restore a returning player's UWAI cache (ChatGPT)
 	/*	Defeat can free the military branches. A save skips a dead player's
 		cache, but a living major's save must contain every branch. init
