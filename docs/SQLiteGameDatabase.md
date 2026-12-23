@@ -37,13 +37,16 @@ tested on the host** (eight test drivers, five of them also with
 AddressSanitizer and UBSan, and more than 1,100 deliberate breakages:
 [verification](#verification)) **and compiled with MSVC 7.1
 ([Buildkite #47](#msvc-71-buildkite-47)), and has run in the game: two
-games, one retired and one won under AI Auto Play, are in the archive file
-that the DLL made on Windows, and their record hashes were computed anew
-from an export of the file and match
-([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).**
+games, one retired and one won under AI Auto Play, went into the archive
+file that the DLL made on Windows, and their record hashes were computed
+anew from an export of the file and match
+([fourth run](#fourth-run-in-the-game-reported-december-22-2026)). Two more games
+followed; a write that another program hindered was refused without harm,
+and a game that ended twice kept one record
+([fifth run](#fifth-run-in-the-game-reported-december-23-2026)).**
 [What to check in the game: Build A](#what-to-check-in-the-game-build-a)
-lists what has been seen there and what has not, a death and the second
-chance on load among the latter. Build B, the seed that a new game takes
+lists what has been seen there and what has not, a death and a game that is
+archived on load among the latter. Build B, the seed that a new game takes
 from the file, is planned and not built.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
@@ -866,7 +869,8 @@ known and accepted, has the longer case as an upper estimate). The check
 still runs in the build's own folder and inside one process. The archive
 file has been written in `Documents` since
 ([fourth run](#fourth-run-in-the-game-reported-december-22-2026));
-what happens there while another program holds it is still to be seen.
+a program that lets nobody else in makes the write fail with 14, as expected
+([fifth run](#fifth-run-in-the-game-reported-december-23-2026)).
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 ## Round 2, stage 2: the archive file (Build A built, Build B planned)
@@ -1627,7 +1631,8 @@ Known and accepted:
    `setIsHuman`. Read in the source only.
 6. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
    settings, names, personalities, and the control rows of AI Auto Play
-   switched on and ended by a victory. Not seen: a change of leader or
+   switched on, off and on again, and ended by a victory
+   ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)). Not seen: a change of leader or
    personality during a game, and the control row `AI`. The three hooks in
    `CvPlayer.cpp` are compiled by no host test.
 <!-- XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude) -->
@@ -1741,8 +1746,10 @@ Known and accepted:
 6. **What a load makes of the players' flags is read from the source,** not
    seen in a game, and the Rise & Fall case likewise.
 7. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
-   a savegame of version 3 loads without a command. Not seen: a savegame of
-   an older version, and a load that ends AI Auto Play.
+   a savegame of version 3 loads without a command. A load
+   that ends AI Auto Play writes its row
+   ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)). Not seen: a savegame of
+   an older version.
    `CvGame::onAllGameDataRead` and `CvPlayer::read` are compiled by no host
    test.
 <!-- XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude) -->
@@ -1914,8 +1921,9 @@ Known and accepted:
    (counted by the final review); wars from the war queue and wars under
    Always War cost none.
 4. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
-   16 wars with an evaluation. Not seen: a declaration on a vassal, whose
-   evaluation is about the master, and a war that a person declares. On the
+   16 wars with an evaluation. A declaration on a vassal named the master
+   ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)).
+   Not seen: a war that a person declares. On the
    host, the changes in `CvTeam::declareWar` and `UWAI::warUtilityNow` are
    held by their text only.
 <!-- XANA: 12-21-2026 The evaluation record of a war (Claude) -->
@@ -2011,7 +2019,8 @@ Known and accepted:
    The ending does not compute scores anew, which would touch ranks and
    attitudes.
 4. **Not seen in a game yet:** no civ lost its last city or died in the
-   [fourth run](#fourth-run-in-the-game-reported-december-22-2026).
+   [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
+   or the [fifth run](#fifth-run-in-the-game-reported-december-23-2026).
    On the host, the hooks in `CvPlayer::acquireCity` and
    `CvPlayer::setAlive` are held by their text only.
 <!-- XANA: 12-21-2026 Eliminations in the game's database (Claude) -->
@@ -2526,9 +2535,11 @@ asks of SQLite for the first time on the Windows compiler
 
 Known and accepted:
 
-1. **On Windows two writes have been seen, both without a hindrance**
-   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)).
-   What a hindrance looks like is read from
+1. **On Windows four writes have succeeded**
+   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026),
+   [fifth run](#fifth-run-in-the-game-reported-december-23-2026))
+   **and one was hindered:** a program that let nobody in made it
+   `open failed` (14), as described here. The rest of this item is read from
    SQLite's Windows layer (`sqlite/os_win.c`: `winOpen`, `winRead`,
    `winDelete`, `winRetryIoerr`), not from a run: a program that has the
    file open and lets others read but not write shows as `read-only`, at
@@ -2723,7 +2734,9 @@ Known and accepted:
    else. It is part of the design, not an open point.
 2. **Seen in a game** ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)):
    a Retire that made the file, and a victory that added the second game to
-   it. Not seen: `NOT archived`, `archived before`, and the switch at 0.
+   it; then `NOT archived: open failed` and `archived before`
+   ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)). Not
+   seen: `file busy`, and the switch at 0.
 3. **The game's thread waits for the file** at the moment of the victory:
    a few milliseconds normally, up to the 2 seconds of the busy timeout at
    a step while another program holds the file (2 seconds by SQLite's
@@ -2884,9 +2897,9 @@ Known and accepted:
 5. **The chance comes only at a load:** not when the game is left and not
    at later saves ([decisions](#decisions-of-december-21-2026), "A write
    that fails").
-6. **Not seen in a game yet:** the one load of the
-   [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
-   was of a running game, which rightly made no line here.
+6. **Seen in a game in part** ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)):
+   a savegame of an ended game that the file has gave `archived before`.
+   Not seen: one that the file lacks, which this step is to archive.
    `CvGame::onAllGameDataRead` is compiled by no host test; whether the EXE
    has set the game's type by then (the database of a loaded game is valid
    only in single player) is known from the runs of stage 1, where
@@ -2970,8 +2983,10 @@ known and accepted for this build; the step named has the details.
     [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
     ran the hooks in `CvTeam.cpp` and `UWAI.cpp`, `CvGame::setWinner` and
     `setGameState`, and the archive's write on Windows. No civ has died in a
-    game of Build A, no older savegame and no ended game has been loaded, and
-    no write has been hindered; no host test compiles the hooks. The
+    game of Build A, no older savegame has been loaded, and no game has been
+    archived on load. A hindered write, `archived before` and a load during
+    AI Auto Play came with the [fifth run](#fifth-run-in-the-game-reported-december-23-2026).
+    No host test compiles the hooks. The
     [list for the game](#what-to-check-in-the-game-build-a) says for each
     item what has been seen.
 23. **A colony that is brought back to life** is not among the living
@@ -3503,13 +3518,14 @@ Each is planned when it is reached.
 | Build A: the final review | Four lenses on the finished steps, each a reviewer and a skeptic who checked the reviewer's findings and looked for what it had missed. **MSVC 7.1, the database half:** every quoted piece of SQL measured (the longest has 96 characters, the longest joined literal 1,340; MSVC's limit is about 2,048 a piece), each of the 35 statements of the archive prepared as exactly one statement, the console check's longest literal 505 characters of the 509 that C89 allows; no finding in the code. **MSVC 7.1, the game half:** `CvGame.cpp`, `CvPlayer.cpp`, `CvTeam.cpp` and `UWAI.cpp` parsed against the real headers by another compiler in Microsoft mode, without an error or a warning on a changed line, and seven deliberate errors in changed lines all reported; no finding. That is still not MSVC. **The running game:** every hook followed through a new game, Regenerate Map, every kind of load, AI Auto Play, Rise & Fall and each ending. Three findings, none in what the code does: `bExtended` at an Auto Play victory, the `HUMAN` row there, the date in `szArchivedUTC`. They are corrected in these docs and in the code's comments. Its skeptic found two things in the code: two end rows for one participant when a colony takes a slot that had a holder, which would have cost such a game its database at its ending, and the registration of a game that is not running. Both are repaired. **The archive on Windows:** SQLite's Windows layer read against the write; a writer killed before and after each of the 22 changes on disk of a first write and the 51 of a second, 292 times, and every time the next write recovered; the hash computed anew by a script of its own for 15 records. Five findings: what `read-only` can mean, the extended codes, three more lines for the console check, the recipe in the header, the game whose turn number went back. With the two repairs and the corrections made, nothing that the review found stands in the way of the build. None of it ran MSVC or Windows. |
 | Build A: the summary's queries | The three statements of [what a new game would receive](#what-a-new-game-would-receive-three-queries-for-a-database-browser), taken out of this file by `tests/test_sqlite_archive.py` and run with Python's own SQLite on an archive file of thirteen known games: every number against values worked out by hand; the window edited as a reader may edit it; each in under a second on a file of 100 games. 66 deliberate breakages of the statements, all noticed; 29 more when the step was checked, of which four passed (which of a leader's several names is shown) and are noticed since. |
 | Build A with MSVC 7.1: [Buildkite #47](#msvc-71-buildkite-47), Release and Debug | The DLL code of Build A compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`: the hooks in `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, `CvGame::setWinner`, `setGameState` and `onAllGameDataRead`, which no host test compiles, and `getLocationForFile` against the real Windows headers. The console check's 67 `file` lines ran on both builders, each with the result that its check expects, 44 of them for the first time on Windows. This says nothing about behaviour in the game. |
-| Build A in the game: the [fourth run](#fourth-run-in-the-game-reported-december-22-2026) | Two games in the archive file, made on Windows by the Debug DLL of #47: 18 participants each, 153 contacts, 22 wars, a Retire and a victory under AI Auto Play. From XANA's export of the file's ten tables the file was rebuilt on the host: both record hashes, computed by the recipe of [step A12](#the-record-hash), equal the ones the DLL stored and logged; every contact and war equals its line in `sqlite.log`; the three queries give the rows that XANA's database browser gave. No death, no second chance on load and no hindered write yet: [the list](#what-to-check-in-the-game-build-a). |
+| Build A in the game: the [fourth run](#fourth-run-in-the-game-reported-december-22-2026) | Two games in the archive file, made on Windows by the Debug DLL of #47: 18 participants each, 153 contacts, 22 wars, a Retire and a victory under AI Auto Play. From XANA's export of the file's ten tables the file was rebuilt on the host: both record hashes, computed by the recipe of [step A12](#the-record-hash), equal the ones the DLL stored and logged; every contact and war equals its line in `sqlite.log`; the three queries give the rows that XANA's database browser gave. In the [fifth run](#fifth-run-in-the-game-reported-december-23-2026) two more games were archived, a write that PowerShell hindered was refused with `open failed` (14), and a game that ended twice kept one record; judged from the logs, without an export. No death and no game archived on load yet: [the list](#what-to-check-in-the-game-build-a). |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 The six rows from "Build A on the host" to "Build A: the summary's
 queries" and the table below were written with step A15; the two rows
 after them with the record of Buildkite #47. The last of these has been
-rewritten with the record of the fourth run.
+rewritten with the record of the fourth run and completed with that of the
+fifth.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### Build A: deliberate breakages by step
@@ -3935,6 +3951,101 @@ entries alike, so the run does not say whether the new XML was in place);
 play after the ending (the session went back to the main menu).
 <!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
 
+### Fifth run in the game (reported December 23, 2026)
+
+<!-- XANA: 12-23-2026 Fifth run in the game (Claude) -->
+XANA ran the Debug DLL of Buildkite #47 again and set out to hinder a write
+and to archive a game twice. Three logs, 638, 6 and 234 lines. (The last 16
+lines of the third are from the debugger's output, which has the same lines
+with `sqlite.log: ` before each; it is left out below.) The tables of the
+file were not exported this time, so this section rests on the logs. XANA
+mentions no assertion.
+
+**First log: a third game,** 18 civs, under AI Auto Play from turn 0 to a
+victory on turn 356. Eleven of its lines:
+
+```text
+control 1: slot 0, turn 0, AUTOPLAY: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 582311da, commands 76, digest 5c73a945, rows Game|Participant|War 1|18|0, SQLite error 0
+control 2: slot 0, turn 99, HUMAN: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash 83e24652, commands 128, digest 198e85bd, rows Game|Participant|War 1|18|0, SQLite error 0
+control 3: slot 0, turn 100, AUTOPLAY: thread 3208 (database opened by 3208), game type 0, image 28672 bytes, hash e0ea0e2c, commands 129, digest 4b529f70, rows Game|Participant|War 1|18|0, SQLite error 0
+war 46: slot 2 on 16, turn 331, DIRECT DOGPILE, utility 29|-29 against slot 6: thread 3208 (database opened by 3208), game type 0, image 35840 bytes, hash eb64c00a, commands 373, digest e1932dbf, rows Game|Participant|War 1|18|47, SQLite error 0
+war 47: slot 2 on 6, turn 331, FOLLOWER DOGPILE, utility none|none: thread 3208 (database opened by 3208), game type 0, image 35840 bytes, hash 1a94b5e7, commands 374, digest d8d2f6f0, rows Game|Participant|War 1|18|48, SQLite error 0
+war 57: slot 11 on 14, turn 348, HIRED DOGPILE, utility 0|-154 against slot 14: thread 3208 (database opened by 3208), game type 0, image 35840 bytes, hash ca8b6cab, commands 402, digest 8b79d7b5, rows Game|Participant|War 1|18|58, SQLite error 0
+war 59: slot 15 on 2, turn 349, EVENT LIMITED, utility -51|-75 against slot 2: thread 3208 (database opened by 3208), game type 0, image 35840 bytes, hash 301ff71f, commands 406, digest 693adc21, rows Game|Participant|War 1|18|60, SQLite error 0
+war 60: slot 15 on 17, turn 349, FOLLOWER LIMITED, utility none|none: thread 3208 (database opened by 3208), game type 0, image 36864 bytes, hash d5d79117, commands 407, digest d4446314, rows Game|Participant|War 1|18|61, SQLite error 0
+control 4: slot 0, turn 356, HUMAN: thread 3208 (database opened by 3208), game type 0, image 36864 bytes, hash b9d8af1e, commands 410, digest 4aa0f644, rows Game|Participant|War 1|18|61, SQLite error 0
+game ended: VICTORY, turn 356: thread 3208 (database opened by 3208), game type 0, image 36864 bytes, hash ab4068be, commands 429, digest de0c4e07, rows Game|Participant|War 1|18|61, SQLite error 0
+game ended: VICTORY, turn 356; archived (game 3 of the file, record hash 2141b6c44ae20ec8): thread 3208 (database opened by 3208), game type 0, image 36864 bytes, hash ab4068be, commands 429, digest de0c4e07, rows Game|Participant|War 1|18|61, SQLite error 0
+```
+
+**Second log: the same game ended a second time.** The autosave of turn 355,
+made during AI Auto Play, is loaded and the game retired. All but the first
+line (`new database`):
+
+```text
+loaded: thread 1064 (database opened by 1064), game type 2, image 36864 bytes, hash 9fc7f337, commands 409, digest 91f237e3, rows Game|Participant|War 1|18|61, SQLite error 0
+savegame read: thread 1064 (database opened by 1064), game type 2, image 36864 bytes, hash 9fc7f337, commands 409, digest 91f237e3, rows Game|Participant|War 1|18|61, SQLite error 0
+control 4: slot 0, turn 355, HUMAN: thread 1064 (database opened by 1064), game type 2, image 36864 bytes, hash 6332bccb, commands 410, digest 770b690b, rows Game|Participant|War 1|18|61, SQLite error 0
+game ended: RETIRED, turn 355: thread 1064 (database opened by 1064), game type 2, image 36864 bytes, hash 80028748, commands 429, digest 2ad98164, rows Game|Participant|War 1|18|61, SQLite error 0
+game ended: RETIRED, turn 355; archived before (game 3 of the file): thread 1064 (database opened by 1064), game type 2, image 36864 bytes, hash 80028748, commands 429, digest 2ad98164, rows Game|Participant|War 1|18|61, SQLite error 0
+```
+
+**Third log: a write that is refused.** A game of 3 civs with Always War,
+started in an earlier session, goes on under AI Auto Play from turn 189 to a
+victory on turn 399, while PowerShell holds the archive file open and lets
+nobody in (item 23 of [the list](#what-to-check-in-the-game-build-a)). Then
+the file is let go. The last 20 lines:
+
+```text
+saved: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 8cd03cfe, commands 38, digest f0c21630, rows Game|Participant|War 1|3|2, SQLite error 0
+control 4: slot 0, turn 399, HUMAN: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash d187631d, commands 39, digest a852698c, rows Game|Participant|War 1|3|2, SQLite error 0
+game ended: VICTORY, turn 399: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash dc64fa28, commands 43, digest df6ecc91, rows Game|Participant|War 1|3|2, SQLite error 0
+game ended: VICTORY, turn 399; NOT archived: open failed: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash dc64fa28, commands 43, digest df6ecc91, rows Game|Participant|War 1|3|2, SQLite error 14
+saved: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash dc64fa28, commands 43, digest df6ecc91, rows Game|Participant|War 1|3|2, SQLite error 0
+no game is set up: no database: thread 3352 (database opened by 3352), game type -1, image 0 bytes, hash 00000000, commands 0, digest 811c9dc5, rows Game|Participant|War -, SQLite error 0
+new database: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 43930108, commands 0, digest 811c9dc5, rows Game|Participant|War 0|0|0, SQLite error 0
+loaded: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 8cd03cfe, commands 38, digest f0c21630, rows Game|Participant|War 1|3|2, SQLite error 0
+savegame read: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 8cd03cfe, commands 38, digest f0c21630, rows Game|Participant|War 1|3|2, SQLite error 0
+control 4: slot 0, turn 399, HUMAN: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash d187631d, commands 39, digest a852698c, rows Game|Participant|War 1|3|2, SQLite error 0
+control 5: slot 0, turn 399, AUTOPLAY: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash c08247d8, commands 40, digest dab42993, rows Game|Participant|War 1|3|2, SQLite error 0
+control 6: slot 0, turn 399, HUMAN: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 08b00018, commands 41, digest 73a0730f, rows Game|Participant|War 1|3|2, SQLite error 0
+saved: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 08b00018, commands 41, digest 73a0730f, rows Game|Participant|War 1|3|2, SQLite error 0
+game ended: VICTORY, turn 400: thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 880228b7, commands 45, digest cdd20536, rows Game|Participant|War 1|3|2, SQLite error 0
+game ended: VICTORY, turn 400; archived (game 4 of the file, record hash 61b19b4088e10725): thread 3352 (database opened by 3352), game type 2, image 28672 bytes, hash 880228b7, commands 45, digest cdd20536, rows Game|Participant|War 1|3|2, SQLite error 0
+no game is set up: no database: thread 3352 (database opened by 3352), game type -1, image 0 bytes, hash 00000000, commands 0, digest 811c9dc5, rows Game|Participant|War -, SQLite error 0
+new database: thread 1664 (database opened by 1664), game type 2, image 28672 bytes, hash 43930108, commands 0, digest 811c9dc5, rows Game|Participant|War 0|0|0, SQLite error 0
+loaded: thread 1664 (database opened by 1664), game type 2, image 36864 bytes, hash ab4068be, commands 429, digest de0c4e07, rows Game|Participant|War 1|18|61, SQLite error 0
+savegame read: thread 1664 (database opened by 1664), game type 2, image 36864 bytes, hash ab4068be, commands 429, digest de0c4e07, rows Game|Participant|War 1|18|61, SQLite error 0
+loaded an ended game; archived before (game 3 of the file): thread 1664 (database opened by 1664), game type 2, image 36864 bytes, hash ab4068be, commands 429, digest de0c4e07, rows Game|Participant|War 1|18|61, SQLite error 0
+```
+
+| Seen | What it shows |
+|---|---|
+| `game ended: VICTORY, turn 399; NOT archived: open failed`, `SQLite error 14` | **The first write that was hindered on Windows,** with the text and the code that were read from SQLite's source. The game's own database has the same image, hash, command count and digest before and after, the next save has it too, and the game went on. How long the pause was is not reported. |
+| `game ended: RETIRED, turn 355; archived before (game 3 of the file)` after a victory of that game had been archived | **A game gets one record.** The game ID was recognised in the file, and the second ending, of another kind and on another turn, was not written. |
+| In the last session a savegame with 429 commands and the hash `ab4068be`, the state that the first log shows at the victory: `loaded an ended game; archived before (game 3 of the file)` | `CvGame::archiveIfEnded` ran in the game for the first time: a savegame from after an ending is recognised, the file is asked, and the game is found. |
+| After the refused write: `saved` with 43 commands (the save by hand, with the ending in it). Then `loaded` with **38** commands and the hash `8cd03cfe`, which is the autosave from **before** the ending; Auto Play on and off again; `game ended: VICTORY, turn 400; archived (game 4 of the file, ...)` | A game whose write was refused is archived when it ends again from an earlier savegame. **It is not the second chance on load:** the save by hand was not the one that was loaded, no line says `loaded an ended game; archived`, and the record in the file is that of the ending on turn 400. The save by hand is still a good test of it, with the archive file moved away (see below). |
+| `control N: slot 0, turn T, HUMAN` directly after `savegame read`, on turns 355, 189 and 399, one command more than the `loaded` line each time | A load that ends AI Auto Play gets its control row, as [step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7) expects. |
+| `control 1: slot 0, turn 0, AUTOPLAY`; `HUMAN` on turn 99, `AUTOPLAY` again on turn 100 | Auto Play from turn 0, and its end and new start without a victory or a load. |
+| `war 46: slot 2 on 16, turn 331, DIRECT DOGPILE, utility 29\|-29 against slot 6`, then `war 47: slot 2 on 6` as `FOLLOWER` | **The first declaration on a vassal with its evaluation record.** The war is on 16, the values are about its master 6, and the line says so. This is what the record was made for ([step A9](#the-evaluation-record-of-a-war-build-a-step-a9)). |
+| `war 59: slot 15 on 2, turn 349, EVENT LIMITED, utility -51\|-75 against slot 2` | The first war from a random event. The declarer did not want it. All five causes have now been seen. |
+| 61 wars: 27 `DIRECT` (2 to 85 for the declarer, -19 to -453 for the target), 31 `FOLLOWER`, 1 each `QUEUED`, `HIRED` (0 for the declarer) and `EVENT`; 56 ends, among them 3 capitulations; 5 wars ran at the ending | The most eventful game so far. The image grew to 36,864 bytes with 409 commands. |
+| 153 `contact` lines, one per pair, none with `inherited war` | As in the fourth run. |
+| Every `saved` line has the state of the line before it; every savegame that was loaded has a state that a line of these logs names, but for the one of turn 189, whose session is not in them. One thread per session, `SQLite error 0` in every line but the one above | Nothing changes in saving and loading. |
+
+**Not seen: a death.** XANA had hoped for one from Always War against two
+rivals; the human's civ, run by the AI, held out and took back cities that it
+had lost. WorldBuilder is the short way to item 6.
+
+**The one branch of the second chance that is still open** takes a few
+minutes: with the game closed, move `CvGameArchive.sqlite` to another place;
+load the savegame from after the ending of the third game (429 commands).
+Expected: `loaded an ended game; archived (game 1 of the file, record hash 2141b6c44ae20ec8)`,
+news on screen, in a new file. The record hash must be the one of the first
+log, because it covers neither the game's number in the file nor the time.
+Then close the game and put the old file back.
+<!-- XANA: 12-23-2026 Fifth run in the game (Claude) -->
+
 ### What to check in the game
 
 **First: which DLL is running?** Any one of these settles it.
@@ -4033,16 +4144,17 @@ the Debug DLL of Buildkite #46.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 <!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
-**State after the [fourth run](#fourth-run-in-the-game-reported-december-22-2026)**
-(December 22, 2026). An item's own text says what is expected; what this
+**State after the [fifth run](#fifth-run-in-the-game-reported-december-23-2026)**
+(December 23, 2026). An item's own text says what is expected; what this
 table does not call seen is still open.
 
 | Items | State |
 |---|---|
 | 1, 2, 3, 7, 8, 10, 20, 21, 22 | **Seen**, as expected. Of 3: no `inherited war`. Of 7: without the `not confirmed` line, and nothing was done after the victory; the screen at the victory is not reported. Of 8: `Elimination` was empty, because nobody died. 20: on a loaded savegame |
-| 4, 5, 9 | **Seen in part.** 4: `DIRECT`, `FOLLOWER` and `QUEUED`, not a declaration on a vassal nor one by a person. 5: Auto Play switched on, and ended by the victory, not by hand. 9: Auto Play began on turn 1, not on turn 0; the two flags are as expected |
-| 6, 11, 12, 13, 14, 15, 16, 17, 18, 19 | **Open.** The ones that matter most before Build B reads the file: 6 (a death), 12 and 14 (the second chance, and the first record stays), 15 (the file is held by the browser) |
-| 23, 24 | Open, optional |
+| 5, 14 | **Seen**, as expected (fifth run) |
+| 4, 9, 11, 12, 23 | **Seen in part.** 4: every cause, and a declaration on a vassal; not a declaration by a person. 9: Auto Play from turn 0 in the log; the two flags seen in the file for the game of the fourth run, which had it from turn 1. 11: the load, three times; not the second save and load. 12: only `archived before` for an ended game, of this DLL. 23: the file that lets nobody in, up to `NOT archived: open failed`; not the one that others may read, nor the load that archives the game afterwards |
+| 6, 13, 15, 16, 17, 18, 19 | **Open.** The ones that matter most before Build B reads the file: 6 (a death), and of 12, 15 and 23 the load that archives an ended game ([the short way](#fifth-run-in-the-game-reported-december-23-2026)) |
+| 24 | Open, optional |
 <!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
 
 This list was written for the first run of Build A,

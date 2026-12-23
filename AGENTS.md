@@ -61,9 +61,12 @@ one game retired on turn 1 and one won under AI Auto Play on turn 331, both
 in the archive file that the DLL made on Windows, with 545 log lines, one
 thread and no error or assertion. The file was rebuilt on the host from an
 export of its tables: both record hashes match, computed anew by the
-documented recipe, and every contact and war equals its log line. **Not
-seen yet:** a death, the second chance on load, `archived before`, a write
-that is hindered, an older savegame.
+documented recipe, and every contact and war equals its log line. In the
+[fifth run, reported December 23, 2026](docs/SQLiteGameDatabase.md#fifth-run-in-the-game-reported-december-23-2026)
+two more games were archived, a write that another program hindered was
+refused without harm (`open failed`, 14), and a game that ended twice kept
+its first record. **Not seen yet:** a death, an ended game that is archived
+when its savegame is loaded, an older savegame.
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 - A single-player game is written into
@@ -120,5 +123,5 @@ which step failed and what Windows answered
 ([the archive file's path](docs/SQLiteGameDatabase.md#the-archive-files-path-build-a-step-a2)).
 That is tested on the host against imitated Windows calls and compiles with
 MSVC 7.1 against the real ones (Buildkite #47). In the game it has named
-the file at two endings; none of its failures has been seen on Windows.
+the file at every ending so far; none of its failures has been seen on Windows.
 See [UTF-8 connection](docs/SQLiteSerialization.md#utf-8-connection-december-16-2026).
