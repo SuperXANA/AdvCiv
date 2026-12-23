@@ -127,11 +127,12 @@ is in `ParticipantControl`.
   DLL of #47 and the three new entries of
   `Assets/XML/GlobalDefines_advc.xml`, which no artifact of a build holds.
 
-**Build B, the seed, is built since December 23, 2026 and tested on the
-host. MSVC 7.1 compiled its steps B1 to B9
-([Buildkite #52](docs/SQLiteGameDatabase.md#msvc-71-buildkite-52): Release
-and Debug, 0 warnings and 0 errors, all 77 lines of the console check as
-expected); step B10 came after that build and is tested on the host only.
+**Build B, the seed, is built since December 23, 2026, tested on the host
+and compiled with MSVC 7.1: its steps B1 to B9 in
+[Buildkite #52](docs/SQLiteGameDatabase.md#msvc-71-buildkite-52), step B10
+in [Buildkite #53](docs/SQLiteGameDatabase.md#msvc-71-buildkite-53)
+(Release and Debug each, 0 warnings and 0 errors, all 77 lines of the
+console check as expected). The DLLs of #53 are the ones to test it with.
 Build B has not run in a game**
 ([the steps](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-and-build-b),
 B0 to B10, each a commit).

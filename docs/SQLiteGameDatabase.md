@@ -120,8 +120,9 @@ to newly regenerated maps on this branch, without a format change.
   Per-game schema version 6. Nothing acts on it yet. With
   `SQL_DEBUG_EXPORT` the game's database can be looked at in a file
   ([the debug copy](#the-debug-copy-build-b-step-b8)). Tested on the host;
-  compiled with MSVC 7.1 up to step B9
-  ([Buildkite #52](#msvc-71-buildkite-52)); not seen in a game.
+  compiled with MSVC 7.1
+  ([Buildkite #52](#msvc-71-buildkite-52) and
+  [#53](#msvc-71-buildkite-53)); not seen in a game.
 - **Build A is tested on the host, compiled with MSVC 7.1**
   ([Buildkite #47](#msvc-71-buildkite-47)) **and has run in the game**
   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)), as
@@ -942,9 +943,9 @@ and with the sanitizers, an independent review of its reader, which found
 five defects that are repaired, and 104 deliberate breakages
 ([verification](#verification)). **MSVC 7.1 has compiled steps B1 to B9**
 ([Buildkite #52](#msvc-71-buildkite-52): Release and Debug, 0 warnings
-and 0 errors, every line of the console check as expected). Step B10,
-which came after that build, is tested on the host only. **Build B has not
-run in a game.** Nothing in the DLL acts on the seed yet.
+and 0 errors, every line of the console check as expected) **and step
+B10** ([Buildkite #53](#msvc-71-buildkite-53), the same). **Build B has
+not run in a game.** Nothing in the DLL acts on the seed yet.
 <!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
 
 | Step | What it brought | Described in |
@@ -4078,9 +4079,9 @@ a seed. 22 deliberate breakages of this step each made a test fail.
 
 ### What to check in the game: Build B
 
-With the Debug DLL of the build that has these steps (the one after
-[Buildkite #52](#msvc-71-buildkite-52), which lacks step B10: items 14 to
-17 need it, and with the DLL of #52 the schema is 5), `LoggingEnabled = 1`,
+With the Debug DLL of [Buildkite #53](#msvc-71-buildkite-53) (that of
+[#52](#msvc-71-buildkite-52) lacks step B10: items 14 to 17 need it, and
+with the DLL of #52 the schema is 5), `LoggingEnabled = 1`,
 and the four new entries of `Assets/XML/GlobalDefines_advc.xml`
 (`SQL_ARCHIVE_SEED_GAMES`, `SQL_ARCHIVE_SEED_MIN_TURNS`,
 `SQL_ARCHIVE_SEED_SCOPE`, `SQL_DEBUG_EXPORT`), which no artifact of a
@@ -4273,6 +4274,7 @@ Each is planned when it is reached.
 | Build B: deliberate breakages | 104 in the reader, the call when a game is set up and the debug copy, each a single change in a copy of the sources as they are after the review: which games count, who played, every sum, the vote, the victory rows, every check of a cell, what one game may have, the guards of the file, the limits, the two XML entries, the lines and the screen, the mark and the refusals of the debug copy. **All 104 made a test fail.** In a first round of 94, two had not: the limit on leader rows, which the limit on pairs had hidden, and a game without any participant. The test was made stricter for both |
 | Build B: XANA's own file | Rebuilt on the host from the export of the [sixth run](#sixth-run-in-the-game-reported-december-23-2026), outside the repository: of its five games four count and the one of a single turn is short; 38 leader rows, 614 pairs, 222 victory rows; the leader of the 12-turn game is `PLAYER`, with one conquest and no vote; the leader of the three Auto Play games is `AI` with 3 appearances and 4 of 1,087 turns by a person; three wins. The reader's rows equal the Python reading's |
 | Build B with MSVC 7.1: [Buildkite #52](#msvc-71-buildkite-52), Release and Debug | Steps B1 to B9 compile and link with VC++ 2003, 0 warnings and 0 errors, and all 77 lines of the console check are as expected on both builders. This says nothing about behaviour in the game, and nothing about step B10 |
+| Build B, step B10 with MSVC 7.1: [Buildkite #53](#msvc-71-buildkite-53), Release and Debug | Step B10 compiles and links with VC++ 2003, 0 warnings and 0 errors; the console check as in #52. The whole of Build B is compiled with it. This says nothing about behaviour in the game |
 | Build B, step B10 on the host | The scope of a seed: nine games under seven pairs of labels asked in 23 ways, random files asked with labels, a labelled and an unlabelled game played and archived by the DLL's own code and then met by games of the same season, the next season, the series and no labels; a savegame of version 5 with a seed. 22 deliberate breakages, each caught. All twelve drivers end with 0, six of them also with the sanitizers |
 | Build B: review of the reader | One independent reviewer read the reader, the call when a game is set up and the debug copy as somebody who edits the file by hand, and built files against them. **Five defects, each repaired and held by a test since:** a game with 100,000 victory rows took 35 seconds to be left out (now: what one game may have); control rows out of the order of their turns made a sum of turns overflow (now: such a game is left out); a label that a database browser had emptied dropped its game (now: no label); a ruleset key or a game ID too long to load cost the whole file (now: that game); a score below 0 cost the whole seed (now: that game). **Three risks, closed:** the memory for the pairs of one game (they are counted while the game is added), the count of SQLite's steps, which the handler could have reached after its function had returned (it is the caller's now), and the time of a file made to be slow (measured again, with the limits as they are now). Found in order: every index that comes from a cell, the statements and the transaction on every path, the error codes, the debug copy's hold on the image, every `sprintf` at its worst case, and the lines of the log (fixed text and numbers; no path and no name). Step B1 had a reviewer of its own for the game code of the merged branch, who found [one fault](#the-branch-sqliteserialize-chatgpt-is-taken-in-build-b-step-b1) |
 
@@ -4499,6 +4501,37 @@ have schema version 5 and take every game of the mod for a seed's
 window.** A savegame of theirs is upgraded by a later DLL, and its seed
 says `ALL`.
 <!-- XANA: 12-23-2026 Build B, step B10 and Buildkite #52 (Claude) -->
+
+### MSVC 7.1: Buildkite #53
+
+<!-- XANA: 12-23-2026 Buildkite #53 (Claude) -->
+[Buildkite #53](https://buildkite.com/xana/advciv/builds/53) · December 23,
+2026 · checkout `693dc7b`, feature `47ad606` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/53#01a2a1e9-2ca7-465f-9d5b-b22612e3cc68) | `CIV4-BUILD-SYS` | 00:04:32.09 | 0 | 0 | 7,462,912 | `9d7e41edf903b7bad375a72549027c5178b7e90ff74ef11ffee57dfc8d5a0d2b` |
+| [Debug](https://buildkite.com/xana/advciv/builds/53#01a2a1e9-2cad-4e0d-b6d0-e08b9a2fc278) | `CIV4-BUILD-SYS2` | 00:04:11.23 | 0 | 0 | 26,951,680 | `c2e437490c675eed2bf9d6229acba13dec60b337a40ed14516d11b1f43bf642b` |
+
+**MSVC 7.1 has compiled the whole of Build B with this build:** step B10,
+the scope of the seed with schema version 6, on top of what
+[#52](#msvc-71-buildkite-52) compiled, at the first attempt. Both jobs
+verified `_MSC_VER == 1310`, printed `SQLite static check PASS 3.55.0`,
+and the console check's file section ended with `section finished: every
+line was checked`. The warning, error and source-difference logs are
+empty in both. The Debug PDB has 73,976,832 bytes (SHA-256
+`dd6f1705d4cfe88a8237c5c27576684ff23a747708664aea8a43ca2dd74f8462`). The
+Release DLL has the size of #52's, the Debug DLL 4,096 bytes more. (The
+two builders have changed places since #52: Release ran on
+`CIV4-BUILD-SYS` this time.)
+
+**These are the DLLs to test Build B with.** They have schema version 6
+and take a seed's leader rows and pairs from the games with the new
+game's own series and season. What the build does not say is what #52
+does not say either: anything about behaviour in the game, and anything
+about `Assets/XML/GlobalDefines_advc.xml`, whose four new entries come
+from the repository.
+<!-- XANA: 12-23-2026 Buildkite #53 (Claude) -->
 
 ### First attempt in the game (December 18, 2026)
 
