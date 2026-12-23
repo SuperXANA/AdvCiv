@@ -3484,6 +3484,101 @@ static void seedAtSetup()
     "a changed game, a file that cannot be used, a row that cannot be written: passed\n"; }
 // XANA: 12-23-2026 The seed of a new game (Claude)
 
+// XANA: 12-23-2026 The debug copy of the game's database (Claude)
+// CvGame::exportDebugCopy and CvDatabaseManager::exportDebugCopy: the game's database as a file for a database browser.
+static const char* const DEBUG_COPY="CvGameDebug.sqlite";   // (beside the archive file, which the tests have in their own folder)
+static void noDebugCopy() { std::remove(DEBUG_COPY);std::remove((std::string(DEBUG_COPY)+"-journal").c_str()); }
+// Everything that a database holds, as text: its version, every object of its schema with its statement, and every
+// row of every table with the type of each cell.
+static std::string everything(sqlite3* db)
+{ std::string out;std::vector<std::string> tables;sqlite3_stmt* s=NULL;
+  int rc=sqlite3_prepare_v2(db,"SELECT type, name, ifnull(sql, '-') FROM sqlite_schema ORDER BY name;",-1,&s,NULL);assert(rc==SQLITE_OK);
+  while((rc=sqlite3_step(s))==SQLITE_ROW)
+  { std::string const type=reinterpret_cast<const char*>(sqlite3_column_text(s,0)),name=reinterpret_cast<const char*>(sqlite3_column_text(s,1));
+    out+=type+" "+name+": "+reinterpret_cast<const char*>(sqlite3_column_text(s,2))+"\n";if(type=="table") tables.push_back(name); }
+  assert(rc==SQLITE_DONE);sqlite3_finalize(s);assert(tables.size()>=20);
+  for(size_t t=0;t<tables.size();t++)
+  { rc=sqlite3_prepare_v2(db,("SELECT * FROM \""+tables[t]+"\";").c_str(),-1,&s,NULL);assert(rc==SQLITE_OK);out+=tables[t]+":";
+    while((rc=sqlite3_step(s))==SQLITE_ROW)
+    { for(int c=0;c<sqlite3_column_count(s);c++) { const unsigned char* const v=sqlite3_column_text(s,c);out+=num(sqlite3_column_type(s,c))+"="+(v==NULL?"":reinterpret_cast<const char*>(v))+"|"; }
+      out+=";"; }
+    assert(rc==SQLITE_DONE);sqlite3_finalize(s);out+="\n"; }
+  std::string version;bool const ok=textOf(db,"PRAGMA user_version;",version);assert(ok);(void)ok;
+  return out+"version "+version; }
+// What the file holds, read by a connection of the test: it is sound and has the copy's mark. Empty if there is no file.
+static std::string copied()
+{ if(!isFile(DEBUG_COPY)) return "";
+  sqlite3* db=NULL;int rc=sqlite3_open_v2(DEBUG_COPY,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);
+  std::string mark,sound;bool ok=textOf(db,"PRAGMA application_id;",mark)&&textOf(db,"PRAGMA integrity_check;",sound);assert(ok&&mark=="1131824964"&&sound=="ok");(void)ok;   // ("CvGD"; the archive file's is 1131824961, "CvGA")
+  std::string const all=everything(db);rc=sqlite3_close(db);assert(rc==SQLITE_OK);
+  assert(!isFile((std::string(DEBUG_COPY)+"-journal").c_str()));return all; }
+// The copy is asked for by hand; the last line of the log is its line. Nothing of the game has changed.
+static std::string exportNow()
+{ Bytes const image=DB.isValid()?imageOf(raw()):Bytes();int const commands=DB.getNumCommandsExecuted(),asserts=g_iFailedAsserts;unsigned const digest=DB.getCommandDigest();size_t const lines=gDLL->m_log.size();
+  g_game.exportDebugCopy();
+  assert((DB.isValid()?imageOf(raw()):Bytes())==image&&DB.getNumCommandsExecuted()==commands&&DB.getCommandDigest()==digest&&g_iFailedAsserts==asserts&&gDLL->m_log.size()<=lines+1);
+  if(gDLL->m_log.size()==lines) return "";
+  return lastLog().substr(12,lastLog().find(": thread ")-12); }
+static void debugCopy()
+{ gameType(GAME_SP_NEW);defaultSettings();testDatabasePath=ARCHIVE;noArchive();noDebugCopy();defineInt("SQL_ARCHIVE_WRITE",0);undefine("SQL_DEBUG_EXPORT");
+  Facts const conquest={ true,"VICTORY_CONQUEST",4,1,false,false,false,"" };
+  // The switch is off (no entry, or 0): no file, no folder and no line, whatever happens to the game.
+  for(int k=0;k<2;k++)
+  { if(k==1) defineInt("SQL_DEBUG_EXPORT",0);
+    int const lookups=g_iPathLookups,folders=g_iPathFolders;assert(seededGame(60+k)=="seed: none (no archive file)|game registered");(void)shown(false);
+    assert(exportNow().empty());size_t const lines=gDLL->m_log.size();g_game.m_iTurn=210;finishGame(conquest);assert(gDLL->m_log.size()==lines+2&&has(lastLog(),"; not archived: SQL_ARCHIVE_WRITE is 0"));
+    Bytes const save=sectionNow();assert(load(save));g_game.completeDatabase();assert(exportNow().empty());
+    assert(g_iPathLookups==lookups+1&&g_iPathFolders==folders&&!isFile(DEBUG_COPY)); }   // (the one lookup: the seed's)
+  // On: a game that has been set up is in the file, with its seed's row, and one line says so after the registration's.
+  // The folder is made for it.
+  defineInt("SQL_DEBUG_EXPORT",1);
+  { int const lookups=g_iPathLookups,folders=g_iPathFolders;
+    assert(seededGame(62)=="seed: none (no archive file)|game registered|debug copy written"&&g_iPathLookups==lookups+2&&g_iPathFolders==folders+1);
+    assert(has(shown(false),"SQLite: game registered. Database on: schema ")&&silent());
+    std::string const now=everything(raw());assert(copied()==now&&has(now,"SeedInfo:1=1|3=NO_FILE|")&&has(now,("\nversion "+ver()).c_str()));
+    assert(bytesOf(DEBUG_COPY).size()==imageOf(raw()).size());
+    // The game goes on: the file is the copy of that moment, until the next one. The ending is one.
+    g_game.m_iTurn=40;declare(0,1);assert(copied()==now&&everything(raw())!=now);
+    size_t const lines=gDLL->m_log.size();g_game.m_iTurn=210;finishGame(conquest);
+    assert(gDLL->m_log.size()==lines+3&&logged("debug copy written: thread 1")&&has(gDLL->m_log[lines+1],"; not archived: SQL_ARCHIVE_WRITE is 0")&&g_iPathFolders==folders+2);
+    assert(copied()==everything(raw())&&has(copied(),"GameEnd:")&&has(copied(),"|3=VICTORY_CONQUEST|")&&silent());   // (three lines for the log, none for the screen)
+    // A savegame that has been read: the copy is of the loaded game.
+    Bytes const save=sectionNow();std::string const ended=everything(raw());
+    (void)seededGame(63);assert(copied()!=ended&&copied()==everything(raw()));(void)shown(false);            // (another game's setup has replaced the copy)
+    assert(load(save));g_game.completeDatabase();assert(exportNow()=="debug copy written"&&copied()==ended&&everything(raw())==ended);(void)shown(false); }
+  // Another program has the file open. In the middle of a read, or holding it for itself: the copy is not written, the
+  // game says so as a problem, and the file is as it was. Once the other lets go, the next copy is written.
+  { (void)seededGame(64);(void)shown(false);declare(0,1);Bytes const file=bytesOf(DEBUG_COPY);std::string const before=copied();
+    const char* const holds[]={"BEGIN; SELECT count(*) FROM Game;","BEGIN EXCLUSIVE;"};
+    for(int k=0;k<2;k++)
+    { sqlite3* other=NULL;int rc=sqlite3_open_v2(DEBUG_COPY,&other,SQLITE_OPEN_READWRITE,NULL);assert(rc==SQLITE_OK);rc=sqlite3_exec(other,holds[k],NULL,NULL,NULL);assert(rc==SQLITE_OK);
+      assert(exportNow()=="debug copy NOT written: file busy"&&has(lastLog(),", SQLite error 5\n")&&bytesOf(DEBUG_COPY)==file);
+      assert(has(shown(true),"SQLite: debug copy NOT written: file busy. Database on: schema "));
+      rc=sqlite3_exec(other,"ROLLBACK;",NULL,NULL,NULL);assert(rc==SQLITE_OK);rc=sqlite3_close(other);assert(rc==SQLITE_OK);assert(copied()==before); }
+    assert(exportNow()=="debug copy written"&&copied()==everything(raw())&&copied()!=before); }
+  // A file of that name that is not a copy of ours is left alone: another database, a text, the archive's own file.
+  { std::string const now=everything(raw());sqlite3* other=NULL;noDebugCopy();
+    int rc=sqlite3_open_v2(DEBUG_COPY,&other,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE,NULL);assert(rc==SQLITE_OK);
+    rc=sqlite3_exec(other,"CREATE TABLE Mine (x); INSERT INTO Mine VALUES ('kept');",NULL,NULL,NULL);assert(rc==SQLITE_OK);rc=sqlite3_close(other);assert(rc==SQLITE_OK);
+    Bytes const mine=bytesOf(DEBUG_COPY);assert(exportNow()=="debug copy NOT written: not ours"&&bytesOf(DEBUG_COPY)==mine&&has(lastLog(),", SQLite error 0\n"));(void)shown(true);
+    writeFile(DEBUG_COPY,std::string(2000,'t'));assert(exportNow()=="debug copy NOT written: not SQLite"&&bytesOf(DEBUG_COPY)==std::string(2000,'t'));(void)shown(true);
+    // (the image itself, as a savegame has it, is no copy either: it lacks the mark)
+    writeFile(DEBUG_COPY,imageOf(raw()));assert(exportNow()=="debug copy NOT written: not ours");(void)shown(true);
+    // An empty file is a new one
+    writeFile(DEBUG_COPY,"");assert(exportNow()=="debug copy written"&&copied()==now); }
+  // No path; inside a transaction (the image is not whole then); without a database (nothing to copy, and no line)
+  { Bytes const file=bytesOf(DEBUG_COPY);
+    testDatabasePath="";assert(exportNow()=="debug copy NOT written: no path (test: no path)"&&bytesOf(DEBUG_COPY)==file);(void)shown(true);testDatabasePath=ARCHIVE;
+    // (a transaction that has not read or written yet is none to SQLite, and the image is whole)
+    { SQLiteTransaction held;assert(held.isValid());bool const ok=DB.exec("UPDATE Game SET iStartTurn = iStartTurn + 1;");assert(ok);(void)ok;
+      assert(exportNow()=="debug copy NOT written: in transaction"&&bytesOf(DEBUG_COPY)==file);held.rollback(); }
+    (void)shown(true);assert(DB.uninit());assert(exportNow().empty()&&bytesOf(DEBUG_COPY)==file);
+    while(DB.isStatusPending()) g_game.showDatabaseStatus(); }   // (whatever the closing of the database has left for the screen)
+  noDebugCopy();undefine("SQL_DEBUG_EXPORT");noArchive();testDatabasePath=":memory:";
+  std::cout<<"the debug copy: off (no file, no folder, no line), on (after a game's setup, at its ending, after a load; everything that the game's database holds, and its mark), "
+    "a file that another program holds, a file that is not a copy, no path, a transaction, no database: passed\n"; }
+// XANA: 12-23-2026 The debug copy of the game's database (Claude)
+
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -3509,6 +3604,7 @@ int main(int argc,char** argv)
  secondChances();   // XANA: 12-21-2026 (Claude)
  seedRowsTest();   // XANA: 12-23-2026 The seed in the game's database (Claude)
  seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
+ debugCopy();   // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
@@ -3791,7 +3887,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  TAG_A='// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)\n'
  code_of=lambda t:re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',t,flags=re.S))   # (without its comments)
  ending=game_cpp[game_cpp.index('void CvGame::recordEnding(',start):end];ending=ending[:ending.index('\n}\n')+3]
- assert (ending.endswith('\tDB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);\n\tarchiveRecord(szEvent, false);\n\t'+TAG_A+'}\n') and
+ # XANA: 12-23-2026 (Claude) (the debug copy comes last: it is of the game as it ended and was archived)
+ assert (ending.endswith('\tDB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);\n\tarchiveRecord(szEvent, false);\n\t'+TAG_A+'\texportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game\'s database (Claude)\n}\n') and
   '\tsprintf(szEvent, "game ended: %.20s, turn %d", szEndKey, getGameTurn());\n\t'+TAG_A in ending and 'STATUS_NEWS' not in code_of(ending)),'the end of CvGame::recordEnding'
  handing=game_cpp[game_cpp.index('void CvGame::archiveRecord(',start):end];handing=handing[:handing.index('\n}\n')+3]
  assert handing==('void CvGame::archiveRecord(const char* szEvent, bool bSecondChance)\n{\n'
@@ -3921,7 +4018,22 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # records and before its line in the log, which is its last statement; nothing else calls it, and a load does not.
  registration=game_cpp[start:game_cpp.index('\n}\n',start)]
  assert registration.count('seedFromArchive(')==1 and registration.index('recordContacts();')<registration.index('CvString const szSeedNews = seedFromArchive();')<registration.index('DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);')
- assert registration.rstrip().endswith('// XANA: 12-23-2026 The seed of a new game (Claude)') and registration.count('DB.logState(')==2   # (the other one: a game that is not running)
+ DEBUG_CALL='\texportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game\'s database (Claude)\n'
+ assert registration.endswith('\t// XANA: 12-23-2026 The seed of a new game (Claude)\n'+DEBUG_CALL.rstrip('\n')) and registration.count('DB.logState(')==2   # (the other one: a game that is not running)
+ # XANA: 12-23-2026 The debug copy of the game's database (Claude): CvGame asks the XML's switch, in one place, and only then
+ # the manager, which looks for the path; it is asked for when a game has been set up (the last statement of the
+ # registration, above), when the ending has been recorded (the last statement there, above too) and when a savegame
+ # has been read, after the second chance of the archive. Nothing else calls either function or reads the switch.
+ calls=[0,0]
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  code=code_of(path.read_text(errors='replace'))
+  for i,what in enumerate([r'\bexportDebugCopy\(',r'SQL_DEBUG_EXPORT']):
+   found=len(re.findall(what,code));calls[i]+=found
+   assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.h','CvGame.cpp'] if i==0 else ['CvGame.cpp']),(path.name,what)
+ assert calls==[8,1],calls   # (the manager's: declared, defined, called once; the game's: declared, defined, called three times)
+ assert game_cpp.count('\tif (!DB.isValid() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;\n\tDB.exportDebugCopy();\n}\n')==1
+ assert game_cpp.count('\tarchiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)\n'+DEBUG_CALL)==1
+ assert re.search(r'<DefineName>SQL_DEBUG_EXPORT</DefineName>\s*<iDefineIntVal>0</iDefineIntVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
  calls=0
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   found=len(re.findall(r'\bseedFromArchive\(',code_of(path.read_text(errors='replace'))));calls+=found

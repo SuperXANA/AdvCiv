@@ -1448,5 +1448,16 @@
 		<DefineName>SQL_ARCHIVE_SEED_MIN_TURNS</DefineName>
 		<iDefineIntVal>10</iDefineIntVal>
 	</Define>
+	<!-- XANA: 12-23-2026 (Claude) For looking at a single-player game's
+		 own database with a database browser. With 1, the game writes
+		 a copy of it into the file CvGameDebug.sqlite, in the folder
+		 CvGameArchive: when a game starts, when a savegame is loaded
+		 and when the game ends. Each copy replaces the one before.
+		 Nothing reads that file. 0 (recommended for playing): no file.
+		 A missing entry counts as 0. -->
+	<Define>
+		<DefineName>SQL_DEBUG_EXPORT</DefineName>
+		<iDefineIntVal>0</iDefineIntVal>
+	</Define>
 
 </Civ4Defines>

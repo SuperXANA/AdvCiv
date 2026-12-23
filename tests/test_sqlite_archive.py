@@ -1752,7 +1752,8 @@ def static_checks():
  assert max(len(r) for r in reasons)==12 and code.count('notArchived(kOutcome, ')==len(re.findall(r'notArchived\(kOutcome, (?:"|busyOr\(|szRefused,|\w+ != SQLITE_OK \? busyOr\()',code))
  assert '"%.60s; NOT archived: %.12s"' in code and '"%.60s; %s", szEvent, kOutcome.bBefore ? "archived before" : "archived"' in code
  # The copy of the image belongs to SQLite from the call that takes it: nothing in the block releases anything.
- assert 'sqlite3_free' not in code and code.count('SQLITE_DESERIALIZE_FREEONCLOSE);')==1 and 'SQLITE_DESERIALIZE_READONLY' not in code and 'SQLITE_DESERIALIZE_RESIZEABLE' not in code
+ # XANA: 12-23-2026 (Claude) Twice since the debug copy: the archive's write takes a copy of the image, and so does the debug copy.
+ assert 'sqlite3_free' not in code and len(re.findall(r'SQLITE_DESERIALIZE_FREEONCLOSE\)',code))==2 and 'SQLITE_DESERIALIZE_READONLY' not in code and 'SQLITE_DESERIALIZE_RESIZEABLE' not in code
  # Every function of SQLite that the block calls is one that the console check makes in the MSVC build (BuildSQLite), or
  # that the DLL's code from before the archive makes. A call that neither makes gets a checked line in check-file.h first.
  ran=''.join(f.read_text(errors='replace') for f in sorted((DLL/'BuildSQLite').glob('check*')))+manager[:start]+''.join((DLL/n).read_text() for n in ['SQLiteConnection.cpp','SQLiteStatement.cpp','SQLiteTransaction.cpp'])

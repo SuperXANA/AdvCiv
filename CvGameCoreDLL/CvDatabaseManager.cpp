@@ -3519,6 +3519,163 @@ CvDatabaseManager::SeedRead CvDatabaseManager::readSeed(Seed::Request const& kRe
 }
 // XANA: 12-23-2026 The reader of the seed (Claude)
 
+// XANA: 12-23-2026 The debug copy of the game's database (Claude)
+/*	The debug copy: the game's database as a file that a database browser
+	can open while the game runs. CvGame::exportDebugCopy asks for it when
+	a game has been set up, when a savegame has been read and when the
+	game's ending has been recorded, and only if the XML says so
+	(SQL_DEBUG_EXPORT). Nothing in the DLL reads the file. */
+namespace
+{
+	// The file's name; it lies in the archive file's folder
+	const char* const DEBUG_FILE_NAME = "CvGameDebug.sqlite";
+	/*	What marks a file as a debug copy, in its header (application_id,
+		"CvGD"): the game's own image has 0 there, and the archive file has
+		its own number. A file without this mark is not replaced. */
+	const int DEBUG_APPLICATION_ID = 0x43764744;
+
+	/*	Replaces the database of the file that pFile has opened by the one
+		that pCopy holds in memory (a copy of the game's image, which this
+		function marks). NULL, or why the file was not written; SQLite's
+		code is then in iError, if SQLite was the cause.
+		As for the archive file, the file's first bytes are looked at
+		before SQLite reads it as a database, and no statement runs on it:
+		SQLite's backup copies the pages, in one transaction of the file. A
+		program that has the file open sees the copy before or the new one,
+		never a part. */
+	const char* copyImageToFile(sqlite3* pCopy, sqlite3* pFile, int& iError)
+	{
+		iError = SQLITE_OK;
+		char szMark[64];
+		sprintf(szMark, "PRAGMA main.application_id = %d;", DEBUG_APPLICATION_ID);
+		if (sqlite3_exec(pCopy, szMark, NULL, NULL, NULL) != SQLITE_OK)
+		{
+			iError = sqlite3_extended_errcode(pCopy);
+			return "no copy";
+		}
+		sqlite3_int64 iFileBytes = 0;
+		unsigned char aHeader[ARCHIVE_HEADER_BYTES];
+		const char* szRefused = lookAtArchiveFile(pFile, iFileBytes, aHeader, iError);
+		if (szRefused != NULL)
+			return szRefused;
+		// A file of 0 bytes is a new one; any other has to be an earlier copy
+		if (iFileBytes > 0)
+		{
+			szRefused = judgeArchiveHeader(iFileBytes, aHeader);
+			if (szRefused != NULL)
+				return szRefused;
+			if (bigEndian(aHeader + 68, 4) != static_cast<unsigned int>(DEBUG_APPLICATION_ID))
+				return "not ours";
+		}
+		sqlite3_backup* const pBackup = sqlite3_backup_init(pFile, "main", pCopy, "main");
+		if (pBackup == NULL)
+		{
+			iError = sqlite3_extended_errcode(pFile);
+			return busyOr(iError, "write failed");
+		}
+		// Every page in one step; the file's lock is waited for as long as the busy timeout says
+		int const iStep = sqlite3_backup_step(pBackup, -1);
+		int const iFinish = sqlite3_backup_finish(pBackup);
+		if (iStep != SQLITE_DONE || iFinish != SQLITE_OK)
+		{
+			iError = (iStep != SQLITE_DONE ? iStep : iFinish);
+			return (((iError & 0xFF) == SQLITE_BUSY || (iError & 0xFF) == SQLITE_LOCKED) ?
+					"file busy" : "write failed");
+		}
+		return NULL;
+	}
+}
+
+/*	See CvDatabaseManager.h. The game's connection is asked for a copy of
+	its image and for nothing else: its records, its command counter and
+	its digest stay as they are. The copy is opened as a database in memory
+	by a second connection, which SQLite's backup reads, and a third one
+	writes the file. Both live for the length of this call.
+	The folder is made if it is not there (the player has asked for the
+	file). Without a database there is nothing to copy, and no line. */
+bool CvDatabaseManager::exportDebugCopy(int iBusyMilliseconds)
+{
+	if (!isValid())
+		return false;
+	const char* szReason = NULL;
+	int iError = SQLITE_OK;
+	CvString szFailure; // (of the path: which step failed)
+	if (GetCurrentThreadId() != m_uiOwnerThread)
+		szReason = "wrong thread";
+	// (inside a transaction the image is not whole)
+	else if (sqlite3_txn_state(m_sqlite->m_database, "main") != SQLITE_TXN_NONE)
+		szReason = "in transaction";
+	else
+	{
+		CvString const szPath = getLocationForFile(szFailure, true);
+		if (szPath.empty())
+			szReason = "no path";
+		else
+		{
+			// The archive file's folder, and this file's own name
+			std::string szFile(szPath.GetCString());
+			size_t const iSeparator = szFile.find_last_of("\\/");
+			szFile.erase(iSeparator == std::string::npos ? 0 : iSeparator + 1);
+			szFile += DEBUG_FILE_NAME;
+			sqlite3* pCopy = NULL;
+			sqlite3* pFile = NULL;
+			sqlite3_int64 iBytes = 0;
+			unsigned char* pImage = NULL;
+			/*	The second connection first: the copy of the image is
+				memory of SQLite's own, and belongs to that connection from
+				the call that takes it, also if the call fails. Nothing here
+				releases it. */
+			if (sqlite3_open_v2(":memory:", &pCopy, SQLITE_OPEN_READWRITE |
+				SQLITE_OPEN_CREATE, NULL) != SQLITE_OK)
+			{
+				szReason = "no memory";
+			}
+			else if ((pImage = sqlite3_serialize(m_sqlite->m_database, "main", &iBytes, 0)) == NULL)
+				szReason = "no image";
+			else if (sqlite3_deserialize(pCopy, "main", pImage, iBytes, iBytes,
+				SQLITE_DESERIALIZE_FREEONCLOSE) != SQLITE_OK)
+			{
+				iError = sqlite3_extended_errcode(pCopy);
+				szReason = "no copy";
+			}
+			else
+			{
+				int const iOpened = sqlite3_open_v2(szFile.c_str(), &pFile,
+						SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+				if (iOpened != SQLITE_OK)
+				{
+					iError = (pFile != NULL ? sqlite3_extended_errcode(pFile) : iOpened);
+					szReason = "open failed";
+				}
+				else
+				{
+					sqlite3_busy_timeout(pFile, iBusyMilliseconds);
+					szReason = copyImageToFile(pCopy, pFile, iError);
+				}
+			}
+			// (sqlite3_open_v2 can return a handle even on failure)
+			if (pFile != NULL && sqlite3_close(pFile) != SQLITE_OK)
+				FErrorMsg("The connection of the debug copy's file did not close");
+			if (pCopy != NULL && sqlite3_close(pCopy) != SQLITE_OK)
+				FErrorMsg("The connection of the debug copy's image did not close");
+		}
+	}
+	noteError(iError);
+	if (szReason == NULL)
+	{
+		logState("debug copy written", STATUS_LOG_ONLY);
+		return true;
+	}
+	// (which step of the path failed: numbers only, as in the archive's line)
+	char szEvent[160];
+	if (!szFailure.empty())
+		sprintf(szEvent, "debug copy NOT written: %.20s (%.60s)", szReason, szFailure.GetCString());
+	else sprintf(szEvent, "debug copy NOT written: %.20s", szReason);
+	logState(szEvent, STATUS_PROBLEM);
+	return false;
+}
+// XANA: 12-23-2026 The debug copy of the game's database (Claude)
+
 // XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 /*	The moment that a FILETIME names, as text: see formatMomentUTC. (A member
 	so that a test can ask.) */

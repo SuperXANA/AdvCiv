@@ -158,6 +158,19 @@ private:
 	SeedRead readSeed(Seed::Request const& kRequest, Seed::Stage& kStage,
 			const char*& szReason);
 	// XANA: 12-23-2026 The reader of the seed (Claude)
+	// XANA: 12-23-2026 The debug copy of the game's database (Claude)
+	/*	Writes the game's database, as it is at this moment, into the file
+		CvGameDebug.sqlite beside the archive file, for a database browser:
+		the game's own database is in memory and in savegames only. The
+		file is replaced as a whole, in one transaction, by a connection of
+		its own; the game's connection is only asked for its image. Only a
+		file that is empty or an earlier copy (by a mark in its header) is
+		replaced. One line in the log says "debug copy written" or, as a
+		problem, why not. True if the file has the copy. Nothing reads the
+		file. iBusyMilliseconds: how long to wait for another program
+		that holds the file. See CvDatabaseManager.cpp. */
+	bool exportDebugCopy(int iBusyMilliseconds = 500);
+	// XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	bool init();
 	bool uninit();
 	bool reset()

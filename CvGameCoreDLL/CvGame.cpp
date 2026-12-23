@@ -5342,6 +5342,7 @@ void CvGame::registerInDatabase()
 		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);
 	}
 	// XANA: 12-23-2026 The seed of a new game (Claude)
+	exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 }
 
 // XANA: 12-23-2026 The seed of a new game (Claude)
@@ -6309,6 +6310,7 @@ void CvGame::recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes
 	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
 	archiveRecord(szEvent, false);
 	// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
+	exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 }
 
 // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
@@ -6367,6 +6369,29 @@ void CvGame::archiveIfEnded()
 	archiveRecord("loaded an ended game", true);
 }
 // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
+
+// XANA: 12-23-2026 The debug copy of the game's database (Claude)
+/*	A copy of the game's database as a file for a database browser:
+	CvGameDebug.sqlite in the archive file's folder
+	(CvDatabaseManager::exportDebugCopy, which says in the log what became
+	of it). The game's own database is in memory and in savegames, where
+	no browser can look at it. Only if SQL_DEBUG_EXPORT in
+	GlobalDefines_advc.xml is not 0; a missing entry is 0. The switch is
+	asked here, before anything looks for a path: with 0 no folder is made,
+	no file is written and the log has no line.
+	Called when a game has been set up (registerInDatabase: the copy has
+	the game's seed), when a savegame has been read (onAllGameDataRead) and
+	when the game's ending has been recorded (recordEnding, after the
+	archive's write). Each copy replaces the one before, of whatever game.
+	Nothing reads the file, and nothing is written on the game's
+	connection. */
+void CvGame::exportDebugCopy()
+{
+	if (!DB.isValid() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)
+		return;
+	DB.exportDebugCopy();
+}
+// XANA: 12-23-2026 The debug copy of the game's database (Claude)
 // XANA: 12-20-2026 War history in the game's database (Claude)
 
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
@@ -10904,6 +10929,7 @@ void CvGame::onAllGameDataRead()
 	DB.logState("savegame read", CvDatabaseManager::STATUS_LOG_ONLY);
 	completeDatabase(); // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 	archiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
+	exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	// <advc.250a> Cf. CvInitCore::read
 	if (m_uiSaveFlag <= 1)
 	{

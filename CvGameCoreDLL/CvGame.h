@@ -568,6 +568,7 @@ public:
 	// XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
 	void archiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
 	CvString seedFromArchive(); // XANA: 12-23-2026 The seed of a new game (Claude)
+	void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>
