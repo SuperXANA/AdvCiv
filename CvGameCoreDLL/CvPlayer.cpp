@@ -908,6 +908,7 @@ void CvPlayer::changeCiv(CivilizationTypes eNewCiv,
 		kUI.setDirty(Score_DIRTY_BIT, true);
 	}
 	setupGraphical();
+	GC.getGame().recordCivChange(*this); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
 } // CHANGE_PLAYER: END
 
 

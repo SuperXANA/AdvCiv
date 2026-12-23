@@ -1451,9 +1451,10 @@ static void personalities()
    { Untouched early;g_game.recordPersonality(newcomer);assert(early.still()); }
    g_game.recordParticipant(newcomer);g_testPlayers[1]=newcomer;assert(who.query(P(1))==4&&text(REVISIONS)==before+";4:4:70:0:LEADER_D/LEADER_A"); }
  // A player that the game lists, in a slot whose newest row has another
- // civilization (the civilization was changed in place, CvPlayer::changeCiv,
- // or the row is a former holder's): the row is not that player's, and
- // nothing is written. Nor for a living major civ without any row
+ // civilization (the row is a former holder's; XANA: 12-23-2026 (Claude) or
+ // the civilization has been changed in place and the game has not been
+ // told yet, which CvPlayer::changeCiv does at its end, recordCivChange):
+ // the row is not that player's, and nothing is written. Nor for a living major civ without any row
  // (WorldBuilder brought it to life).
  { historyGame();g_game.m_iTurn=71;g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(2);Untouched other;person(4,0);g_game.recordPersonality(g_testPlayers[4]);g_game.recordPersonality(g_testPlayers[4],true);
    g_testPlayers[4].m_eCiv=NO_CIVILIZATION;g_game.recordPersonality(g_testPlayers[4]);g_game.recordPersonality(g_testPlayers[4],true);
@@ -2672,6 +2673,54 @@ static void standings()
    assert(archived("SELECT count(*) FROM Elimination;")=="4"&&archived("SELECT count(*) FROM Participant;")=="5");
    assert(archived("SELECT iParentParticipantID || ':' || bAlive FROM Participant WHERE iParticipantID=4;")=="3:1");
    { Untouched after;die(1);assert(after.still()); } }
+ // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
+ // What CvPlayer::changeCiv tells the game (CvGame::recordCivChange). Slot 4 holds participant 3; its team has met
+ // teams 0 and 1 on turn 20 and is at war with team 1, a war that it declared.
+ { autoPlayGame();g_game.m_iTurn=20;meet(4,0);meet(4,1);meet(0,1);atWar(4,1);declare(4,1);g_game.m_iTurn=30;
+   std::string const rows=text(PARTICIPANTS),faces=text(REVISIONS),seats=text(CONTROLS),pairs=text(CONTACTS);
+   // (the civilization that its row has: nothing)
+   { Untouched same;g_game.recordCivChange(g_testPlayers[4]);assert(same.still()); }
+   g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(2);g_game.recordCivChange(g_testPlayers[4]);
+   // Its new row, with the leader that it has and the turn; its face and personality, after the one war; nobody but the AI
+   // plays it, so no row says who does; and the two teams that its team has met, with the turn of that contact. The war with
+   // team 1 has its row, so the contact is not one with an inherited war. One line for the log.
+   assert(who.query(P(4))==4&&text(PARTICIPANTS)==rows+";4:4:LEADER_E:CIVILIZATION_C:0:-:0:30"&&text(REVISIONS)==faces+";4:4:30:1:LEADER_E/LEADER_E"&&text(CONTROLS)==seats);
+   assert(pairs=="0-1:20;0-3:20;1-3:20"&&text(CONTACTS)=="0-1:20;0-3:20;0-4:20;1-3:20;1-4:20");
+   assert(text("SELECT iParticipantID || ':' || szLeaderName || ':' || szCivName FROM ParticipantName WHERE iParticipantID >= 3 ORDER BY iParticipantID;").find(";4:")!=std::string::npos);
+   assert(logged("participant 4: slot 4 has another civilization, turn 30 (was participant 3): thread 1"));
+   // (told again: nothing more)
+   { Untouched again;g_game.recordCivChange(g_testPlayers[4]);assert(again.still()); }
+   // What the player does from now on goes to its new row; the war that it began under the old one ends by its teams
+   person(4,0);g_game.recordPersonality(g_testPlayers[4]);
+   assert(text("SELECT iParticipantID || ':' || szPersonalityKey FROM ParticipantPersonality ORDER BY iPersonalityID DESC LIMIT 1;")=="4:LEADER_A");
+   atWar(4,1,false);g_game.recordWarEnd(4,1,false);
+   assert(text("SELECT iDeclarerParticipantID || '>' || iTargetParticipantID || ':' || iStartTurn || ':' || iEndTurn || ':' || szEndKey FROM War;")=="3>1:20:30:PEACE");
+   // Saved and loaded: the same rows; the ending: the former row is superseded, the new one has the player's standing
+   { FDataStreamBase stream;DB.saveImage(&stream);stream.Write(SENTINEL);std::string const all=text(PARTICIPANTS)+text(REVISIONS)+text(CONTACTS);
+     assert(load(stream.bytes())&&text(PARTICIPANTS)+text(REVISIONS)+text(CONTACTS)==all); }
+   g_game.m_iTurn=40;win(4);
+   assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:0:0:-:-;4:789:1:4:0");
+   archiveHasGame();
+   assert(archived("SELECT iParticipantID || ':' || szCivKey || ':' || iTurnJoined || ':' || iScore || ':' || bAlive FROM Participant WHERE iPlayerID = 4 ORDER BY iParticipantID;")=="3:CIVILIZATION_E:5:0:0;4:CIVILIZATION_C:30:789:1");
+   assert(archived("SELECT iWinnerParticipantID FROM Game;")=="4"&&archived("SELECT count(*) FROM Elimination;")=="0"); }
+ // Not for a civilization that a command does not take: that game gives up its database, as for any participant
+ { autoPlayGame();g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(6);int const asserts=g_iFailedAsserts;g_game.recordCivChange(g_testPlayers[4]);
+   assert(!DB.isValid()&&g_iFailedAsserts==asserts+2);g_iFailedAsserts=asserts; }   // (the command's own assertion, and the game's)
+ // Nothing for a dead player, a minor civ, a slot without a row, no civilization, and while the game is not recording
+ { autoPlayGame();Untouched none;
+   g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(2);g_testPlayers[4].m_bAlive=false;g_game.recordCivChange(g_testPlayers[4]);g_testPlayers[4].m_bAlive=true;
+   g_testPlayers[4].m_bMajor=false;g_game.recordCivChange(g_testPlayers[4]);g_testPlayers[4].m_bMajor=true;
+   g_testPlayers[4].m_eCiv=NO_CIVILIZATION;g_game.recordCivChange(g_testPlayers[4]);g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(4);
+   g_testPlayers[2].m_bAlive=true;g_testPlayers[2].m_eCiv=static_cast<CivilizationTypes>(3);g_game.recordCivChange(g_testPlayers[2]);g_testPlayers[2].m_bAlive=false;
+   g_testPlayers[5].m_eCiv=static_cast<CivilizationTypes>(3);g_game.recordCivChange(g_testPlayers[5]);
+   assert(none.still());
+   g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(2);
+   g_game.m_eGameState=GAMESTATE_EXTENDED;g_game.recordCivChange(g_testPlayers[4]);g_game.m_eGameState=GAMESTATE_ON;assert(none.still());
+   assert(DB.uninit());g_game.recordCivChange(g_testPlayers[4]); }
+ { g_game.m_eGameState=GAMESTATE_ON;newGame();Untouched setup;g_testPlayers[4].m_eCiv=static_cast<CivilizationTypes>(1);g_game.recordCivChange(g_testPlayers[4]);assert(setup.still()); }   // (True Starts: before the game is registered)
+ teams();
+ std::cout<<"a changed civilization: a new participant, its rows and its contacts; nothing otherwise\n";
+ // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
  // A team of two wins: its leader is named as the winner, and each member's
  // row names the leader of its team. So every member of the winning team is
  // found. A team whose leader has no participant, or that has none: nobody is named.
@@ -3491,6 +3540,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tGC.getInitCore().setSlotStatus(getID(), bNewValue ? SS_TAKEN :\n\t\t\tSS_COMPUTER); // or SS_OPEN for multiplayer?\n'+TAG_C in player_cpp and
   '\tGC.getGame().recordControl(*this);\n'+TAG_C+'\t// advc.opt (needs to be done before checking the alerts)\n' in player_cpp),'the calls of CvGame::recordControl in CvPlayer::setIsHuman'
  assert player_cpp.count('recordControl(')==3
+ # XANA: 12-23-2026 A changed civilization gets its own participant (Claude): the last statement of CvPlayer::changeCiv, behind both of its early returns
+ assert ('\tsetupGraphical();\n\tGC.getGame().recordCivChange(*this); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)\n} // CHANGE_PLAYER: END' in player_cpp
+  and player_cpp.count('recordCivChange(')==1),'the call of CvGame::recordCivChange at the end of CvPlayer::changeCiv'
  # The flags are written nowhere else in a running game: m_bDisableHuman in reset, in changeCiv (there and
  # back) and in the two functions above (and once inside a comment), m_bHuman in updateHuman, which
  # CvInitCore::setSlotStatus calls. A new place that changes who plays a player has to tell the game's record.
@@ -3524,7 +3576,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  split=player_cpp[player_cpp.index('bool CvPlayer::getSplitEmpireLeaders(CivLeaderArray& kLeaders) const\n'):];split=split[:split.index('\n}\n')]
  assert ('\t\t\tfor (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t\t{\n\t\t\t\tif (itPlayer->getCivilizationType() == eLoopCivilization)\n'
   '\t\t\t\t{\n\t\t\t\t\tbValid = false;\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t}\n\t\t\tif (!bValid)\n\t\t\t\tcontinue;\n' in split)
- assert ('\t\tfor (PlayerIter<MAJOR_CIV> itPlayer; !bListed && itPlayer.hasNext(); ++itPlayer)\n\t\t\tbListed = (itPlayer->getID() == kPlayer.getID());\n'
+ # XANA: 12-23-2026 (Claude) The loop is in isListedMajorCiv since that day, for participantOf and for recordCivChange
+ assert ('\t\tfor (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t{\n\t\t\tif (itPlayer->getID() == kPlayer.getID())\n\t\t\t\treturn true;\n\t\t}\n\t\treturn false;\n' in game_cpp[start:end] and
+  '\t\tif (!bListed)\n\t\t\tbListed = isListedMajorCiv(kPlayer);' in game_cpp[start:end] and
+  '\tif (!isListedMajorCiv(kPlayer) || kPlayer.getCivilizationType() == NO_CIVILIZATION)\n\t\treturn;\n\tSQLParticipantData kParticipants;\n\tint const iFormer = kParticipants.query(kPlayer.getID());' in game_cpp[start:end] and
   '\t\tif (!bListed || kPlayer.getCivilizationType() == NO_CIVILIZATION)\n\t\t\treturn -1;\n' in game_cpp[start:end] and
   'szCivKey.compare(kParticipants.queryCivKey(iParticipant)) != 0)' in game_cpp[start:end] and
   game_cpp[start:end].count('\tint const iParticipant = participantOf(kPlayer, bFirst);\n\tif (iParticipant < 0)\n\t\treturn;\n')==2)
@@ -3636,7 +3691,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert 'enum TeamTypes { NO_TEAM=-1, BARBARIAN_TEAM=18, MAX_CIV_TEAMS=BARBARIAN_TEAM, MAX_TEAMS, ' in part('GAME_H')
  # Only CvGame::recordContacts says "from existing state": the call in CvTeam::meet has two arguments
  # (pinned above), and CvGame.cpp has one caller, inside the block that is compiled here.
- assert len(re.findall(r'\brecordContact\(',game_cpp))==2 and len(re.findall(r'\brecordContact\(',game_cpp[start:end]))==2,'a second caller of CvGame::recordContact in CvGame.cpp: from existing state, or not?'
+ # XANA: 12-23-2026 (Claude) Three: the function, the loop of recordContacts, and the loop of recordCivChange, both from existing state
+ assert len(re.findall(r'\brecordContact\(',game_cpp))==3 and len(re.findall(r'\brecordContact\(',game_cpp[start:end]))==3,'another caller of CvGame::recordContact in CvGame.cpp: from existing state, or not?'
+ assert '\t\tif (i != eTeam)\n\t\t\trecordContact(eTeam, static_cast<TeamTypes>(i), true);\n' in game_cpp[start:end],'CvGame::recordCivChange tells of contacts from existing state'
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.inl')):
   if path.name not in ('CvTeam.cpp','CvGame.cpp'): assert not re.search(r'\brecordContacts?\(',path.read_text(errors='replace')),path.name
  # The contacts that nothing recorded when they were made are written in two places, both in the block

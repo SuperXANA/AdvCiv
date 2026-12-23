@@ -250,6 +250,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
  int getStartTurn()const{return m_iStartTurn;} std::pair<uint,uint> getInitialRandSeed()const{return std::make_pair(m_uiMapSeed,m_uiSyncSeed);}
  void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
+ void recordCivChange(CvPlayer const& kPlayer); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
  // XANA: 12-21-2026 (Claude) Settings, names, personality and control: declared as in CvGame.h, and what they ask the game
  void recordSettings(); void nameParticipants();
  void recordPersonality(CvPlayer const& kPlayer, bool bFirst = false); void recordControl(CvPlayer const& kPlayer, bool bFirst = false);

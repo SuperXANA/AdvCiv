@@ -5500,6 +5500,20 @@ namespace
 		return NO_CIVILIZATION;
 	}
 
+	// XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
+	/*	Whether the game's iterators list kPlayer among the living major
+		civs. (The loop of participantOf, for recordCivChange as well.) */
+	bool isListedMajorCiv(CvPlayer const& kPlayer)
+	{
+		for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
+		{
+			if (itPlayer->getID() == kPlayer.getID())
+				return true;
+		}
+		return false;
+	}
+	// XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
+
 	/*	The participant that kPlayer is: the newest row of its slot, if that
 		row is kPlayer's own; -1 otherwise. A slot can have had another
 		holder, and a player is set up in a slot before recordParticipant
@@ -5520,8 +5534,8 @@ namespace
 		there). */
 	int participantOf(CvPlayer const& kPlayer, bool bListed)
 	{
-		for (PlayerIter<MAJOR_CIV> itPlayer; !bListed && itPlayer.hasNext(); ++itPlayer)
-			bListed = (itPlayer->getID() == kPlayer.getID());
+		if (!bListed)
+			bListed = isListedMajorCiv(kPlayer); // XANA: 12-23-2026 (Claude) was the loop, here
 		if (!bListed || kPlayer.getCivilizationType() == NO_CIVILIZATION)
 			return -1;
 		SQLParticipantData kParticipants;
@@ -5740,6 +5754,65 @@ void CvGame::recordControl(CvPlayer const& kPlayer, bool bFirst)
 	}
 }
 // XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
+
+// XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
+/*	A new row in table Participant for a player whose civilization has
+	been changed in place. CvPlayer::changeCiv calls this once the change
+	is made. In a running game only Python does that; True Starts changes
+	civilizations before the game is registered, when nothing is recorded.
+	A participant is a leader of a civilization in a slot, and the player
+	is another one from now on, as a colony is that takes over a slot. The
+	former row stays, superseded like the former holder of a colony's
+	slot: it gets no elimination, and at the ending score 0 and "not
+	alive" (recordFinalStandings). The wars that are running keep naming it
+	and end by their team numbers as before. Until that day the newest row
+	of the slot kept the old civilization, and the player's later changes
+	of personality and control were not written (participantOf).
+	The new row gets its name, its personality and who plays it
+	(recordParticipant), and a contact row for every team that its team
+	has met, with the turn that the game has kept: under this
+	civilization it has met nobody yet, and a reader counts by participant.
+	Nothing for a slot whose newest row has the player's civilization
+	already, for a slot without a row, for a player that is not a living
+	major civ (a dead player is nobody's participant in the making), and
+	while the game does not record history. A civilization key that a
+	command does not take makes the game give up its database, as for any
+	participant (recordParticipant). */
+void CvGame::recordCivChange(CvPlayer const& kPlayer)
+{
+	if (!isRecordingHistory())
+		return;
+	if (!isListedMajorCiv(kPlayer) || kPlayer.getCivilizationType() == NO_CIVILIZATION)
+		return;
+	SQLParticipantData kParticipants;
+	int const iFormer = kParticipants.query(kPlayer.getID());
+	if (iFormer < 0)
+		return;
+	CvString const szCivKey = SQLText::key(
+			GC.getInfo(kPlayer.getCivilizationType()).getType());
+	if (!szCivKey.empty() && szCivKey.compare(kParticipants.queryCivKey(iFormer)) == 0)
+		return;
+	recordParticipant(kPlayer);
+	if (!DB.isValid())
+		return; // (given up)
+	int const iParticipant = kParticipants.query(kPlayer.getID());
+	if (iParticipant == iFormer)
+		return;
+	TeamTypes const eTeam = kPlayer.getTeam();
+	for (int i = 0; i < MAX_CIV_TEAMS; i++)
+	{
+		if (i != eTeam)
+			recordContact(eTeam, static_cast<TeamTypes>(i), true);
+	}
+	if (!DB.isValid())
+		return;
+	// For sqlite.log and the debugger; not for the screen
+	char szEvent[128];
+	sprintf(szEvent, "participant %d: slot %d has another civilization, turn %d (was participant %d)",
+			iParticipant, static_cast<int>(kPlayer.getID()), getGameTurn(), iFormer);
+	DB.logState(szEvent, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+// XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
 
 // XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 /*	What the record of a loaded game lacks because its savegame is from
