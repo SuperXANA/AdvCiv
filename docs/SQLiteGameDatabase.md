@@ -46,7 +46,10 @@ and a game that ended twice kept one record
 ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)).
 A death was recorded, a game was archived when its savegame was loaded, and
 the record hashes of all five games in the file match
-([sixth run](#sixth-run-in-the-game-reported-december-23-2026)).**
+([sixth run](#sixth-run-in-the-game-reported-december-23-2026)).
+A sixth game, archived on a 29 February, showed that the game's thread
+computes with single precision
+([seventh run](#seventh-run-in-the-game-reported-december-23-2026)).**
 [What to check in the game: Build A](#what-to-check-in-the-game-build-a)
 lists what has been seen there and what has not, a savegame of the DLL of
 #46 among the latter. Build B, the seed that a new game takes
@@ -2276,7 +2279,8 @@ the order of arrival is `iArchiveID`. SQLite works the date out with
 floating point divisions (`datetime('now')`), and the library is built
 without SSE2, so that arithmetic follows the precision that the calling
 thread has set. If the game's thread computes with a 24-bit significand,
-which is not confirmed, the date is wrong on a few days: SQLite's own code,
+which was not confirmed when this was written and is since the
+[seventh run](#seventh-run-in-the-game-reported-december-23-2026), the date is wrong on a few days: SQLite's own code,
 run on the host with that precision, gave `2029-02-31` for 2028-02-29, was
 wrong on every 29 February from 2026 to 2065 and on no other day, and had
 the time of day right throughout. The console check runs with full
@@ -3048,7 +3052,8 @@ known and accepted for this build; the step named has the details.
 19. **`szArchivedUTC` may show a wrong date on a 29 February**
     ([step A12](#the-archive-file-build-a-step-a12)). It is for people only.
     (Closed by step B2 of Build B: the DLL makes the text from whole
-    numbers. It holds for the DLLs of #47 to #51.)
+    numbers. It holds for the DLLs of #47 to #51, and was seen in the
+    [seventh run](#seventh-run-in-the-game-reported-december-23-2026): `2029-02-31`.)
 20. **With `SQL_ARCHIVE_WRITE` 0 the screen says nothing about an ending**
     ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)): decided so.
 21. **The record hash is evidence, not a lock.** It shows accidents and
@@ -4093,7 +4098,9 @@ the games of the sixth run have no labels. The texts are those of
 1. **A new game, with the archive file of the sixth run in place:**
    `seed: 4 games, 38 leaders, 614 pairs (5 seen, 4 in the victory history, 1 short)`,
    then `game registered`, then `debug copy written`. The numbers are those
-   of that file; a file with more games has others. On screen
+   of that file; a file with more games has others: with the file of the
+   [seventh run](#seventh-run-in-the-game-reported-december-23-2026) it is
+   `seed: 5 games, 49 leaders, 712 pairs (6 seen, 5 in the victory history, 1 short)`. On screen
    `SQLite: game registered; seed: 4 games, ...`.
 2. **`CvGameDebug.sqlite` in a database browser:** `SeedInfo` with
    `SEEDED`, 4 used and 1 short; in `SeedLeader` one row `PLAYER` for the
@@ -4161,7 +4168,9 @@ the games of the sixth run have no labels. The texts are those of
    `'now'`, no `last_insert_rowid()`: see "Where byte equality ends" in the
    serialization document. (Until step B2 of Build B the archive file's own
    connection wrote `datetime('now')` into `szArchivedUTC`; since then the
-   DLL binds a text that it has made from whole numbers.)
+   DLL binds a text that it has made from whole numbers. Why it matters: in
+   the game a floating point number is computed with 24 bits, also a
+   `double`, [seen in the seventh run](#seventh-run-in-the-game-reported-december-23-2026).)
 4. **Never keep a transaction or a statement at a row across the end of a
    function that the EXE can interrupt with a save.** `saveImage` refuses to
    save inside a transaction and writes the game without a database rather
@@ -4441,7 +4450,8 @@ What it does not say: anything about behaviour in the game; what the
 archive's code does in `Documents`, where the console check never writes;
 whether the game's thread tells the date right (the console check's clock
 line ran with the precision a new process has, not with the game's: item 24
-of [the list for the game](#what-to-check-in-the-game-build-a)); and
+of [the list for the game](#what-to-check-in-the-game-build-a), answered by
+the [seventh run](#seventh-run-in-the-game-reported-december-23-2026)); and
 anything about `Assets/XML/GlobalDefines_advc.xml`, which no build
 compiles or ships. Its three new entries come from the repository
 (`5d1d91f`), and a missing entry means the default: the write on, no
@@ -4944,6 +4954,70 @@ Nothing has to change in Build A, and no archived game has lost anything.
 Which rule Build B uses is [open](#what-waits-for-build-b).
 <!-- XANA: 12-23-2026 Sixth run in the game (Claude) -->
 
+### Seventh run in the game (reported December 23, 2026)
+
+<!-- XANA: 12-23-2026 Seventh run in the game (Claude) -->
+XANA ran item 24 of [the list for Build A](#what-to-check-in-the-game-build-a),
+the date on a 29 February, and sent an export of the archive file's ten
+tables, now with six games. The sixth has game schema version 3, so a DLL of
+Build A wrote it ([Buildkite #47](#msvc-71-buildkite-47)). There is no log
+with this report.
+
+**The game's thread computes with a 24-bit significand.** The sixth game's
+`szArchivedUTC` is `2029-02-31 21:17:56`. No calendar has that day; it is
+the text that [step A12](#the-archive-file-build-a-step-a12) had predicted
+for 2028-02-29. SQLite 3.55.0's `computeYMD` was run again on the host's
+x87 unit for every day from 2000 to 2075, with each setting of the
+precision:
+
+| Precision of the x87 unit | Wrong days, 2000 to 2075 | 2028-02-29 becomes |
+|---|---|---|
+| 24 bits (single) | 19, every 29 February and no other day | `2029-02-31` |
+| 53 bits (double) | 0 | `2028-02-29` |
+| 64 bits (extended) | 0 | `2028-02-29` |
+
+How it goes wrong: SQLite holds the moment in whole milliseconds, and the
+time of day comes from those, so it is right. The year comes from
+`(B - 122.1)/365.25`, cut to a whole number. SQLite's year begins on March
+1, and on a 29 February, the last day of a leap year, the quotient is
+6743.9997. Near that number neighbouring values are 0.0005 apart with 24
+bits, so it is rounded to 6744 before it is cut. The year is then one too
+high, and what is left over for the day is 31.
+
+What follows from it, and what does not:
+
+- **`double` in the source does not help.** The setting belongs to the
+  thread and rounds every x87 addition, subtraction, multiplication,
+  division and square root to 24 bits, whatever the type of the variables.
+  That holds for any code of the DLL on this thread.
+- **Seen at one place:** the thread that writes the archive, at a game's
+  ending. In every log so far one thread did all the work with the
+  database. That Direct3D 9 sets this precision when it is not told
+  otherwise is the likely reason, and is not tested here.
+- **The rule "integers and text only" stands on evidence now**
+  ([the rules](#rules-for-code-that-uses-the-database)): not only a REAL
+  column, any date or fraction that SQLite works out in the game is
+  computed this way.
+- **No archived game has lost anything.** The column is outside the record
+  hash and nothing reads it; the order of arrival is `iArchiveID`.
+- **Build B is not affected.** Since [step B2](#the-archive-file-build-a-step-a12)
+  the DLL makes the text from whole numbers. That is tested on the host;
+  a 29 February with a DLL of Build B has not been seen in the game.
+
+| Seen | What it shows |
+|---|---|
+| The exported file, rebuilt on the host | **All six record hashes match,** computed anew. The rows of the first five games are those of the export of the sixth run. `foreign_key_check` and `integrity_check` find nothing. |
+| Game 6: 11 civs, `VICTORY` on turn 365, 32 wars, 4 of them still running at the end | Auto Play from turn 0, seen from `ParticipantControl`. |
+| An elimination on turn 151, `CONQUERED`, `bConfirmed` 1, `iTakerParticipantID` `NULL` | **The first death without a taker.** The taker is no participant, that is the barbarians or a minor civ, and the game had Raging Barbarians. The dead civ had been in no war with a participant. |
+| 49 contacts, not 55 | The dead civ had met 4 of its 10 rivals. All other pairs met. |
+| `GAMEOPTION_RANDOM_PERSONALITIES`, and 11 of 11 participants whose personality is not their leader head | **The first game in which the two differ.** The seed keeps them apart as one key of two parts. |
+
+**The seed's reader of Build B on this file** (on the host): equal to the
+reading of the rules in Python, in 7 milliseconds. A new game without labels
+would log `seed: 5 games, 49 leaders, 712 pairs (6 seen, 5 in the victory
+history, 1 short)`.
+<!-- XANA: 12-23-2026 Seventh run in the game (Claude) -->
+
 ### What to check in the game
 
 **First: which DLL is running?** Any one of these settles it.
@@ -5052,7 +5126,7 @@ table does not call seen is still open.
 | 4, 5, 6, 9, 14 | **Seen**, as expected (4, 6 and 9 completed by the sixth run). Of 6: `CONQUERED`, not `CEDED` or `OTHER` |
 | 11, 12, 23 | **Seen in part.** 11: the load, three times; not the second save and load. 12: `archived` and `archived before` for an ended game of this DLL; not a savegame of #46. 23: the file that lets nobody in, up to `NOT archived: open failed`; not the one that others may read. The load that archives a game afterwards was seen with the file moved away, not after a refused write |
 | 13, 15, 16, 17, 18, 19 | **Open.** None of them has to be seen before Build B is planned; 15 (the file is busy) is worth a look before Build B reads the file. 13, with the rest of 12 (savegames of #46), matters if games of that DLL are to go into the file |
-| 24 | Open, optional |
+| 24 | **Seen** ([seventh run](#seventh-run-in-the-game-reported-december-23-2026)): `2029-02-31`, so the thread computes with 24 bits |
 <!-- XANA: 12-22-2026 Fourth run in the game (Claude) -->
 
 This list was written for the first run of Build A,

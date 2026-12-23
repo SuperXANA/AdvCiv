@@ -85,7 +85,12 @@ refused without harm (`open failed`, 14), and a game that ended twice kept
 its first record. In the
 [sixth run, reported December 23, 2026](docs/SQLiteGameDatabase.md#sixth-run-in-the-game-reported-december-23-2026)
 a civ died, an ended game was archived when its savegame was loaded, and all
-five record hashes of a new export match. **Not seen yet:** a savegame of the
+five record hashes of a new export match. In the
+[seventh run, reported December 23, 2026](docs/SQLiteGameDatabase.md#seventh-run-in-the-game-reported-december-23-2026)
+a game archived on 2028-02-29 got the date `2029-02-31`: **the game's thread
+computes with 24-bit (single) precision, `double` included.** Keep dates,
+fractions and REAL values out of SQL; Build B makes the time stamp from
+whole numbers. **Not seen yet:** a savegame of the
 DLL of #46, a file that is busy, the write switch at 0. For Build B:
 `bAutoPlay` tells who played at the ending only; who played how many turns
 is in `ParticipantControl`.
