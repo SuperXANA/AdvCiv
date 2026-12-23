@@ -1058,6 +1058,14 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
    ('the highest key of several tables','rc=0 4 '),('the difference of two counts','rc=0 -1 -2 '),('CASE with EXISTS','rc=0 11 0 '),
    ('a copy with CASE','rc=0 rows=2: 10 5 NULL, 11 87 NULL '),('an UPDATE from a subquery of the image','rc=0 rows=1, the end of war 11=120 '),
    ('rows up to a bound number','rc=0 rows=3 last=2, without the bound: rows=7 last=11 '),
+   # XANA: 12-23-2026 The seed and the debug copy (Claude) What the reader of the archive and the debug copy do (file_seed)
+   ('a file opened for reading only','rc=0 readonly=1 wars=7, a write: rc=8, wars=7 '),('for reading only what is not there','rc=14 exists=0 afterwards '),
+   ('a value beyond the limit on lengths','rc=18 limit=1000, its length=5000, removed again: rc=0, and the limit was 1000000 or more=1 '),
+   ('a statement stopped after a count of steps','rc=9 calls=50, without the count: rows=100000 '),('schemas that are not trusted','rc=0 trusted_schema=0 '),
+   ('a cell judged by its type and its bytes','rc=0 integer text null real blob, 10 bytes in 4 characters '),
+   ('the vote of a game, rounded and limited','rc=0 3 -3 0 0 1 -42 50 -50 0 '),
+   ('an image copied into a file that exists','rc=101 finish=0, rows of the file\'s own table before=2, tables of that name after=0, rows of the image=3 page_size=1024 integrity ok '),
+   ('the copy is deleted','rc=0 exists=0 '),
    ('layer','rc=0 "unix", a name beyond ASCII in a folder of '),('clock','rc=0 '),('section finished','every line was checked')]
  # XANA: 12-21-2026 The archive file (Claude)
  lines=[('before','rc=0 exists=0 '),('image','rc=0 bytes=5120'),('open','rc=0 readonly=0 exists=0 '), # XANA: 12-21-2026 The archive file (Claude): the list has a name; 5120, was 4096
@@ -1118,7 +1126,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
   subprocess.run(['gcc','-std=c89','-pedantic-errors','-Wall','-Wextra','-Wno-long-long','-O1']+cflags()+san+['-I',str(d/'sqlite'),str(copy/'check35x.c'),lib,'-lm','-ldl','-o',str(copy/'check35x')],check=True)
   return child([str(copy/'check35x')],copy,env)+(list(copy.glob('check35x-*')),)
  for name,old,new,check,line,after in [('broken2','changes[1] == 2 && changes[2] == 0);','changes[1] == 2 && changes[2] == 1);',r'changes\[2\] == 1','rows changed: rc=0 game=1 wars=2, a copy of no row=0 ',['rows changed','close the second connection','close the first connection','delete']),
-   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['rows up to a bound number','close the second connection','close the first connection','delete']),   # XANA: 12-21-2026 (Claude) the last line before the closes is file_record's
+   ('broken3','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc == SQLITE_OK);','file_say("close the second connection", rc, "");\n    FILE_ALSO(rc != SQLITE_OK);','rc != SQLITE_OK','close the second connection: rc=0',['the copy is deleted','close the second connection','close the first connection','delete']),   # XANA: 12-21-2026 (Claude) the last line before the closes is file_record's (XANA: 12-23-2026 (Claude) file_seed's since that day)
    # XANA: 12-21-2026 (Claude) A third way out: through "finish:" while the first connection holds the file exclusively
    # (the last of the three lines that read the first bytes under a lock). The closes let go of the lock, and the file goes.
    ('broken4','file_say("first bytes under the other\'s exclusive lock", rc, said);\n            FILE_CHECK(rc == SQLITE_OK && strcmp(said, FILE_HEAD) == 0);',

@@ -1,9 +1,10 @@
 /* XANA: 12-20-2026 SQLite's file code, as this compiler built it (Claude).
    Included by check35x.c.
-   The game's database lives in memory, and so does everything else in the
-   console check: until now, no build of this library has opened a file.
-   The cross-save archive will be one. This section runs, on a small
-   database file beside the executable, the calls that the archive needs:
+   The game's database lives in memory, and so did everything else in the
+   console check until Buildkite #46: no build of this library had opened a
+   file before. The cross-save archive is one (XANA: 12-23-2026 (Claude)
+   these three lines said "until now" and "will be"). This section runs, on
+   a small database file beside the executable, the calls that the archive needs:
    a file name beyond ASCII, a memory image deserialized into an attached
    schema, a transaction that copies rows from the image into the file, a
    second connection that meets a lock, the clock, and the file's first
@@ -64,6 +65,9 @@
    taking the file exclusively, and the same read under that lock. The lines
    above read the first bytes only while nobody holds a lock; the archive
    reads them beside whatever program has the file open. */
+/* XANA: 12-23-2026 The seed and the debug copy (Claude)
+   Nine lines more (file_seed), for the reader of the archive and for the
+   debug copy of a game's database, which Build B brings: see there. */
 #ifndef CHECK_FILE_H
 #define CHECK_FILE_H
 #include <stdio.h>
@@ -77,6 +81,8 @@
 /* XANA: 12-21-2026 The archive file (Claude) */
 /* A second name of that kind, for a file that is never made */
 #define FILE_NAME_NONE "check35x-none-\xC3\xA9\xE6\x96\x87.sqlite"
+/* XANA: 12-23-2026 (Claude) A third, for the copy of an image (file_seed) */
+#define FILE_NAME_COPY "check35x-copy-\xC3\xA9\xE6\x96\x87.sqlite"
 /* e-acute, the euro sign, U+10348 and "z" as UTF-8: 2, 3, 4 bytes and 1 */
 #define FILE_TEXT "\xC3\xA9\xE2\x82\xAC\xF0\x90\x8D\x88z"
 #define FILE_TEXT_BYTES 10
@@ -834,6 +840,184 @@ finish:
 }
 /* XANA: 12-21-2026 The archive file (Claude) */
 
+/* XANA: 12-23-2026 The seed and the debug copy (Claude) */
+/* What the reader of the archive and the debug copy of a game's database do
+   and no line above has. The reader: a file opened for reading only, one
+   that is not there opened so, a limit on the length of a value met by a
+   value in the file, a statement stopped after a count of steps, schemas
+   that are not trusted, a cell judged by its type and by its bytes, and the
+   vote of a game as the DLL rounds it. The debug copy: an image copied into
+   a file that exists already, by SQLite's backup calls. */
+/* Stops the statement at its 50th call. */
+static int file_stop_after(void *count)
+{
+    int *calls = (int *)count;
+    (*calls)++;
+    return *calls >= 50;
+}
+
+/* The vote of one game: the mean of sum over count, rounded to the nearest
+   whole number, a half away from zero, and limited to 50 either way. The
+   division has no negative operand, so that every compiler divides alike. */
+static int file_vote(int sum, int count)
+{
+    int size = sum < 0 ? -sum : sum;
+    int mean = (2 * size + count) / (2 * count);
+    if (mean > 50)
+        mean = 50;
+    return sum < 0 ? -mean : mean;
+}
+
+static int file_seed(sqlite3_vfs *vfs, const char *path, const char *none,
+    const char *copy, sqlite3 *a)
+{
+    static const int sums[9] = {5, -5, 1, -1, 2, -125, 120, -301, 0};
+    static const int counts[9] = {2, 2, 3, 3, 3, 3, 2, 3, 4};
+    sqlite3 *c = 0, *m = 0, *d = 0;
+    sqlite3_backup *backup = 0;
+    unsigned char *bytes = 0;
+    sqlite3_int64 size = 0;
+    char said[400], value[80], journal[740];
+    int votes[9];
+    int rc, i, only, wars, wrote, exists, before, now, rows, again, old, page;
+    int calls = 0, done = -1, failed = 0;
+    strcpy(journal, copy);
+    strcat(journal, "-journal");
+    vfs->xDelete(vfs, copy, 0);
+    vfs->xDelete(vfs, journal, 0);
+    rc = sqlite3_open_v2(path, &c, SQLITE_OPEN_READONLY, 0);
+    only = c != 0 ? sqlite3_db_readonly(c, "main") : -1;
+    wars = rc == SQLITE_OK ? file_number(c, "SELECT count(*) FROM War;") : -1;
+    wrote = rc == SQLITE_OK ? sqlite3_exec(c, "DELETE FROM War;", 0, 0, 0) : -1;
+    again = rc == SQLITE_OK ? file_number(c, "SELECT count(*) FROM War;") : -1;
+    sprintf(said, "readonly=%d wars=%d, a write: rc=%d, wars=%d "
+        "(expected 1, 7, 8, 7)", only, wars, wrote, again);
+    file_say("a file opened for reading only", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && only == 1 && wars == 7
+        && wrote == SQLITE_READONLY && again == 7);
+    rc = sqlite3_open_v2(none, &m, SQLITE_OPEN_READONLY, 0);
+    sqlite3_close(m);
+    m = 0;
+    exists = file_exists(vfs, none);
+    sprintf(said, "exists=%d afterwards (expected 14, 0)", exists);
+    file_say("for reading only what is not there", rc, said);
+    FILE_CHECK(rc == SQLITE_CANTOPEN && exists == 0);
+    /* A value of 5000 bytes in the file, written by the first connection,
+       and a limit of 1000 on the reader: SQLite refuses to load it. Its
+       length can still be asked, which loads nothing. */
+    rc = sqlite3_exec(a, "CREATE TABLE main.Long (xValue BLOB);"
+        "INSERT INTO main.Long VALUES (zeroblob(5000));", 0, 0, 0);
+    before = sqlite3_limit(c, SQLITE_LIMIT_LENGTH, 1000);
+    now = sqlite3_limit(c, SQLITE_LIMIT_LENGTH, -1);
+    rows = file_number(c, "SELECT length(xValue) FROM Long;");
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(c, "SELECT xValue FROM Long;", 0, 0, 0);
+    i = sqlite3_exec(a, "DROP TABLE main.Long;", 0, 0, 0);
+    sprintf(said, "limit=%d, its length=%d, removed again: rc=%d, and the "
+        "limit was 1000000 or more=%d (expected 18, 1000, 5000, 0, 1)",
+        now, rows, i, before >= 1000000);
+    file_say("a value beyond the limit on lengths", rc, said);
+    FILE_CHECK(rc == SQLITE_TOOBIG && now == 1000 && rows == 5000
+        && i == SQLITE_OK && before >= 1000000);
+    /* A statement that counts to 100000, stopped at the 50th call of a
+       function that SQLite calls every 1000 steps; then without it. */
+    sqlite3_progress_handler(c, 1000, file_stop_after, &calls);
+    rc = sqlite3_exec(c, "WITH RECURSIVE Step (i) AS (SELECT 1 UNION ALL "
+        "SELECT i + 1 FROM Step WHERE i < 100000) SELECT count(*) FROM Step;",
+        0, 0, 0);
+    sqlite3_progress_handler(c, 0, 0, 0);
+    rows = file_number(c, "WITH RECURSIVE Step (i) AS (SELECT 1 UNION ALL "
+        "SELECT i + 1 FROM Step WHERE i < 100000) SELECT count(*) FROM Step;");
+    sprintf(said, "calls=%d, without the count: rows=%d "
+        "(expected 9, 50, 100000)", calls, rows);
+    file_say("a statement stopped after a count of steps", rc, said);
+    FILE_CHECK(rc == SQLITE_INTERRUPT && calls == 50 && rows == 100000);
+    rc = sqlite3_exec(c, "PRAGMA trusted_schema = OFF;", 0, 0, 0);
+    now = file_number(c, "PRAGMA trusted_schema;");
+    sprintf(said, "trusted_schema=%d (expected 0)", now);
+    file_say("schemas that are not trusted", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && now == 0);
+    file_text(c, "SELECT typeof(7) || ' ' || typeof('7') || ' ' || "
+        "typeof(NULL) || ' ' || typeof(7.5) || ' ' || typeof(x'07') || ', ' || "
+        "length(CAST('" FILE_TEXT "' AS BLOB)) || ' bytes in ' || "
+        "length('" FILE_TEXT "') || ' characters';", value, 80);
+    sprintf(said, "%.70s (expected integer text null real blob, "
+        "10 bytes in 4 characters)", value);
+    file_say("a cell judged by its type and its bytes", 0, said);
+    FILE_CHECK(strcmp(value, "integer text null real blob, "
+        "10 bytes in 4 characters") == 0);
+    for (i = 0; i < 9; i++)
+        votes[i] = file_vote(sums[i], counts[i]);
+    sprintf(said, "%d %d %d %d %d %d %d %d %d "
+        "(expected 3 -3 0 0 1 -42 50 -50 0)", votes[0], votes[1], votes[2],
+        votes[3], votes[4], votes[5], votes[6], votes[7], votes[8]);
+    file_say("the vote of a game, rounded and limited", 0, said);
+    FILE_CHECK(votes[0] == 3 && votes[1] == -3 && votes[2] == 0 && votes[3] == 0
+        && votes[4] == 1 && votes[5] == -42 && votes[6] == 50
+        && votes[7] == -50 && votes[8] == 0);
+    rc = sqlite3_close(c);
+    c = 0;
+    FILE_CHECK(rc == SQLITE_OK);
+    /* The debug copy: an image, as a game carries one, in a connection of
+       its own, and a file that holds another database already. */
+    rc = sqlite3_open(":memory:", &m);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(m, "PRAGMA page_size = 1024;"
+            "CREATE TABLE Seed (iID INTEGER PRIMARY KEY, szKey TEXT);"
+            "INSERT INTO Seed VALUES (1, 'a'), (2, 'b'), (3, 'c');", 0, 0, 0);
+    if (rc == SQLITE_OK)
+        bytes = sqlite3_serialize(m, "main", &size, 0);
+    sqlite3_close(m);
+    m = 0;
+    if (rc == SQLITE_OK && bytes != 0)
+        rc = sqlite3_open(":memory:", &m);
+    if (rc == SQLITE_OK && bytes != 0) {
+        /* (SQLite owns the bytes from this call on, also if it fails) */
+        rc = sqlite3_deserialize(m, "main", bytes, size, size,
+            SQLITE_DESERIALIZE_FREEONCLOSE);
+        bytes = 0;
+    }
+    if (rc == SQLITE_OK)
+        rc = sqlite3_open_v2(copy, &d,
+            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, 0);
+    if (rc == SQLITE_OK)
+        rc = sqlite3_exec(d, "CREATE TABLE Old (iID INTEGER);"
+            "INSERT INTO Old VALUES (1), (2);", 0, 0, 0);
+    old = d != 0 ? file_number(d, "SELECT count(*) FROM Old;") : -1;
+    if (rc == SQLITE_OK && m != 0) {
+        backup = sqlite3_backup_init(d, "main", m, "main");
+        rc = backup != 0 ? sqlite3_backup_step(backup, -1) : sqlite3_errcode(d);
+        done = backup != 0 ? sqlite3_backup_finish(backup) : -1;
+    }
+    rows = d != 0 ? file_number(d, "SELECT count(*) FROM Seed;") : -1;
+    again = d != 0 ? file_number(d,
+        "SELECT count(*) FROM sqlite_schema WHERE name = 'Old';") : -1;
+    page = d != 0 ? file_number(d, "PRAGMA page_size;") : -1;
+    value[0] = 0;
+    if (d != 0)
+        file_text(d, "PRAGMA integrity_check;", value, 80);
+    sprintf(said, "finish=%d, rows of the file's own table before=%d, "
+        "tables of that name after=%d, rows of the image=%d page_size=%d "
+        "integrity %.40s (expected 101, 0, 2, 0, 3, 1024, ok)",
+        done, old, again, rows, page, value);
+    file_say("an image copied into a file that exists", rc, said);
+    FILE_CHECK(rc == SQLITE_DONE && done == SQLITE_OK && old == 2 && again == 0
+        && rows == 3 && page == 1024 && strcmp(value, "ok") == 0);
+finish:
+    sqlite3_free(bytes); /* (only if no connection took it) */
+    sqlite3_close(c);
+    sqlite3_close(m);
+    rc = sqlite3_close(d);
+    FILE_ALSO(rc == SQLITE_OK);
+    rc = vfs->xDelete(vfs, copy, 0);
+    vfs->xDelete(vfs, journal, 0);
+    sprintf(said, "exists=%d (expected 0)", file_exists(vfs, copy));
+    file_say("the copy is deleted", rc, said);
+    FILE_ALSO(rc == SQLITE_OK && file_exists(vfs, copy) == 0);
+    return failed;
+}
+/* XANA: 12-23-2026 The seed and the debug copy (Claude) */
+
 static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file (Claude): returns 1 if a check did not hold */
 {
     char path[700], journal[720], said[400];
@@ -845,6 +1029,7 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
     int rc;
     /* XANA: 12-21-2026 The archive file (Claude) */
     char none[720];
+    char copy[720]; /* XANA: 12-23-2026 The seed and the debug copy (Claude) */
     sqlite3_int64 start;
     int failed = 0, triggers, views, waited, timeout;
     int here, there; /* what the file layer says of the file, and of "none" */
@@ -867,6 +1052,9 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
     memcpy(none, path, folder);
     strcpy(none + folder, FILE_NAME_NONE);
     /* XANA: 12-21-2026 The archive file (Claude) */
+    /* XANA: 12-23-2026 The seed and the debug copy (Claude) */
+    memcpy(copy, path, folder);
+    strcpy(copy + folder, FILE_NAME_COPY);
     if (vfs == 0 || vfs->xAccess == 0 || vfs->xDelete == 0) {
         file_say("layer", -1, "no default file layer");
         return file_failed(__LINE__, "a default file layer"); /* XANA: 12-21-2026 The archive file (Claude) */
@@ -1171,7 +1359,8 @@ static int file_experiment(const char *exe) /* XANA: 12-21-2026 The archive file
             failed = file_keys(a) || file_utf8(b) || file_switches(a, b)
                 || file_contact(a) /* XANA: 12-21-2026 (Claude) First contacts */
                 || file_reader(vfs, none, a, b)
-                || file_record(a); /* XANA: 12-21-2026 The archive file (Claude) */
+                || file_record(a) /* XANA: 12-21-2026 The archive file (Claude) */
+                || file_seed(vfs, path, none, copy, a); /* XANA: 12-23-2026 The seed and the debug copy (Claude) */
             /* XANA: 12-21-2026 The archive file (Claude) */
         }
     /* XANA: 12-21-2026 The archive file (Claude) */
