@@ -620,19 +620,29 @@ namespace ArchiveDatabaseSchema
 		game itself (?3: its game ID; a game is not in the file before its
 		ending, but a regenerated map must not meet its own past), and no
 		more than ?4. A game without settings has no mod ID and is not
-		among them. */
+		among them.
+		Each of the three cells is compared only once its type is known
+		and, for a text, its length in bytes: CASE takes its conditions in
+		their order, and neither typeof nor octet_length loads the value.
+		A cell too long to load then costs the reader that game and not
+		the file. (A game ID that cannot be compared leaves the game among
+		the others; its record hash settles it.) */
 	const char* const szSeedCandidates =
 			"SELECT iArchiveID FROM main.Game "
-			"WHERE typeof(iModID) = 'integer' AND iModID = ?1 "
-			"AND typeof(szRulesetKey) = 'text' AND szRulesetKey = ?2 "
-			"AND szGameID IS NOT ?3 "
+			"WHERE CASE WHEN typeof(iModID) = 'integer' THEN iModID = ?1 ELSE 0 END "
+			"AND CASE WHEN typeof(szRulesetKey) = 'text' "
+			"AND octet_length(szRulesetKey) <= 255 THEN szRulesetKey = ?2 ELSE 0 END "
+			"AND CASE WHEN typeof(szGameID) = 'text' "
+			"AND octet_length(szGameID) <= 255 THEN szGameID IS NOT ?3 ELSE 1 END "
 			"ORDER BY iArchiveID DESC LIMIT ?4;";
 	// How many such games the file has, whatever their number
 	const char* const szSeedCount =
 			"SELECT count(*) FROM main.Game "
-			"WHERE typeof(iModID) = 'integer' AND iModID = ?1 "
-			"AND typeof(szRulesetKey) = 'text' AND szRulesetKey = ?2 "
-			"AND szGameID IS NOT ?3;";
+			"WHERE CASE WHEN typeof(iModID) = 'integer' THEN iModID = ?1 ELSE 0 END "
+			"AND CASE WHEN typeof(szRulesetKey) = 'text' "
+			"AND octet_length(szRulesetKey) <= 255 THEN szRulesetKey = ?2 ELSE 0 END "
+			"AND CASE WHEN typeof(szGameID) = 'text' "
+			"AND octet_length(szGameID) <= 255 THEN szGameID IS NOT ?3 ELSE 1 END;";
 	// The game's row
 	const char* const szSeedGame =
 			"SELECT iStartTurn, iEndTurn, szEndKey, szVictoryKey, "

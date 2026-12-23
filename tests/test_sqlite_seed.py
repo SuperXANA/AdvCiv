@@ -226,6 +226,9 @@ def random_game(rng,number,plain=False):
   loser=rng.choice([a,b]) if ending in ('CAPITULATION','ELIMINATION') else None
   g.war(a,b,rng.randint(start,end),cause,plan,utility,target_utility,against=against,faces=faces,end=ending,loser=loser,
    base=-2 if rng.random()<0.8 else (None if utility is None else utility-7))
+ # A personality that changes after the wars: their evaluations then name rows that are no longer the newest
+ for _ in range(0 if plain else rng.randint(0,2)):
+  pid=rng.choice(ids);g.face(pid,rng.choice([g.participants[pid]['leader'],rng.choice(LEADERS)]),rng.choice(LEADERS+[None]),rng.randint(start,end))
  alive=[p for p in g.participants if p['alive']]
  # Teams: now and then a living participant follows another one's lead
  if len(alive)>=3 and rng.random()<0.3:
@@ -495,7 +498,7 @@ def build(d):
  (d/'test.cpp').write_text(TEST.replace('@LEADER_COLUMNS@',quote(LEADER_COLUMNS)).replace('@PAIR_COLUMNS@',quote(PAIR_COLUMNS)))
  # A second manager whose three limits on the reader's work are variables, so that a test can reach them with a small
  # file. Nothing else differs; every other test runs the manager as the DLL has it.
- limits=s;LIMITS={'const int MAX_SEED_CANDIDATES = 5000;':'#define MAX_SEED_CANDIDATES g_iSeedCandidates','const sqlite3_int64 MAX_SEED_WORK = 50000000;':'#define MAX_SEED_WORK g_iSeedWork',
+ limits=s;LIMITS={'const int MAX_SEED_CANDIDATES = 5000;':'#define MAX_SEED_CANDIDATES g_iSeedCandidates','const sqlite3_int64 MAX_SEED_WORK = 20000000;':'#define MAX_SEED_WORK g_iSeedWork',
   'const int MAX_SEED_PROGRESS_CALLS = 100000;':'#define MAX_SEED_PROGRESS_CALLS g_iSeedProgressCalls'}
  for const,define in LIMITS.items():
   need(limits.count(const)==1,'the limit "%s" is not in CvDatabaseManager.cpp'%const);limits=limits.replace(const,define)
@@ -585,6 +588,14 @@ def by_hand(d):
  text=same(d,path,'the turns of a participant',games=-1)
  want={'LEADER_A':('PLAYER','40','0'),'LEADER_B':('AI','0','100'),'LEADER_C':('PLAYER','0','0'),'LEADER_D':('AI','0','0')}
  for r in rows_of(text,'leaders'): need((r[3],r[10],r[11])==want[r[1]],'the turns of %s: %r'%(r[1],r))
+ # Two thousand million turns, and control rows that change hands at a thousand million and again later: the sums are
+ # those of whole numbers that do not overflow (the sanitized run would say).
+ path=d/'long.sqlite';db=new_archive(path)
+ g=Game('00000000000000ab',end=2000000000);a=g.join(0,'LEADER_A',human=1);g.join(1,'LEADER_B')
+ for turn,key in ((0,'HUMAN'),(1000000000,'AUTOPLAY'),(1000000000,'HUMAN'),(1000000000,'AUTOPLAY'),(1500000000,'HUMAN'),(2000000000,'AUTOPLAY')): g.control(a,turn,key)
+ g.write(db);db.close()
+ text=same(d,path,'a game of two thousand million turns',games=-1)
+ need([r[3:4]+r[10:12] for r in rows_of(text,'leaders')]==[['MIXED','1500000000','500000000'],['AI','0','2000000000']],'the turns of a very long game: %s'%text)
  # Short and old games, other mods, the game's own record, and the window
  path=d/'window.sqlite';db=new_archive(path)
  def plain(number,**how):
@@ -814,6 +825,9 @@ def not_to_be_trusted(d,production):
  # The labels are not part of the record: a game with new labels counts, under them
  text=changed('labels',["UPDATE Game SET szSeries = 'Renamed', szSeason = 'Late' WHERE iArchiveID = 2"],expect_changed=0)
  need(['Renamed','Late'] in [r[1:] for r in rows_of(text,'labels')],'the new labels: %s'%rows_of(text,'labels'))
+ # A label that a database browser has cleared is an empty text, not NULL: no label, and the game counts
+ text=changed('emptied labels',["UPDATE Game SET szSeries = '', szSeason = '' WHERE iArchiveID = 2"],expect_changed=0)
+ need(['-','-'] in [r[1:] for r in rows_of(text,'labels')],'the emptied labels: %s'%rows_of(text,'labels'))   # (and the rows are those of the rules, which changed() has compared)
  # A hand that also computes the hash anew: the reader's own look at every cell is what is left. A wrong type, a value out
  # of its range, a key that no command takes, a reference that leads nowhere: the game is left out, the others count.
  anew=(('a text for a number',"UPDATE Participant SET iScore = 'many' WHERE iArchiveID = 2 AND iParticipantID = 0"),
@@ -828,7 +842,11 @@ def not_to_be_trusted(d,production):
    ('a key with a NUL in it',"UPDATE Participant SET szCivKey = CAST(x'43495600564943' AS TEXT) WHERE iArchiveID = 2 AND iParticipantID = 0"),
    ('a personality row of nobody',"UPDATE ParticipantPersonality SET iParticipantID = 77 WHERE iArchiveID = 2 AND iPersonalityID = 0"),('a death of nobody',"UPDATE Elimination SET iParticipantID = 77 WHERE iArchiveID = 2"),
    ('a loser who is not there',"UPDATE War SET iLoserParticipantID = 77 WHERE iArchiveID = 2 AND iWarID = 0"),('an end key that is a number as a blob',"UPDATE War SET szEndKey = x'01' WHERE iArchiveID = 2 AND iWarID = 0"),
-   ('no participant at all',"DELETE FROM Participant WHERE iArchiveID = 2"),('a victory key that is empty',"UPDATE GameVictory SET szVictoryKey = '' WHERE iArchiveID = 2 AND iVictoryID = 0"),
+   ('no participant at all',"DELETE FROM Participant WHERE iArchiveID = 2"),
+   ('a control row from before the one before it',"UPDATE ParticipantControl SET iTurn = 119 WHERE iArchiveID = 2 AND iControlID = 0"),
+   ('a score below 0',"UPDATE Participant SET iScore = -1000 WHERE iArchiveID = 2 AND iParticipantID = 0"),
+   ('65 victories',["INSERT INTO GameVictory (iArchiveID, iVictoryID, szVictoryKey) VALUES (2, %d, 'VICTORY_%d')"%(i,i) for i in range(2,65)]),
+   ('nobody and nothing about anybody',["DELETE FROM %s WHERE iArchiveID = 2"%table for table in ('Elimination','War','Contact','ParticipantControl','ParticipantPersonality','Participant')]+["UPDATE Game SET iWinnerParticipantID = NULL WHERE iArchiveID = 2"]),('a victory key that is empty',"UPDATE GameVictory SET szVictoryKey = '' WHERE iArchiveID = 2 AND iVictoryID = 0"),
    ('an upgrade row that says nothing',"INSERT INTO SchemaUpgrade (iArchiveID, iToVersion, iFromVersion, iTurn) VALUES (2, 5, 'x', 3)"),
    ('a control row of nobody',"UPDATE ParticipantControl SET iParticipantID = 77 WHERE iArchiveID = 2"),('a participant with a gap before it',"UPDATE Participant SET iParticipantID = 90 WHERE iArchiveID = 2 AND iParticipantID = (SELECT max(iParticipantID) FROM Participant WHERE iArchiveID = 2)"),
    ('a utility that is a fraction',"UPDATE War SET iTargetUtility = 1.5 WHERE iArchiveID = 2 AND iWarID = 0"),('a blob for a flag',"UPDATE Contact SET bInheritedWar = x'01' WHERE iArchiveID = 2"),
@@ -836,7 +854,7 @@ def not_to_be_trusted(d,production):
  hashed_anew=0
  for what,statement in anew:
   path=d/'changed.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute('PRAGMA foreign_keys = OFF')
-  need(db.execute(statement).rowcount>=1,'%s: the statement changes nothing'%what)
+  for one in ([statement] if isinstance(statement,str) else statement): need(db.execute(one).rowcount>=1 or one.startswith('UPDATE Game SET iWinnerParticipantID = NULL'),'%s: the statement changes nothing'%what)
   # (the hash is computed anew where the recipe takes the cells: then only the reader's own look at each cell is left.
   # A cell that the recipe does not take, a fraction or a blob, leaves the old hash, which fails as well.)
   try: seal(db,2);hashed_anew+=1
@@ -854,6 +872,15 @@ def not_to_be_trusted(d,production):
   path=d/'large.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute(statement);db.close()
   got=ask(d,path,games=-1)
   need(got[0]=='READ' and counts_of(got[1])['changed']==1 and counts_of(got[1])['history']==2 and got[1].split('\n')[:5]==reference(path,games=-1,accept=set((1,3))).split('\n')[:5],'a megabyte and a half for %s: %r'%(what,got[:2]))
+ # The same in a cell that says whether the game is of this mod and ruleset at all: it is not, and the others count.
+ # In the game's ID: the game is among the others, and its record hash leaves it out.
+ for what,statement,seen,left in (('a ruleset key',"UPDATE Game SET szRulesetKey = printf('%.1500000c', 'x') WHERE iArchiveID = 2",2,0),
+   ('a mod ID',"UPDATE Game SET iModID = printf('%.1500000c', 'x') WHERE iArchiveID = 2",2,0),('a blob for a ruleset key',"UPDATE Game SET szRulesetKey = zeroblob(1500000) WHERE iArchiveID = 2",2,0),
+   ('a game ID',"UPDATE Game SET szGameID = printf('%.1500000c', 'x') WHERE iArchiveID = 2",3,1)):
+  path=d/'large.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute(statement);db.close()
+  got=ask(d,path,games=-1)
+  need(got[0]=='READ' and (counts_of(got[1])['seen'],counts_of(got[1])['changed'],counts_of(got[1])['history'])==(seen,left,2) and got[1].split('\n')[:5]==reference(path,games=-1,accept=set((1,3))).split('\n')[:5],
+   'a megabyte and a half for %s: %r'%(what,got[:2]))
  # A view under a table's name cannot be (the name is taken); a view and a trigger beside the tables do not run, and the file is the archive's all the same
  path=d/'extras.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None)
  db.execute('CREATE VIEW Spy AS SELECT * FROM Game');db.execute("CREATE TRIGGER Meddle AFTER INSERT ON Game BEGIN UPDATE Game SET szSeries = 'x'; END");db.execute('CREATE TABLE Notes (t TEXT)');db.execute('ANALYZE');db.close()
@@ -918,12 +945,28 @@ def not_to_be_trusted(d,production):
   need(got[0]=='REFUSED' and path.read_bytes()==kept and journal_path.read_bytes()==journal,'a journal and a reader that may only read (%s): %r'%(what,got))
   need(ask(d,path,games=-1)[1]==whole and not journal_path.exists() and path.read_bytes()==base.read_bytes(),'a journal and a reader that may write (%s): the file is put right'%what)
  # (SQLite's code 776: a journal that has to be played back, and a connection that may not write)
+ # The archive's first write of all died: the file has pages of a database that never was (its first page is not among
+ # them) and a journal that says "there was nothing". A reader that may write lets SQLite take the pages away again:
+ # an archive without a game, as before that write. One that may only read is told that the file is no database.
+ path=d/'first.sqlite';journal_path=d/'first.sqlite-journal'
+ writer=subprocess.Popen([sys.executable,'-c','import sqlite3,sys,os\ndb=sqlite3.connect(sys.argv[1],isolation_level=None)\ndb.execute("PRAGMA page_size = 1024")\ndb.execute("PRAGMA cache_size = 1")\ndb.execute("BEGIN IMMEDIATE")\n'
+  'db.execute("CREATE TABLE Game (iArchiveID INTEGER PRIMARY KEY, szText TEXT)")\ndb.executemany("INSERT INTO Game (szText) VALUES (?)",[("x" * 900,) for i in range(400)])\nprint("ready",flush=True)\nos.kill(os.getpid(),9)\n',str(path)],stdout=subprocess.PIPE)
+ need(writer.stdout.readline().strip()==b'ready','the first writer did not write');writer.wait()
+ need(journal_path.exists() and path.stat().st_size>100000 and path.read_bytes()[:16]!=b'SQLite format 3\x00','the first write that died left a file with a header, or none: %d bytes'%path.stat().st_size)
+ kept=path.read_bytes();journal=journal_path.read_bytes()
+ got=ask(d,path,games=-1,writable=0);need(got==('REFUSED','not SQLite',0) and path.read_bytes()==kept and journal_path.read_bytes()==journal,'a first write that died, and a reader that may only read: %r'%(got,))
+ got=ask(d,path,games=-1)
+ need(got[0]=='READ' and counts_of(got[1])['seen']==0 and rows_of(got[1],'leaders')==[] and path.stat().st_size==0 and not journal_path.exists(),'a first write that died, and a reader that may write: %r'%(got[:2],))
  need(died=={'rows changed':('unreadable',776),'rows added and the file grown':('unreadable',776)},'what a reader that may only read says of a journal: %r'%died)
  # More than the reader takes of one game: that game is left out
  path=d/'crowd.sqlite';db=new_archive(path);db.execute('BEGIN');g=Game('00000000000000c1')
- for i in range(513): g.join(i,'LEADER_%d'%i)
+ for i in range(129): g.join(i,'LEADER_%d'%i)
  g.write(db);plain=Game('00000000000000c2');plain.join(0,'LEADER_A');plain.join(1,'LEADER_B');plain.write(db);db.execute('COMMIT');db.close()
- got=ask(d,path,games=-1);need(got[0]=='READ' and counts_of(got[1])['changed']==1 and counts_of(got[1])['history']==1,'a game of 513 participants is left out: %r'%(got[:1],))
+ got=ask(d,path,games=-1);need(got[0]=='READ' and counts_of(got[1])['changed']==1 and counts_of(got[1])['history']==1,'a game of 129 participants is left out: %r'%(got[:1],))
+ # A game made to be slow: 30,000 victories "enabled". Its record hash is right; the reader stops at the 65th.
+ path=d/'victories2.sqlite';db=new_archive(path);db.execute('BEGIN');g=Game('00000000000000c3',enabled=['VICTORY_%05d'%i for i in range(30000)]);g.join(0,'LEADER_A');g.join(1,'LEADER_B');g.write(db)
+ plain=Game('00000000000000c4');plain.join(0,'LEADER_A');plain.join(1,'LEADER_B');plain.write(db);db.execute('COMMIT');db.close()
+ got=ask(d,path,games=-1);need(got[0]=='READ' and counts_of(got[1])['changed']==1 and counts_of(got[1])['history']==1 and got[2]<5.0,'a game of 30,000 victories is left out: %r'%(got[:1]+got[2:],));slow=got[2]
  # The reader's three limits on its work, reached with small files in the build whose limits are variables (the DLL's
  # are %d games of a mod and ruleset, %d steps of its own loops, %d calls of the progress handler)
  candidates,work,calls=production
@@ -935,16 +978,18 @@ def not_to_be_trusted(d,production):
  got=ask(d,path,games=-1,limits=(5,work,calls))
  need(got[0]=='READ' and got[1]==reference(path,games=-1,cap=5) and counts_of(got[1])['seen']==5 and counts_of(got[1])['history']==5 and counts_of(got[1])['beyond']==3,'no more than five games are looked at: %r'%(got[:1],))
  need(counts_of(everything.split('\n')[-1] and everything)['beyond']==0,'nothing is beyond the DLL\'s own limit')
- # (the work of a game of four participants with 3 control rows, 4 contacts, 2 wars, 1 death, 4 personality rows and 2 victories: 16 + 14 + 8 = 38)
- need(ask(d,path,games=-1,limits=(candidates,8*38,calls))[1]==everything and ask(d,path,games=-1,limits=(candidates,8*38-1,calls))[:2]==('REFUSED','too large'),'the count of the reader\'s own work')
+ # (the work of a game of four participants with 2 victories and 4 personality rows: 4 * 3 + 4 = 16 for the victory history;
+ # in the window also the 16 pairs of its participants, 2 wars, 4 contacts, 3 control rows and 1 death: 42. Outside the window: 16.)
+ need(ask(d,path,games=-1,limits=(candidates,8*42,calls))[1]==everything and ask(d,path,games=-1,limits=(candidates,8*42-1,calls))[:2]==('REFUSED','too large'),'the count of the reader\'s own work')
+ got=ask(d,path,games=2,limits=(candidates,2*42+6*16,calls));need(got[0]=='READ' and got[1]==reference(path,games=2) and ask(d,path,games=2,limits=(candidates,2*42+6*16-1,calls))[:2]==('REFUSED','too large'),'the work of a game outside the window')
  # SQLite's steps are counted, not timed: the same file stops at the same count every time. (SQLite calls the handler
- # once in a thousand steps of one statement, so a statement of fewer steps is never counted; a game of 300 participants
- # and 20,000 contacts has statements that are.)
+ # once in a thousand steps of one statement, so a statement of fewer steps is never counted; a game of 128 participants,
+ # as many as a game may have, of whom every two have met, 8,128 contacts, has statements that are.)
  path=d/'steps.sqlite';db=new_archive(path);db.execute('BEGIN');g=Game('00000000000005e9')
- for i in range(300): g.join(i,'LEADER_%d'%(i%5))
- for a in range(300):
-  for b in range(a+1,300):
-   if len(g.contacts)<20000: g.meet(a,b)
+ for i in range(128): g.join(i,'LEADER_%d'%(i%5))
+ for a in range(128):
+  for b in range(a+1,128): g.meet(a,b)
+ need(len(g.contacts)==8128,'the contacts of 128 participants')
  g.write(db);rich_game(0x5ea).write(db);db.execute('COMMIT');db.close()
  everything=reference(path,games=-1)
  got=ask(d,path,games=-1,limits=(candidates,work,0));need(got[:2]==('REFUSED','too large') and (got[2]&0xff)==9,'stopped at the first count: %r'%(got[:3],))
@@ -954,22 +999,23 @@ def not_to_be_trusted(d,production):
   if ask(d,path,games=-1,limits=(candidates,work,middle))[0]=='READ': high=middle
   else: low=middle
  got=ask(d,path,games=-1,limits=(candidates,work,low));again=ask(d,path,games=-1,limits=(candidates,work,low))
- need(high>=100 and got[:2]==('REFUSED','too large') and (got[2]&0xff)==9 and again==got and ask(d,path,games=-1,limits=(candidates,work,high))[1]==everything,'the count of SQLite\'s steps: %r at %d'%(got,low))
+ need(high>=30 and got[:2]==('REFUSED','too large') and (got[2]&0xff)==9 and again==got and ask(d,path,games=-1,limits=(candidates,work,high))[1]==everything,'the count of SQLite\'s steps: %r at %d'%(got,low))
  steps=high
- # More leader rows than a seed may have: 4,100 leaders in 9 games
+ # As many leader rows as a seed may have, 4,096, and one more: no part of a seed. (Games of two, so that no other
+ # limit is in the way.)
  path=d/'leaders.sqlite';db=new_archive(path);db.execute('BEGIN')
- for n in range(9):
-  g=Game('%016x'%(0xf000+n))
-  for i in range(500): g.join(i,'LEADER_%04d'%(n*500+i) if n*500+i<4100 else 'LEADER_0000')
-  g.write(db)
+ for n in range(2048):
+  g=Game('%016x'%(0xf0000+n));g.join(0,'LEADER_%04d'%(2*n));g.join(1,'LEADER_%04d'%(2*n+1));g.write(db)
  db.execute('COMMIT');db.close()
- need(ask(d,path,games=-1)[:2]==('REFUSED','too large'),'4,100 leaders: %r'%(ask(d,path,games=-1)[:2],))
+ got=ask(d,path,games=-1);need(got[0]=='READ' and len(rows_of(got[1],'leaders'))==4096 and counts_of(got[1])['history']==2048,'4,096 leader rows: %r'%(got[:1],));most=got[2]
+ db=sqlite3.connect(str(path),isolation_level=None);g=Game('00000000000fffff');g.join(0,'LEADER_0000');g.join(1,'LEADER_4096');g.write(db);db.close()
+ need(ask(d,path,games=-1)[:2]==('REFUSED','too large'),'4,097 leaders: %r'%(ask(d,path,games=-1)[:2],))
  print('not to be trusted: a cell changed under its hash (%d kinds) and with a hash computed anew (%d kinds of cell that no game writes, %d of them hashed anew): that game is left out and the others count; '
-  'new labels count; a text of a megabyte and a half in a game (five places): left out like them, and not loaded; a view, a trigger, another program\'s tables, a later version: read; '
+  'new labels count, and emptied ones are none; a text of a megabyte and a half in a game (nine places): left out like them, and not loaded; a view, a trigger, another program\'s tables, a later version: read; '
   'another application\'s file, a text file, WAL, UTF-16, an older version, a view in a table\'s place: refused; no file, an empty file, an archive without a game, a folder; read-only; a file that is held; '
-  'a journal of a write that died'%(len(under_hash),len(anew),hashed_anew))
- print('limits: no more games looked at than the limit, and the others counted; the reader\'s own work counted to the step; SQLite\'s steps counted and not timed (a game of 20,000 contacts takes %d counts of a thousand steps, and one count fewer stops the read, '
-  'the same on a second run; the DLL allows %d counts); a game of 513 participants is left out; 4,100 leaders: no part of a seed'%(steps,calls))
+  'a journal of a write that died, and of the first write of all'%(len(under_hash),len(anew),hashed_anew))
+ print('limits: no more games looked at than the limit, and the others counted; the reader\'s own work counted to the step; SQLite\'s steps counted and not timed (a game of 128 participants and 8,128 contacts takes %d counts of a thousand steps, and one count fewer stops the read, '
+  'the same on a second run; the DLL allows %d counts); a game of 129 participants is left out, and so is one of 30,000 victories (in %.2f seconds); 4,096 leader rows out of 2,048 games (read in %.1f seconds), and with one leader more no part of a seed'%(steps,calls,slow,most))
 
 def timing(d):
  rng=random.Random(11);path=d/'timing.sqlite';db=new_archive(path);db.execute('BEGIN')
