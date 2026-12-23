@@ -29,8 +29,9 @@ Single-player games have a database since December 16, 2026
 ([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
-`SQL_SCHEMA_VERSION` 5 since Build B of December 23, 2026 (4 in the DLLs
-of Buildkite #48 to #51, 3 in that of #47, 2 in that of #46).
+`SQL_SCHEMA_VERSION` 6 since step B10 of Build B, December 23, 2026 (5 in
+the DLL of Buildkite #52, 4 in those of #48 to #51, 3 in that of #47, 2 in
+that of #46).
 Network, hotseat and PBEM games have none. No `.sql` file is read, and the
 game's own database opens no file; the one file is the archive of stage 2
 (below). Round 1 compiles with MSVC 7.1
@@ -127,16 +128,28 @@ is in `ParticipantControl`.
   `Assets/XML/GlobalDefines_advc.xml`, which no artifact of a build holds.
 
 **Build B, the seed, is built since December 23, 2026 and tested on the
-host. MSVC 7.1 has not compiled it, and it has not run in a game**
+host. MSVC 7.1 compiled its steps B1 to B9
+([Buildkite #52](docs/SQLiteGameDatabase.md#msvc-71-buildkite-52): Release
+and Debug, 0 warnings and 0 errors, all 77 lines of the console check as
+expected); step B10 came after that build and is tested on the host only.
+Build B has not run in a game**
 ([the steps](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-and-build-b),
-B0 to B9, each a commit).
+B0 to B10, each a commit).
 - A new single-player game copies a summary of past games, the seed, from
   the archive file into its own database when it is set up, and keeps it
   in its savegames; the file is not read again for that game
   ([the call](docs/SQLiteGameDatabase.md#a-new-game-asks-for-its-seed-build-b-step-b7)).
   **Nothing in the DLL acts on the seed yet:** the AI's memory, Mastery
   Victory and the screens are Round 4.
-- Per-game schema version 5 has the seed's six tables
+- **The seed's rows about leaders and pairs are of the new game's own
+  series and season** (step B10, XANA's decision of December 23, 2026): a
+  game without labels takes games without labels, and
+  `SQL_ARCHIVE_SEED_SCOPE` (`SEASON`, `SERIES`, `ALL`) widens that
+  ([the scope](docs/SQLiteGameDatabase.md#the-seed-is-of-the-games-own-series-and-season-build-b-step-b10)).
+  The victory table has every game, apart by series and season. A label
+  for the match inside a season is left for Round 4.
+- Per-game schema version 5 has the seed's six tables (version 6 adds the
+  scope to `SeedInfo`)
   ([the tables](docs/SQLiteGameDatabase.md#per-game-schema-version-5-the-tables-of-the-seed-build-b-step-b4)):
   rows per leader head, personality and who played (`AI`, `PLAYER`,
   `MIXED`, by turns), rows per ordered pair that met or fought, with the
@@ -147,9 +160,10 @@ B0 to B9, each a commit).
   a game that is short, old or not as it was archived is left out and
   counted; a file that cannot be used costs the game its seed and nothing
   else.
-- Three new entries in `Assets/XML/GlobalDefines_advc.xml`, which no
+- Four new entries in `Assets/XML/GlobalDefines_advc.xml`, which no
   artifact of a build holds: `SQL_ARCHIVE_SEED_GAMES` (10; 0: no seed; -1:
-  every game), `SQL_ARCHIVE_SEED_MIN_TURNS` (10) and `SQL_DEBUG_EXPORT`
+  every game), `SQL_ARCHIVE_SEED_MIN_TURNS` (10), `SQL_ARCHIVE_SEED_SCOPE`
+  (`SEASON`) and `SQL_DEBUG_EXPORT`
   (0; 1 writes the game's database into `CvGameDebug.sqlite` beside the
   archive file, for a database browser:
   [the debug copy](docs/SQLiteGameDatabase.md#the-debug-copy-build-b-step-b8)).

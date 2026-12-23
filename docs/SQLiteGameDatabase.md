@@ -113,11 +113,15 @@ to newly regenerated maps on this branch, without a format change.
   is set up and kept in its savegames
   ([the tables](#per-game-schema-version-5-the-tables-of-the-seed-build-b-step-b4),
   [the reader](#the-reader-of-the-seed-build-b-step-b6),
-  [the call](#a-new-game-asks-for-its-seed-build-b-step-b7)). Per-game
-  schema version 5. Nothing acts on it yet. With `SQL_DEBUG_EXPORT` the
-  game's database can be looked at in a file
+  [the call](#a-new-game-asks-for-its-seed-build-b-step-b7)). Its rows
+  about leaders and pairs come from the games with the new game's own
+  series and season
+  ([the scope](#the-seed-is-of-the-games-own-series-and-season-build-b-step-b10)).
+  Per-game schema version 6. Nothing acts on it yet. With
+  `SQL_DEBUG_EXPORT` the game's database can be looked at in a file
   ([the debug copy](#the-debug-copy-build-b-step-b8)). Tested on the host;
-  not compiled with MSVC 7.1 and not seen in a game.
+  compiled with MSVC 7.1 up to step B9
+  ([Buildkite #52](#msvc-71-buildkite-52)); not seen in a game.
 - **Build A is tested on the host, compiled with MSVC 7.1**
   ([Buildkite #47](#msvc-71-buildkite-47)) **and has run in the game**
   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)), as
@@ -936,8 +940,11 @@ that day ([what waits for Build B](#what-waits-for-build-b)). Nine steps,
 each a commit of its own. It has passed twelve host test drivers, plain
 and with the sanitizers, an independent review of its reader, which found
 five defects that are repaired, and 104 deliberate breakages
-([verification](#verification)). **MSVC 7.1 has not compiled it, and it
-has not run in a game.** Nothing in the DLL acts on the seed yet.
+([verification](#verification)). **MSVC 7.1 has compiled steps B1 to B9**
+([Buildkite #52](#msvc-71-buildkite-52): Release and Debug, 0 warnings
+and 0 errors, every line of the console check as expected). Step B10,
+which came after that build, is tested on the host only. **Build B has not
+run in a game.** Nothing in the DLL acts on the seed yet.
 <!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
 
 | Step | What it brought | Described in |
@@ -952,6 +959,7 @@ has not run in a game.** Nothing in the DLL acts on the seed yet.
 | B7 | A new game asks for its seed when it is set up; two XML entries | [A new game asks for its seed](#a-new-game-asks-for-its-seed-build-b-step-b7) |
 | B8 | The debug copy of the game's database, for a database browser; one XML entry | [The debug copy](#the-debug-copy-build-b-step-b8) |
 | B9 | These docs, the review and the breakages | [Known gaps of Build B](#known-gaps-of-build-b), [what to check in the game](#what-to-check-in-the-game-build-b) |
+| B10 | The seed's leader rows and pairs are of the game's own series and season; per-game schema version 6; one XML entry | [The seed is of the game's own series and season](#the-seed-is-of-the-games-own-series-and-season-build-b-step-b10) |
 <!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
 
 XANA settled the design questions on December 21, 2026, after the
@@ -3605,8 +3613,9 @@ calls and no build of this library has run on the Windows compiler
 | `the copy is deleted` | The second file of the section is gone |
 
 `tests/test_sqlite_serialize.py` expects every line, plain and with the
-sanitizers. MSVC 7.1 has not compiled these lines yet: the next build is
-their first compiler on Windows.
+sanitizers. MSVC 7.1 compiled and ran these lines in
+[Buildkite #52](#msvc-71-buildkite-52), on both builders: all 77 as
+expected.
 <!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
 
 ### A changed civilization gets its own participant (Build B, step B3)
@@ -3683,7 +3692,7 @@ once, and the other tables name its row by a number.
 
 | Table | One row per | Holds |
 |---|---|---|
-| `SeedInfo` | game (one row, or none) | What became of the seed (`szStateKey`), the version of the rules that summed it (`iSeedVersion`, 1), what was asked (`iGamesAsked`, `iMinTurns`), and what the reader made of the file's games: `iGamesSeen`, `iGamesInHistory`, `iGamesUsed`, and those that it left out, `iGamesChanged`, `iGamesShort`, `iGamesOld`, `iGamesBeyond` |
+| `SeedInfo` | game (one row, or none) | What became of the seed (`szStateKey`), the version of the rules that summed it (`iSeedVersion`, 1), what was asked (`iGamesAsked`, `iMinTurns`), and what the reader made of the file's games: `iGamesSeen`, `iGamesInHistory`, `iGamesUsed`, and those that it left out, `iGamesChanged`, `iGamesShort`, `iGamesOld`, `iGamesBeyond`. Since version 6 ([step B10](#the-seed-is-of-the-games-own-series-and-season-build-b-step-b10)): `szScopeKey` and `iGamesOutside` |
 | `SeedLabel` | series and season of past games | `szSeries`, `szSeason` (either may be `NULL`: none) |
 | `SeedLeader` | leader head, personality and who played | `szLeaderKey`, `szPersonalityKey` (`NULL`: none on record), `szPlayedKey` (`AI`, `PLAYER`, `MIXED`), and 24 numbers: `iAppearances`, `iWins`, `iEliminations`, `iConquests`, `iScoreSum`, `iScoreCount`, `iTurnsPlayer`, `iTurnsAI`, wars declared and received by cause (`iDeclaredDirect`, `iDeclaredHired`, `iDeclaredOther`, `iReceivedDirect`, `iReceivedHired`, `iReceivedOther`), `iWarsWon`, `iWarsLost`, and the eight sums and counts of utilities |
 | `SeedPair` | ordered pair of leader rows, A and B | `iGamesTogether`, `iGamesMet`, the wars that A declared on B by cause, `iCapitulations` (of B to A), `iConquests` (of B by A), `iVoteSum` and `iVoteCount` (A's votes on war with B), and the eight sums and counts of utilities of A's wars that were weighed against B |
@@ -3767,7 +3776,10 @@ everything that follows; and the check that the file is the archive's
 
 **Which games count.** Those of the same mod ID and ruleset key, the
 newest first, without the game that asks, and no more than 5,000 (what
-lies beyond is counted, `iGamesBeyond`). For each:
+lies beyond is counted, `iGamesBeyond`). Since
+[step B10](#the-seed-is-of-the-games-own-series-and-season-build-b-step-b10)
+the window is taken only from the games with the new game's own series
+and season, unless the scope is widened. For each:
 
 1. A game of `iMinTurns` turns or fewer is passed over (`iGamesShort`).
 2. A game with an upgrade row from a schema version below 3 is passed over
@@ -3887,7 +3899,9 @@ the one row of `SeedInfo`. **A savegame is never seeded again, so a game
 is the same wherever it is loaded.** Regenerate Map makes another game,
 which asks anew. Nothing in the DLL acts on the seed.
 
-Two entries in `Assets/XML/GlobalDefines_advc.xml`:
+Two entries in `Assets/XML/GlobalDefines_advc.xml`, and a third since
+[step B10](#the-seed-is-of-the-games-own-series-and-season-build-b-step-b10),
+`SQL_ARCHIVE_SEED_SCOPE`:
 
 | Entry | Default | Meaning |
 |---|---|---|
@@ -3952,6 +3966,76 @@ middle of a read, or holds the file; half a second is waited), `not ours`,
 The file holds what the game's database holds: also the display names of
 leaders and civilizations, as the archive file does.
 
+### The seed is of the game's own series and season (Build B, step B10)
+
+<!-- XANA: 12-23-2026 Build B, step B10 and Buildkite #52 (Claude) -->
+**Decided by XANA on December 23, 2026,** after step B9 was pushed: the
+part of a seed that is about leaders and pairs of leaders comes from the
+games with the new game's own labels, and a game without labels is counted
+only with games without labels. A label for the single match inside a
+season is left for Round 4.
+
+**What the two labels are for.** A *series* is one pursuit that runs over
+many games, such as a tournament or a career. A *season* is one edition
+of it, or one stretch of time in it: the tournament of one year, the
+career's games of one month. A match belongs to a season, a season to a
+series. A series can have its own goal later (Round 4), and its seasons
+are counted apart.
+
+**The rule.** The leader rows, the pairs and the endings of a seed are
+summed from the games of the *scope*:
+
+| `SQL_ARCHIVE_SEED_SCOPE` | The games that count |
+|---|---|
+| `SEASON` (the default; also a missing entry and any other text) | Those with the new game's series and its season |
+| `SERIES` | Those with its series, of any season |
+| `ALL` | Every game of the mod and ruleset (what step B6 built) |
+
+- A label that a game does not have is equal only to a label that the
+  other game does not have either. A game without labels takes the games
+  without labels; a season without a series is a label of its own.
+- Labels are compared byte for byte: `Season 1`, `season 1` and
+  `Season 1 ` are three seasons.
+- The newest N are counted inside the scope. A newer game with other
+  labels takes no place among them.
+- **The victory rows are of every game in any case,** apart by series and
+  season, so a game with other labels is still in the victory history. It
+  is counted in `SeedInfo.iGamesOutside`, and the line in the log names
+  such games: `seed: 1 games, 4 leaders, 2 pairs (2 seen, 2 in the victory
+  history, 1 under other labels)`. A scope wider than the default is said
+  at the end of the line (`, scope SERIES`).
+- The first game of a new season therefore starts with
+  `seed: 0 games, 38 leaders, 0 pairs (...)`: the leader rows are there for
+  the victory rows, with nothing in them.
+
+The new game's labels are read from its own settings row, as the game has
+stored them, and the scope is asked once, when the game is set up. Both
+can differ from game to game: a tournament wants `SEASON`, a career whose
+seasons are months may want `SERIES`.
+
+**Schema version 6** adds two columns to `SeedInfo`: `szScopeKey` and
+`iGamesOutside`. A savegame of version 5 with a seed gets `ALL` there,
+which is what its seed was summed from. An empty database has the same
+39,936 bytes.
+
+**The labels of an archived game can be changed afterwards** in a database
+browser: they are not under the record hash
+([step A12](#the-archive-file-build-a-step-a12)). Games that were played
+without labels can be given a series and a season that way.
+
+Left for Round 4: a label for the match inside a season; a goal for each
+series; a scope that belongs to the series and not to the installation.
+
+Tested: `tests/test_sqlite_seed.py` has nine games under seven pairs of
+labels and asks for them in 23 ways, by hand and against the reading of
+the rules in Python, and asks the random files with labels too.
+`tests/test_sqlite_savegame.py` plays and archives a game with labels and
+one without through the DLL's own code and sets up games of the same
+season, of the next season, of the series and without labels; every text
+of the XML entry; the row of `SeedInfo`; and a savegame of version 5 with
+a seed. 22 deliberate breakages of this step each made a test fail.
+<!-- XANA: 12-23-2026 Build B, step B10 and Buildkite #52 (Claude) -->
+
 ### Known gaps of Build B
 
 1. **Nothing acts on the seed.** The AI's memory, Mastery Victory and the
@@ -3982,14 +4066,28 @@ leaders and civilizations, as the archive file does.
 11. **A game beyond what one game may have** (more than 128 participants,
     64 victories or 20,000 rows of a table) is left out and counted as
     changed, though nothing in it was changed.
+12. **Labels are compared byte for byte** (step B10): a label typed with
+    another capital or a space more is another label. It can be put right
+    in the archive file afterwards.
+13. **The scope belongs to the installation, not to the series:** it is
+    one XML entry, asked when a game is set up. Whoever plays two series
+    that want different scopes changes the entry between them.
+14. **No label for the match inside a season.** Two games of the same
+    series and season are told apart by their game IDs and the order of
+    their arrival only.
 
 ### What to check in the game: Build B
 
-With the Debug DLL of the build that has these steps, `LoggingEnabled = 1`,
-and the three new entries of `Assets/XML/GlobalDefines_advc.xml`
+With the Debug DLL of the build that has these steps (the one after
+[Buildkite #52](#msvc-71-buildkite-52), which lacks step B10: items 14 to
+17 need it, and with the DLL of #52 the schema is 5), `LoggingEnabled = 1`,
+and the four new entries of `Assets/XML/GlobalDefines_advc.xml`
 (`SQL_ARCHIVE_SEED_GAMES`, `SQL_ARCHIVE_SEED_MIN_TURNS`,
-`SQL_DEBUG_EXPORT`), which no artifact of a build holds. Set
-`SQL_DEBUG_EXPORT` to 1. The texts are those of `sqlite.log`.
+`SQL_ARCHIVE_SEED_SCOPE`, `SQL_DEBUG_EXPORT`), which no artifact of a
+build holds. Set `SQL_DEBUG_EXPORT` to 1, and leave the two labels
+(`SQL_ARCHIVE_SERIES`, `SQL_ARCHIVE_SEASON`) at `NONE` for items 1 to 13:
+the games of the sixth run have no labels. The texts are those of
+`sqlite.log`.
 
 1. **A new game, with the archive file of the sixth run in place:**
    `seed: 4 games, 38 leaders, 614 pairs (5 seen, 4 in the victory history, 1 short)`,
@@ -4031,6 +4129,20 @@ and the three new entries of `Assets/XML/GlobalDefines_advc.xml`
     line.
 13. **A browser that is reading the copy while the game ends:**
     `debug copy NOT written: file busy`.
+14. **A new game with a series and a season set in the XML** (step B10):
+    `seed: 0 games, 38 leaders, 0 pairs (5 seen, 4 in the victory history,
+    4 under other labels, 1 short)`; in the copy, `SeedInfo.szScopeKey` is
+    `SEASON` and `iGamesOutside` 4, `SeedPair` is empty and `SeedVictory`
+    has its rows.
+15. **That game ended and archived, then another with the same labels:**
+    `seed: 1 games, ...` with `4 under other labels`.
+16. **`SQL_ARCHIVE_SEED_SCOPE` at `ALL`,** a new game: every game that
+    counts is in the window again, and the line ends with `, scope ALL`.
+17. **Labels given to an old game in a database browser** (the two cells
+    `szSeries` and `szSeason` of its row in `Game`): a new game with those
+    labels has it in its window, and the game still passes its hash.
+18. **A savegame of the DLL of #52 loaded** (if one was made):
+    `loaded and upgraded from version 5`; a seed in it says `ALL`.
 <!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
 
 ## Rules for code that uses the database
@@ -4160,6 +4272,8 @@ Each is planned when it is reached.
 | Build B with `SQLITE_TEST_SANITIZE=1` | The seed, savegame, archive, net-command and serialize tests and `tests/test_colony_revival.py` under AddressSanitizer and UBSan: all six end with 0 |
 | Build B: deliberate breakages | 104 in the reader, the call when a game is set up and the debug copy, each a single change in a copy of the sources as they are after the review: which games count, who played, every sum, the vote, the victory rows, every check of a cell, what one game may have, the guards of the file, the limits, the two XML entries, the lines and the screen, the mark and the refusals of the debug copy. **All 104 made a test fail.** In a first round of 94, two had not: the limit on leader rows, which the limit on pairs had hidden, and a game without any participant. The test was made stricter for both |
 | Build B: XANA's own file | Rebuilt on the host from the export of the [sixth run](#sixth-run-in-the-game-reported-december-23-2026), outside the repository: of its five games four count and the one of a single turn is short; 38 leader rows, 614 pairs, 222 victory rows; the leader of the 12-turn game is `PLAYER`, with one conquest and no vote; the leader of the three Auto Play games is `AI` with 3 appearances and 4 of 1,087 turns by a person; three wins. The reader's rows equal the Python reading's |
+| Build B with MSVC 7.1: [Buildkite #52](#msvc-71-buildkite-52), Release and Debug | Steps B1 to B9 compile and link with VC++ 2003, 0 warnings and 0 errors, and all 77 lines of the console check are as expected on both builders. This says nothing about behaviour in the game, and nothing about step B10 |
+| Build B, step B10 on the host | The scope of a seed: nine games under seven pairs of labels asked in 23 ways, random files asked with labels, a labelled and an unlabelled game played and archived by the DLL's own code and then met by games of the same season, the next season, the series and no labels; a savegame of version 5 with a seed. 22 deliberate breakages, each caught. All twelve drivers end with 0, six of them also with the sanitizers |
 | Build B: review of the reader | One independent reviewer read the reader, the call when a game is set up and the debug copy as somebody who edits the file by hand, and built files against them. **Five defects, each repaired and held by a test since:** a game with 100,000 victory rows took 35 seconds to be left out (now: what one game may have); control rows out of the order of their turns made a sum of turns overflow (now: such a game is left out); a label that a database browser had emptied dropped its game (now: no label); a ruleset key or a game ID too long to load cost the whole file (now: that game); a score below 0 cost the whole seed (now: that game). **Three risks, closed:** the memory for the pairs of one game (they are counted while the game is added), the count of SQLite's steps, which the handler could have reached after its function had returned (it is the caller's now), and the time of a file made to be slow (measured again, with the limits as they are now). Found in order: every index that comes from a cell, the statements and the transaction on every path, the error codes, the debug copy's hold on the image, every `sprintf` at its worst case, and the lines of the log (fixed text and numbers; no path and no name). Step B1 had a reviewer of its own for the game code of the merged branch, who found [one fault](#the-branch-sqliteserialize-chatgpt-is-taken-in-build-b-step-b1) |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
@@ -4345,6 +4459,46 @@ ran most of a minute behind Buildkite's during this build. The database in
 a savegame written by either is refused by the DLL of #46, which knows
 schema version 2: the game goes on there without a database.
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
+
+### MSVC 7.1: Buildkite #52
+
+<!-- XANA: 12-23-2026 Build B, step B10 and Buildkite #52 (Claude) -->
+[Buildkite #52](https://buildkite.com/xana/advciv/builds/52) · December 23,
+2026 · checkout `48ae9ca`, feature `8c4cc25` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/52#01a2a1cd-78e1-46f8-ba27-63d477e6b96d) | `CIV4-BUILD-SYS2` | 00:04:35.29 | 0 | 0 | 7,462,912 | `bb37162d0ac91f9d411bd13ac4ee6383f337d3b5502fddede77fb0891f69bc5a` |
+| [Debug](https://buildkite.com/xana/advciv/builds/52#01a2a1cd-78e5-4d90-9398-a8c4b6fdeab7) | `CIV4-BUILD-SYS` | 00:04:09.43 | 0 | 0 | 26,947,584 | `d80ff7958c4e5e572c2d7ae8e7879c40a683668a2590b023ddd66439abbee1ae` |
+
+**This is the first time that MSVC 7.1 compiled Build B,** steps B1 to B9,
+at the first attempt: the merged branch with its follow-up, the time stamp
+from whole numbers, the participant of a changed civilization, schema
+version 5, the seed's commands, the reader, the call when a game is set
+up, the debug copy, and what the review of the reader found. Both jobs
+verified `_MSC_VER == 1310` and printed `SQLite static check PASS 3.55.0`
+after the eight image lines (each `SAME-AS-HOST`) and the console check's
+file section, whose 77 lines ended with `section finished: every line was
+checked`: the ten lines of Build B ran on the Windows compiler for the
+first time, the read-only open, the limit on lengths, the count of steps,
+the backup into a file that exists and the strict table without rowid
+among them. The warning, error and source-difference logs are empty in
+both. The Debug PDB has 73,976,832 bytes (SHA-256
+`9763d4a16569ba476d57e13374fd9fcfcd6020e33a452cff717906b8876b4604`).
+
+What the build says: all of that code compiles and links with VC++ 2003
+under the project's flags, also what no host test compiles (the call in
+`CvGame::onAllGameDataRead`, `CvPlayer::changeCiv` with its new last
+line, `CvPlayer::setAlive`). The DLLs grew by 110,592 bytes (Release) and
+331,776 bytes (Debug) since [#47](#msvc-71-buildkite-47).
+
+What it does not say: anything about behaviour in the game; anything about
+`Assets/XML/GlobalDefines_advc.xml`, which no build compiles or ships; and
+anything about step B10, which was written after it. **The DLLs of #52
+have schema version 5 and take every game of the mod for a seed's
+window.** A savegame of theirs is upgraded by a later DLL, and its seed
+says `ALL`.
+<!-- XANA: 12-23-2026 Build B, step B10 and Buildkite #52 (Claude) -->
 
 ### First attempt in the game (December 18, 2026)
 
