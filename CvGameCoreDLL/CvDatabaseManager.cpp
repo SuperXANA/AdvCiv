@@ -2187,6 +2187,16 @@ bool CvDatabaseManager::isWellFormedUTF8(const char* szText, int iLength)
 	("changed"); it takes no place among the newest N. The games that pass
 	are the victory history; the newest N of them are the window.
 
+	XANA: 12-23-2026 (Claude) The window is of the new game's own labels,
+	its series and its season, as far as the request's scope says
+	(Seed::ScopeTypes): by default only the games that have both labels as
+	the new game has them, and a game without labels then gets the games
+	without labels. A label that a game does not have is equal only to one
+	that the other does not have either; a text is compared byte for byte.
+	A game with other labels takes no place among the newest N; it is in
+	the victory history all the same, where the labels keep the games apart
+	in any case.
+
 	Who a row is about. A participant counts under the leader head and the
 	personality of its newest personality row (its own leader key and no
 	personality if it has none), and under one of three kinds by the turns
@@ -3506,12 +3516,22 @@ namespace
 				kCounts.iGamesChanged++;
 				continue;
 			}
-			bool const bWindow = (kRequest.iGames < 0 || kCounts.iGamesUsed < kRequest.iGames);
+			// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+			/*	Whether the game has the labels that the window is of (an
+				empty text is "no label", here and there) */
+			bool const bInScope = (kCounts.iScope == Seed::SCOPE_ALL ||
+					(kGame.szSeries == kRequest.szSeries &&
+					(kCounts.iScope == Seed::SCOPE_SERIES || kGame.szSeason == kRequest.szSeason)));
+			bool const bWindow = (bInScope &&
+					(kRequest.iGames < 0 || kCounts.iGamesUsed < kRequest.iGames));
+			// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 			if (!addSeedGame(kSums, kGame, bWindow))
 				return "too large";
 			kCounts.iGamesInHistory++;
 			if (bWindow)
 				kCounts.iGamesUsed++;
+			if (!bInScope) // XANA: 12-23-2026 (Claude)
+				kCounts.iGamesOutside++;
 		}
 		if (!stageSeed(kSums, kStage))
 			return "too large";
@@ -3536,6 +3556,9 @@ CvDatabaseManager::SeedRead CvDatabaseManager::readSeed(Seed::Request const& kRe
 	kStage = Seed::Stage();
 	kStage.kCounts.iGamesAsked = kRequest.iGames;
 	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
+	// XANA: 12-23-2026 (Claude) (a number that is no scope counts as the narrowest)
+	kStage.kCounts.iScope = ((kRequest.iScope == Seed::SCOPE_SERIES ||
+			kRequest.iScope == Seed::SCOPE_ALL) ? kRequest.iScope : Seed::SCOPE_SEASON);
 	int iError = SQLITE_OK;
 	SeedRead eRead = SEED_REFUSED;
 	CvString szFailure;
@@ -3582,6 +3605,7 @@ CvDatabaseManager::SeedRead CvDatabaseManager::readSeed(Seed::Request const& kRe
 		kStage = Seed::Stage();
 		kStage.kCounts.iGamesAsked = kAsked.iGamesAsked;
 		kStage.kCounts.iMinTurns = kAsked.iMinTurns;
+		kStage.kCounts.iScope = kAsked.iScope; // XANA: 12-23-2026 (Claude)
 	}
 	noteError(eRead == SEED_REFUSED ? iError : SQLITE_OK);
 	return eRead;

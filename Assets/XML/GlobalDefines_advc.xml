@@ -1448,6 +1448,20 @@
 		<DefineName>SQL_ARCHIVE_SEED_MIN_TURNS</DefineName>
 		<iDefineIntVal>10</iDefineIntVal>
 	</Define>
+	<!-- XANA: 12-23-2026 (Claude) Which past games a new game's seed
+		 takes its rows about leaders and pairs of leaders from, by the
+		 two labels above (SQL_ARCHIVE_SERIES, SQL_ARCHIVE_SEASON).
+		 SEASON (recommended): only games with the same series and the
+		 same season as the new game; a game without labels takes games
+		 without labels. SERIES: games with the same series, of any
+		 season. ALL: every game of this mod. The labels are compared
+		 letter for letter. The seed's table of victories has every
+		 game in any case, apart by series and season. A missing entry,
+		 or any other text, counts as SEASON. -->
+	<Define>
+		<DefineName>SQL_ARCHIVE_SEED_SCOPE</DefineName>
+		<DefineTextVal>SEASON</DefineTextVal>
+	</Define>
 	<!-- XANA: 12-23-2026 (Claude) For looking at a single-player game's
 		 own database with a database browser. With 1, the game writes
 		 a copy of it into the file CvGameDebug.sqlite, in the folder

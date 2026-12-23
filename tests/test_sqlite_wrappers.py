@@ -102,7 +102,7 @@ static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"
 int main() {
  // XANA: 12-16-2026 Per-game database in the savegame (Claude)
  // A new game gets a database in memory with the schema that is compiled in.
- assert(SQL_SCHEMA_VERSION==5);
+ assert(SQL_SCHEMA_VERSION==6);
  assert(DB.init());assert(DB.isValid());assert(DB.init());
  { SQLiteStatement s("version","PRAGMA user_version");assert(s.exec());assert(s.getInt(0)==SQL_SCHEMA_VERSION); }
  { SQLiteStatement s("page","PRAGMA page_size");assert(s.exec());assert(s.getInt(0)==1024); }

@@ -649,6 +649,23 @@ namespace GameDatabaseSchema
 			") STRICT, WITHOUT ROWID;" },
 		// XANA: 12-23-2026 The seed in the game's database (Claude)
 
+		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+		/*	Version 6. The games that the leader rows, the pairs and the
+			endings of a seed are about are those of the new game's own
+			labels: szScopeKey says how far that was taken. SEASON: the
+			games with its series and its season (a game without labels:
+			the games without labels). SERIES: the games with its series,
+			of any season. ALL: every game of the mod and ruleset, which
+			is what a seed of version 5 was summed from; hence the
+			default. iGamesOutside: the games that passed every check, and
+			are in the victory history, but have other labels. (The
+			victory rows are of every game, apart by their labels, in any
+			case.) */
+		{ 6, "ALTER TABLE SeedInfo ADD COLUMN szScopeKey TEXT NOT NULL DEFAULT 'ALL' "
+				"CHECK (length(szScopeKey) > 0);" },
+		{ 6, "ALTER TABLE SeedInfo ADD COLUMN iGamesOutside INTEGER NOT NULL DEFAULT 0;" },
+		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));

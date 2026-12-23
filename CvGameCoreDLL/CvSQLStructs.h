@@ -198,6 +198,8 @@ struct SQLSettingsData
 		to what a command takes. An empty label and the word NONE are
 		stored as NULL. False unless the settings row exists. */
 	bool setLabels(const char* szSeries, const char* szSeason, bool bUWAI);
+	// XANA: 12-23-2026 (Claude) The two labels as they are stored; empty: none
+	bool queryLabels(CvString& szSeries, CvString& szSeason);
 	/*	One type key of the settings row; an empty key is stored as NULL.
 		False unless the settings row exists and eSetting is one of the
 		eight. */

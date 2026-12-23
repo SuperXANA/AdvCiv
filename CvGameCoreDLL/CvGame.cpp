@@ -5349,6 +5349,24 @@ void CvGame::registerInDatabase()
 namespace
 {
 	int defineInt(const char* szName, int iDefault); // (below, with the settings)
+	const char* defineText(const char* szName); // XANA: 12-23-2026 (Claude)
+
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+	/*	How far the window of the seed goes by the labels of past games
+		(a Seed::ScopeTypes): SQL_ARCHIVE_SEED_SCOPE in
+		GlobalDefines_advc.xml. SEASON, and also a missing entry or any
+		other text: the games with this game's series and season. SERIES:
+		those with its series. ALL: every game. */
+	int seedScope()
+	{
+		const char* const szScope = defineText("SQL_ARCHIVE_SEED_SCOPE");
+		if (szScope != NULL && std::strcmp(szScope, "ALL") == 0)
+			return Seed::SCOPE_ALL;
+		if (szScope != NULL && std::strcmp(szScope, "SERIES") == 0)
+			return Seed::SCOPE_SERIES;
+		return Seed::SCOPE_SEASON;
+	}
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 
 	/*	The games that the reader of the seed has seen, by what became of
 		them, for the seed's line in the log: "5 seen, 4 in the victory
@@ -5359,6 +5377,8 @@ namespace
 		struct Kind { int iGames; const char* szName; };
 		Kind const aKinds[] =
 		{
+			// XANA: 12-23-2026 (Claude) the first: games that are not of the window's labels
+			{ kCounts.iGamesOutside, "under other labels" },
 			{ kCounts.iGamesShort, "short" }, { kCounts.iGamesOld, "old" },
 			{ kCounts.iGamesChanged, "changed" }, { kCounts.iGamesBeyond, "not looked at" }
 		};
@@ -5369,6 +5389,11 @@ namespace
 			if (aKinds[i].iGames > 0)
 				iLength += sprintf(szOut + iLength, ", %d %s", aKinds[i].iGames, aKinds[i].szName);
 		}
+		// XANA: 12-23-2026 (Claude) A scope wider than the usual one is said
+		if (kCounts.iScope == Seed::SCOPE_SERIES)
+			sprintf(szOut + iLength, ", scope SERIES");
+		else if (kCounts.iScope == Seed::SCOPE_ALL)
+			sprintf(szOut + iLength, ", scope ALL");
 	}
 }
 
@@ -5407,6 +5432,20 @@ CvString CvGame::seedFromArchive()
 	Seed::Stage kStage;
 	kStage.kCounts.iGamesAsked = kRequest.iGames;
 	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+	/*	The window of the seed is of this game's own labels, as its
+		settings row has them (recordSettings has written it), as far as
+		the XML says. */
+	kRequest.iScope = seedScope();
+	kStage.kCounts.iScope = kRequest.iScope;
+	{
+		CvString szSeries;
+		CvString szSeason;
+		SQLSettingsData().queryLabels(szSeries, szSeason);
+		kRequest.szSeries = szSeries.GetCString();
+		kRequest.szSeason = szSeason.GetCString();
+	}
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 	const char* szState = "OFF";
 	char szLine[300];
 	char szNews[64];

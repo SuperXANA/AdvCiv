@@ -780,10 +780,12 @@ namespace
 		{
 			"SeedInfoAdd",
 			"INSERT INTO SeedInfo (iSingleton, szStateKey, iSeedVersion, iGamesAsked, iMinTurns, "
-			"iGamesSeen, iGamesInHistory, iGamesUsed) VALUES (1, :szStateKey, :iSeedVersion, "
-			":iGamesAsked, :iMinTurns, :iGamesSeen, :iGamesInHistory, :iGamesUsed);",
+			"iGamesSeen, iGamesInHistory, iGamesUsed, szScopeKey) VALUES (1, :szStateKey, "
+			":iSeedVersion, :iGamesAsked, :iMinTurns, :iGamesSeen, :iGamesInHistory, :iGamesUsed, "
+			// XANA: 12-23-2026 (Claude) The scope by its number (a Seed::ScopeTypes)
+			"CASE :iScope WHEN 0 THEN 'SEASON' WHEN 1 THEN 'SERIES' ELSE 'ALL' END);",
 			false,
-			7,
+			8,
 			{
 				{ ":szStateKey", SQLPARAM_TEXT },
 				{ ":iSeedVersion", SQLPARAM_INT },
@@ -791,7 +793,8 @@ namespace
 				{ ":iMinTurns", SQLPARAM_INT },
 				{ ":iGamesSeen", SQLPARAM_INT },
 				{ ":iGamesInHistory", SQLPARAM_INT },
-				{ ":iGamesUsed", SQLPARAM_INT }
+				{ ":iGamesUsed", SQLPARAM_INT },
+				{ ":iScope", SQLPARAM_INT }
 			}
 		}
 		,
@@ -799,14 +802,16 @@ namespace
 		{
 			"SeedInfoSetLeftOut",
 			"UPDATE SeedInfo SET iGamesChanged = :iGamesChanged, iGamesShort = :iGamesShort, "
-			"iGamesOld = :iGamesOld, iGamesBeyond = :iGamesBeyond;",
+			"iGamesOld = :iGamesOld, iGamesBeyond = :iGamesBeyond, "
+			"iGamesOutside = :iGamesOutside;", // XANA: 12-23-2026 (Claude) iGamesOutside
 			false,
-			4,
+			5,
 			{
 				{ ":iGamesChanged", SQLPARAM_INT },
 				{ ":iGamesShort", SQLPARAM_INT },
 				{ ":iGamesOld", SQLPARAM_INT },
-				{ ":iGamesBeyond", SQLPARAM_INT }
+				{ ":iGamesBeyond", SQLPARAM_INT },
+				{ ":iGamesOutside", SQLPARAM_INT }
 			}
 		}
 		// XANA: 12-23-2026 The seed in the game's database (Claude)

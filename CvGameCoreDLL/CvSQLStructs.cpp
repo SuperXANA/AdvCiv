@@ -467,6 +467,25 @@ bool SQLSettingsData::setLabels(const char* szSeries, const char* szSeason, bool
 	return kCommand.execute();
 }
 
+// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+/*	The two labels as the settings row has them; empty for a label that
+	the game does not have. False if there is no such row. */
+bool SQLSettingsData::queryLabels(CvString& szSeries, CvString& szSeason)
+{
+	szSeries.clear();
+	szSeason.clear();
+	if (!DB.isValid())
+		return false;
+	SQLiteStatement kStatement("SettingsLabelsQuery",
+			"SELECT ifnull(szSeries, ''), ifnull(szSeason, '') FROM GameSettings;");
+	if (!kStatement.next())
+		return false;
+	szSeries = kStatement.getText(0);
+	szSeason = kStatement.getText(1);
+	return true;
+}
+// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+
 bool SQLSettingsData::setKey(SQLSettingKeyTypes eSetting, const CvString& szKey)
 {
 	/*	(The statement would take any number, change nothing for one that it
@@ -757,10 +776,12 @@ namespace
 		kCommand.addInt(kCounts.iGamesSeen); // :iGamesSeen
 		kCommand.addInt(kCounts.iGamesInHistory); // :iGamesInHistory
 		kCommand.addInt(kCounts.iGamesUsed); // :iGamesUsed
+		kCommand.addInt(kCounts.iScope); // :iScope  XANA: 12-23-2026 (Claude)
 		if (!kCommand.execute())
 			return false;
 		if (kCounts.iGamesChanged == 0 && kCounts.iGamesShort == 0 &&
-			kCounts.iGamesOld == 0 && kCounts.iGamesBeyond == 0)
+			kCounts.iGamesOld == 0 && kCounts.iGamesBeyond == 0 &&
+			kCounts.iGamesOutside == 0) // XANA: 12-23-2026 (Claude) iGamesOutside
 		{
 			return true;
 		}
@@ -769,6 +790,7 @@ namespace
 		kLeftOut.addInt(kCounts.iGamesShort); // :iGamesShort
 		kLeftOut.addInt(kCounts.iGamesOld); // :iGamesOld
 		kLeftOut.addInt(kCounts.iGamesBeyond); // :iGamesBeyond
+		kLeftOut.addInt(kCounts.iGamesOutside); // :iGamesOutside  XANA: 12-23-2026 (Claude)
 		return kLeftOut.execute();
 	}
 
@@ -779,7 +801,10 @@ namespace
 				kCounts.iGamesSeen >= 0 && kCounts.iGamesInHistory >= 0 &&
 				kCounts.iGamesUsed >= 0 && kCounts.iGamesChanged >= 0 &&
 				kCounts.iGamesShort >= 0 && kCounts.iGamesOld >= 0 &&
-				kCounts.iGamesBeyond >= 0);
+				kCounts.iGamesBeyond >= 0 &&
+				// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+				kCounts.iScope >= 0 && kCounts.iScope < Seed::NUM_SCOPE_TYPES &&
+				kCounts.iGamesOutside >= 0);
 	}
 
 	// One row of four numbers behind a key of one or two IDs (the utility commands)

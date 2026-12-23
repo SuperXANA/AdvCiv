@@ -250,13 +250,17 @@ PAIR_COLUMNS=['iGamesTogether','iGamesMet','iWarsDirect','iWarsHired','iWarsOthe
  'iDeclarerUtilitySum','iDeclarerUtilityCount','iDeclarerBaseSum','iDeclarerBaseCount','iTargetUtilitySum','iTargetUtilityCount','iTargetBaseSum','iTargetBaseCount']
 def key_bytes(text): return text.encode('utf-8')
 
-def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns=10,accept=None,cap=5000):
+SCOPES=['SEASON','SERIES','ALL']
+def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns=10,accept=None,cap=5000,series='',season='',scope='ALL'):
  """The seed of a file as the rules of December 23, 2026 give it; None for a file without any table of a game.
  accept: the games that pass the checks, if the caller knows better than the record hash does (a changed file).
- cap: no more games than this are looked at, the newest first."""
+ cap: no more games than this are looked at, the newest first.
+ series, season, scope: the new game's own labels ('': none) and how far the window goes by them. The tests of the rules
+ that were there before the scope ask for every game (ALL); the DLL's own default is SEASON."""
  db=sqlite3.connect('file:%s?mode=ro'%path,uri=True)
  db.row_factory=sqlite3.Row
- counts=dict(asked=games,min=min_turns,seen=0,history=0,used=0,changed=0,short=0,old=0)
+ if scope not in SCOPES: scope='SEASON'   # (a number that is no scope: the narrowest)
+ counts=dict(asked=games,min=min_turns,seen=0,history=0,used=0,changed=0,short=0,old=0,scope=SCOPES.index(scope),outside=0)
  leaders={};pairs={};linked=set();victories={};endings={}
  L=lambda who: leaders.setdefault(who,dict.fromkeys(LEADER_COLUMNS,0))
  P=lambda a,b: pairs.setdefault((a,b),dict.fromkeys(PAIR_COLUMNS,0))
@@ -270,7 +274,11 @@ def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns
   if db.execute('SELECT count(*) FROM SchemaUpgrade WHERE iArchiveID = ? AND iFromVersion < 3',(g,)).fetchone()[0]: counts['old']+=1;continue
   intact=(record_hash(db,g)==game['szRecordHash']) if accept is None else (g in accept)
   if not intact: counts['changed']+=1;continue
-  window=games<0 or counts['used']<games
+  # The window is of the games with the new game's labels, as far as the scope says; no label is equal only to no label
+  labels=(game['szSeries'] or '',game['szSeason'] or '')
+  inside=scope=='ALL' or (labels[0]==series and (scope=='SERIES' or labels[1]==season))
+  counts['outside']+=0 if inside else 1
+  window=inside and (games<0 or counts['used']<games)
   counts['history']+=1;counts['used']+=1 if window else 0
   people=[dict(r) for r in db.execute('SELECT * FROM Participant WHERE iArchiveID = ? ORDER BY iParticipantID',(g,))]
   faces=[dict(r) for r in db.execute('SELECT * FROM ParticipantPersonality WHERE iArchiveID = ? ORDER BY iPersonalityID',(g,))]
@@ -374,7 +382,7 @@ def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns
  rows=sorted(((place[w],label_place[l],key_bytes(civ),key_bytes(k)),civ,k,v) for (w,l,civ,k),v in victories.items())
  text+='\nvictories '+';'.join(':'.join([str(key[0]),str(key[1]),civ,k]+[str(n) for n in v]) for key,civ,k,v in rows)
  text+='\nendings '+';'.join('%s:%d'%(k,endings[k]) for k in sorted(endings,key=key_bytes))
- text+='\ncounts asked=%(asked)d min=%(min)d seen=%(seen)d history=%(history)d used=%(used)d changed=%(changed)d short=%(short)d old=%(old)d beyond=%(beyond)d'%counts
+ text+='\ncounts asked=%(asked)d min=%(min)d seen=%(seen)d history=%(history)d used=%(used)d changed=%(changed)d short=%(short)d old=%(old)d beyond=%(beyond)d scope=%(scope)d outside=%(outside)d'%counts
  return text
 
 # ---- the program that asks the DLL's code -------------------------------------------------------
@@ -424,7 +432,7 @@ static std::string seedText(Seed::Stage const& s)
   for(size_t i=0;i<s.endings.size();i++) t+=(i?";":"")+s.endings[i].szEndKey+":"+num(s.endings[i].iGames);
   Seed::Counts const& c=s.kCounts;
   return t+"\ncounts asked="+num(c.iGamesAsked)+" min="+num(c.iMinTurns)+" seen="+num(c.iGamesSeen)+" history="+num(c.iGamesInHistory)+" used="+num(c.iGamesUsed)+" changed="+num(c.iGamesChanged)
-    +" short="+num(c.iGamesShort)+" old="+num(c.iGamesOld)+" beyond="+num(c.iGamesBeyond); }
+    +" short="+num(c.iGamesShort)+" old="+num(c.iGamesOld)+" beyond="+num(c.iGamesBeyond)+" scope="+num(c.iScope)+" outside="+num(c.iGamesOutside); }
 static bool textOf(const char* sql,std::string& out)
 { sqlite3_stmt* s=NULL;out.clear();if(sqlite3_prepare_v2(DB.m_sqlite->m_database,sql,-1,&s,NULL)!=SQLITE_OK) { sqlite3_finalize(s);return false; }
   bool first=true;int rc;
@@ -443,15 +451,18 @@ static std::string tablesText()
       "FROM SeedVictory ORDER BY iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey;")
     +"\nendings "+text("SELECT szEndKey || ':' || iGames FROM SeedEnding ORDER BY szEndKey;")
     +"\ncounts "+text("SELECT 'asked=' || iGamesAsked || ' min=' || iMinTurns || ' seen=' || iGamesSeen || ' history=' || iGamesInHistory || ' used=' || iGamesUsed || ' changed=' || iGamesChanged "
-      "|| ' short=' || iGamesShort || ' old=' || iGamesOld || ' beyond=' || iGamesBeyond FROM SeedInfo WHERE szStateKey = 'SEEDED' AND iSeedVersion = 1;"); }
-// read FILE MOD RULES OWN GAMES MINTURNS WRITABLE BUSY [times]: what the reader makes of a file, and what the game's tables hold of it
+      "|| ' short=' || iGamesShort || ' old=' || iGamesOld || ' beyond=' || iGamesBeyond || ' scope=' || CASE szScopeKey WHEN 'SEASON' THEN 0 WHEN 'SERIES' THEN 1 WHEN 'ALL' THEN 2 END "
+      "|| ' outside=' || iGamesOutside FROM SeedInfo WHERE szStateKey = 'SEEDED' AND iSeedVersion = 1;"); }
+// read FILE MOD RULES OWN GAMES MINTURNS WRITABLE BUSY TIMES CANDIDATES WORK CALLS SCOPE SERIES SEASON: what the reader makes
+// of a file, and what the game's tables hold of it. (CANDIDATES, WORK and CALLS are read by the build whose limits are variables.)
 int main(int argc,char** argv)
-{ if(argc<9) return 2;
+{ if(argc!=16) return 2;
   testDatabasePath=argv[1];
   Seed::Request request;request.iModID=std::atoi(argv[2]);request.szRulesetKey=argv[3];request.szGameID=argv[4];request.iGames=std::atoi(argv[5]);
   request.iMinTurns=std::atoi(argv[6]);request.bWritable=(std::atoi(argv[7])!=0);request.iBusyMilliseconds=std::atoi(argv[8]);
-  int const times=(argc>9?std::atoi(argv[9]):1);
-  if(argc>12) { g_iSeedCandidates=std::atoi(argv[10]);g_iSeedWork=std::atoi(argv[11]);g_iSeedProgressCalls=std::atoi(argv[12]); }
+  int const times=std::atoi(argv[9]);
+  g_iSeedCandidates=std::atoi(argv[10]);g_iSeedWork=std::atoi(argv[11]);g_iSeedProgressCalls=std::atoi(argv[12]);
+  request.iScope=std::atoi(argv[13]);request.szSeries=argv[14];request.szSeason=argv[15];
   bool ok=DB.reset()&&DB.isValid();assert(ok);
   std::string const image(text("SELECT count(*) FROM sqlite_schema;"));
   Seed::Stage stage;const char* reason=NULL;CvDatabaseManager::SeedRead read=CvDatabaseManager::SEED_REFUSED;
@@ -461,6 +472,7 @@ int main(int argc,char** argv)
   assert(g_iPathLookups==times&&g_iPathFolders==0);                                    // the path is asked for once a call, and never with its folders
   assert((read==CvDatabaseManager::SEED_REFUSED)==(reason!=NULL));
   assert(stage.kCounts.iGamesAsked==request.iGames&&stage.kCounts.iMinTurns==request.iMinTurns);
+  assert(stage.kCounts.iScope==((request.iScope==Seed::SCOPE_SERIES||request.iScope==Seed::SCOPE_ALL)?request.iScope:Seed::SCOPE_SEASON));   // XANA: 12-23-2026 (Claude) what was asked, whatever came of it
   // The reader has written nothing on the game's connection
   assert(DB.getNumCommandsExecuted()==0&&text("SELECT count(*) FROM SeedInfo;")=="0"&&text("SELECT count(*) FROM sqlite_schema;")==image);
   if(read==CvDatabaseManager::SEED_NO_FILE) { assert(seedText(stage)==seedText(Seed::Stage()).replace(seedText(Seed::Stage()).find("counts"),std::string::npos,seedText(stage).substr(seedText(stage).find("counts"))));std::printf("NO_FILE\n");return 0; }
@@ -525,11 +537,12 @@ def build(d):
  # The limits as the DLL has them, for the tests that leave one or two of them alone
  return tuple(int(re.search(r' = (\d+);',const).group(1)) for const in LIMITS)
 
-def ask(d,path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns=10,writable=1,busy=2000,times=1,limits=None):
+def ask(d,path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns=10,writable=1,busy=2000,times=1,limits=None,series='',season='',scope='ALL'):
  """What the DLL's reader says of a file: ('READ', rows, seconds), ('NO_FILE',), ('REFUSED', reason, code) or ('INVALID', word).
- limits: (candidates, work, calls of the progress handler) for the build whose limits are variables."""
- run=subprocess.run([str(d/('test' if limits is None else 'test_limits')),str(path),str(mod),rules,own,str(games),str(min_turns),str(writable),str(busy),str(times)]+[str(n) for n in (limits or ())],
-  cwd=d,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+ limits: (candidates, work, calls of the progress handler) for the build whose limits are variables.
+ scope: a word of SCOPES, or a number for one that is none."""
+ run=subprocess.run([str(d/('test' if limits is None else 'test_limits')),str(path),str(mod),rules,own,str(games),str(min_turns),str(writable),str(busy),str(times)]+[str(n) for n in (limits or (0,0,0))]
+  +[str(SCOPES.index(scope) if scope in SCOPES else scope),series,season],cwd=d,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  out=run.stdout.decode('utf-8','replace')
  need(run.returncode==0,'the reader\'s program ended with %d for %s:\n%s\n%s'%(run.returncode,path,out[-3000:],run.stderr.decode('utf-8','replace')[-3000:]))
  first,_,rest=out.partition('\n')
@@ -541,7 +554,7 @@ def ask(d,path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns=10,
 def same(d,path,what,accept=None,**request):
  """The reader's rows for a file are this file's own; returns them."""
  got=ask(d,path,**request)
- want=reference(path,accept=accept,**{k:v for k,v in request.items() if k in ('mod','rules','own','games','min_turns')})
+ want=reference(path,accept=accept,**{k:v for k,v in request.items() if k in ('mod','rules','own','games','min_turns','series','season','scope')})
  if got[0]!='READ' or got[1]!=want:
   lines=got[1].split('\n') if got[0]=='READ' else [repr(got)]
   for a,b in zip(lines,want.split('\n')):
@@ -611,7 +624,7 @@ def by_hand(d):
  own=plain(11);own.write(db)                                                            # 11: the game that asks
  db.close()
  text=same(d,path,'the window',games=3,own=own.game_id)
- need(counts_of(text)==dict(asked=3,min=10,seen=7,history=4,used=3,changed=0,short=2,old=1,beyond=0),'the window: %r'%counts_of(text))
+ need(counts_of(text)==dict(asked=3,min=10,seen=7,history=4,used=3,changed=0,short=2,old=1,beyond=0,scope=2,outside=0),'the window: %r'%counts_of(text))
  need(rows_of(text,'endings')==[['RETIRED','3']] and [r[4] for r in rows_of(text,'leaders')]==['3','3'],'the window of three: %s'%text)
  need([r[2:] for r in rows_of(text,'victories')]==[['CIVILIZATION_A','VICTORY_CONQUEST','4','3','0','0'],['CIVILIZATION_A','VICTORY_SPACE_RACE','4','3','1','0'],
   ['CIVILIZATION_A','VICTORY_CONQUEST','4','3','0','0'],['CIVILIZATION_A','VICTORY_SPACE_RACE','4','3','0','0']],'the victory history beyond the window: %s'%text)
@@ -731,13 +744,51 @@ def at_random(d,files,seed):
    g=random_game(rng,number*1000+i);g.write(db);games+=1
    if own is None and rng.random()<0.1: own=g.game_id
   db.execute('COMMIT');db.close()
-  for request in ({},dict(games=-1),dict(games=rng.choice([1,2,3,7]),min_turns=rng.choice([0,5,11,150])),dict(games=1000,min_turns=0,own=own or 'ffffffffffffffff'),dict(mod=MOD+1,games=-1),dict(rules='Other.types.9')):
+  # XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+  # (two more ways: as a game with one of the pairs of labels that the games have, by its season and by its series)
+  series,season=rng.choice(LABELS)
+  scoped=[dict(games=rng.choice([-1,1,3]),min_turns=0,series=series or '',season=season or '',scope='SEASON'),dict(games=-1,series=series or '',season=rng.choice(['','Season 1','Season 9']),scope='SERIES')]
+  for request in [{},dict(games=-1),dict(games=rng.choice([1,2,3,7]),min_turns=rng.choice([0,5,11,150])),dict(games=1000,min_turns=0,own=own or 'ffffffffffffffff'),dict(mod=MOD+1,games=-1),dict(rules='Other.types.9')]+scoped:
    text=same(d,path,'random file %d with %r'%(number,request),**request)
    for i,name in enumerate(('leaders','pairs','victories')): rows[i]=max(rows[i],len(rows_of(text,name)))
    kinds.update(r[3] for r in rows_of(text,'leaders'))
  need(kinds=={'AI','PLAYER','MIXED'} and rows[1]>20 and rows[2]>20,'the random games are too tame: %r %r'%(kinds,rows))
- print('at random: %d files with %d games, each asked in six ways: the reader\'s rows, the rows in the game\'s tables and the rows by this file\'s reading of the rules are the same '
+ print('at random: %d files with %d games, each asked in eight ways: the reader\'s rows, the rows in the game\'s tables and the rows by this file\'s reading of the rules are the same '
   '(up to %d leader rows, %d pairs, %d victory rows in a seed)'%(files,games,rows[0],rows[1],rows[2]))
+
+def scopes(d):
+ """XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+ The window of a seed is of the new game's own labels: the leader rows, the pairs and the endings come from the games
+ that have them, the victory rows from every game."""
+ path=d/'scopes.sqlite';db=new_archive(path)
+ labels=[(None,None),('League','Season 1'),('League','Season 2'),('Cup','Season 1'),('League',None),(None,'Season 1'),(None,None),('League','Season 1'),('Cup','Season 2')]
+ for n,(series,season) in enumerate(labels):
+  # Each game has LEADER_A, and a leader of its own that tells which games a row is from. The AI of LEADER_A declares on it.
+  g=Game('%016x'%(0x5c0+n),series=series,season=season,ending='VICTORY',victory='VICTORY_CONQUEST',winner=0);a=g.join(0,'LEADER_A');b=g.join(1,'LEADER_%d'%n);g.meet(a,b);g.war(a,b,utility=10+n,target_utility=-5);g.write(db)
+ db.close()
+ def of(series,season,scope,games=-1):
+  text=same(d,path,'the scope %s of (%r, %r)'%(scope,series,season),series=series,season=season,scope=scope,games=games,min_turns=0)
+  rows={r[1]:r for r in rows_of(text,'leaders')}
+  need(len(rows)==10 and counts_of(text)['history']==9 and counts_of(text)['scope']==(SCOPES.index(scope) if scope in SCOPES else 0),'every leader of the victory history has a row: %s'%text)
+  # (the games that the rows are from, by the leaders that appear; and that the pairs and the endings are of the same games)
+  inside=sorted(int(k[7:]) for k,r in rows.items() if k!='LEADER_A' and r[4]=='1')
+  need(int(rows['LEADER_A'][4])==len(inside)==counts_of(text)['used'] and counts_of(text)['outside']==(9-len([n for n in range(9) if n in inside]) if games<0 else counts_of(text)['outside']),'the counts of the scope: %s'%text)
+  need(len(rows_of(text,'pairs'))==2*len(inside) and rows_of(text,'endings')==([['VICTORY',str(len(inside))]] if inside else []),'the pairs and the endings of the scope: %s'%text)
+  return inside,text.split('\n')[3]
+ everything,victories=of('','','ALL');need(everything==list(range(9)),'every game: %r'%everything)
+ for series,season,scope,want in (('','','SEASON',[0,6]),('League','Season 1','SEASON',[1,7]),('League','Season 2','SEASON',[2]),('Cup','Season 1','SEASON',[3]),('League','','SEASON',[4]),('','Season 1','SEASON',[5]),
+   ('Cup','Season 9','SEASON',[]),('league','Season 1','SEASON',[]),('League','Season 1 ','SEASON',[]),('League','Season 1','SERIES',[1,2,4,7]),('League','Season 9','SERIES',[1,2,4,7]),('','','SERIES',[0,5,6]),
+   ('','Season 1','SERIES',[0,5,6]),('Cup','','SERIES',[3,8]),('Guild','','SERIES',[]),('League','Season 1','ALL',list(range(9))),('League','Season 1',7,[1,7]),('League','Season 1',-1,[1,7])):
+  inside,v=of(series,season,scope)
+  need(inside==want and v==victories,'the games of (%r, %r) by %s are %r, or the victory rows are not those of every game'%(series,season,scope,inside))
+ # The newest N are counted among the games of the scope: a newer game with other labels takes no place
+ need(of('League','Season 1','SEASON',1)[0]==[7] and of('League','','SERIES',2)[0]==[4,7] and of('','','SEASON',1)[0]==[6] and of('Cup','Season 1','ALL',3)[0]==[6,7,8],'the newest N of a scope')
+ # The victory rows keep the labels apart, whatever the scope: LEADER_A's wins by conquest, label by label
+ text=same(d,path,'the victory rows',series='League',season='Season 1',scope='SEASON',games=-1,min_turns=0);names={r[0]:(r[1],r[2]) for r in rows_of(text,'labels')}
+ wins=sorted((names[r[1]],int(r[6])) for r in rows_of(text,'victories') if rows_of(text,'leaders')[int(r[0])][1]=='LEADER_A' and r[3]=='VICTORY_CONQUEST')
+ need(wins==[(('-','-'),2),(('-','Season 1'),1),(('Cup','Season 1'),1),(('Cup','Season 2'),1),(('League','-'),1),(('League','Season 1'),2),(('League','Season 2'),1)],'the wins by label: %r'%wins)
+ print('the scope: a game takes the leader rows, the pairs and the endings from the games with its own series and season (no label only with no label, letter for letter), '
+  'from its series, or from every game; the newest N are counted inside the scope; the victory rows are of every game, apart by label, in each of %d cases'%(18+5))
 
 def docs_queries():
  """The three statements that docs/SQLiteGameDatabase.md gives for a database browser, by their names, for every game of the file."""
@@ -913,7 +964,7 @@ def not_to_be_trusted(d,production):
  need(got==('NO_FILE',) and (d/'empty.sqlite').stat().st_size==0,'an empty file: %r'%(got,))
  # An archive without a game: a seed without a row
  new_archive(d/'nogame.sqlite').close();got=ask(d,d/'nogame.sqlite')
- need(got[0]=='READ' and got[1]==reference(d/'nogame.sqlite') and counts_of(got[1])==dict(asked=10,min=10,seen=0,history=0,used=0,changed=0,short=0,old=0,beyond=0),'an archive without a game: %r'%(got,))
+ need(got[0]=='READ' and got[1]==reference(d/'nogame.sqlite') and counts_of(got[1])==dict(asked=10,min=10,seen=0,history=0,used=0,changed=0,short=0,old=0,beyond=0,scope=2,outside=0),'an archive without a game: %r'%(got,))
  (d/'folder.sqlite').mkdir();need(ask(d,d/'folder.sqlite')[:2]==('REFUSED','open failed') and ask(d,d/'folder.sqlite')[2]==14,'a folder of the file\'s name: %r'%(ask(d,d/'folder.sqlite'),))
  need(ask(d,'')[:2]==('REFUSED','no path'),'no path')
  # Opened for reading only (the player has switched the archive's writes off): the same rows, and the file is not touched
@@ -1058,6 +1109,7 @@ if __name__=='__main__':
   static_checks()
   production=build(d)
   by_hand(d)
+  scopes(d)
   at_random(d,60 if not os.environ.get('SQLITE_TEST_SANITIZE') else 25,20261223)
   as_the_docs_say(d,12,20261224)
   not_to_be_trusted(d,production)

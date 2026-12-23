@@ -2536,11 +2536,11 @@ static void eliminations()
    assert(deaths.queryNote(0,150,cause,taker)&&cause=="CEDED"&&taker==1);
    assert(!deaths.queryNote(1,150,cause,taker)&&!deaths.queryNote(2,150,cause,taker));
    assert(deaths.queryNote(3,150,cause,taker)&&taker==1);
-   g_game.completeDatabase();assert(text(UPGRADES)=="3>5:150"&&text(REVISIONS).empty()&&text(CONTACTS).empty());
+   g_game.completeDatabase();assert(text(UPGRADES)=="3>6:150"&&text(REVISIONS).empty()&&text(CONTACTS).empty());
    assert(text(ELIMINATIONS)=="0:148:0:CONQUERED:1:18:1;1:150:1:CONQUERED:3:30:1;2:150:2:CONQUERED:3:50:1");
    FDataStreamBase converted;DB.saveImage(&converted);converted.Write(SENTINEL);
-   assert(load(converted.bytes())&&DB.getLoadedVersion()==5);
-   g_game.completeDatabase();assert(text(UPGRADES)=="3>5:150");
+   assert(load(converted.bytes())&&DB.getLoadedVersion()==SQL_SCHEMA_VERSION);
+   g_game.completeDatabase();assert(text(UPGRADES)=="3>6:150");
    assert(!deaths.queryNote(1,150,cause,taker));loseLastCity(1,0,true);die(1);
    assert(elimination(3)=="3:150:1:CONQUERED:0:321:1");
    g_testPlayers[0].m_iCities=0;die(0);assert(!deaths.queryNote(0,150,cause,taker));
@@ -3369,7 +3369,24 @@ static void seedRowsTest()
   { unseededGame();assert(DB.exec("BEGIN;"));Untouched open;Seed::Counts none;int const asserts=g_iFailedAsserts;
     assert(!seed.publish(sample)&&!seed.setInfo("OFF",none));g_iFailedAsserts=asserts;assert(sqlite3_get_autocommit(raw())==0);assert(DB.exec("ROLLBACK;"));assert(seedRows()==NO_SEED); }
   teams();
-  std::cout<<"the seed's rows: every value in its column, one seed for a game, what is refused, a command that fails at any place\n";
+  // XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+  // The scope of a seed and the games outside it: the row of SeedInfo says both, for a seed and for a game without one.
+  { const char* const SCOPE="SELECT szScopeKey || ':' || iGamesOutside FROM SeedInfo;";const char* const keys[]={"SEASON","SERIES","ALL"};
+    for(int i=0;i<3;i++)
+    { unseededGame();Seed::Stage scoped=sample;scoped.kCounts.iScope=i;scoped.kCounts.iGamesOutside=7*i;assert(seed.publish(scoped)&&text(SCOPE)==std::string(keys[i])+":"+num(7*i));
+      unseededGame();Seed::Counts none;none.iScope=i;none.iGamesOutside=i;assert(seed.setInfo("EMPTY",none)&&text(SCOPE)==std::string(keys[i])+":"+num(i)&&DB.getNumCommandsExecuted()>0); }
+    // (a number that is no scope, or a negative count, is not written)
+    unseededGame();Untouched none;Seed::Stage bad=sample;bad.kCounts.iScope=3;assert(!seed.publish(bad)&&std::string(SQLSeedData::validate(bad))=="bad counts");
+    bad=sample;bad.kCounts.iScope=-1;assert(!seed.publish(bad));bad=sample;bad.kCounts.iGamesOutside=-1;assert(!seed.publish(bad)&&!seed.setInfo("OFF",bad.kCounts)&&none.still());
+    // A savegame of schema version 5 with a seed (the DLL of that version knew no scope and took every game): it says ALL.
+    { sqlite3* db=NULL;int rc=sqlite3_open(":memory:",&db);assert(rc==SQLITE_OK);Bytes const five=imageOfVersion(5);
+      unsigned char* const copy=static_cast<unsigned char*>(sqlite3_malloc64(five.size()));assert(copy!=NULL);std::memcpy(copy,five.data(),five.size());
+      rc=sqlite3_deserialize(db,"main",copy,static_cast<sqlite3_int64>(five.size()),static_cast<sqlite3_int64>(five.size()),SQLITE_DESERIALIZE_FREEONCLOSE|SQLITE_DESERIALIZE_RESIZEABLE);assert(rc==SQLITE_OK);
+      rc=sqlite3_exec(db,"INSERT INTO SeedInfo (iSingleton, szStateKey, iSeedVersion, iGamesAsked, iMinTurns, iGamesSeen, iGamesInHistory, iGamesUsed) VALUES (1, 'SEEDED', 1, 10, 10, 4, 4, 4);",NULL,NULL,NULL);assert(rc==SQLITE_OK);
+      Bytes const seeded=imageOf(db);rc=sqlite3_close(db);assert(rc==SQLITE_OK);
+      oldPlayers();assert(load(section(seeded,5,7u))&&DB.getLoadedVersion()==5&&text(SCOPE)=="ALL:0"&&seed.queryState()=="SEEDED");(void)shown(false,true); } }
+  // XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+  std::cout<<"the seed's rows: every value in its column, one seed for a game, what is refused, a command that fails at any place, the scope and a seed from before it\n";
 }
 // XANA: 12-23-2026 The seed in the game's database (Claude)
 // XANA: 12-23-2026 The seed of a new game (Claude)
@@ -3391,7 +3408,7 @@ static std::string seededGame(int number,const char* trigger=NULL)
   return said; }
 static std::string seedInfo() { return text("SELECT szStateKey || ':' || iSeedVersion || ':' || iGamesAsked || ':' || iMinTurns || ':' || iGamesSeen || ':' || iGamesInHistory || ':' || iGamesUsed || ':' || iGamesChanged || ':' || iGamesShort || ':' || iGamesOld || ':' || iGamesBeyond FROM SeedInfo;"); }
 static void seedAtSetup()
-{ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");testDatabasePath=ARCHIVE;
+{ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");undefine("SQL_ARCHIVE_SEED_SCOPE");testDatabasePath=ARCHIVE;
   const char* const NONE=":1:10:10:0:0:0:0:0:0:0";
   // No file: the game says so, in the log only, and the screen has the registration. No folder is made for the question.
   { noArchive();int const lookups=g_iPathLookups,folders=g_iPathFolders;
@@ -3468,6 +3485,50 @@ static void seedAtSetup()
     noArchive();assert(mkdir("seed-folder.sqlite",0700)==0);testDatabasePath="seed-folder.sqlite";
     assert(seededGame(42)=="seed: left out: open failed|game registered"&&has(gDLL->m_log[gDLL->m_log.size()-2],", SQLite error 14\n")&&has(lastLog(),", SQLite error 0\n"));
     assert(has(shown(true),"SQLite: seed: left out: open failed. Database on: schema ")&&rmdir("seed-folder.sqlite")==0);testDatabasePath=ARCHIVE;writeFile(ARCHIVE,archive); }
+  // XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+  // The window of a seed is of the game's own labels. The archived game has none: a game with a label gets the leader
+  // rows (for the victory rows, which are of every game) and nothing of that game in them; a game without labels gets
+  // it, as above. SQL_ARCHIVE_SEED_SCOPE widens that: to the series, or to every game. Any other text is the usual scope.
+  { const char* const SCOPE="SELECT szScopeKey || ':' || iGamesOutside FROM SeedInfo;";
+    const char* const NOTHING="seed: 0 games, 4 leaders, 0 pairs (1 seen, 1 in the victory history, 1 under other labels)|game registered";
+    defineText("SQL_ARCHIVE_SERIES","League");
+    { std::string const said=seededGame(60);if(said!=NOTHING) { std::cerr<<said<<"\n";assert(false); }
+      assert(seedInfo()=="SEEDED:1:10:10:1:1:0:0:0:0:0"&&text(SCOPE)=="SEASON:1"&&text("SELECT sum(iAppearances) || ':' || count(*) FROM SeedLeader;")=="0:4"&&text("SELECT count(*) FROM SeedVictory;")=="1");
+      assert(text("SELECT count(*) FROM SeedPair;")=="0"&&text("SELECT count(*) FROM SeedEnding;")=="0"&&has(shown(false),"SQLite: game registered; seed: 0 games, 4 leaders, 0 pairs. Database on: schema ")); }
+    defineText("SQL_ARCHIVE_SEASON","Season 1");assert(seededGame(61)==NOTHING&&text(SCOPE)=="SEASON:1");(void)shown(false);
+    undefine("SQL_ARCHIVE_SERIES");assert(seededGame(62)==NOTHING);(void)shown(false);                       // (a season without a series is a label too)
+    defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");                                                             // (no series: the games without a series)
+    assert(seededGame(63)=="seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope SERIES)|game registered"&&text(SCOPE)=="SERIES:0");(void)shown(false);
+    defineText("SQL_ARCHIVE_SERIES","League");
+    assert(seededGame(64)=="seed: 0 games, 4 leaders, 0 pairs (1 seen, 1 in the victory history, 1 under other labels, scope SERIES)|game registered"&&text(SCOPE)=="SERIES:1");(void)shown(false);
+    defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+    assert(seededGame(65)=="seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope ALL)|game registered"&&text(SCOPE)=="ALL:0"&&seedInfo()=="SEEDED:1:10:10:1:1:1:0:0:0:0");(void)shown(false);
+    const char* const others[]={"season","SEASONS","all","",NULL};
+    for(int i=0;i<5;i++)
+    { if(others[i]==NULL) defineInt("SQL_ARCHIVE_SEED_SCOPE",2); else defineText("SQL_ARCHIVE_SEED_SCOPE",others[i]);
+      assert(seededGame(66+i)==NOTHING&&text(SCOPE)=="SEASON:1");(void)shown(false); }
+    undefine("SQL_ARCHIVE_SEED_SCOPE");
+    // The scope is asked also where no seed is: the row says what was asked
+    defineInt("SQL_ARCHIVE_SEED_GAMES",0);defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");assert(seededGame(71)=="seed: off|game registered"&&text(SCOPE)=="SERIES:0");(void)shown(false);
+    undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_SCOPE");
+    // A game with these labels is played and archived: the next game of the season has it, and not the one without labels.
+    // A game of the next season has neither; one of the series has the first; a game without labels has only the other.
+    { undefine("SQL_ARCHIVE_WRITE");defineText("SQL_ARCHIVE_SERIES","League");defineText("SQL_ARCHIVE_SEASON","Season 1");(void)seededGame(72);(void)shown(false);
+      g_game.m_iTurn=60;declare(1,4);Facts const conquest={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };g_game.m_iTurn=120;finishGame(conquest);
+      assert(has(lastLog(),"; archived (game 2 of the file, record hash ")&&archived("SELECT ifnull(szSeries, '-') || '/' || ifnull(szSeason, '-') FROM Game ORDER BY iArchiveID;")=="-/-;League/Season 1");(void)shown(false);
+      const char* const PAIRS="SELECT group_concat(a.szLeaderKey || '>' || b.szLeaderKey || ':' || p.iWarsDirect, ' ') FROM SeedPair AS p, SeedLeader AS a, SeedLeader AS b "
+        "WHERE a.iSeedLeaderID = p.iSeedLeaderID AND b.iSeedLeaderID = p.iOtherSeedLeaderID AND p.iWarsDirect > 0 ORDER BY 1;";
+      assert(seededGame(73)=="seed: 1 games, 4 leaders, 2 pairs (2 seen, 2 in the victory history, 1 under other labels)|game registered"&&text(PAIRS)=="LEADER_B>LEADER_E:1"&&text(SCOPE)=="SEASON:1");(void)shown(false);
+      assert(text("SELECT ifnull(l.szSeries, '-') || '/' || ifnull(l.szSeason, '-') || ':' || sum(v.iWins + v.iWinsUnverified) FROM SeedVictory AS v, SeedLabel AS l WHERE l.iSeedLabelID = v.iSeedLabelID "
+        "GROUP BY l.iSeedLabelID ORDER BY l.iSeedLabelID;")=="-/-:1;League/Season 1:1");
+      defineText("SQL_ARCHIVE_SEASON","Season 2");
+      assert(seededGame(74)=="seed: 0 games, 4 leaders, 0 pairs (2 seen, 2 in the victory history, 2 under other labels)|game registered");(void)shown(false);
+      defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+      assert(seededGame(75)=="seed: 1 games, 4 leaders, 2 pairs (2 seen, 2 in the victory history, 1 under other labels, scope SERIES)|game registered"&&text(PAIRS)=="LEADER_B>LEADER_E:1");(void)shown(false);
+      undefine("SQL_ARCHIVE_SEED_SCOPE");undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");
+      assert(seededGame(76)=="seed: 1 games, 4 leaders, 4 pairs (2 seen, 2 in the victory history, 1 under other labels)|game registered"&&text(PAIRS)=="LEADER_A>LEADER_B:1 LEADER_B>LEADER_E:1");(void)shown(false);
+      writeFile(ARCHIVE,archive); } }
+  // XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
   // A row of the seed that cannot be written although it has been judged (here a trigger refuses the pairs): the
   // transaction is undone, the game has no row of a seed, says so and goes on.
   { int const asserts=g_iFailedAsserts;
@@ -3481,7 +3542,7 @@ static void seedAtSetup()
     assert(said=="given up: the seed's state could not be written"&&!DB.isValid()&&DB.m_sqlite==NULL&&g_iFailedAsserts>asserts);(void)shown(true); }
   noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";
   std::cout<<"the seed when a game is set up: no file, a file with a game (the line, the screen, the rows; asked once; saved and loaded; an older savegame; Regenerate Map), the two XML entries, another mod, "
-    "a changed game, a file that cannot be used, a row that cannot be written: passed\n"; }
+    "a changed game, the scope by the game's own labels, a file that cannot be used, a row that cannot be written: passed\n"; }
 // XANA: 12-23-2026 The seed of a new game (Claude)
 
 // XANA: 12-23-2026 The debug copy of the game's database (Claude)
@@ -3719,7 +3780,8 @@ def static_checks():
           2:(2,'3b472d6640149c637c584fc41e1071c6f38cf8d33e1a52d8ff3f9a4a265acb37'),   # XANA: 12-20-2026 (Claude) tables War and GameEnd
           3:(12,'652fcebca99be773add32b07cf2b6bd73653f203316df2825bda212635e82ae5'),   # XANA: 12-21-2026 (Claude) the twelve tables of Build A (frozen with step A11, the last that fills them)
           4:(2,'f668ad4b7dfa3403a5f336d1baec79ead9bd3b4a27ffcb251301d7deabd99793'),   # XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
-          5:(7,'2cde948f0ddfd48caba523fc40d0f60238806673ce55b239207c8fe227972204')}   # XANA: 12-23-2026 (Claude) the tables of the seed (frozen with step B7 of Build B, which fills them when a game is set up)
+          5:(7,'2cde948f0ddfd48caba523fc40d0f60238806673ce55b239207c8fe227972204'),   # XANA: 12-23-2026 (Claude) the tables of the seed (frozen with step B7 of Build B, which fills them when a game is set up)
+          6:(2,'6fdd82c5e690163402a6e6da109067b9c6b164fa367da46f04e8b64bef2a8ad2')}   # XANA: 12-23-2026 (Claude) the scope of a seed and the games outside it (step B10 of Build B)
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()
@@ -3740,7 +3802,7 @@ def static_checks():
  assert len(reads)>=3,reads
  for r in reads:
   one_row=(re.match(r'\s*SELECT\s+(count|max|min|sum|ifnull\s*\(\s*(max|min|count|sum))\s*\(',r,re.I) and not re.search(r'GROUP\s+BY',r,re.I)) \
-          or re.search(r'\bFROM\s+Game\s*;',r,re.I) \
+          or re.search(r'\bFROM\s+Game(Settings)?\s*;',r,re.I) \
           or re.search(r'\bFROM\s+Participant\s+WHERE\s+iParticipantID\s*=\s*:\w+\s*;',r,re.I)
   # (the table with one row; a row picked by the whole primary key)
   assert one_row or re.search(r'ORDER\s+BY',r,re.I),'a read without ORDER BY that can return several rows: '+r
@@ -4039,6 +4101,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   found=len(re.findall(r'\bseedFromArchive\(',code_of(path.read_text(errors='replace'))));calls+=found
   assert found==0 or path.name in ('CvGame.h','CvGame.cpp'),path.name
  assert calls==3,calls   # declared, defined, called once
+ # XANA: 12-23-2026 (Claude) The scope: asked once, as a text, and SEASON in the XML
+ assert game_cpp.count('defineText("SQL_ARCHIVE_SEED_SCOPE")')==1 and re.search(r'<DefineName>SQL_ARCHIVE_SEED_SCOPE</DefineName>\s*<DefineTextVal>SEASON</DefineTextVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
  for name in ('SQL_ARCHIVE_SEED_GAMES','SQL_ARCHIVE_SEED_MIN_TURNS'):
   assert game_cpp.count('defineInt("%s", 10)'%name)==1 and re.search(r'<DefineName>%s</DefineName>\s*<iDefineIntVal>10</iDefineIntVal>'%name,(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1')),name
  assert ('\t\tkPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()))\n\t{\n' in game_cpp[start:end] and

@@ -5,7 +5,7 @@
 
 // XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
 // XANA: 12-23-2026 (Claude) 5: the seed in the game's database (it was 4)
-#define SQL_SCHEMA_VERSION (5)
+#define SQL_SCHEMA_VERSION (6)
 
 /*	XANA: 12-16-2026 (Claude) Stored with every game (table Game). Says how
 	the XML type keys in the database are to be read. Raise the number by

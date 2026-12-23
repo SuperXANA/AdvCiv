@@ -28,6 +28,21 @@ namespace Seed
 		NUM_PLAYED_TYPES
 	};
 
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+	/*	Which past games the leader rows, the pairs and the endings of a
+		seed are about, by their two labels (series and season; a game
+		without a label has none, and "none" is equal only to "none"). The
+		victory rows are of every game, apart by labels, whatever this
+		says. */
+	enum ScopeTypes
+	{
+		SCOPE_SEASON,	// the games with the new game's series and season
+		SCOPE_SERIES,	// the games with its series, of any season
+		SCOPE_ALL,		// every game of the mod and ruleset
+		NUM_SCOPE_TYPES
+	};
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+
 	// The numbers of a leader row, in the order of the columns of SeedLeader
 	enum LeaderValueTypes
 	{
@@ -117,7 +132,7 @@ namespace Seed
 	{
 		Counts() : iGamesAsked(0), iMinTurns(0), iGamesSeen(0), iGamesInHistory(0),
 			iGamesUsed(0), iGamesChanged(0), iGamesShort(0), iGamesOld(0),
-			iGamesBeyond(0) {}
+			iGamesBeyond(0), iScope(SCOPE_SEASON), iGamesOutside(0) {}
 		int iGamesAsked;
 		int iMinTurns;
 		int iGamesSeen;
@@ -127,6 +142,10 @@ namespace Seed
 		int iGamesShort;
 		int iGamesOld;
 		int iGamesBeyond; // not looked at: older than the games that the reader takes
+		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+		int iScope; // what was asked: a ScopeTypes
+		int iGamesOutside; // in the victory history, but with other labels than the scope takes
+		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 	};
 
 	struct Stage
@@ -143,13 +162,20 @@ namespace Seed
 		(CvDatabaseManager::readSeed). */
 	struct Request
 	{
-		Request() : iModID(0), iGames(0), iMinTurns(0), bWritable(true),
+		Request() : iModID(0), iGames(0), iMinTurns(0), iScope(SCOPE_SEASON), bWritable(true),
 			iBusyMilliseconds(2000) {}
 		int iModID; // (SAVE_VERSION of the XML; GameSettings.iModID)
 		std::string szRulesetKey; // (SQL_RULESET_KEY)
 		std::string szGameID; // The new game's own ID: its record does not count
 		int iGames; // The N of the window: the newest N games; -1: every game
 		int iMinTurns; // A game of this many turns or fewer is passed over; 0: none is
+		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+		/*	The new game's own labels as its settings row has them (empty:
+			none), and how far the window goes by them (a ScopeTypes). */
+		std::string szSeries;
+		std::string szSeason;
+		int iScope;
+		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 		/*	Whether the file may be opened for writing, which lets SQLite
 			put right what a write that died has left (a journal). False
 			where the player has switched the archive's writes off: the
