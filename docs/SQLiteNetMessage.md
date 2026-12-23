@@ -19,9 +19,16 @@ class and `sendSQLCommand` stay in place for a later round, and only
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Since December 21, 2026 (Build A) the game has 22 commands of its own, not
-three ([SQLiteGameDatabase.md](SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)).
+three ([SQLiteGameDatabase.md](SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-and-build-b)).
 Still none of them may travel, and the DLL still sends no `CvNetSQLCommand`.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
+
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+Since December 23, 2026 (Build B) there are 36: fourteen more write the
+seed of a new game
+([SQLiteGameDatabase.md](SQLiteGameDatabase.md#the-seeds-rows-are-judged-and-written-as-a-whole-build-b-step-b5)).
+None of them may travel either.
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
 
 ## The idea in one paragraph
 

@@ -29,8 +29,8 @@ Single-player games have a database since December 16, 2026
 ([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
-`SQL_SCHEMA_VERSION` 4 since the merge of December 23, 2026 (3 in the DLL
-of Buildkite #47, 2 in that of #46).
+`SQL_SCHEMA_VERSION` 5 since Build B of December 23, 2026 (4 in the DLLs
+of Buildkite #48 to #51, 3 in that of #47, 2 in that of #46).
 Network, hotseat and PBEM games have none. No `.sql` file is read, and the
 game's own database opens no file; the one file is the archive of stage 2
 (below). Round 1 compiles with MSVC 7.1
@@ -63,7 +63,7 @@ compiled by no host test.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 The cross-save file is Round 2, stage 2
-([the archive file](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)),
+([the archive file](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-and-build-b)),
 in two builds. Its design questions were settled on December 21, 2026.
 
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
@@ -108,7 +108,8 @@ is in `ParticipantControl`.
   AI), first contacts, whom the two utilities of a war are about with a
   total and a base value, each death with its cause, and what each
   participant had when the game ended. After its ending a game records
-  nothing more. 22 commands, none of which may arrive from the network.
+  nothing more. 22 commands (36 since Build B), none of which may arrive
+  from the network.
 - Text in a `CvSQLCommand` is well-formed UTF-8 since that day (it had to
   be ASCII): 127 bytes a value, 255 a command, at most two text values
   ([UTF-8 text](docs/SQLiteGameDatabase.md#utf-8-text-in-commands-build-a-step-a4)).
@@ -125,22 +126,46 @@ is in `ParticipantControl`.
   DLL of #47 and the three new entries of
   `Assets/XML/GlobalDefines_advc.xml`, which no artifact of a build holds.
 
-**Build B, the seed, is being built** (steps B0 to B3 of ten are done:
-the decisions, the merge of `SQLiteSerialize-ChatGPT` with one fix from its
-review, the archive's time stamp from whole numbers with nine more lines of
-the console check, and a participant row for a changed civilization;
-[the steps](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)).
-Eleven test drivers pass on the host; MSVC 7.1 has not compiled these steps.
-A new game is to copy a
-summary of past games from the file into its own database
-([what waits for Build B](docs/SQLiteGameDatabase.md#what-waits-for-build-b),
-with the decisions of December 23, 2026: who played a leader is told by
-turns, rows are about a leader head with a personality, a victory table
-over all games by series and season, the conflict vote, per-game schema
-version 5 after the branch `SQLiteSerialize-ChatGPT` is taken in). No code reads the
-file for the game yet.
-<!-- XANA: 12-21-2026 Build A as built (Claude) -->
-
+**Build B, the seed, is built since December 23, 2026 and tested on the
+host. MSVC 7.1 has not compiled it, and it has not run in a game**
+([the steps](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-and-build-b),
+B0 to B9, each a commit).
+- A new single-player game copies a summary of past games, the seed, from
+  the archive file into its own database when it is set up, and keeps it
+  in its savegames; the file is not read again for that game
+  ([the call](docs/SQLiteGameDatabase.md#a-new-game-asks-for-its-seed-build-b-step-b7)).
+  **Nothing in the DLL acts on the seed yet:** the AI's memory, Mastery
+  Victory and the screens are Round 4.
+- Per-game schema version 5 has the seed's six tables
+  ([the tables](docs/SQLiteGameDatabase.md#per-game-schema-version-5-the-tables-of-the-seed-build-b-step-b4)):
+  rows per leader head, personality and who played (`AI`, `PLAYER`,
+  `MIXED`, by turns), rows per ordered pair that met or fought, with the
+  conflict vote, and a victory table over every game of the mod and
+  ruleset by series, season and civilization. 36 commands in all.
+- `CvDatabaseManager::readSeed` sums it
+  ([the reader](docs/SQLiteGameDatabase.md#the-reader-of-the-seed-build-b-step-b6)):
+  a game that is short, old or not as it was archived is left out and
+  counted; a file that cannot be used costs the game its seed and nothing
+  else.
+- Three new entries in `Assets/XML/GlobalDefines_advc.xml`, which no
+  artifact of a build holds: `SQL_ARCHIVE_SEED_GAMES` (10; 0: no seed; -1:
+  every game), `SQL_ARCHIVE_SEED_MIN_TURNS` (10) and `SQL_DEBUG_EXPORT`
+  (0; 1 writes the game's database into `CvGameDebug.sqlite` beside the
+  archive file, for a database browser:
+  [the debug copy](docs/SQLiteGameDatabase.md#the-debug-copy-build-b-step-b8)).
+- It also took in the branch `SQLiteSerialize-ChatGPT` (step B1), records a
+  civilization that is changed in place (B3) and makes the archive's time
+  stamp from whole numbers (B2).
+- Verified on the host: twelve test drivers (the nine
+  `tests/test_sqlite_*.py`, `test_revival_sql.py`, `test_colony_revival.py`,
+  `test_regenerated_sessions.py`), six of them also with
+  `SQLITE_TEST_SANITIZE=1`. `tests/test_sqlite_seed.py` compares the
+  reader with a reading of the rules in Python. An independent review of
+  the reader found five defects, which are repaired; 104 deliberate
+  breakages each make a test fail
+  ([verification](docs/SQLiteGameDatabase.md#verification)).
+  [Known gaps of Build B](docs/SQLiteGameDatabase.md#known-gaps-of-build-b), and
+  [what to check in the game](docs/SQLiteGameDatabase.md#what-to-check-in-the-game-build-b).
 `SQLiteConnection` takes its file name as UTF-8 and creates UTF-8 databases
 (`sqlite3_open_v2`). Windows paths stay UTF-16 until
 [`getLocationForFile`](CvGameCoreDLL/CvDatabaseManager.cpp) returns; that

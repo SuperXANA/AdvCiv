@@ -30,7 +30,7 @@ to be seen there.
 **Round 2, stage 2, Build A** (December 21, 2026) is everything that writes
 the cross-save file: per-game schema version 3, which records what the file
 is to hold of a game, and
-[the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
+[the archive file](#round-2-stage-2-the-archive-file-build-a-and-build-b)
 itself, `Documents\My Games\CvGameArchive\CvGameArchive.sqlite`, into which
 a single-player game is written when its ending is recorded. **It has been
 tested on the host** (eight test drivers, five of them also with
@@ -94,8 +94,8 @@ to newly regenerated maps on this branch, without a format change.
   be ASCII.
 - **A bad or missing image never fails a load.** The game continues without
   a database.
-- **The cross-save file is written, and nothing reads it for the game
-  yet.** Since December 21, 2026 (Build A) a single-player game writes its
+- **The cross-save file is written** (and, since Build B, read once by
+  each new game). Since December 21, 2026 (Build A) a single-player game writes its
   record into `Documents\My Games\CvGameArchive\CvGameArchive.sqlite` when
   its ending is recorded, unless `SQL_ARCHIVE_WRITE` is 0
   ([the call](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)),
@@ -105,9 +105,19 @@ to newly regenerated maps on this branch, without a format change.
   The file keeps one record per game, the first that reaches it, and each
   record carries a hash of its rows. A database browser opens the file.
   After its ending a game records nothing more. This is stage 2 of Round 2:
-  [the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)
+  [the archive file](#round-2-stage-2-the-archive-file-build-a-and-build-b)
   has what XANA decided, what Build A has built of it, and what waits for
   Build B (the seed that a new game takes from the file).
+- **A new game takes a seed from the file** since December 23, 2026
+  (Build B): a summary of past games, copied into its own database when it
+  is set up and kept in its savegames
+  ([the tables](#per-game-schema-version-5-the-tables-of-the-seed-build-b-step-b4),
+  [the reader](#the-reader-of-the-seed-build-b-step-b6),
+  [the call](#a-new-game-asks-for-its-seed-build-b-step-b7)). Per-game
+  schema version 5. Nothing acts on it yet. With `SQL_DEBUG_EXPORT` the
+  game's database can be looked at in a file
+  ([the debug copy](#the-debug-copy-build-b-step-b8)). Tested on the host;
+  not compiled with MSVC 7.1 and not seen in a game.
 - **Build A is tested on the host, compiled with MSVC 7.1**
   ([Buildkite #47](#msvc-71-buildkite-47)) **and has run in the game**
   ([fourth run](#fourth-run-in-the-game-reported-december-22-2026)), as
@@ -884,7 +894,7 @@ a program that lets nobody else in makes the write fail with 14, as expected
 ([fifth run](#fifth-run-in-the-game-reported-december-23-2026)).
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
-## Round 2, stage 2: the archive file (Build A built, Build B planned)
+## Round 2, stage 2: the archive file (Build A and Build B)
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Stage 2 is the cross-save file. It comes in two builds.
@@ -918,11 +928,17 @@ games into it, and both records are intact**
 | A15 | These docs, and the summary's queries for a database browser, which the archive test runs | [Known gaps of Build A](#known-gaps-of-build-a), [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser), [what to check in the game: Build A](#what-to-check-in-the-game-build-a) |
 
 <!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
-**Build B, the seed, is being built** (since December 23, 2026). A new game
-is to copy a summary of past games from the file into its own database when
-it is set up. Its design was settled that day
-([what waits for Build B](#what-waits-for-build-b)). **No game reads the
-file yet:** the steps so far prepare the ground.
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+**Build B, the seed, is built** (December 23, 2026): a new single-player
+game copies a summary of past games from the file into its own database
+when it is set up, and keeps it in its savegames. Its design was settled
+that day ([what waits for Build B](#what-waits-for-build-b)). Nine steps,
+each a commit of its own. It has passed twelve host test drivers, plain
+and with the sanitizers, an independent review of its reader, which found
+five defects that are repaired, and 104 deliberate breakages
+([verification](#verification)). **MSVC 7.1 has not compiled it, and it
+has not run in a game.** Nothing in the DLL acts on the seed yet.
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
 
 | Step | What it brought | Described in |
 |---|---|---|
@@ -930,7 +946,12 @@ file yet:** the steps so far prepare the ground.
 | B1 | The branch `SQLiteSerialize-ChatGPT`: per-game schema version 4 for losses of a last city across revivals, revived colonies among the living, the session count after Regenerate Map, a laboratory for Loop Mastery; and one fix that its review brought | [The branch is taken in](#the-branch-sqliteserialize-chatgpt-is-taken-in-build-b-step-b1) |
 | B2 | The archive's time stamp from whole numbers; nine more checked lines of the console check, for what the seed's reader and the debug copy call | [Step A12](#the-archive-file-build-a-step-a12) (the time stamp), [the console check](#the-console-check-and-the-time-stamp-build-b-step-b2) |
 | B3 | A civilization that is changed in place gets its own participant | [A changed civilization](#a-changed-civilization-gets-its-own-participant-build-b-step-b3) |
-| B4 to B9 | Schema version 5 with the seed's tables, its commands, the reader, the call when a game is set up, the debug copy, the docs and the build | Not built |
+| B4 | Per-game schema version 5: the six tables of the seed | [The tables of the seed](#per-game-schema-version-5-the-tables-of-the-seed-build-b-step-b4) |
+| B5 | Fourteen commands for the seed's rows, which are judged and written as a whole | [Judged and written as a whole](#the-seeds-rows-are-judged-and-written-as-a-whole-build-b-step-b5) |
+| B6 | The reader, which sums the seed out of the archive file | [The reader of the seed](#the-reader-of-the-seed-build-b-step-b6) |
+| B7 | A new game asks for its seed when it is set up; two XML entries | [A new game asks for its seed](#a-new-game-asks-for-its-seed-build-b-step-b7) |
+| B8 | The debug copy of the game's database, for a database browser; one XML entry | [The debug copy](#the-debug-copy-build-b-step-b8) |
+| B9 | These docs, the review and the breakages | [Known gaps of Build B](#known-gaps-of-build-b), [what to check in the game](#what-to-check-in-the-game-build-b) |
 <!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
 
 XANA settled the design questions on December 21, 2026, after the
@@ -3055,8 +3076,17 @@ known and accepted for this build; the step named has the details.
 
 ### What waits for Build B
 
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+**Built on December 23, 2026** (steps B2 to B8). This section is kept as
+the record of what was decided; how each point was built is in
+[the tables of the seed](#per-game-schema-version-5-the-tables-of-the-seed-build-b-step-b4),
+[the reader](#the-reader-of-the-seed-build-b-step-b6),
+[the call when a game is set up](#a-new-game-asks-for-its-seed-build-b-step-b7)
+and [the debug copy](#the-debug-copy-build-b-step-b8).
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
-Settled for Build B, and not built:
+Settled for Build B on December 21, 2026:
 
 - **The seed.** A new game copies a summary of past games from the file
   into its own database when it is set up: rows per leader, AI-played and
@@ -3085,8 +3115,7 @@ Settled for Build B, and not built:
 <!-- XANA: 12-23-2026 Build B as decided (Claude) -->
 **Decided on December 23, 2026,** by XANA, after the
 [sixth run](#sixth-run-in-the-game-reported-december-23-2026).
-These were the open points of this section. Build B is planned with them and
-not built.
+These were the open points of this section. Build B is built with them.
 
 | Question | Decision | Why |
 |---|---|---|
@@ -3118,6 +3147,19 @@ the screens are Round 4.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### What a new game would receive: three queries for a database browser
+
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+**Since Build B is built, these statements are not the seed.** They were
+written with Build A, before the decisions of December 23, 2026: they sum
+by leader key and by who sat there at the start, know no personality, no
+three kinds and no vote, and leave out no game for its length, its age or
+a hash that does not match. They still show sums over the archive as it
+stands, and the leader rows and pairs of the seed have the same numbers
+where a leader key is all that a row is about
+([the reader](#the-reader-of-the-seed-build-b-step-b6) is tested against
+them there). What a game has received is in its
+[debug copy](#the-debug-copy-build-b-step-b8). The text below is as it was.
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
 
 <!-- XANA: 12-21-2026 The summary's queries for a database browser (Claude) -->
 The seed of Build B will be a summary of the archive that a new game keeps
@@ -3544,9 +3586,10 @@ The time stamp of an archived game is made of whole numbers since this
 step: [step A12](#the-archive-file-build-a-step-a12) has the details.
 
 The file section of the console check
-([above](#the-console-check-opens-a-file)) has nine checked lines more,
-76 in all, for what Build B calls and no build of this library has run on
-the Windows compiler (`file_seed` in `BuildSQLite/check-file.h`):
+([above](#the-console-check-opens-a-file)) has ten checked lines more,
+77 in all (nine with this step, the tenth with step B6), for what Build B
+calls and no build of this library has run on the Windows compiler
+(`file_seed` in `BuildSQLite/check-file.h`):
 
 | Line | What it shows |
 |---|---|
@@ -3557,6 +3600,7 @@ the Windows compiler (`file_seed` in `BuildSQLite/check-file.h`):
 | `schemas that are not trusted` | `PRAGMA trusted_schema = OFF` |
 | `a cell judged by its type and its bytes` | `typeof` for the five kinds of value, and the bytes of a text beside its characters |
 | `the vote of a game, rounded and limited` | The mean of nine sums, rounded half away from zero and limited to 50 either way, with no negative operand in the division: `3 -3 0 0 1 -42 50 -50 0` |
+| `a strict table without rowid` | The shape of the seed's pair table: `STRICT, WITHOUT ROWID`, read back in the order of its key; a text where a number belongs is refused (19) |
 | `an image copied into a file that exists` | `sqlite3_backup_init`, `_step` and `_finish` from a deserialized image into a file that holds another database: the file then has the image's table, page size and nothing else |
 | `the copy is deleted` | The second file of the section is gone |
 
@@ -3627,6 +3671,368 @@ is the new participant, the former one has no elimination); the cases in
 which nothing is written; and three rules for the text.
 <!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
 
+### Per-game schema version 5: the tables of the seed (Build B, step B4)
+
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+The seed is the summary of past games that a new game copies out of the
+archive file. It lives in six tables of the game's own database, which
+schema version 5 adds
+([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h): seven
+steps, the six tables and one index). All are `STRICT`; a key is stored
+once, and the other tables name its row by a number.
+
+| Table | One row per | Holds |
+|---|---|---|
+| `SeedInfo` | game (one row, or none) | What became of the seed (`szStateKey`), the version of the rules that summed it (`iSeedVersion`, 1), what was asked (`iGamesAsked`, `iMinTurns`), and what the reader made of the file's games: `iGamesSeen`, `iGamesInHistory`, `iGamesUsed`, and those that it left out, `iGamesChanged`, `iGamesShort`, `iGamesOld`, `iGamesBeyond` |
+| `SeedLabel` | series and season of past games | `szSeries`, `szSeason` (either may be `NULL`: none) |
+| `SeedLeader` | leader head, personality and who played | `szLeaderKey`, `szPersonalityKey` (`NULL`: none on record), `szPlayedKey` (`AI`, `PLAYER`, `MIXED`), and 24 numbers: `iAppearances`, `iWins`, `iEliminations`, `iConquests`, `iScoreSum`, `iScoreCount`, `iTurnsPlayer`, `iTurnsAI`, wars declared and received by cause (`iDeclaredDirect`, `iDeclaredHired`, `iDeclaredOther`, `iReceivedDirect`, `iReceivedHired`, `iReceivedOther`), `iWarsWon`, `iWarsLost`, and the eight sums and counts of utilities |
+| `SeedPair` | ordered pair of leader rows, A and B | `iGamesTogether`, `iGamesMet`, the wars that A declared on B by cause, `iCapitulations` (of B to A), `iConquests` (of B by A), `iVoteSum` and `iVoteCount` (A's votes on war with B), and the eight sums and counts of utilities of A's wars that were weighed against B |
+| `SeedVictory` | leader row, label, civilization, victory | `iGamesEnabled`, `iGamesRetired`, `iWins`, `iWinsUnverified` |
+| `SeedEnding` | kind of ending | `iGames` of the window |
+
+`SeedPair`, `SeedVictory` and `SeedEnding` are read by their whole key only
+and are `WITHOUT ROWID`. An index on the three keys of `SeedLeader` finds a
+leader's rows.
+
+**No row in `SeedInfo` means that the game never asked:** a savegame from
+before this version. It is upgraded like any older savegame, gets the six
+tables empty and stays without a seed.
+
+An empty database of version 5 is an image of 39,936 bytes (39 pages; 28
+under version 4). The seven steps are frozen since step B7, which is the
+first to fill them
+([the rule](#rules-for-code-that-uses-the-database), and the hash in
+`tests/test_sqlite_savegame.py`).
+
+### The seed's rows are judged and written as a whole (Build B, step B5)
+
+The rows travel from the reader to the tables as a plain structure
+([`CvSeedData.h`](../CvGameCoreDLL/CvSeedData.h), `Seed::Stage`): lists of
+labels, leader rows, pairs, victory rows and endings, in the order of
+their keys, and the numbers for `SeedInfo`. A pair and a victory row name
+their leader rows by their place in the list.
+
+`SQLSeedData` ([`CvSQLStructs.h`](../CvGameCoreDLL/CvSQLStructs.h)) has:
+
+- **`validate`,** which uses no database: every key well-formed UTF-8 of at
+  most 127 bytes and not empty (a personality key and a label may be
+  empty), every count not negative, each list in the strict order of its
+  key, every place that a row names within its list, and the whole within
+  the limits: 1,024 labels, 4,096 leader rows, 65,536 pairs, 65,536 victory
+  rows, 64 endings, and 4 MiB by a reckoning of 4 bytes a number and 12 a
+  row. It returns what is wrong in at most 12 characters (`too large`,
+  `bad counts`, `bad label`, `bad leader`, `bad pair`, `bad victory`,
+  `bad ending`, `bad order`). **A seed beyond a limit is not cut down:**
+  the game gets none.
+- **`publish`,** which writes the rows in one transaction, the row of
+  `SeedInfo` with `SEEDED` last. If a command fails, the transaction is
+  rolled back and no row of the seed is there.
+- **`setInfo`,** which writes the row of `SeedInfo` alone, for a game
+  without a seed.
+
+Fourteen commands write the rows, none of which may arrive from the
+network: `SeedLabelAdd`, `SeedLeaderAdd`, `SeedLeaderSetStanding`,
+`SeedLeaderSetWars`, `SeedLeaderSetUtility`, `SeedLeaderSetTargetUtility`,
+`SeedPairAdd`, `SeedPairSetVote`, `SeedPairSetUtility`,
+`SeedPairSetTargetUtility`, `SeedVictoryAdd`, `SeedEndingAdd`,
+`SeedInfoAdd`, `SeedInfoSetLeftOut`. A wide row is an insert and up to
+four commands that set groups of its numbers; a group of zeros is not
+written. The DLL has 36 commands with them.
+
+On the host, 3,000 leader rows and 40,000 pairs are 83,001 commands and
+take about a second in a build that is not optimized; the image grows
+from 39,936 to 1,575,936 bytes. The five games of XANA's file of the sixth run give 38 leader rows and
+614 pairs.
+
+### The reader of the seed (Build B, step B6)
+
+`CvDatabaseManager::readSeed`
+([`CvDatabaseManager.cpp`](../CvGameCoreDLL/CvDatabaseManager.cpp), the
+block "The reader of the seed") sums the seed out of the archive file. It
+is given the mod's ID, the ruleset key, the new game's own ID, N and the
+least number of turns, and fills a `Seed::Stage`. It writes nothing: not
+to the file's tables, and not on the game's connection.
+
+**How the file is opened.** A connection of its own, for the length of the
+call. No folder is made and no file is created. The file is opened for
+writing too, unless `SQL_ARCHIVE_WRITE` is 0, so that SQLite can play back
+the journal of a write that died; with the switch at 0 it is opened for
+reading only. Then, in this order: temporary data in memory; no value of
+more than a million bytes is loaded; the file's first bytes are looked at
+before SQLite reads it as a database (not SQLite, WAL, UTF-16: refused);
+triggers and views off, the file's schema not trusted, and
+`PRAGMA query_only`; a count of SQLite's steps; one read transaction for
+everything that follows; and the check that the file is the archive's
+(`identifyArchive`, as for a write).
+
+**Which games count.** Those of the same mod ID and ruleset key, the
+newest first, without the game that asks, and no more than 5,000 (what
+lies beyond is counted, `iGamesBeyond`). For each:
+
+1. A game of `iMinTurns` turns or fewer is passed over (`iGamesShort`).
+2. A game with an upgrade row from a schema version below 3 is passed over
+   (`iGamesOld`): it has no contacts, evaluations or control rows.
+3. Its record hash is computed anew and compared
+   ([step A12](#the-archive-file-build-a-step-a12)).
+4. Every cell that the reader takes is judged: its type; a number within
+   32 bits; a flag 0 or 1; a key as a command takes it; a score not below
+   0; participants and personality rows numbered from 0 without a gap;
+   every participant, personality row, winner, taker, loser and team
+   leader that a row names is one that the game has; a contact names the
+   lower participant first; a participant's control rows in the order of
+   their turns.
+5. What one game may have: 128 participants, a contact for each pair of
+   them, 64 victories that were enabled, and 20,000 rows of any other
+   table. Far more than a game writes, and few enough that a game made to
+   be slow costs little.
+
+A game that fails 3, 4 or 5, or has a value too long to load, is left out
+(`iGamesChanged`); the others count. The two labels are not under the
+record hash and may be edited: a label that is an empty text, as a
+database browser leaves a cleared cell, is no label. A game whose mod ID
+or ruleset key cannot be compared (another type, or a text too long to
+load) is not a game of this mod and ruleset. **A game that is left out takes no
+place among the newest N.** The games that pass are the victory history
+(`iGamesInHistory`); the newest N of them are the window (`iGamesUsed`).
+
+**Who a row is about** (the decisions of December 23, 2026):
+
+- A participant counts under the leader head and the personality of its
+  newest personality row (its own leader key and no personality if it has
+  none).
+- Its turns run from its joining to the first of: its last elimination,
+  if it was not alive at the ending; the joining of the next participant
+  of its slot (a colony's successor, or a
+  [changed civilization](#a-changed-civilization-gets-its-own-participant-build-b-step-b3));
+  the game's end. A person's turns are the spans that begin with a control
+  row `HUMAN`.
+- `PLAYER` if a person played at least nine tenths of its turns, `AI` if
+  at most one tenth, `MIXED` otherwise; in whole numbers. A participant
+  without a turn goes by its last control row.
+- In the facts of a war, the two sides of its evaluation count under the
+  personality rows that the evaluation names. So **a leader row can be
+  without an appearance:** a leader that went to war under one personality
+  and ended the game under another.
+
+**What is summed.** The window feeds the leader rows, the pairs and the
+endings; the whole victory history feeds the victory rows.
+
+- **Leader rows:** as the first of the
+  [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser),
+  and the turns by a person and by the AI.
+- **Pairs:** as the second query, and the vote. A pair has a row only if
+  the two met, were at war or one took the other's last city, in a game of
+  the window; then both orders have a row.
+- **The vote of A on war with B, one per game** (A of the kind `AI`): the
+  mean base utility of A's own declarations on B (cause `DIRECT`, war plan
+  `LIMITED` or `TOTAL`, with a base utility), rounded to a whole number, a
+  half away from zero, and limited to 50 either way. A declaration on a
+  vassal is a vote on its master, as recorded. Without such a declaration:
+  0 if the two met and were never at war in that game (an inherited war is
+  a war); no vote otherwise. Four games of +40 give 160 and 4; one of +40
+  and three at peace give 40 and 4; two of +40 and two of -40 give 0 and 4.
+- **Victory rows,** per leader row, label, civilization and victory, once
+  per game: the victory was enabled; the game was retired; a win, if the
+  game's winner is the participant or it is a living member of the
+  winner's team and the victory is the game's. A game won by a victory
+  that it did not list counts as `iWinsUnverified`.
+
+**What costs the game its seed, and what does not.** One bad game is left
+out. The file as a whole gives no seed, and never a part of one, if it
+cannot be opened or read, is not the archive's, is held by another program
+for longer than two seconds, or is beyond a limit:
+
+| Reason | When |
+|---|---|
+| `no path`, `open failed` | The path cannot be had, or SQLite cannot open the file (with its code, 14 for a folder of that name) |
+| `not SQLite`, `WAL mode`, `UTF-16` | By the file's first bytes |
+| `not ours` | It is not the archive's: another application ID, a version below this DLL's, a table or column missing, a view in a table's place |
+| `file busy` | Another program holds the file |
+| `unreadable` | SQLite failed otherwise. With code 776: a journal has to be played back and the file may only be read |
+| `too large` | SQLite's steps (a hundred million, counted by the thousand in statements of that length), the reader's own work (twenty million steps; a game of 18 civs in the window is about a thousand), more than 4,096 leader rows or 65,536 pairs or victory rows, or a sum beyond 32 bits |
+| `settings`, `no lock`, `wrong thread` | The connection could not be set up as said above; no read transaction; not the game's thread |
+
+A file of 0 bytes is no file to SQLite's file layer, on Windows as on the
+host. An archive without a game gives a seed without a row.
+
+**Time.** On the host a game of 18 civs with 153 contacts and 60 wars
+takes about a millisecond, half of it for the record hash; a file of 100
+such games 0.1 seconds, whatever N is, because every game is checked for
+the victory history. XANA's file of the sixth run takes 5 milliseconds.
+A file made to be slow is held by the limits: what one game may have, the
+count of the reader's own work (twenty million steps; a game of 128
+participants in the window is some seventeen thousand) and the count of
+SQLite's steps. A game of 30,000 victories "enabled" is left out in a
+hundredth of a second.
+
+**Tested** by [`tests/test_sqlite_seed.py`](../tests/test_sqlite_seed.py),
+the twelfth driver, with three answers for the same file: the rows that the
+reader stages, the rows in the game's tables after `publish`, and the rows
+by a reading of the rules in Python against the archive's tables. They
+agree for 720 random games in 60 files, each asked in six ways. On files
+of plain games the three queries of these docs give the same numbers. The
+rules above are checked against values worked out by hand; a changed cell
+under its hash (12 kinds) and under a hash computed anew (33 kinds of cell
+that no game writes) leaves that game out and the others in. Two details
+were moved for the reader: `isWellFormedUTF8` is now the manager's
+(`CvSQLCommand` calls it), and the body of `isRecordIntact` is a function
+that the reader calls too.
+
+### A new game asks for its seed (Build B, step B7)
+
+`CvGame::registerInDatabase` ends with `seedFromArchive`, after the
+contacts and before its line `game registered`: the game asks the reader
+once, has the rows judged (`validate`) and written (`publish`), and gets
+the one row of `SeedInfo`. **A savegame is never seeded again, so a game
+is the same wherever it is loaded.** Regenerate Map makes another game,
+which asks anew. Nothing in the DLL acts on the seed.
+
+Two entries in `Assets/XML/GlobalDefines_advc.xml`:
+
+| Entry | Default | Meaning |
+|---|---|---|
+| `SQL_ARCHIVE_SEED_GAMES` | 10 | The N of the window. 0: no seed, and nothing looks for the file. -1 or less: every game. More than 1000 counts as 1000. A missing entry, or one that is not a number, counts as 10 |
+| `SQL_ARCHIVE_SEED_MIN_TURNS` | 10 | A game of this many turns or fewer is passed over. 0 or less: none is. `CvGame::testVictory` does nothing in the first ten turns, so no game of that length was won |
+
+One line in the log says what became of the seed, before the line
+`game registered`, which then tells the image and the commands that the
+game starts with:
+
+| Line | `szStateKey` | Screen |
+|---|---|---|
+| `seed: off` | `OFF` | `game registered` |
+| `seed: none (no archive file)` | `NO_FILE` | `game registered` |
+| `seed: none (1 seen, 0 in the victory history, 1 short)` | `EMPTY` | `game registered` |
+| `seed: 4 games, 38 leaders, 614 pairs (5 seen, 4 in the victory history, 1 short)` | `SEEDED` | `game registered; seed: 4 games, 38 leaders, 614 pairs` |
+| `seed: left out: file busy` (any reason of the reader or of `validate`, with SQLite's code) | `REFUSED` | The line, as a problem |
+| `seed: left out: not written` | `FAILED` | The line, as a problem |
+
+The words in brackets name the games that were seen, those in the victory
+history, and each kind that was left out if there is one: `short`, `old`,
+`changed`, `not looked at`.
+
+`FAILED`: a row could not be written although it had been judged (the
+database is full, or there is no memory). The transaction is rolled back
+and the game goes on without a seed. If not even the row of `SeedInfo` can
+be written, the game gives up its database, as for any record
+(`given up: the seed's state could not be written`).
+
+A registration has one command more than before (the row of `SeedInfo`),
+and with a seed one or more for each of its rows.
+
+### The debug copy (Build B, step B8)
+
+The game's own database is in memory and in savegames, where no database
+browser can look. With `SQL_DEBUG_EXPORT` at 1 in
+`Assets/XML/GlobalDefines_advc.xml` (0, the default: no file, no folder and
+no line), the game writes a copy of it into
+
+`Documents\My Games\CvGameArchive\CvGameDebug.sqlite`
+
+when a game has been set up (with its seed), when a savegame has been
+read, and when the game's ending has been recorded, after the archive's
+write. Each copy replaces the one before, of whatever game. Nothing reads
+the file.
+
+`CvDatabaseManager::exportDebugCopy` asks the game's connection for a copy
+of its image and for nothing else. A second connection opens that copy in
+memory and marks it (application ID 1131824964, "CvGD"; the game's own
+image has 0, the archive file 1131824961). A third one writes the file
+with SQLite's backup: every page in one transaction of the file, so that a
+browser sees the copy before or the new one. **Only a file of 0 bytes or
+an earlier copy, by its mark, is replaced.**
+
+The log has `debug copy written`, or as a problem
+`debug copy NOT written: <reason>`: `file busy` (a browser is in the
+middle of a read, or holds the file; half a second is waited), `not ours`,
+`not SQLite`, `WAL mode`, `UTF-16`, `no path (...)`, `in transaction`,
+`open failed`, `write failed`, `no memory`, `no image`, `no copy`,
+`wrong thread`.
+
+The file holds what the game's database holds: also the display names of
+leaders and civilizations, as the archive file does.
+
+### Known gaps of Build B
+
+1. **Nothing acts on the seed.** The AI's memory, Mastery Victory and the
+   screens are Round 4.
+2. **The time of the read grows with the file,** about a millisecond a
+   game on the host, at every new game, because every game of the mod and
+   ruleset is checked for the victory history. Its statements are prepared
+   anew for each game; preparing them once would save a part.
+3. **The record hash is no signature.** A hand that changes a cell and
+   computes the hash anew passes, if the cell is of a kind that a game
+   writes ([step A12](#the-archive-file-build-a-step-a12)).
+4. **The three queries for a database browser are not the seed.** They sum
+   by leader key and by who sat there at the start; they know no
+   personality, no three kinds, no vote, and leave out no game. What a
+   game has received is in its debug copy.
+5. **Two participants of one leader row in one game.** The row votes 0 on
+   another if one of the two met it and was never at war with it, also if
+   the other fought it without a declaration of its own.
+6. **A journal of a write that died, with `SQL_ARCHIVE_WRITE` at 0:** the
+   file is `unreadable` until a game that may write has opened it.
+7. **The game's thread waits** while the file is read, up to two seconds
+   for a file that another program holds.
+8. **Not in a network game:** those have no database.
+9. **Compiled by no host test:** the call in `CvGame::onAllGameDataRead`.
+   Rules for the text hold it.
+10. **The debug copy is not the savegame's section:** it has the mark, and
+    its file's change counter. Its rows are the image's.
+11. **A game beyond what one game may have** (more than 128 participants,
+    64 victories or 20,000 rows of a table) is left out and counted as
+    changed, though nothing in it was changed.
+
+### What to check in the game: Build B
+
+With the Debug DLL of the build that has these steps, `LoggingEnabled = 1`,
+and the three new entries of `Assets/XML/GlobalDefines_advc.xml`
+(`SQL_ARCHIVE_SEED_GAMES`, `SQL_ARCHIVE_SEED_MIN_TURNS`,
+`SQL_DEBUG_EXPORT`), which no artifact of a build holds. Set
+`SQL_DEBUG_EXPORT` to 1. The texts are those of `sqlite.log`.
+
+1. **A new game, with the archive file of the sixth run in place:**
+   `seed: 4 games, 38 leaders, 614 pairs (5 seen, 4 in the victory history, 1 short)`,
+   then `game registered`, then `debug copy written`. The numbers are those
+   of that file; a file with more games has others. On screen
+   `SQLite: game registered; seed: 4 games, ...`.
+2. **`CvGameDebug.sqlite` in a database browser:** `SeedInfo` with
+   `SEEDED`, 4 used and 1 short; in `SeedLeader` one row `PLAYER` for the
+   leader of the 12-turn game and rows `AI` for the others, the leader of
+   the Auto Play games among them with 3 appearances; `SeedVictory` with
+   three wins. Close the browser's connection before going on.
+3. **Save and load:** no line `seed`; `debug copy written` once more; the
+   same rows in the copy.
+4. **The archive file moved away, a new game:**
+   `seed: none (no archive file)`. No file and no folder appears for the
+   archive.
+5. **The archive file held without sharing** (the PowerShell commands of
+   the [fifth run](#fifth-run-in-the-game-reported-december-23-2026)), a
+   new game: `seed: left out: open failed` with SQLite's code 14, as a
+   problem on screen. The game has its database: `game registered`
+   follows.
+6. **`SQL_ARCHIVE_SEED_GAMES` at 0:** `seed: off`. Then at -1 and at 1:
+   `SeedInfo.iGamesAsked` says so, and with 1 the leader rows are of one
+   game while `SeedVictory` still has all.
+7. **`SQL_ARCHIVE_SEED_MIN_TURNS` at 0:** the game of one turn counts too.
+8. **A savegame of the DLL of #47 loaded:** `loaded and upgraded from
+   version 3`, no line `seed`, the seed's tables empty in the copy, and
+   the game plays on.
+9. **Regenerate Map on a loaded game** (gap 24 of Build A, closed by step
+   B1): `iSessions` 1 in its archive row at its ending.
+10. **A dead civ brought back in WorldBuilder and conquered again on the
+    same turn** (gap 13, closed by step B1): two rows in `Elimination`,
+    each with its taker.
+11. **`changeCiv` from the Python console in a running game** (step B3):
+    `participant N: slot S has another civilization, turn T`, and the new
+    row in the copy after the next save and load.
+12. **An ending:** `szArchivedUTC` in the archive row is the time in UTC,
+    as before (step B2), and `debug copy written` follows the archive's
+    line.
+13. **A browser that is reading the copy while the game ends:**
+    `debug copy NOT written: file busy`.
+<!-- XANA: 12-23-2026 Build B, steps B4 to B9 (Claude) -->
+
 ## Rules for code that uses the database
 
 1. **Writes that the game depends on go through a `CvSQLCommand`**, with
@@ -3681,7 +4087,7 @@ Each is planned when it is reached.
 
 - **Round 2, stage 2: the archive file, single player.** Build A,
   everything that writes, is built, tested on the host
-  ([the archive file](#round-2-stage-2-the-archive-file-build-a-built-build-b-planned))
+  ([the archive file](#round-2-stage-2-the-archive-file-build-a-and-build-b))
   and compiled with MSVC 7.1 ([Buildkite #47](#msvc-71-buildkite-47)); its
   first run in a game is next, with the Debug DLL of #47
   ([the list](#what-to-check-in-the-game-build-a)). Build B, the
@@ -3750,6 +4156,11 @@ Each is planned when it is reached.
 | Build A: the summary's queries | The three statements of [what a new game would receive](#what-a-new-game-would-receive-three-queries-for-a-database-browser), taken out of this file by `tests/test_sqlite_archive.py` and run with Python's own SQLite on an archive file of thirteen known games: every number against values worked out by hand; the window edited as a reader may edit it; each in under a second on a file of 100 games. 66 deliberate breakages of the statements, all noticed; 29 more when the step was checked, of which four passed (which of a leader's several names is shown) and are noticed since. |
 | Build A with MSVC 7.1: [Buildkite #47](#msvc-71-buildkite-47), Release and Debug | The DLL code of Build A compiles and links with VC++ 2003, 0 warnings and 0 errors under `/W4 /WX`: the hooks in `CvTeam.cpp`, `CvPlayer.cpp` and `UWAI.cpp`, `CvGame::setWinner`, `setGameState` and `onAllGameDataRead`, which no host test compiles, and `getLocationForFile` against the real Windows headers. The console check's 67 `file` lines ran on both builders, each with the result that its check expects, 44 of them for the first time on Windows. This says nothing about behaviour in the game. |
 | Build A in the game: the [fourth run](#fourth-run-in-the-game-reported-december-22-2026) | Two games in the archive file, made on Windows by the Debug DLL of #47: 18 participants each, 153 contacts, 22 wars, a Retire and a victory under AI Auto Play. From XANA's export of the file's ten tables the file was rebuilt on the host: both record hashes, computed by the recipe of [step A12](#the-record-hash), equal the ones the DLL stored and logged; every contact and war equals its line in `sqlite.log`; the three queries give the rows that XANA's database browser gave. In the [fifth run](#fifth-run-in-the-game-reported-december-23-2026) two more games were archived, a write that PowerShell hindered was refused with `open failed` (14), and a game that ended twice kept one record. In the [sixth run](#sixth-run-in-the-game-reported-december-23-2026) a civ died and a game was archived on load; from a new export, with five games, all five record hashes match, and the third game's 153 contacts and 61 wars equal its log. No savegame of the DLL of #46 yet: [the list](#what-to-check-in-the-game-build-a). |
+| Build B on the host (December 23, 2026) | Twelve test drivers, run again for these docs: every one ends with 0. New: `tests/test_sqlite_seed.py`, which compiles the manager as the DLL has it and compares the reader of the seed with a reading of the rules in Python, with the statements of these docs, and with values worked out by hand ([the reader](#the-reader-of-the-seed-build-b-step-b6)). `tests/test_sqlite_savegame.py`: the seed's commands and `SQLSeedData` (every refusal of `validate`, a failure at each place of `publish`), a game that asks for its seed when it is registered (a file that the DLL's own code wrote; every state, line and screen text; the XML entries), and the debug copy (every object and every row of the game's database, compared). `tests/test_sqlite_serialize.py`: the ten new lines of the console check |
+| Build B with `SQLITE_TEST_SANITIZE=1` | The seed, savegame, archive, net-command and serialize tests and `tests/test_colony_revival.py` under AddressSanitizer and UBSan: all six end with 0 |
+| Build B: deliberate breakages | 104 in the reader, the call when a game is set up and the debug copy, each a single change in a copy of the sources as they are after the review: which games count, who played, every sum, the vote, the victory rows, every check of a cell, what one game may have, the guards of the file, the limits, the two XML entries, the lines and the screen, the mark and the refusals of the debug copy. **All 104 made a test fail.** In a first round of 94, two had not: the limit on leader rows, which the limit on pairs had hidden, and a game without any participant. The test was made stricter for both |
+| Build B: XANA's own file | Rebuilt on the host from the export of the [sixth run](#sixth-run-in-the-game-reported-december-23-2026), outside the repository: of its five games four count and the one of a single turn is short; 38 leader rows, 614 pairs, 222 victory rows; the leader of the 12-turn game is `PLAYER`, with one conquest and no vote; the leader of the three Auto Play games is `AI` with 3 appearances and 4 of 1,087 turns by a person; three wins. The reader's rows equal the Python reading's |
+| Build B: review of the reader | One independent reviewer read the reader, the call when a game is set up and the debug copy as somebody who edits the file by hand, and built files against them. **Five defects, each repaired and held by a test since:** a game with 100,000 victory rows took 35 seconds to be left out (now: what one game may have); control rows out of the order of their turns made a sum of turns overflow (now: such a game is left out); a label that a database browser had emptied dropped its game (now: no label); a ruleset key or a game ID too long to load cost the whole file (now: that game); a score below 0 cost the whole seed (now: that game). **Three risks, closed:** the memory for the pairs of one game (they are counted while the game is added), the count of SQLite's steps, which the handler could have reached after its function had returned (it is the caller's now), and the time of a file made to be slow (measured again, with the limits as they are now). Found in order: every index that comes from a cell, the statements and the transaction on every path, the error codes, the debug copy's hold on the image, every `sprintf` at its worst case, and the lines of the log (fixed text and numbers; no path and no name). Step B1 had a reviewer of its own for the game code of the merged branch, who found [one fault](#the-branch-sqliteserialize-chatgpt-is-taken-in-build-b-step-b1) |
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 The six rows from "Build A on the host" to "Build A: the summary's
