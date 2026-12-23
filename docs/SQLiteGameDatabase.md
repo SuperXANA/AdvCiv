@@ -50,7 +50,8 @@ the record hashes of all five games in the file match
 [What to check in the game: Build A](#what-to-check-in-the-game-build-a)
 lists what has been seen there and what has not, a savegame of the DLL of
 #46 among the latter. Build B, the seed that a new game takes
-from the file, is planned and not built.
+from the file, is planned and not built; its open points were
+[decided on December 23, 2026](#what-waits-for-build-b).
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 Background: [SQLiteSerialization.md](SQLiteSerialization.md) (experiments E1
@@ -914,9 +915,9 @@ summary of past games from the file into its own database when it is set up
 (per-game schema version 4). Its plan was to wait until Build A has run in a
 game and the file has been looked at in a database browser. Both have
 happened ([fourth run](#fourth-run-in-the-game-reported-december-22-2026));
-the plan is the next step.
+its design was settled on December 23, 2026.
 [What waits for Build B](#what-waits-for-build-b) lists what is settled for
-it and what is open. **No game reads the file yet.**
+it. **No game reads the file yet.**
 
 XANA settled the design questions on December 21, 2026, after the
 [third run](#third-run-in-the-game-reported-december-21-2026). The table
@@ -3022,7 +3023,7 @@ Settled for Build B, and not built:
   into its own database when it is set up: rows per leader, AI-played and
   human-played apart, and rows per observed pair of leaders
   ([the decisions](#decisions-of-december-21-2026), "The seed"). Per-game
-  schema version 4. What such a summary holds of the archive as it stands:
+  schema version 5 (it was to be 4; see the end of this section). What such a summary holds of the archive as it stands:
   [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser).
 - **Its window:** the newest N archived games of the same mod ID and
   ruleset key, N from `SQL_ARCHIVE_SEED_GAMES` in `GlobalDefines_advc.xml`
@@ -3041,27 +3042,39 @@ Settled for Build B, and not built:
   be looked at in a database browser.
 - **The time stamp without floating point** ([step A12](#the-archive-file-build-a-step-a12)).
 
-Open for the plan of Build B:
+<!-- XANA: 12-23-2026 Build B as decided (Claude) -->
+**Decided on December 23, 2026,** by XANA, after the
+[sixth run](#sixth-run-in-the-game-reported-december-23-2026).
+These were the open points of this section. Build B is planned with them and
+not built.
 
-- **Games that were left right after their start.** A Retire on turn 1 is an
-  ending like any other. In the
-  [fourth run](#fourth-run-in-the-game-reported-december-22-2026)
-  such a game counts as an appearance of all 18 leaders with their starting
-  score (12 or 29) and takes a place among the newest N. Whether a game
-  needs a least number of turns, or of contacts, to count is to be decided.
-- **What an "observed pair" is, now with a real file.** One game of 18 civs
-  that all met gives 306 rows in the query `pairs` (both orders of 153
-  pairs). 16 of the 153 pairs were at war at some time.
-- Whether the seed's rows are keyed by leader, by personality or by both.
-- The vote rows of the specification of December 18 (one per past game and
-  direction), and what a pair that met and stayed at peace contributes. No
-  peaceful zero may come from a pair with an inherited war or from a game
-  with an upgrade row.
-- What "human-played" is (the [sixth run](#sixth-run-in-the-game-reported-december-23-2026)
-  has a game where the flag at the ending and the turns disagree): from `bHumanAtJoin`, the control rows and
-  `bAutoPlay`.
-- Whether a game that fails its hash takes a place among the newest N.
-- The changed-civ gap of Build A (item 9 above).
+| Question | Decision | Why |
+|---|---|---|
+| Who played a leader in a past game | Three kinds, from the turns in `ParticipantControl`: `PLAYER` if a person played at least 90% of the participant's turns, `AI` if at most 10%, `MIXED` otherwise. `bAutoPlay` is not asked | The flag says who played at the ending only: game 4 of the sixth run had AI Auto Play for 398 of its 400 turns and is a person's game by the flag. A game of both kinds stays out of both histories |
+| What a row of the seed is about | A leader head with a personality, and one of the three kinds | With Random Personalities, or with personality variants, the face and the behaviour are two things; a reader can add rows up by either. There are no more rows while the two are the same |
+| Games that were left right after their start | A game of `SQL_ARCHIVE_SEED_MIN_TURNS` turns or fewer is passed over and takes no place among the newest N. A new XML entry: default 10, and 0 passes over none | The game allows no victory in its first 10 turns (`CvGame::testVictory`) |
+| What an observed pair is | Two leaders that met (a contact row) or had a war in at least one game of the window | Peace after contact can then be told from never having met, which the vote needs |
+| The vote of the specification of December 18 | In the seed: a sum and a count per ordered pair. One vote per game: the mean base utility of the agent's own `DIRECT` declarations with the war plan `LIMITED` or `TOTAL`, rounded, and limited to 50 either way; 0 for a pair that met and was never at war; none if the two were at war without such a declaration, had an inherited war, or never met. Only an agent of the kind `AI` votes | The aspect `RememberedConflict` reads these two numbers. With them in the seed it needs no schema version of its own |
+| Victories | A table per leader row and victory type: in how many games the victory was enabled, how many of those were retired, and how many were won. Apart by the civilization and by the series and season labels of the games. It covers every game of the file that passes the checks, not the newest N | A window of the newest N forgets an earned victory type (the Loop Mastery report of the branch `SQLiteSerialize-ChatGPT`). With the labels and the civilization in the key, a season's Mastery, an all-time record, and Mastery by leader or by civilization can all be read later |
+| Turns | Each leader row has the turns that a person played it and the turns that the AI did | They make the three kinds checkable |
+| A game that fails its hash | Left out, counted in the log, and it takes no place among the newest N. The same for a game with a cell of the wrong type or range | One damaged record should not shrink the seed |
+| A game with an upgrade row from a schema version below 3 | Left out | It has no contacts, evaluations or control rows, so neither a vote nor a kind can be had from it. An upgrade from version 3 or later is no reason |
+| A civilization that is changed in place ([gap 9](#known-gaps-of-build-a)) | Recorded by Build B: the player gets a new participant row, as a colony that takes over a slot does | XANA's decision |
+| The debug copy | Written after a new game is set up, after a savegame is loaded, and when the game ends. One file beside the archive, `CvGameDebug.sqlite`, overwritten each time, switched on by a new XML entry | No file work during saves |
+| A savegame of an older schema version | Gets the seed's tables empty, and no seed | The seed is copied once, when a game is set up |
+| Opting in to a series | Stays what it is: the two XML labels, set before the game starts. A game without them is in the group without labels | Nothing new has to be recorded |
+
+Build B first takes in the branch `SQLiteSerialize-ChatGPT`, which was
+developed apart from this one on top of the record of the fourth run and
+built by Buildkite #48, #49 and #51: per-game schema version 4 (losses of a
+last city across revivals on one turn, gap 13), revived colonies among the
+living (gap 23), the session count after Regenerate Map (gap 24), and a
+laboratory for Loop Mastery. The seed's tables are therefore schema
+version 5.
+
+Nothing in Build B acts on the seed. The AI's memory, Mastery Victory and
+the screens are Round 4.
+<!-- XANA: 12-23-2026 Build B as decided (Claude) -->
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
 ### What a new game would receive: three queries for a database browser

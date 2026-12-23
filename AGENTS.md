@@ -111,7 +111,11 @@ is in `ParticipantControl`.
 
 **Build B, the seed, is planned and not built:** a new game is to copy a
 summary of past games from the file into its own database
-([what waits for Build B](docs/SQLiteGameDatabase.md#what-waits-for-build-b)). No code reads the
+([what waits for Build B](docs/SQLiteGameDatabase.md#what-waits-for-build-b),
+with the decisions of December 23, 2026: who played a leader is told by
+turns, rows are about a leader head with a personality, a victory table
+over all games by series and season, the conflict vote, per-game schema
+version 5 after the branch `SQLiteSerialize-ChatGPT` is taken in). No code reads the
 file for the game yet.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
