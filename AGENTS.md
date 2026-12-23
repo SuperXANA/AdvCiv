@@ -2,6 +2,10 @@
 
 ## December 22, 2026 · SQLiteSerialize-ChatGPT
 
+(Merged into `SQLiteSerialize-ClaudeAI` on December 23, 2026, as step B1 of
+Build B; "this branch" below is the branch that the paragraph was written
+on. [What the merge brought and how it was reviewed](docs/SQLiteGameDatabase.md#the-branch-sqliteserialize-chatgpt-is-taken-in-build-b-step-b1).)
+
 This branch records one elimination per death, including repeat conquests on
 one turn. [Revival and attribution](docs/SQLiteRevival.md) covers schema 4,
 the living-player caches, the Windows build and the open gameplay checks.
@@ -25,7 +29,8 @@ Single-player games have a database since December 16, 2026
 ([design and Round 1](docs/SQLiteGameDatabase.md)): in memory, its image in
 the savegame (`uiFlag` 29), its schema in
 [`CvGameDatabaseSchema.h`](CvGameCoreDLL/CvGameDatabaseSchema.h) with
-`SQL_SCHEMA_VERSION` 3 since the DLL of Buildkite #47 (2 in that of #46).
+`SQL_SCHEMA_VERSION` 4 since the merge of December 23, 2026 (3 in the DLL
+of Buildkite #47, 2 in that of #46).
 Network, hotseat and PBEM games have none. No `.sql` file is read, and the
 game's own database opens no file; the one file is the archive of stage 2
 (below). Round 1 compiles with MSVC 7.1
@@ -120,7 +125,13 @@ is in `ParticipantControl`.
   DLL of #47 and the three new entries of
   `Assets/XML/GlobalDefines_advc.xml`, which no artifact of a build holds.
 
-**Build B, the seed, is planned and not built:** a new game is to copy a
+**Build B, the seed, is being built** (steps B0 to B3 of ten are done:
+the decisions, the merge of `SQLiteSerialize-ChatGPT` with one fix from its
+review, the archive's time stamp from whole numbers with nine more lines of
+the console check, and a participant row for a changed civilization;
+[the steps](docs/SQLiteGameDatabase.md#round-2-stage-2-the-archive-file-build-a-built-build-b-planned)).
+Eleven test drivers pass on the host; MSVC 7.1 has not compiled these steps.
+A new game is to copy a
 summary of past games from the file into its own database
 ([what waits for Build B](docs/SQLiteGameDatabase.md#what-waits-for-build-b),
 with the decisions of December 23, 2026: who played a leader is told by

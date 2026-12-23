@@ -917,14 +917,21 @@ games into it, and both records are intact**
 | A14 | A second chance when an ended game is loaded | [A second chance](#a-second-chance-when-an-ended-game-is-loaded-build-a-step-a14) |
 | A15 | These docs, and the summary's queries for a database browser, which the archive test runs | [Known gaps of Build A](#known-gaps-of-build-a), [three queries](#what-a-new-game-would-receive-three-queries-for-a-database-browser), [what to check in the game: Build A](#what-to-check-in-the-game-build-a) |
 
-**Build B, the seed, is planned and not built.** A new game is to copy a
-summary of past games from the file into its own database when it is set up
-(per-game schema version 4). Its plan was to wait until Build A has run in a
-game and the file has been looked at in a database browser. Both have
-happened ([fourth run](#fourth-run-in-the-game-reported-december-22-2026));
-its design was settled on December 23, 2026.
-[What waits for Build B](#what-waits-for-build-b) lists what is settled for
-it. **No game reads the file yet.**
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
+**Build B, the seed, is being built** (since December 23, 2026). A new game
+is to copy a summary of past games from the file into its own database when
+it is set up. Its design was settled that day
+([what waits for Build B](#what-waits-for-build-b)). **No game reads the
+file yet:** the steps so far prepare the ground.
+
+| Step | What it brought | Described in |
+|---|---|---|
+| B0 | XANA's decisions of December 23, 2026 | [What waits for Build B](#what-waits-for-build-b) |
+| B1 | The branch `SQLiteSerialize-ChatGPT`: per-game schema version 4 for losses of a last city across revivals, revived colonies among the living, the session count after Regenerate Map, a laboratory for Loop Mastery; and one fix that its review brought | [The branch is taken in](#the-branch-sqliteserialize-chatgpt-is-taken-in-build-b-step-b1) |
+| B2 | The archive's time stamp from whole numbers; nine more checked lines of the console check, for what the seed's reader and the debug copy call | [Step A12](#the-archive-file-build-a-step-a12) (the time stamp), [the console check](#the-console-check-and-the-time-stamp-build-b-step-b2) |
+| B3 | A civilization that is changed in place gets its own participant | [A changed civilization](#a-changed-civilization-gets-its-own-participant-build-b-step-b3) |
+| B4 to B9 | Schema version 5 with the seed's tables, its commands, the reader, the call when a game is set up, the debug copy, the docs and the build | Not built |
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
 
 XANA settled the design questions on December 21, 2026, after the
 [third run](#third-run-in-the-game-reported-december-21-2026). The table
@@ -2980,6 +2987,8 @@ known and accepted for this build; the step named has the details.
    player's later changes of personality and control are not recorded,
    because the newest row of its slot has another civilization key. XANA
    decides again when Build B is planned ([step A6](#settings-names-personality-and-control-build-a-step-a6)).
+   (Closed by [step B3 of Build B](#a-changed-civilization-gets-its-own-participant-build-b-step-b3):
+   the player gets a new participant row.)
 10. **A change of who is human that passes neither of `CvPlayer`'s two
     setters** is recorded only at the next load, with that load's turn
     ([step A7](#an-older-savegame-is-completed-when-it-is-loaded-build-a-step-a7)).
@@ -3450,6 +3459,173 @@ for cell. No test repeats that.
   any), in either statement, and are why the test gives leaders several
   names; all 29 fail it now.
 <!-- XANA: 12-21-2026 The summary's queries for a database browser (Claude) -->
+
+### The branch SQLiteSerialize-ChatGPT is taken in (Build B, step B1)
+
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
+The branch `SQLiteSerialize-ChatGPT` was developed apart from this one, by
+another assistant in one of XANA's other chats, on top of the record of the
+fourth run (`ea67f20`). Buildkite #48, #49 and #51 built it with MSVC 7.1.
+It was merged on December 23, 2026 without a conflict; the code of the merge
+is that of the branch's head, `cd07c1a`. Its own documents describe it and
+are not repeated here:
+
+| Document | What it describes |
+|---|---|
+| [SQLiteRevival.md](SQLiteRevival.md) | Per-game schema version 4: `LastCityLoss.iEliminationsBefore`, so that two conquests of one participant on one turn each get their taker ([gap 13](#known-gaps-of-build-a)); a colony that returns to life rejoins the lists of the living, and a returning major civ gets its UWAI cache back ([gap 23](#known-gaps-of-build-a)). Buildkite #48 |
+| [SQLiteRegeneratedSessions.md](SQLiteRegeneratedSessions.md) | A regenerated single-player map starts with one session ([gap 24](#known-gaps-of-build-a)). Buildkite #49 |
+| [SQLiteLoopMastery.md](SQLiteLoopMastery.md) | A reducer in C++03 (`CvLoopMastery.cpp`, compiled into the DLL and called by nothing) and a laboratory, `tests/loop_mastery`, for a history of victories by leader and victory type. Buildkite #51. Its proposal for the seed is taken up by the [decisions of December 23](#what-waits-for-build-b) in another shape: a table per leader row, civilization, labels and victory type over all games |
+
+Where those documents say "this branch", they mean the branch they were
+written on; since the merge its code is here.
+
+**How it was checked before the merge.** Its eleven test drivers
+(`tests/test_*.py`) and the four programs of the laboratory ran on the host
+at the branch's head, with this branch's SQLite library, and again on the
+merged tree: all passed. The statements of schema version 4 were read
+against the source: a loss of a last city remembers how many eliminations
+the game has had, and a death may use the note only if no elimination of
+that participant has that number or a higher one. The archive's last check
+of completeness now excuses missing settings, names and standings only for
+a game with an upgrade from a version below 3, so that an upgrade from 3 to
+4 does not excuse them. The console check has run `ALTER TABLE ... ADD
+COLUMN` on both Windows builders since #48, which Build A had avoided
+because no build of the library had.
+
+**An independent review of the game code.** The merge changes three places
+outside the database: `CvAgents::playerSetAliveInGame`, `CvPlayer::setAlive`
+and `CvGame::regenerateMap`. No host test of this branch compiles them, and
+the branch's own tests compile parts of them against stand-ins. A reviewer
+that had not seen them before read them against the surrounding source. It
+found no defect that the changes introduce, and confirmed three things as
+real faults of the base that they repair: a returning player was entered
+into the lists of the living a second time if its team had living members,
+a minor civ was entered among the major civs, and a returning major civ kept
+a UWAI cache without its military branches, which made the next savegame
+unreadable. It found this on the same path:
+
+1. **A returning player's histories ended on the turn of its death**, and
+   the AI read them up to the turn before the current one as soon as the
+   player was back: a read beyond the end of the arrays for a player that
+   returns on a later turn than it died on. The base had it for a returning
+   civ without a parent; the merge brought a returning colony to the same
+   place. **Fixed** in `CvPlayer::setAlive` (the histories are filled up
+   with -1, which the readers leave out, as for a player that joins late).
+   `tests/test_colony_revival.py` returns a colony five turns after its
+   death and fails without the fix.
+2. **The replay's message about a reload can repeat a number:** a load
+   (the message says 2), Regenerate Map (the count is 1 again, the replay's
+   messages stay), a save and a load give a second message with 2.
+   Cosmetic, and left as it is.
+3. **A dead team that Python or WorldBuilder makes a vassal, and that
+   returns to life later,** would be entered twice among its master's
+   living vassals. Not seen and not likely; a Debug build would assert.
+
+**For whoever builds a mechanic that brings civs back to life** (none is
+built here), two facts of the game that the review read on that path and
+that no change touches:
+
+- A vassal that dies keeps its master: the deal ends without the vassalage
+  being lifted (`CvDeal::endTrade` leaves that out when a party is dead). A
+  colony that returns is still a vassal, and no deal is left that could end
+  it.
+- A team that dies ends all of its wars, the one with the barbarians
+  included (`CvTeam::changeAliveCount`), and a return declares none. A team
+  of one that returns is at peace with everybody, the barbarians too.
+
+Per-game schema version 4 means that a savegame of this code is refused by
+the DLL of #47, and the game goes on without a database there.
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
+
+### The console check, and the time stamp (Build B, step B2)
+
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
+The time stamp of an archived game is made of whole numbers since this
+step: [step A12](#the-archive-file-build-a-step-a12) has the details.
+
+The file section of the console check
+([above](#the-console-check-opens-a-file)) has nine checked lines more,
+76 in all, for what Build B calls and no build of this library has run on
+the Windows compiler (`file_seed` in `BuildSQLite/check-file.h`):
+
+| Line | What it shows |
+|---|---|
+| `a file opened for reading only` | `SQLITE_OPEN_READONLY` on a file that is there: reads work, a write gives 8, nothing has changed |
+| `for reading only what is not there` | 14, and no file has been made |
+| `a value beyond the limit on lengths` | `sqlite3_limit` with `SQLITE_LIMIT_LENGTH`: a value in the file that is longer is not loaded (18), while its length can still be asked |
+| `a statement stopped after a count of steps` | `sqlite3_progress_handler`: 9 at the 50th call, and the same statement runs through without it |
+| `schemas that are not trusted` | `PRAGMA trusted_schema = OFF` |
+| `a cell judged by its type and its bytes` | `typeof` for the five kinds of value, and the bytes of a text beside its characters |
+| `the vote of a game, rounded and limited` | The mean of nine sums, rounded half away from zero and limited to 50 either way, with no negative operand in the division: `3 -3 0 0 1 -42 50 -50 0` |
+| `an image copied into a file that exists` | `sqlite3_backup_init`, `_step` and `_finish` from a deserialized image into a file that holds another database: the file then has the image's table, page size and nothing else |
+| `the copy is deleted` | The second file of the section is gone |
+
+`tests/test_sqlite_serialize.py` expects every line, plain and with the
+sanitizers. MSVC 7.1 has not compiled these lines yet: the next build is
+their first compiler on Windows.
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
+
+### A changed civilization gets its own participant (Build B, step B3)
+
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
+[Gap 9 of Build A](#known-gaps-of-build-a): `CvPlayer::changeCiv` changes a
+player's civilization in place. In a running game only Python calls it; True
+Starts calls it before the game is registered, when nothing is recorded.
+After such a change the newest row of the player's slot kept the old
+civilization, and the hooks for personality and control, which write only
+for a slot whose newest row has the player's civilization, wrote nothing
+more for it. XANA decided on December 23, 2026 to record the change.
+
+`CvPlayer::changeCiv` ends with a call of `CvGame::recordCivChange`. For a
+living major civ in a game that records history, whose slot's newest row
+has another civilization, it writes:
+
+- **a new row in `Participant`,** through `recordParticipant`, as for a
+  colony that takes over a slot: the leader that the player has, the new
+  civilization, the turn, no parent. With it come the name, the first row of
+  its leader head and personality, and who plays it if that is not the AI;
+- **a row in `Contact` for every team that its team has met,** with the turn
+  that the game has kept for that contact (`CvTeam::getHasMetTurn`), and the
+  flag for an inherited war if the two are at war without an open war row.
+  Under its new civilization the participant has met nobody yet, and a
+  reader counts by participant. The rows name the team's leader, so a
+  member that is not its team's leader gets none;
+- **one line for the log:**
+  `participant 4: slot 4 has another civilization, turn 30 (was participant 3)`.
+
+**The former row stays** and is superseded like the former holder of a
+colony's slot: it gets no elimination, and at the ending its score is 0 and
+it is "not alive" (`ParticipantEnd`, [step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)).
+A war that is running keeps naming it and ends by its team numbers as
+before. **A reader of the archive can tell the two cases apart:** a slot's
+former holder that died has a row in `Elimination`; one whose civilization
+was changed has none, and the next row of its slot begins on the turn of
+the change.
+
+Nothing is written when the newest row has the player's civilization
+already, for a slot without a row, for a dead player, a minor civ or a
+player without a civilization, and while the game does not record history
+(before it is registered, after its ending, without a database). A
+civilization key that no command takes makes the game give up its database,
+as for any participant.
+
+Known and accepted:
+
+1. **A dead player whose civilization is changed, and who returns to life
+   later,** has a row with the old civilization, and its changes of
+   personality and control are not recorded: the gap as it was, for this one
+   order of events.
+2. **A contact row of the new participant can have a turn before the turn
+   that it joined on:** the turn is that of the teams' first contact.
+3. **Not seen in a game.** `CvPlayer::changeCiv` is compiled by no host
+   test; a rule for the text holds the call.
+
+`tests/test_sqlite_savegame.py`: a change while a war is running, told a
+second time, a later change of personality (it goes to the new row), the
+end of the war, a save and a load, the ending and the archive (the winner
+is the new participant, the former one has no elimination); the cases in
+which nothing is written; and three rules for the text.
+<!-- XANA: 12-23-2026 Build B, steps B1 to B3 (Claude) -->
 
 ## Rules for code that uses the database
 
