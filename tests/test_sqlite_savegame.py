@@ -75,6 +75,8 @@ TEST=r'''
 #include "SQLiteStatement.h"
 #include "SQLiteTransaction.h"
 #include "CvSQLCommand.h"
+#include "CvSeedData.h" // XANA: 12-23-2026 The seed in the game's database (Claude)
+#include <ctime>
 #undef private
 #include "CvDatabaseFwd.h"
 #include "CvGameDatabaseSchema.h"   // (the steps, for images of earlier schema versions)
@@ -291,7 +293,7 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<reads[k]<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==22);   // XANA: 12-21-2026 (Claude) 8 until then
+ assert(NUM_SQLCOMMAND_TYPES==36);   // XANA: 12-21-2026 (Claude) 8 until then (XANA: 12-23-2026 (Claude) 22 until the fourteen of the seed)
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -3161,6 +3163,199 @@ static void future()
 { assert(!load(readFile("next.section")));assert(logged("refused: version"));
   std::cout<<"a save of the next schema version in this DLL: refused, the savegame read on\n"; }
 
+// XANA: 12-23-2026 The seed in the game's database (Claude)
+// The rows of a seed as SQLSeedData writes them, and what it refuses. (The reader that sums such rows out of an
+// archive file has its own driver.)
+static const char* const SEED_LEADER_COLUMNS[]={"iAppearances","iWins","iEliminations","iConquests","iScoreSum","iScoreCount","iTurnsPlayer","iTurnsAI",
+  "iDeclaredDirect","iDeclaredHired","iDeclaredOther","iReceivedDirect","iReceivedHired","iReceivedOther","iWarsWon","iWarsLost",
+  "iDeclarerUtilitySum","iDeclarerUtilityCount","iDeclarerBaseSum","iDeclarerBaseCount","iTargetUtilitySum","iTargetUtilityCount","iTargetBaseSum","iTargetBaseCount"};
+static const char* const SEED_PAIR_COLUMNS[]={"iGamesTogether","iGamesMet","iWarsDirect","iWarsHired","iWarsOther","iCapitulations","iConquests","iVoteSum","iVoteCount",
+  "iDeclarerUtilitySum","iDeclarerUtilityCount","iDeclarerBaseSum","iDeclarerBaseCount","iTargetUtilitySum","iTargetUtilityCount","iTargetBaseSum","iTargetBaseCount"};
+// What the tables of the seed hold, table by table: the columns that are named here, in the order of their keys
+static std::string seedRows()
+{ std::string leaders="SELECT iSeedLeaderID || ':' || szLeaderKey || ':' || ifnull(szPersonalityKey, '-') || ':' || szPlayedKey",pairs="SELECT iSeedLeaderID || ':' || iOtherSeedLeaderID";
+  for(int i=0;i<Seed::NUM_LEADER_VALUES;i++) leaders+=std::string(" || ':' || ")+SEED_LEADER_COLUMNS[i];
+  for(int i=0;i<Seed::NUM_PAIR_VALUES;i++) pairs+=std::string(" || ':' || ")+SEED_PAIR_COLUMNS[i];
+  return "labels "+text("SELECT iSeedLabelID || ':' || ifnull(szSeries, '-') || ':' || ifnull(szSeason, '-') FROM SeedLabel ORDER BY iSeedLabelID;")
+    +"\nleaders "+text((leaders+" FROM SeedLeader ORDER BY iSeedLeaderID;").c_str())+"\npairs "+text((pairs+" FROM SeedPair ORDER BY iSeedLeaderID, iOtherSeedLeaderID;").c_str())
+    +"\nvictories "+text("SELECT iSeedLeaderID || ':' || iSeedLabelID || ':' || szCivKey || ':' || szVictoryKey || ':' || iGamesEnabled || ':' || iGamesRetired || ':' || iWins || ':' || iWinsUnverified "
+      "FROM SeedVictory ORDER BY iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey;")
+    +"\nendings "+text("SELECT szEndKey || ':' || iGames FROM SeedEnding ORDER BY szEndKey;")
+    +"\ninfo "+text("SELECT szStateKey || ':' || iSeedVersion || ':' || iGamesAsked || ':' || iMinTurns || ':' || iGamesSeen || ':' || iGamesInHistory || ':' || iGamesUsed || ':' || iGamesChanged || ':' || iGamesShort || ':' || iGamesOld || ':' || iRowsDropped FROM SeedInfo;"); }
+// The same out of the rows themselves, as the test reads the lists of CvSeedData.h
+static std::string num(int n) { std::ostringstream o;o<<n;return o.str(); }
+static std::string seedText(Seed::Stage const& s,const char* state="SEEDED")
+{ static const char* const played[]={"AI","PLAYER","MIXED"};
+  std::string t="labels ";
+  for(size_t i=0;i<s.labels.size();i++) t+=(i?";":"")+num(static_cast<int>(i))+":"+(s.labels[i].szSeries.empty()?"-":s.labels[i].szSeries)+":"+(s.labels[i].szSeason.empty()?"-":s.labels[i].szSeason);
+  t+="\nleaders ";
+  for(size_t i=0;i<s.leaders.size();i++)
+  { t+=(i?";":"")+num(static_cast<int>(i))+":"+s.leaders[i].szLeaderKey+":"+(s.leaders[i].szPersonalityKey.empty()?"-":s.leaders[i].szPersonalityKey)+":"+played[s.leaders[i].iPlayed];
+    for(int j=0;j<Seed::NUM_LEADER_VALUES;j++) t+=":"+num(s.leaders[i].aiValue[j]); }
+  t+="\npairs ";
+  for(size_t i=0;i<s.pairs.size();i++) { t+=(i?";":"")+num(s.pairs[i].iLeader)+":"+num(s.pairs[i].iOther); for(int j=0;j<Seed::NUM_PAIR_VALUES;j++) t+=":"+num(s.pairs[i].aiValue[j]); }
+  t+="\nvictories ";
+  for(size_t i=0;i<s.victories.size();i++) { Seed::Victory const& v=s.victories[i];
+    t+=(i?";":"")+num(v.iLeader)+":"+num(v.iLabel)+":"+v.szCivKey+":"+v.szVictoryKey+":"+num(v.iGamesEnabled)+":"+num(v.iGamesRetired)+":"+num(v.iWins)+":"+num(v.iWinsUnverified); }
+  t+="\nendings ";
+  for(size_t i=0;i<s.endings.size();i++) t+=(i?";":"")+s.endings[i].szEndKey+":"+num(s.endings[i].iGames);
+  Seed::Counts const& c=s.kCounts;
+  return t+"\ninfo "+state+":"+num(SQL_SEED_VERSION)+":"+num(c.iGamesAsked)+":"+num(c.iMinTurns)+":"+num(c.iGamesSeen)+":"+num(c.iGamesInHistory)+":"+num(c.iGamesUsed)+":"+num(c.iGamesChanged)+":"+num(c.iGamesShort)+":"+num(c.iGamesOld)+":"+num(c.iRowsDropped); }
+static const char* const NO_SEED="labels \nleaders \npairs \nvictories \nendings \ninfo ";
+// Rows with a number of their own in every column: five leader rows (the fourth has nothing but zeros, and a
+// personality that is not on record; the fifth a key beyond ASCII), four pairs (one of a row with itself, one
+// with nothing but its key), three pairs of labels, four victory rows, two kinds of ending.
+static Seed::Stage sampleSeed()
+{ Seed::Stage s;Seed::Counts& c=s.kCounts;
+  c.iGamesAsked=10;c.iMinTurns=11;c.iGamesSeen=12;c.iGamesInHistory=13;c.iGamesUsed=14;c.iGamesChanged=15;c.iGamesShort=16;c.iGamesOld=17;c.iRowsDropped=18;
+  { Seed::Label l;s.labels.push_back(l);l.szSeries="League";s.labels.push_back(l);l.szSeason="Season 1";s.labels.push_back(l); }
+  const char* const who[5][2]={{"LEADER_A","LEADER_A"},{"LEADER_A","LEADER_A"},{"LEADER_A","LEADER_B"},{"LEADER_B",""},{"LEADER_\xC3\x89","LEADER_C"}};
+  const Seed::PlayedTypes how[5]={Seed::PLAYED_AI,Seed::PLAYED_PLAYER,Seed::PLAYED_MIXED,Seed::PLAYED_AI,Seed::PLAYED_AI};
+  for(int i=0;i<5;i++) { Seed::Leader l;l.szLeaderKey=who[i][0];l.szPersonalityKey=who[i][1];l.iPlayed=how[i];
+    for(int j=0;j<Seed::NUM_LEADER_VALUES;j++) l.aiValue[j]=(i==3?0:1000*(i+1)+j);
+    s.leaders.push_back(l); }
+  s.leaders[0].aiValue[Seed::LEADER_DECLARER_UTILITY_SUM]=-77;s.leaders[0].aiValue[Seed::LEADER_DECLARER_BASE_SUM]=-78;
+  s.leaders[0].aiValue[Seed::LEADER_TARGET_UTILITY_SUM]=-2147483647;s.leaders[0].aiValue[Seed::LEADER_TARGET_BASE_SUM]=-80;
+  const int ends[4][2]={{0,1},{0,4},{1,0},{4,4}};
+  for(int i=0;i<4;i++) { Seed::Pair p;p.iLeader=ends[i][0];p.iOther=ends[i][1];
+    for(int j=0;j<Seed::NUM_PAIR_VALUES;j++) p.aiValue[j]=(i==2?0:100000*(i+1)+j);
+    s.pairs.push_back(p); }
+  s.pairs[0].aiValue[Seed::PAIR_VOTE_SUM]=-50;s.pairs[0].aiValue[Seed::PAIR_DECLARER_UTILITY_SUM]=-1;s.pairs[0].aiValue[Seed::PAIR_DECLARER_BASE_SUM]=-2;
+  s.pairs[0].aiValue[Seed::PAIR_TARGET_UTILITY_SUM]=-3;s.pairs[0].aiValue[Seed::PAIR_TARGET_BASE_SUM]=-4;
+  const int at[4][2]={{0,0},{0,0},{0,2},{4,1}};const char* const keys[4][2]={{"CIVILIZATION_A","VICTORY_CONQUEST"},{"CIVILIZATION_A","VICTORY_SPACE_RACE"},{"CIVILIZATION_B","VICTORY_CONQUEST"},{"CIVILIZATION_\xC3\x89","VICTORY_TIME"}};
+  for(int i=0;i<4;i++) { Seed::Victory v;v.iLeader=at[i][0];v.iLabel=at[i][1];v.szCivKey=keys[i][0];v.szVictoryKey=keys[i][1];v.iGamesEnabled=10*i+4;v.iGamesRetired=10*i+3;v.iWins=10*i+2;v.iWinsUnverified=10*i+1;s.victories.push_back(v); }
+  { Seed::Ending e;e.szEndKey="RETIRED";e.iGames=2;s.endings.push_back(e);e.szEndKey="VICTORY";e.iGames=3;s.endings.push_back(e); }
+  return s; }
+static bool refusesSeed(Seed::Stage const& s,const char* why)
+{ const char* const said=SQLSeedData::validate(s);
+  if(said==NULL||std::string(said)!=why) { std::cerr<<"expected \""<<why<<"\", got "<<(said==NULL?"no refusal":said)<<"\n";return false; }
+  Untouched none;SQLSeedData seed;return !seed.publish(s)&&none.still(); }
+static void seedRowsTest()
+{ SQLSeedData seed;Seed::Stage const sample=sampleSeed();
+  // No database, and a game without a seed: nothing is written, and nothing is there
+  { assert(DB.uninit());assert(!seed.publish(sample)&&!seed.setInfo("OFF",sample.kCounts)&&!seed.isRecorded());
+    historyGame();assert(!seed.isRecorded()&&seed.queryState().empty()&&seed.queryLeaders()==0&&seed.queryPairs()==0&&seed.queryVictories()==0&&seedRows()==NO_SEED); }
+  // The sample: every value in its column, and nothing else changed. 5 leader rows take 5 + 4 * 4 commands (the row of
+  // zeros has only its first), 4 pairs 4 + 3 * 3, with 3 labels, 4 victory rows, 2 endings and the 2 of the info: 45.
+  { historyGame();std::string const before=text(PARTICIPANTS);int const commands=DB.getNumCommandsExecuted();
+    assert(SQLSeedData::validate(sample)==NULL&&seed.publish(sample));
+    if(seedRows()!=seedText(sample)) { std::cerr<<"the tables have:\n"<<seedRows()<<"\nthe rows are:\n"<<seedText(sample)<<"\n";assert(false); }
+    assert(DB.getNumCommandsExecuted()==commands+45&&text(PARTICIPANTS)==before);
+    assert(seed.isRecorded()&&seed.queryState()=="SEEDED"&&seed.queryLeaders()==5&&seed.queryPairs()==4&&seed.queryVictories()==4);
+    assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()&&sqlite3_get_autocommit(raw())!=0);
+    // A game has one seed: a second one, and a row of another state, are refused, and nothing changes
+    { Untouched once;assert(!seed.publish(sample)&&!seed.setInfo("OFF",sample.kCounts)&&once.still()); }
+    // Saved and loaded: the same image, and the load adds no command
+    { FDataStreamBase stream;DB.saveImage(&stream);stream.Write(SENTINEL);Bytes const image=imageOf(raw());unsigned const digest=DB.getCommandDigest();int const count=DB.getNumCommandsExecuted();
+      assert(load(stream.bytes())&&imageOf(raw())==image&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==count&&seedRows()==seedText(sample)); } }
+  // A seed without rows (a file whose games had nothing to say), and with only leader rows
+  { historyGame();Seed::Stage none;assert(SQLSeedData::validate(none)==NULL&&seed.publish(none)&&seedRows()==seedText(none)&&seed.queryState()=="SEEDED");
+    historyGame();Seed::Stage few=sample;few.pairs.clear();few.victories.clear();few.labels.clear();few.endings.clear();assert(seed.publish(few)&&seedRows()==seedText(few)); }
+  // The row of a game that gets no seed, with and without numbers for what was left out; one row only
+  { const char* const states[]={"OFF","NO_FILE","EMPTY","REFUSED","FAILED"};
+    for(int i=0;i<5;i++)
+    { historyGame();int const commands=DB.getNumCommandsExecuted();Seed::Stage none;if(i%2==0) none.kCounts=sample.kCounts;
+      assert(seed.setInfo(states[i],none.kCounts)&&seedRows()==seedText(none,states[i])&&seed.queryState()==states[i]&&DB.getNumCommandsExecuted()==commands+(i%2==0?2:1));
+      Untouched once;assert(!seed.setInfo(states[i],none.kCounts)&&!seed.publish(sample)&&once.still()); }
+    historyGame();Untouched none;Seed::Counts bad;bad.iGamesShort=-1;assert(!seed.setInfo(NULL,sample.kCounts)&&!seed.setInfo("",sample.kCounts)&&!seed.setInfo("OFF",bad)&&none.still()); }
+  // What validate refuses, each with its word, and publish with it: nothing is written
+  { historyGame();Seed::Stage s;
+    #define BAD(change,why) s=sample;change;assert(refusesSeed(s,why))
+    BAD(s.leaders[1].szLeaderKey="",                                "bad leader");                 // a row about nobody
+    BAD(s.leaders[1].szLeaderKey=std::string(128,'L'),              "bad leader");                 // a key that no command takes: too long,
+    BAD(s.leaders[4].szLeaderKey="LEADER_\xC3",                     "bad leader");                 // cut inside a character,
+    BAD(s.leaders[4].szLeaderKey=std::string("LEADER_\0Z",9),       "bad leader");                 // with a NUL,
+    BAD(s.leaders[4].szPersonalityKey="LEADER_\xFF",                "bad leader");                 // and a personality of that kind
+    BAD(s.leaders[2].iPlayed=3,                                     "bad leader");                 // a kind that is none of the three
+    BAD(s.leaders[2].iPlayed=-1,                                    "bad leader");
+    BAD(s.leaders[2].aiValue[Seed::LEADER_APPEARANCES]=-1,          "bad leader");                 // a count below 0
+    BAD(s.leaders[2].aiValue[Seed::LEADER_TARGET_BASE_COUNT]=-1,    "bad leader");
+    BAD(s.leaders[2].aiValue[Seed::LEADER_SCORE_SUM]=-1,            "bad leader");
+    BAD(s.leaders[1].iPlayed=Seed::PLAYED_AI,                       "bad order");                  // the key of the row before it
+    BAD(std::swap(s.leaders[0],s.leaders[1]),                       "bad order");
+    BAD(s.leaders[3].szLeaderKey="LEADER_A",                        "bad order");                  // (A, none, AI) after (A, B, MIXED)
+    BAD(s.pairs[1].iOther=5,                                        "bad pair");                   // a row that is not there
+    BAD(s.pairs[1].iLeader=-1,                                      "bad pair");
+    BAD(s.pairs[3].aiValue[Seed::PAIR_GAMES_MET]=-1,                "bad pair");
+    BAD(s.pairs[3].aiValue[Seed::PAIR_VOTE_COUNT]=-1,               "bad pair");
+    BAD(s.pairs[1]=s.pairs[0],                                      "bad order");                  // a pair twice
+    BAD(std::swap(s.pairs[2],s.pairs[3]),                           "bad order");
+    BAD(s.victories[3].iLeader=5,                                   "bad victory");
+    BAD(s.victories[3].iLabel=3,                                    "bad victory");
+    BAD(s.victories[3].iLabel=-1,                                   "bad victory");
+    BAD(s.victories[1].szCivKey="",                                 "bad victory");
+    BAD(s.victories[1].szVictoryKey=std::string(128,'V'),           "bad victory");
+    BAD(s.victories[1].iWins=-1,                                    "bad victory");
+    BAD(s.victories[1]=s.victories[0],                              "bad order");
+    BAD(s.labels[2].szSeason=std::string(128,'s'),                  "bad label");
+    BAD(s.labels[2].szSeason="\xC0\x80",                            "bad label");
+    BAD(s.labels[1].szSeries="",                                    "bad order");                  // the pair of labels of the row before it
+    BAD(std::swap(s.labels[1],s.labels[2]),                         "bad order");
+    BAD(s.endings[0].szEndKey="",                                   "bad ending");
+    BAD(s.endings[0].iGames=0,                                      "bad ending");
+    BAD(s.endings[1].szEndKey="RETIRED",                            "bad order");
+    BAD(s.kCounts.iGamesAsked=-2,                                   "bad counts");
+    BAD(s.kCounts.iMinTurns=-1,                                     "bad counts");
+    BAD(s.kCounts.iRowsDropped=-1,                                  "bad counts");
+    #undef BAD
+    // (the key of the row before it, in a row whose own key comes later)
+    s=sample;s.victories[2].iLabel=0;s.victories[2].szCivKey="CIVILIZATION_A";s.victories[2].szVictoryKey="VICTORY_CONQUEST";assert(refusesSeed(s,"bad order"));
+    // Sums can be negative, a personality and a label can be missing, a pair can name one row twice: all in the sample.
+    assert(SQLSeedData::validate(sample)==NULL); }
+  // Too large: one row more than a list may have, and rows that are reckoned to take more than the limit
+  { historyGame();Seed::Stage s;char key[16];
+    for(int i=0;i<=Seed::MAX_LEADERS;i++) { Seed::Leader l;std::sprintf(key,"LEADER_%05d",i);l.szLeaderKey=key;s.leaders.push_back(l); }
+    assert(refusesSeed(s,"too large"));s.leaders.pop_back();assert(SQLSeedData::validate(s)==NULL);
+    for(int i=0;i<=Seed::MAX_ENDINGS;i++) { Seed::Ending e;std::sprintf(key,"END_%05d",i);e.szEndKey=key;e.iGames=1;s.endings.push_back(e); }
+    assert(refusesSeed(s,"too large"));s.endings.pop_back();assert(SQLSeedData::validate(s)==NULL);
+    for(int i=0;i<=Seed::MAX_LABELS;i++) { Seed::Label l;std::sprintf(key,"S%05d",i);l.szSeries=key;s.labels.push_back(l); }
+    assert(refusesSeed(s,"too large"));s.labels.pop_back();assert(SQLSeedData::validate(s)==NULL);
+    // 3,000 rows with every pair among the first 200 of them: 40,000 pairs, which is within the limits ...
+    s.leaders.resize(3000);s.endings.clear();s.labels.resize(1);
+    for(int a=0;a<200;a++) for(int b=0;b<200;b++) { Seed::Pair p;p.iLeader=a;p.iOther=b;p.aiValue[Seed::PAIR_GAMES_TOGETHER]=1;p.aiValue[Seed::PAIR_VOTE_SUM]=-a;p.aiValue[Seed::PAIR_VOTE_COUNT]=b;s.pairs.push_back(p); }
+    assert(SQLSeedData::validate(s)==NULL&&SQLSeedData::rowBytes(s)<Seed::MAX_BYTES);
+    // ... and is written: how long that takes, and what it adds to the image
+    { size_t const before=imageOf(raw()).size();int const commands=DB.getNumCommandsExecuted();std::clock_t const start=std::clock();
+      assert(seed.publish(s));double const took=static_cast<double>(std::clock()-start)/CLOCKS_PER_SEC;
+      assert(seed.queryLeaders()==3000&&seed.queryPairs()==40000&&seedRows()==seedText(s)&&text("PRAGMA integrity_check;")=="ok");
+      std::printf("a seed of 3,000 leader rows and 40,000 pairs: %d commands in %.2f seconds; the image grows from %d to %d bytes (reckoned: %d for the rows)\n",
+        DB.getNumCommandsExecuted()-commands,took,static_cast<int>(before),static_cast<int>(imageOf(raw()).size()),SQLSeedData::rowBytes(s)); }
+    // 250 * 250 pairs are within the number of pairs that a seed may have and beyond the bytes
+    historyGame();s.pairs.clear();
+    for(int a=0;a<250;a++) for(int b=0;b<250;b++) { Seed::Pair p;p.iLeader=a;p.iOther=b;s.pairs.push_back(p); }
+    assert(static_cast<int>(s.pairs.size())<Seed::MAX_PAIRS&&SQLSeedData::rowBytes(s)>Seed::MAX_BYTES&&refusesSeed(s,"too large"));
+    s.pairs.clear();s.victories.resize(static_cast<size_t>(Seed::MAX_VICTORIES)+1);assert(refusesSeed(s,"too large")); }
+  // A command that fails although the rows passed: at any place, the transaction is taken back. No row of the
+  // seed is there, the rest of the database is as it was, and the same rows can be written afterwards. (The
+  // commands that ran still count.) A trigger stands for whatever could make a command fail.
+  { const char* const places[][2]={{"INSERT ON SeedLabel",""},{"INSERT ON SeedLabel","WHEN NEW.iSeedLabelID = 2 "},{"INSERT ON SeedLeader",""},{"INSERT ON SeedLeader","WHEN NEW.iSeedLeaderID = 4 "},
+      {"UPDATE OF iScoreSum ON SeedLeader","WHEN NEW.iSeedLeaderID = 2 "},{"UPDATE OF iDeclaredDirect ON SeedLeader","WHEN NEW.iSeedLeaderID = 4 "},
+      {"UPDATE OF iDeclarerUtilitySum ON SeedLeader",""},{"UPDATE OF iTargetUtilitySum ON SeedLeader","WHEN NEW.iSeedLeaderID = 1 "},
+      {"INSERT ON SeedPair",""},{"INSERT ON SeedPair","WHEN NEW.iSeedLeaderID = 4 "},{"UPDATE OF iVoteSum ON SeedPair",""},{"UPDATE OF iDeclarerUtilitySum ON SeedPair","WHEN NEW.iSeedLeaderID = 4 "},
+      {"UPDATE OF iTargetUtilitySum ON SeedPair",""},{"INSERT ON SeedVictory",""},{"INSERT ON SeedVictory","WHEN NEW.iSeedLeaderID = 4 "},
+      {"INSERT ON SeedEnding","WHEN NEW.szEndKey = 'VICTORY' "},{"INSERT ON SeedInfo",""},{"UPDATE OF iGamesChanged ON SeedInfo",""}};
+    int const count=static_cast<int>(sizeof(places)/sizeof(places[0]));
+    for(int i=0;i<count;i++)
+    { historyGame();std::string const rows=text(PARTICIPANTS);int const commands=DB.getNumCommandsExecuted(),asserts=g_iFailedAsserts;
+      assert(DB.exec((std::string("CREATE TRIGGER Stop BEFORE ")+places[i][0]+" "+places[i][1]+"BEGIN SELECT RAISE(ABORT, 'stop'); END;").c_str()));
+      Bytes const image=imageOf(raw());
+      assert(!seed.publish(sample));g_iFailedAsserts=asserts;
+      int const ran=DB.getNumCommandsExecuted()-commands;
+      if(seedRows()!=NO_SEED||imageOf(raw())!=image||ran<1||ran>45) { std::cerr<<places[i][0]<<" "<<places[i][1]<<": "<<ran<<" commands ran\n"<<seedRows()<<"\n";assert(false); }
+      assert(!seed.isRecorded()&&text(PARTICIPANTS)==rows&&sqlite3_get_autocommit(raw())!=0&&DB.isValid());
+      // The game can still say that it has no seed, and why; or, once the hindrance is gone, write the rows
+      if(i%2==0) { assert(DB.exec("DROP TRIGGER Stop;"));assert(seed.publish(sample)&&seedRows()==seedText(sample)); }
+      else if(std::string(places[i][0]).find("SeedInfo")==std::string::npos) { Seed::Counts none;assert(seed.setInfo("FAILED",none)&&seed.queryState()=="FAILED"&&seed.queryLeaders()==0); } }
+    // And if the row of a game without a seed fails as well, the tables stay empty
+    historyGame();assert(DB.exec("CREATE TRIGGER Stop BEFORE INSERT ON SeedInfo BEGIN SELECT RAISE(ABORT, 'stop'); END;"));
+    { int const asserts=g_iFailedAsserts;Seed::Counts none;assert(!seed.setInfo("FAILED",none)&&seedRows()==NO_SEED&&sqlite3_get_autocommit(raw())!=0);g_iFailedAsserts=asserts; } }
+  // Not inside a transaction that somebody else has begun: nothing is written, and that transaction is left alone
+  { historyGame();assert(DB.exec("BEGIN;"));Untouched open;Seed::Counts none;int const asserts=g_iFailedAsserts;
+    assert(!seed.publish(sample)&&!seed.setInfo("OFF",none));g_iFailedAsserts=asserts;assert(sqlite3_get_autocommit(raw())==0);assert(DB.exec("ROLLBACK;"));assert(seedRows()==NO_SEED); }
+  teams();
+  std::cout<<"the seed's rows: every value in its column, one seed for a game, what is refused, a command that fails at any place\n";
+}
+// XANA: 12-23-2026 The seed in the game's database (Claude)
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -3184,6 +3379,7 @@ int main(int argc,char** argv)
  fuzz(count);olderVersions();completions();   // XANA: 12-21-2026 (Claude) completions
  contacts();evaluations();eliminations();standings();   // XANA: 12-21-2026 (Claude)
  secondChances();   // XANA: 12-21-2026 (Claude)
+ seedRowsTest();   // XANA: 12-23-2026 The seed in the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
@@ -3330,7 +3526,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h']: shutil.copy(DLL/n,d)   # XANA: 12-21-2026 (Claude) CvArchiveDatabaseSchema.h
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h','CvSeedData.h']: shutil.copy(DLL/n,d)   # XANA: 12-21-2026 (Claude) CvArchiveDatabaseSchema.h
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  # As in the other tests: only the Windows path discovery is replaced.
  # XANA: 12-21-2026 (Claude) Here the stand-in also counts how often it is asked, and how often for the folders: a game

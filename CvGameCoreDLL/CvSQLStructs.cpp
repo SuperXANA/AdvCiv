@@ -11,6 +11,7 @@
 #include "CvMessageControl.h"
 #include "CvGame.h"
 // XANA: 12-14-2026 SQL command net message (Claude)
+#include "CvSeedData.h" // XANA: 12-23-2026 The seed in the game's database (Claude)
 
 int SQLSchemaData::query()
 {
@@ -693,6 +694,414 @@ int SQLEliminationData::queryNewest()
 	return -1;
 }
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
+// XANA: 12-23-2026 The seed in the game's database (Claude)
+namespace
+{
+	/*	Whether a command takes szText as a text value: well-formed UTF-8
+		without a NUL, of at most 127 bytes; and not empty, unless it may be. */
+	bool isSeedText(std::string const& szText, bool bMayBeEmpty)
+	{
+		if (szText.empty())
+			return bMayBeEmpty;
+		return (szText.length() <= static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH) &&
+				CvSQLCommand::isWellFormedUTF8(szText.c_str(), static_cast<int>(szText.length())));
+	}
+
+	// The numbers of a leader row and of a pair row that are sums of utilities or votes: they can be negative
+	bool isSignedLeaderValue(int iValue)
+	{
+		return (iValue == Seed::LEADER_DECLARER_UTILITY_SUM || iValue == Seed::LEADER_DECLARER_BASE_SUM ||
+				iValue == Seed::LEADER_TARGET_UTILITY_SUM || iValue == Seed::LEADER_TARGET_BASE_SUM);
+	}
+	bool isSignedPairValue(int iValue)
+	{
+		return (iValue == Seed::PAIR_VOTE_SUM ||
+				iValue == Seed::PAIR_DECLARER_UTILITY_SUM || iValue == Seed::PAIR_DECLARER_BASE_SUM ||
+				iValue == Seed::PAIR_TARGET_UTILITY_SUM || iValue == Seed::PAIR_TARGET_BASE_SUM);
+	}
+
+	// -1, 0 or 1: the order of two texts by their bytes, as std::string has it
+	int compareText(std::string const& szFirst, std::string const& szSecond)
+	{
+		int const iOrder = szFirst.compare(szSecond);
+		return (iOrder < 0 ? -1 : (iOrder > 0 ? 1 : 0));
+	}
+
+	// Whether one of iCount numbers from piValues on is not 0
+	bool isAnySet(const int* piValues, int iCount)
+	{
+		for (int i = 0; i < iCount; i++)
+		{
+			if (piValues[i] != 0)
+				return true;
+		}
+		return false;
+	}
+
+	/*	The two commands of table SeedInfo. The second only if one of its
+		numbers is not 0. */
+	bool writeSeedInfo(const char* szStateKey, Seed::Counts const& kCounts)
+	{
+		CvSQLCommand kCommand(SQLCOMMAND_SEED_INFO_ADD);
+		kCommand.addText(CvString(szStateKey)); // :szStateKey
+		kCommand.addInt(SQL_SEED_VERSION); // :iSeedVersion
+		kCommand.addInt(kCounts.iGamesAsked); // :iGamesAsked
+		kCommand.addInt(kCounts.iMinTurns); // :iMinTurns
+		kCommand.addInt(kCounts.iGamesSeen); // :iGamesSeen
+		kCommand.addInt(kCounts.iGamesInHistory); // :iGamesInHistory
+		kCommand.addInt(kCounts.iGamesUsed); // :iGamesUsed
+		if (!kCommand.execute())
+			return false;
+		if (kCounts.iGamesChanged == 0 && kCounts.iGamesShort == 0 &&
+			kCounts.iGamesOld == 0 && kCounts.iRowsDropped == 0)
+		{
+			return true;
+		}
+		CvSQLCommand kLeftOut(SQLCOMMAND_SEED_INFO_SET_LEFT_OUT);
+		kLeftOut.addInt(kCounts.iGamesChanged); // :iGamesChanged
+		kLeftOut.addInt(kCounts.iGamesShort); // :iGamesShort
+		kLeftOut.addInt(kCounts.iGamesOld); // :iGamesOld
+		kLeftOut.addInt(kCounts.iRowsDropped); // :iRowsDropped
+		return kLeftOut.execute();
+	}
+
+	// Whether the numbers of table SeedInfo are such as a command writes
+	bool isSeedCounts(Seed::Counts const& kCounts)
+	{
+		return (kCounts.iGamesAsked >= -1 && kCounts.iMinTurns >= 0 &&
+				kCounts.iGamesSeen >= 0 && kCounts.iGamesInHistory >= 0 &&
+				kCounts.iGamesUsed >= 0 && kCounts.iGamesChanged >= 0 &&
+				kCounts.iGamesShort >= 0 && kCounts.iGamesOld >= 0 &&
+				kCounts.iRowsDropped >= 0);
+	}
+
+	// One row of four numbers behind a key of one or two IDs (the utility commands)
+	bool writeSeedUtility(SQLCommandTypes eCommand, int iLeader, int iOther,
+		const int* piValues)
+	{
+		CvSQLCommand kCommand(eCommand);
+		kCommand.addInt(iLeader); // :iSeedLeaderID
+		if (iOther >= 0)
+			kCommand.addInt(iOther); // :iOtherSeedLeaderID
+		for (int i = 0; i < 4; i++)
+			kCommand.addInt(piValues[i]); // :iSum, :iCount, :iBaseSum, :iBaseCount
+		return kCommand.execute();
+	}
+}
+
+bool SQLSeedData::isRecorded()
+{
+	SQLiteStatement kStatement("SeedIsRecorded", "SELECT count(*) FROM SeedInfo;");
+	return (kStatement.next() && kStatement.getInt(0) > 0);
+}
+
+CvString SQLSeedData::queryState()
+{
+	// (an aggregate: one row, also for an empty table)
+	SQLiteStatement kStatement("SeedState", "SELECT ifnull(max(szStateKey), '') FROM SeedInfo;");
+	if (!kStatement.next())
+		return CvString();
+	return kStatement.getText(0);
+}
+
+int SQLSeedData::queryLeaders()
+{
+	SQLiteStatement kStatement("SeedLeaders", "SELECT count(*) FROM SeedLeader;");
+	return (kStatement.next() ? kStatement.getInt(0) : -1);
+}
+
+int SQLSeedData::queryPairs()
+{
+	SQLiteStatement kStatement("SeedPairs", "SELECT count(*) FROM SeedPair;");
+	return (kStatement.next() ? kStatement.getInt(0) : -1);
+}
+
+int SQLSeedData::queryVictories()
+{
+	SQLiteStatement kStatement("SeedVictories", "SELECT count(*) FROM SeedVictory;");
+	return (kStatement.next() ? kStatement.getInt(0) : -1);
+}
+
+int SQLSeedData::rowBytes(Seed::Stage const& kStage)
+{
+	/*	(Each list is within its limit when validate asks; the sum then
+		stays far below what an int holds.) */
+	size_t iBytes = 0;
+	for (size_t i = 0; i < kStage.labels.size(); i++)
+		iBytes += 16 + kStage.labels[i].szSeries.length() + kStage.labels[i].szSeason.length();
+	for (size_t i = 0; i < kStage.leaders.size(); i++)
+	{
+		// (the keys twice: the table and its index)
+		iBytes += 24 + 4 * Seed::NUM_LEADER_VALUES + 2 * (kStage.leaders[i].szLeaderKey.length() +
+				kStage.leaders[i].szPersonalityKey.length() + 6);
+	}
+	iBytes += kStage.pairs.size() * static_cast<size_t>(12 + 8 + 4 * Seed::NUM_PAIR_VALUES);
+	for (size_t i = 0; i < kStage.victories.size(); i++)
+	{
+		iBytes += 12 + 8 + 16 + kStage.victories[i].szCivKey.length() +
+				kStage.victories[i].szVictoryKey.length();
+	}
+	for (size_t i = 0; i < kStage.endings.size(); i++)
+		iBytes += 16 + kStage.endings[i].szEndKey.length();
+	return (iBytes > static_cast<size_t>(0x7fffffff) ? 0x7fffffff : static_cast<int>(iBytes));
+}
+
+const char* SQLSeedData::validate(Seed::Stage const& kStage)
+{
+	if (kStage.labels.size() > static_cast<size_t>(Seed::MAX_LABELS) ||
+		kStage.leaders.size() > static_cast<size_t>(Seed::MAX_LEADERS) ||
+		kStage.pairs.size() > static_cast<size_t>(Seed::MAX_PAIRS) ||
+		kStage.victories.size() > static_cast<size_t>(Seed::MAX_VICTORIES) ||
+		kStage.endings.size() > static_cast<size_t>(Seed::MAX_ENDINGS) ||
+		rowBytes(kStage) > Seed::MAX_BYTES)
+	{
+		return "too large";
+	}
+	if (!isSeedCounts(kStage.kCounts))
+		return "bad counts";
+	int const iLabels = static_cast<int>(kStage.labels.size());
+	int const iLeaders = static_cast<int>(kStage.leaders.size());
+	for (int i = 0; i < iLabels; i++)
+	{
+		Seed::Label const& kLabel = kStage.labels[i];
+		if (!isSeedText(kLabel.szSeries, true) || !isSeedText(kLabel.szSeason, true))
+			return "bad label";
+		if (i > 0)
+		{
+			Seed::Label const& kBefore = kStage.labels[i - 1];
+			int iOrder = compareText(kBefore.szSeries, kLabel.szSeries);
+			if (iOrder == 0)
+				iOrder = compareText(kBefore.szSeason, kLabel.szSeason);
+			if (iOrder >= 0)
+				return "bad order";
+		}
+	}
+	for (int i = 0; i < iLeaders; i++)
+	{
+		Seed::Leader const& kLeader = kStage.leaders[i];
+		if (!isSeedText(kLeader.szLeaderKey, false) || !isSeedText(kLeader.szPersonalityKey, true) ||
+			kLeader.iPlayed < 0 || kLeader.iPlayed >= Seed::NUM_PLAYED_TYPES)
+		{
+			return "bad leader";
+		}
+		for (int j = 0; j < Seed::NUM_LEADER_VALUES; j++)
+		{
+			if (kLeader.aiValue[j] < 0 && !isSignedLeaderValue(j))
+				return "bad leader";
+		}
+		if (i > 0)
+		{
+			Seed::Leader const& kBefore = kStage.leaders[i - 1];
+			int iOrder = compareText(kBefore.szLeaderKey, kLeader.szLeaderKey);
+			if (iOrder == 0)
+				iOrder = compareText(kBefore.szPersonalityKey, kLeader.szPersonalityKey);
+			if (iOrder == 0)
+				iOrder = (kBefore.iPlayed < kLeader.iPlayed ? -1 : (kBefore.iPlayed > kLeader.iPlayed ? 1 : 0));
+			if (iOrder >= 0)
+				return "bad order";
+		}
+	}
+	for (size_t i = 0; i < kStage.pairs.size(); i++)
+	{
+		Seed::Pair const& kPair = kStage.pairs[i];
+		if (kPair.iLeader < 0 || kPair.iLeader >= iLeaders ||
+			kPair.iOther < 0 || kPair.iOther >= iLeaders)
+		{
+			return "bad pair";
+		}
+		for (int j = 0; j < Seed::NUM_PAIR_VALUES; j++)
+		{
+			if (kPair.aiValue[j] < 0 && !isSignedPairValue(j))
+				return "bad pair";
+		}
+		if (i > 0)
+		{
+			Seed::Pair const& kBefore = kStage.pairs[i - 1];
+			if (kBefore.iLeader > kPair.iLeader ||
+				(kBefore.iLeader == kPair.iLeader && kBefore.iOther >= kPair.iOther))
+			{
+				return "bad order";
+			}
+		}
+	}
+	for (size_t i = 0; i < kStage.victories.size(); i++)
+	{
+		Seed::Victory const& kVictory = kStage.victories[i];
+		if (kVictory.iLeader < 0 || kVictory.iLeader >= iLeaders ||
+			kVictory.iLabel < 0 || kVictory.iLabel >= iLabels ||
+			!isSeedText(kVictory.szCivKey, false) || !isSeedText(kVictory.szVictoryKey, false) ||
+			kVictory.iGamesEnabled < 0 || kVictory.iGamesRetired < 0 ||
+			kVictory.iWins < 0 || kVictory.iWinsUnverified < 0)
+		{
+			return "bad victory";
+		}
+		if (i > 0)
+		{
+			Seed::Victory const& kBefore = kStage.victories[i - 1];
+			int iOrder = (kBefore.iLeader < kVictory.iLeader ? -1 : (kBefore.iLeader > kVictory.iLeader ? 1 : 0));
+			if (iOrder == 0)
+				iOrder = (kBefore.iLabel < kVictory.iLabel ? -1 : (kBefore.iLabel > kVictory.iLabel ? 1 : 0));
+			if (iOrder == 0)
+				iOrder = compareText(kBefore.szCivKey, kVictory.szCivKey);
+			if (iOrder == 0)
+				iOrder = compareText(kBefore.szVictoryKey, kVictory.szVictoryKey);
+			if (iOrder >= 0)
+				return "bad order";
+		}
+	}
+	for (size_t i = 0; i < kStage.endings.size(); i++)
+	{
+		Seed::Ending const& kEnding = kStage.endings[i];
+		if (!isSeedText(kEnding.szEndKey, false) || kEnding.iGames <= 0)
+			return "bad ending";
+		if (i > 0 && compareText(kStage.endings[i - 1].szEndKey, kEnding.szEndKey) >= 0)
+			return "bad order";
+	}
+	return NULL;
+}
+
+bool SQLSeedData::publish(Seed::Stage const& kStage)
+{
+	if (!DB.isValid() || isRecorded() || validate(kStage) != NULL)
+		return false;
+	SQLiteTransaction kTransaction;
+	if (!kTransaction.isValid())
+		return false;
+	bool bWritten = true;
+	for (size_t i = 0; bWritten && i < kStage.labels.size(); i++)
+	{
+		CvSQLCommand kCommand(SQLCOMMAND_SEED_LABEL_ADD);
+		kCommand.addInt(static_cast<int>(i)); // :iSeedLabelID
+		kCommand.addText(CvString(kStage.labels[i].szSeries.c_str())); // :szSeries
+		kCommand.addText(CvString(kStage.labels[i].szSeason.c_str())); // :szSeason
+		bWritten = kCommand.execute();
+	}
+	for (size_t i = 0; bWritten && i < kStage.leaders.size(); i++)
+	{
+		Seed::Leader const& kLeader = kStage.leaders[i];
+		int const iLeader = static_cast<int>(i);
+		const int* const piValue = kLeader.aiValue;
+		CvSQLCommand kCommand(SQLCOMMAND_SEED_LEADER_ADD);
+		kCommand.addInt(iLeader); // :iSeedLeaderID
+		kCommand.addText(CvString(kLeader.szLeaderKey.c_str())); // :szLeaderKey
+		kCommand.addText(CvString(kLeader.szPersonalityKey.c_str())); // :szPersonalityKey
+		kCommand.addInt(kLeader.iPlayed); // :iPlayed
+		kCommand.addInt(piValue[Seed::LEADER_APPEARANCES]); // :iAppearances
+		kCommand.addInt(piValue[Seed::LEADER_WINS]); // :iWins
+		kCommand.addInt(piValue[Seed::LEADER_ELIMINATIONS]); // :iEliminations
+		kCommand.addInt(piValue[Seed::LEADER_CONQUESTS]); // :iConquests
+		bWritten = kCommand.execute();
+		// The other columns are 0 unless a command says otherwise
+		if (bWritten && (isAnySet(piValue + Seed::LEADER_SCORE_SUM, 4) ||
+			isAnySet(piValue + Seed::LEADER_WARS_WON, 2)))
+		{
+			CvSQLCommand kStanding(SQLCOMMAND_SEED_LEADER_SET_STANDING);
+			kStanding.addInt(iLeader); // :iSeedLeaderID
+			kStanding.addInt(piValue[Seed::LEADER_SCORE_SUM]); // :iScoreSum
+			kStanding.addInt(piValue[Seed::LEADER_SCORE_COUNT]); // :iScoreCount
+			kStanding.addInt(piValue[Seed::LEADER_TURNS_PLAYER]); // :iTurnsPlayer
+			kStanding.addInt(piValue[Seed::LEADER_TURNS_AI]); // :iTurnsAI
+			kStanding.addInt(piValue[Seed::LEADER_WARS_WON]); // :iWarsWon
+			kStanding.addInt(piValue[Seed::LEADER_WARS_LOST]); // :iWarsLost
+			bWritten = kStanding.execute();
+		}
+		if (bWritten && isAnySet(piValue + Seed::LEADER_DECLARED_DIRECT, 6))
+		{
+			CvSQLCommand kWars(SQLCOMMAND_SEED_LEADER_SET_WARS);
+			kWars.addInt(iLeader); // :iSeedLeaderID
+			for (int j = 0; j < 6; j++) // :iDeclaredDirect to :iReceivedOther
+				kWars.addInt(piValue[Seed::LEADER_DECLARED_DIRECT + j]);
+			bWritten = kWars.execute();
+		}
+		if (bWritten && isAnySet(piValue + Seed::LEADER_DECLARER_UTILITY_SUM, 4))
+		{
+			bWritten = writeSeedUtility(SQLCOMMAND_SEED_LEADER_SET_UTILITY, iLeader, -1,
+					piValue + Seed::LEADER_DECLARER_UTILITY_SUM);
+		}
+		if (bWritten && isAnySet(piValue + Seed::LEADER_TARGET_UTILITY_SUM, 4))
+		{
+			bWritten = writeSeedUtility(SQLCOMMAND_SEED_LEADER_SET_TARGET_UTILITY, iLeader, -1,
+					piValue + Seed::LEADER_TARGET_UTILITY_SUM);
+		}
+	}
+	for (size_t i = 0; bWritten && i < kStage.pairs.size(); i++)
+	{
+		Seed::Pair const& kPair = kStage.pairs[i];
+		const int* const piValue = kPair.aiValue;
+		CvSQLCommand kCommand(SQLCOMMAND_SEED_PAIR_ADD);
+		kCommand.addInt(kPair.iLeader); // :iSeedLeaderID
+		kCommand.addInt(kPair.iOther); // :iOtherSeedLeaderID
+		for (int j = 0; j < 6; j++) // :iGamesTogether to :iCapitulations
+			kCommand.addInt(piValue[Seed::PAIR_GAMES_TOGETHER + j]);
+		bWritten = kCommand.execute();
+		if (bWritten && isAnySet(piValue + Seed::PAIR_CONQUESTS, 3))
+		{
+			CvSQLCommand kVote(SQLCOMMAND_SEED_PAIR_SET_VOTE);
+			kVote.addInt(kPair.iLeader); // :iSeedLeaderID
+			kVote.addInt(kPair.iOther); // :iOtherSeedLeaderID
+			kVote.addInt(piValue[Seed::PAIR_CONQUESTS]); // :iConquests
+			kVote.addInt(piValue[Seed::PAIR_VOTE_SUM]); // :iVoteSum
+			kVote.addInt(piValue[Seed::PAIR_VOTE_COUNT]); // :iVoteCount
+			bWritten = kVote.execute();
+		}
+		if (bWritten && isAnySet(piValue + Seed::PAIR_DECLARER_UTILITY_SUM, 4))
+		{
+			bWritten = writeSeedUtility(SQLCOMMAND_SEED_PAIR_SET_UTILITY, kPair.iLeader,
+					kPair.iOther, piValue + Seed::PAIR_DECLARER_UTILITY_SUM);
+		}
+		if (bWritten && isAnySet(piValue + Seed::PAIR_TARGET_UTILITY_SUM, 4))
+		{
+			bWritten = writeSeedUtility(SQLCOMMAND_SEED_PAIR_SET_TARGET_UTILITY, kPair.iLeader,
+					kPair.iOther, piValue + Seed::PAIR_TARGET_UTILITY_SUM);
+		}
+	}
+	for (size_t i = 0; bWritten && i < kStage.victories.size(); i++)
+	{
+		Seed::Victory const& kVictory = kStage.victories[i];
+		CvSQLCommand kCommand(SQLCOMMAND_SEED_VICTORY_ADD);
+		kCommand.addInt(kVictory.iLeader); // :iSeedLeaderID
+		kCommand.addInt(kVictory.iLabel); // :iSeedLabelID
+		kCommand.addText(CvString(kVictory.szCivKey.c_str())); // :szCivKey
+		kCommand.addText(CvString(kVictory.szVictoryKey.c_str())); // :szVictoryKey
+		kCommand.addInt(kVictory.iGamesEnabled); // :iGamesEnabled
+		kCommand.addInt(kVictory.iGamesRetired); // :iGamesRetired
+		kCommand.addInt(kVictory.iWins); // :iWins
+		kCommand.addInt(kVictory.iWinsUnverified); // :iWinsUnverified
+		bWritten = kCommand.execute();
+	}
+	for (size_t i = 0; bWritten && i < kStage.endings.size(); i++)
+	{
+		CvSQLCommand kCommand(SQLCOMMAND_SEED_ENDING_ADD);
+		kCommand.addText(CvString(kStage.endings[i].szEndKey.c_str())); // :szEndKey
+		kCommand.addInt(kStage.endings[i].iGames); // :iGames
+		bWritten = kCommand.execute();
+	}
+	// Last: with this row the seed is whole
+	if (bWritten)
+		bWritten = writeSeedInfo("SEEDED", kStage.kCounts);
+	if (bWritten && kTransaction.commit())
+		return true;
+	kTransaction.rollback();
+	return false;
+}
+
+bool SQLSeedData::setInfo(const char* szStateKey, Seed::Counts const& kCounts)
+{
+	if (!DB.isValid() || szStateKey == NULL || szStateKey[0] == '\0' ||
+		!isSeedCounts(kCounts) || isRecorded())
+	{
+		return false;
+	}
+	SQLiteTransaction kTransaction;
+	if (!kTransaction.isValid())
+		return false;
+	if (writeSeedInfo(szStateKey, kCounts) && kTransaction.commit())
+		return true;
+	kTransaction.rollback();
+	return false;
+}
+// XANA: 12-23-2026 The seed in the game's database (Claude)
 
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)

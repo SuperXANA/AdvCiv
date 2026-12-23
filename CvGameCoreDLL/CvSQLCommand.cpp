@@ -544,6 +544,272 @@ namespace
 			}
 		}
 		// XANA: 12-21-2026 The ending in the game's database (Claude)
+		// XANA: 12-23-2026 The seed in the game's database (Claude)
+		,
+		// SQLCOMMAND_SEED_LABEL_ADD
+		/*	A pair of labels that past games were started with. An empty label
+			is stored as NULL. */
+		{
+			"SeedLabelAdd",
+			"INSERT INTO SeedLabel (iSeedLabelID, szSeries, szSeason) "
+			"VALUES (:iSeedLabelID, nullif(:szSeries, ''), nullif(:szSeason, ''));",
+			false,
+			3,
+			{
+				{ ":iSeedLabelID", SQLPARAM_INT },
+				{ ":szSeries", SQLPARAM_TEXT },
+				{ ":szSeason", SQLPARAM_TEXT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_LEADER_ADD
+		/*	A leader row with its first four numbers. :iPlayed is a
+			Seed::PlayedTypes (CvSeedData.h), stored as its key; an empty
+			personality key is stored as NULL. */
+		{
+			"SeedLeaderAdd",
+			"INSERT INTO SeedLeader (iSeedLeaderID, szLeaderKey, szPersonalityKey, szPlayedKey, "
+			"iAppearances, iWins, iEliminations, iConquests) "
+			"VALUES (:iSeedLeaderID, :szLeaderKey, nullif(:szPersonalityKey, ''), "
+			"CASE :iPlayed WHEN 0 THEN 'AI' WHEN 1 THEN 'PLAYER' ELSE 'MIXED' END, "
+			":iAppearances, :iWins, :iEliminations, :iConquests);",
+			false,
+			8,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":szLeaderKey", SQLPARAM_TEXT },
+				{ ":szPersonalityKey", SQLPARAM_TEXT },
+				{ ":iPlayed", SQLPARAM_INT },
+				{ ":iAppearances", SQLPARAM_INT },
+				{ ":iWins", SQLPARAM_INT },
+				{ ":iEliminations", SQLPARAM_INT },
+				{ ":iConquests", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_LEADER_SET_STANDING
+		{
+			"SeedLeaderSetStanding",
+			"UPDATE SeedLeader SET iScoreSum = :iScoreSum, iScoreCount = :iScoreCount, "
+			"iTurnsPlayer = :iTurnsPlayer, iTurnsAI = :iTurnsAI, "
+			"iWarsWon = :iWarsWon, iWarsLost = :iWarsLost "
+			"WHERE iSeedLeaderID = :iSeedLeaderID;",
+			false,
+			7,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iScoreSum", SQLPARAM_INT },
+				{ ":iScoreCount", SQLPARAM_INT },
+				{ ":iTurnsPlayer", SQLPARAM_INT },
+				{ ":iTurnsAI", SQLPARAM_INT },
+				{ ":iWarsWon", SQLPARAM_INT },
+				{ ":iWarsLost", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_LEADER_SET_WARS
+		{
+			"SeedLeaderSetWars",
+			"UPDATE SeedLeader SET iDeclaredDirect = :iDeclaredDirect, "
+			"iDeclaredHired = :iDeclaredHired, iDeclaredOther = :iDeclaredOther, "
+			"iReceivedDirect = :iReceivedDirect, iReceivedHired = :iReceivedHired, "
+			"iReceivedOther = :iReceivedOther WHERE iSeedLeaderID = :iSeedLeaderID;",
+			false,
+			7,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iDeclaredDirect", SQLPARAM_INT },
+				{ ":iDeclaredHired", SQLPARAM_INT },
+				{ ":iDeclaredOther", SQLPARAM_INT },
+				{ ":iReceivedDirect", SQLPARAM_INT },
+				{ ":iReceivedHired", SQLPARAM_INT },
+				{ ":iReceivedOther", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_LEADER_SET_UTILITY
+		// What the wars that it declared were worth to it
+		{
+			"SeedLeaderSetUtility",
+			"UPDATE SeedLeader SET iDeclarerUtilitySum = :iSum, iDeclarerUtilityCount = :iCount, "
+			"iDeclarerBaseSum = :iBaseSum, iDeclarerBaseCount = :iBaseCount "
+			"WHERE iSeedLeaderID = :iSeedLeaderID;",
+			false,
+			5,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iSum", SQLPARAM_INT },
+				{ ":iCount", SQLPARAM_INT },
+				{ ":iBaseSum", SQLPARAM_INT },
+				{ ":iBaseCount", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_LEADER_SET_TARGET_UTILITY
+		// What the wars in which it was weighed as the target were worth to it
+		{
+			"SeedLeaderSetTargetUtility",
+			"UPDATE SeedLeader SET iTargetUtilitySum = :iSum, iTargetUtilityCount = :iCount, "
+			"iTargetBaseSum = :iBaseSum, iTargetBaseCount = :iBaseCount "
+			"WHERE iSeedLeaderID = :iSeedLeaderID;",
+			false,
+			5,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iSum", SQLPARAM_INT },
+				{ ":iCount", SQLPARAM_INT },
+				{ ":iBaseSum", SQLPARAM_INT },
+				{ ":iBaseCount", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_PAIR_ADD
+		// An ordered pair of leader rows with its first six numbers
+		{
+			"SeedPairAdd",
+			"INSERT INTO SeedPair (iSeedLeaderID, iOtherSeedLeaderID, iGamesTogether, iGamesMet, "
+			"iWarsDirect, iWarsHired, iWarsOther, iCapitulations) "
+			"VALUES (:iSeedLeaderID, :iOtherSeedLeaderID, :iGamesTogether, :iGamesMet, "
+			":iWarsDirect, :iWarsHired, :iWarsOther, :iCapitulations);",
+			false,
+			8,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iOtherSeedLeaderID", SQLPARAM_INT },
+				{ ":iGamesTogether", SQLPARAM_INT },
+				{ ":iGamesMet", SQLPARAM_INT },
+				{ ":iWarsDirect", SQLPARAM_INT },
+				{ ":iWarsHired", SQLPARAM_INT },
+				{ ":iWarsOther", SQLPARAM_INT },
+				{ ":iCapitulations", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_PAIR_SET_VOTE
+		{
+			"SeedPairSetVote",
+			"UPDATE SeedPair SET iConquests = :iConquests, iVoteSum = :iVoteSum, "
+			"iVoteCount = :iVoteCount WHERE iSeedLeaderID = :iSeedLeaderID "
+			"AND iOtherSeedLeaderID = :iOtherSeedLeaderID;",
+			false,
+			5,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iOtherSeedLeaderID", SQLPARAM_INT },
+				{ ":iConquests", SQLPARAM_INT },
+				{ ":iVoteSum", SQLPARAM_INT },
+				{ ":iVoteCount", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_PAIR_SET_UTILITY
+		// What the first one's declarations against the second were worth to the first
+		{
+			"SeedPairSetUtility",
+			"UPDATE SeedPair SET iDeclarerUtilitySum = :iSum, iDeclarerUtilityCount = :iCount, "
+			"iDeclarerBaseSum = :iBaseSum, iDeclarerBaseCount = :iBaseCount "
+			"WHERE iSeedLeaderID = :iSeedLeaderID AND iOtherSeedLeaderID = :iOtherSeedLeaderID;",
+			false,
+			6,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iOtherSeedLeaderID", SQLPARAM_INT },
+				{ ":iSum", SQLPARAM_INT },
+				{ ":iCount", SQLPARAM_INT },
+				{ ":iBaseSum", SQLPARAM_INT },
+				{ ":iBaseCount", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_PAIR_SET_TARGET_UTILITY
+		// And what they were worth to the second
+		{
+			"SeedPairSetTargetUtility",
+			"UPDATE SeedPair SET iTargetUtilitySum = :iSum, iTargetUtilityCount = :iCount, "
+			"iTargetBaseSum = :iBaseSum, iTargetBaseCount = :iBaseCount "
+			"WHERE iSeedLeaderID = :iSeedLeaderID AND iOtherSeedLeaderID = :iOtherSeedLeaderID;",
+			false,
+			6,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iOtherSeedLeaderID", SQLPARAM_INT },
+				{ ":iSum", SQLPARAM_INT },
+				{ ":iCount", SQLPARAM_INT },
+				{ ":iBaseSum", SQLPARAM_INT },
+				{ ":iBaseCount", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_VICTORY_ADD
+		{
+			"SeedVictoryAdd",
+			"INSERT INTO SeedVictory (iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey, "
+			"iGamesEnabled, iGamesRetired, iWins, iWinsUnverified) "
+			"VALUES (:iSeedLeaderID, :iSeedLabelID, :szCivKey, :szVictoryKey, "
+			":iGamesEnabled, :iGamesRetired, :iWins, :iWinsUnverified);",
+			false,
+			8,
+			{
+				{ ":iSeedLeaderID", SQLPARAM_INT },
+				{ ":iSeedLabelID", SQLPARAM_INT },
+				{ ":szCivKey", SQLPARAM_TEXT },
+				{ ":szVictoryKey", SQLPARAM_TEXT },
+				{ ":iGamesEnabled", SQLPARAM_INT },
+				{ ":iGamesRetired", SQLPARAM_INT },
+				{ ":iWins", SQLPARAM_INT },
+				{ ":iWinsUnverified", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_ENDING_ADD
+		{
+			"SeedEndingAdd",
+			"INSERT INTO SeedEnding (szEndKey, iGames) VALUES (:szEndKey, :iGames);",
+			false,
+			2,
+			{
+				{ ":szEndKey", SQLPARAM_TEXT },
+				{ ":iGames", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_INFO_ADD
+		/*	The one row of table SeedInfo: what became of the game's request
+			for a seed. Written last, so that a row with the state SEEDED says
+			that the other rows are there. */
+		{
+			"SeedInfoAdd",
+			"INSERT INTO SeedInfo (iSingleton, szStateKey, iSeedVersion, iGamesAsked, iMinTurns, "
+			"iGamesSeen, iGamesInHistory, iGamesUsed) VALUES (1, :szStateKey, :iSeedVersion, "
+			":iGamesAsked, :iMinTurns, :iGamesSeen, :iGamesInHistory, :iGamesUsed);",
+			false,
+			7,
+			{
+				{ ":szStateKey", SQLPARAM_TEXT },
+				{ ":iSeedVersion", SQLPARAM_INT },
+				{ ":iGamesAsked", SQLPARAM_INT },
+				{ ":iMinTurns", SQLPARAM_INT },
+				{ ":iGamesSeen", SQLPARAM_INT },
+				{ ":iGamesInHistory", SQLPARAM_INT },
+				{ ":iGamesUsed", SQLPARAM_INT }
+			}
+		}
+		,
+		// SQLCOMMAND_SEED_INFO_SET_LEFT_OUT
+		{
+			"SeedInfoSetLeftOut",
+			"UPDATE SeedInfo SET iGamesChanged = :iGamesChanged, iGamesShort = :iGamesShort, "
+			"iGamesOld = :iGamesOld, iRowsDropped = :iRowsDropped;",
+			false,
+			4,
+			{
+				{ ":iGamesChanged", SQLPARAM_INT },
+				{ ":iGamesShort", SQLPARAM_INT },
+				{ ":iGamesOld", SQLPARAM_INT },
+				{ ":iRowsDropped", SQLPARAM_INT }
+			}
+		}
+		// XANA: 12-23-2026 The seed in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET

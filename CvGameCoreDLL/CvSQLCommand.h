@@ -103,6 +103,26 @@ enum SQLCommandTypes
 	// What a participant has when the game ends (table ParticipantEnd): CvGame::recordFinalStandings
 	SQLCOMMAND_PARTICIPANT_END_ADD,
 	// XANA: 12-21-2026 The ending in the game's database (Claude)
+	// XANA: 12-23-2026 The seed in the game's database (Claude)
+	/*	The seed, a summary of past games (the tables of schema version 5):
+		SQLSeedData::publish and SQLSeedData::setInfo, once, when a new
+		game has been set up. A wide row is written by its first command
+		and completed by the ones after it. */
+	SQLCOMMAND_SEED_LABEL_ADD,
+	SQLCOMMAND_SEED_LEADER_ADD,
+	SQLCOMMAND_SEED_LEADER_SET_STANDING,
+	SQLCOMMAND_SEED_LEADER_SET_WARS,
+	SQLCOMMAND_SEED_LEADER_SET_UTILITY,
+	SQLCOMMAND_SEED_LEADER_SET_TARGET_UTILITY,
+	SQLCOMMAND_SEED_PAIR_ADD,
+	SQLCOMMAND_SEED_PAIR_SET_VOTE,
+	SQLCOMMAND_SEED_PAIR_SET_UTILITY,
+	SQLCOMMAND_SEED_PAIR_SET_TARGET_UTILITY,
+	SQLCOMMAND_SEED_VICTORY_ADD,
+	SQLCOMMAND_SEED_ENDING_ADD,
+	SQLCOMMAND_SEED_INFO_ADD,
+	SQLCOMMAND_SEED_INFO_SET_LEFT_OUT,
+	// XANA: 12-23-2026 The seed in the game's database (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

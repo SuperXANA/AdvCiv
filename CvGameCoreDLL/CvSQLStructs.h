@@ -10,6 +10,8 @@ class CvDatabaseQuery;
 class SQLiteTransaction;
 class SQLiteStatement;
 class SQLiteValue;
+// XANA: 12-23-2026 The seed in the game's database (Claude)
+namespace Seed { struct Stage; struct Counts; } // (CvSeedData.h)
 
 struct SQLSchemaData
 {
@@ -315,6 +317,52 @@ struct SQLEliminationData
 	int queryNewest();
 };
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
+
+// XANA: 12-23-2026 The seed in the game's database (Claude)
+/*	The seed of the game: a summary of past games in the tables of schema
+	version 5 (CvGameDatabaseSchema.h), written once, when a new
+	single-player game has been set up (CvGame::seedFromArchive), from rows
+	that CvDatabaseManager::readSeed has summed out of the cross-save file.
+	The writes are CvSQLCommands run with execute(). */
+struct SQLSeedData
+{
+	// Whether the game has asked for its seed: table SeedInfo has its row
+	bool isRecorded();
+	// The state in that row (SEEDED, OFF, NO_FILE, ...); empty if there is no row
+	CvString queryState();
+	// How many rows a table of the seed has; -1 if it cannot be asked
+	int queryLeaders();
+	int queryPairs();
+	int queryVictories();
+	/*	NULL if the rows of kStage can be written as they are; otherwise
+		what is wrong with them, as a fixed text of at most 12 characters.
+		The rows have to be what a command takes and what the tables' keys
+		demand, so that no command can fail for what the cross-save file
+		holds: every key well-formed UTF-8 of at most 127 bytes and not
+		empty (a personality key and a label may be empty: none), every
+		count not negative, the lists in the strict order of their keys
+		(which makes each key unique), every place that a pair or a victory
+		names within its list, and the whole within the limits of
+		CvSeedData.h ("too large"). Uses no database. */
+	static const char* validate(Seed::Stage const& kStage);
+	/*	What the rows of kStage are reckoned to take in the game's
+		database, in bytes: 4 for a number, the bytes of a key, and 12 for
+		a row. A measure for Seed::MAX_BYTES, on the safe side. */
+	static int rowBytes(Seed::Stage const& kStage);
+	/*	Writes the rows of kStage, and then the row of SeedInfo with the
+		state SEEDED, in one transaction. True if all of it is in the
+		database. False if the game has no database, has asked for its seed
+		before, kStage does not pass validate, or a command failed: then
+		the transaction has been rolled back and no row of the seed is
+		there. (The commands that ran still count in the manager's command
+		counter and digest; this is not done in a network game.) */
+	bool publish(Seed::Stage const& kStage);
+	/*	The row of SeedInfo alone, for a game that gets no seed: szStateKey
+		says why (OFF, NO_FILE, EMPTY, REFUSED, FAILED). False if the game
+		has no database, has the row already, or the row is refused. */
+	bool setInfo(const char* szStateKey, Seed::Counts const& kCounts);
+};
+// XANA: 12-23-2026 The seed in the game's database (Claude)
 
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
