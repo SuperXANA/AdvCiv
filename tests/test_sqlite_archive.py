@@ -1632,7 +1632,9 @@ def header():
  def statements(name):
   part=body.split(name,1)[1].split('\n\t};' if '[]' in name else ';\n',1)[0]
   return [''.join(re.findall(r'"((?:[^"\\]|\\.)*)"',m)) for m in re.findall(r'((?:"(?:[^"\\]|\\.)*"\s*)+)',part)]
- return body,pieces,[statements(name) for name in ['aSteps[] =','szFindGame =','szHighestArchiveID =','szCopyGame =','aCopyRows[] =','aCheckRows[] =','szStoreHash =','szStoredHash =','aRecordHash1[] =']]
+ # XANA: 12-23-2026 The reader of the seed (Claude): its eleven reads come last, as one more list
+ SEED_READS=['szSeedCandidates =','szSeedCount =','szSeedGame =','szSeedOld =','szSeedVictories =','szSeedParticipants =','szSeedPersonalities =','szSeedControls =','szSeedContacts =','szSeedWars =','szSeedEliminations =']
+ return body,pieces,[statements(name) for name in ['aSteps[] =','szFindGame =','szHighestArchiveID =','szCopyGame =','aCopyRows[] =','aCheckRows[] =','szStoreHash =','szStoredHash =','aRecordHash1[] =']]+[[st for name in SEED_READS for st in statements(name)]]
 # XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
 def quoted(text):
  """The quoted pieces of C++ source text as a compiler reads it: a comment mark inside a quoted piece begins no comment."""
@@ -1650,7 +1652,7 @@ def quoted(text):
 # XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
 def static_checks():
  """The rules that the text of CvArchiveDatabaseSchema.h and of the block in CvDatabaseManager.cpp has to keep."""
- body,pieces,(steps,find,highest,game,rows,checks,store,stored,hash1)=header()
+ body,pieces,(steps,find,highest,game,rows,checks,store,stored,hash1,seed_reads)=header()
  # XANA: 12-21-2026 (Claude) header() removes comments with patterns that do not know a quoted piece from code: a
  # comment mark inside a quoted piece would hide what follows it from every rule here, the two frozen hashes
  # included. So the quoted pieces that header() finds must be the ones that a compiler reads. (A comment on a
@@ -1659,7 +1661,16 @@ def static_checks():
  assert body.count('"')==2*len(pieces) and '\\' not in ''.join(pieces)
  for piece in pieces: assert len(piece)<2000,'a quoted piece of %d characters'%len(piece)
  everything=steps+find+highest+game+rows+checks+store+stored+hash1
- assert [len(x) for x in (steps,find,highest,game,rows,checks,store,stored,hash1)]==[10,1,1,1,10,10,1,1,10] and len(''.join(everything))==len(''.join(pieces)),'a statement that the test cannot read'
+ assert [len(x) for x in (steps,find,highest,game,rows,checks,store,stored,hash1,seed_reads)]==[10,1,1,1,10,10,1,1,10,11] and len(''.join(everything+seed_reads))==len(''.join(pieces)),'a statement that the test cannot read'
+ # XANA: 12-23-2026 The reader of the seed (Claude)
+ # Its reads only read: one SELECT each, from the file's own tables by their full names, of one game (?1) but for the
+ # list of games, in the order of a key unless the answer is one row, and with no word that writes or asks the clock.
+ for st in seed_reads:
+  assert st.startswith('SELECT ') and st.endswith(';') and st.count(';')==1 and ' FROM main.' in st and not re.search(r'\b(?:FROM|JOIN)\s+(?!main\.)',st),st
+  assert not re.search(r'\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM|BEGIN|COMMIT|game\.|temp\.|random|now|datetime)\b',st),st
+  assert '?1' in st and (' ORDER BY ' in st or st.startswith('SELECT count(*) ') or 'WHERE iArchiveID = ?1;' in st),st
+ assert [re.search(r' FROM main\.(\w+)',st).group(1) for st in seed_reads]==['Game','Game','Game','SchemaUpgrade','GameVictory','Participant','ParticipantPersonality','ParticipantControl','Contact','War','Elimination']
+ # XANA: 12-23-2026 The reader of the seed (Claude)
  # Every step belongs to the archive version of this DLL, which is the version of the last one
  schema=(DLL/'CvDatabaseSchema.h').read_text()
  assert '#define SQL_ARCHIVE_SCHEMA_VERSION (1)\n' in schema and '#define SQL_ARCHIVE_APPLICATION_ID (1131824961)\n' in schema and '#define SQL_RECORD_HASH_VERSION (1)\n' in schema

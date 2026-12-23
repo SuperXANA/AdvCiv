@@ -296,7 +296,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseQuery','CvDatabaseManager']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(ROOT/'CvGameCoreDLL'/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h']:shutil.copy(ROOT/'CvGameCoreDLL'/n,d)   # XANA: 12-21-2026 (Claude) CvArchiveDatabaseSchema.h
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvSeedData.h']:shutil.copy(ROOT/'CvGameCoreDLL'/n,d)   # XANA: 12-21-2026 (Claude) CvArchiveDatabaseSchema.h; 12-23-2026 CvSeedData.h, for the manager's reader of the seed
  (d/'sqlite').mkdir();shutil.copy(ROOT/'CvGameCoreDLL/sqlite/sqlite3.h',d/'sqlite')
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool) { szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(STUB);(d/'CvGame.h').write_text('');(d/'test.cpp').write_text(TEST)

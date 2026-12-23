@@ -799,14 +799,14 @@ namespace
 		{
 			"SeedInfoSetLeftOut",
 			"UPDATE SeedInfo SET iGamesChanged = :iGamesChanged, iGamesShort = :iGamesShort, "
-			"iGamesOld = :iGamesOld, iRowsDropped = :iRowsDropped;",
+			"iGamesOld = :iGamesOld, iGamesBeyond = :iGamesBeyond;",
 			false,
 			4,
 			{
 				{ ":iGamesChanged", SQLPARAM_INT },
 				{ ":iGamesShort", SQLPARAM_INT },
 				{ ":iGamesOld", SQLPARAM_INT },
-				{ ":iRowsDropped", SQLPARAM_INT }
+				{ ":iGamesBeyond", SQLPARAM_INT }
 			}
 		}
 		// XANA: 12-23-2026 The seed in the game's database (Claude)
@@ -944,54 +944,10 @@ bool CvSQLCommand::isValid() const
 	(ED A0..BF) and anything above U+10FFFF (F4 90..BF). */
 bool CvSQLCommand::isWellFormedUTF8(const char* szText, int iLength)
 {
-	if (szText == NULL || iLength < 0)
-		return false;
-	const unsigned char* const pText = reinterpret_cast<const unsigned char*>(szText);
-	int i = 0;
-	while (i < iLength)
-	{
-		unsigned int const uiLead = pText[i];
-		int iMore = 0; // continuation bytes that follow the lead byte
-		// The range of the first continuation byte; the others: 80 to BF
-		unsigned int uiMin = 0x80;
-		unsigned int uiMax = 0xBF;
-		if (uiLead == 0)
-			return false;
-		if (uiLead >= 0x80)
-		{
-			if (uiLead >= 0xC2 && uiLead <= 0xDF)
-				iMore = 1;
-			else if (uiLead >= 0xE0 && uiLead <= 0xEF)
-			{
-				iMore = 2;
-				if (uiLead == 0xE0)
-					uiMin = 0xA0; // below: an overlong form
-				else if (uiLead == 0xED)
-					uiMax = 0x9F; // above: a surrogate
-			}
-			else if (uiLead >= 0xF0 && uiLead <= 0xF4)
-			{
-				iMore = 3;
-				if (uiLead == 0xF0)
-					uiMin = 0x90; // below: an overlong form
-				else if (uiLead == 0xF4)
-					uiMax = 0x8F; // above: beyond U+10FFFF
-			}
-			else return false; // 80 to C1, F5 to FF
-		}
-		if (iMore > iLength - i - 1)
-			return false; // cut short
-		for (int j = 1; j <= iMore; j++)
-		{
-			unsigned int const uiNext = pText[i + j];
-			if (uiNext < uiMin || uiNext > uiMax)
-				return false;
-			uiMin = 0x80;
-			uiMax = 0xBF;
-		}
-		i += iMore + 1;
-	}
-	return true;
+	/*	XANA: 12-23-2026 (Claude) The work is CvDatabaseManager's since the
+		reader of the seed judges the keys of the archive file by the same
+		rule, and the manager does not know the commands. */
+	return CvDatabaseManager::isWellFormedUTF8(szText, iLength);
 }
 
 CvString CvSQLCommand::utf8FromWide(const wchar_t* szWide, int iMaxBytes)

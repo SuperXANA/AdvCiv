@@ -1064,6 +1064,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlser-') as td:
    ('a statement stopped after a count of steps','rc=9 calls=50, without the count: rows=100000 '),('schemas that are not trusted','rc=0 trusted_schema=0 '),
    ('a cell judged by its type and its bytes','rc=0 integer text null real blob, 10 bytes in 4 characters '),
    ('the vote of a game, rounded and limited','rc=0 3 -3 0 0 1 -42 50 -50 0 '),
+   ('a strict table without rowid','rc=0 a text for a number: rc=19, rows=3: 11:7 12:-5 21:30 '),   # XANA: 12-23-2026 The reader of the seed (Claude)
    ('an image copied into a file that exists','rc=101 finish=0, rows of the file\'s own table before=2, tables of that name after=0, rows of the image=3 page_size=1024 integrity ok '),
    ('the copy is deleted','rc=0 exists=0 '),
    ('layer','rc=0 "unix", a name beyond ASCII in a folder of '),('clock','rc=0 '),('section finished','every line was checked')]

@@ -607,6 +607,73 @@ namespace ArchiveDatabaseSchema
 		"WHERE iArchiveID = ?1 ORDER BY iEliminationID LIMIT ?2;"
 	};
 	const int iNumRecordHash1 = static_cast<int>(sizeof(aRecordHash1) / sizeof(aRecordHash1[0]));
+
+	// XANA: 12-23-2026 The reader of the seed (Claude)
+	/*	What CvDatabaseManager::readSeed asks of the file, for the seed of
+		a new game. Plain reads in the order of a key, each of one game
+		(?1 is its iArchiveID) but for the first two: the sums and the rules
+		are in the DLL's own code, where every cell is judged before it
+		counts. No statement here writes, and none needs a temporary table.
+
+		The games that can count: those of the mod (?1, iModID) and the
+		ruleset (?2) of the new game, the newest first, without the new
+		game itself (?3: its game ID; a game is not in the file before its
+		ending, but a regenerated map must not meet its own past), and no
+		more than ?4. A game without settings has no mod ID and is not
+		among them. */
+	const char* const szSeedCandidates =
+			"SELECT iArchiveID FROM main.Game "
+			"WHERE typeof(iModID) = 'integer' AND iModID = ?1 "
+			"AND typeof(szRulesetKey) = 'text' AND szRulesetKey = ?2 "
+			"AND szGameID IS NOT ?3 "
+			"ORDER BY iArchiveID DESC LIMIT ?4;";
+	// How many such games the file has, whatever their number
+	const char* const szSeedCount =
+			"SELECT count(*) FROM main.Game "
+			"WHERE typeof(iModID) = 'integer' AND iModID = ?1 "
+			"AND typeof(szRulesetKey) = 'text' AND szRulesetKey = ?2 "
+			"AND szGameID IS NOT ?3;";
+	// The game's row
+	const char* const szSeedGame =
+			"SELECT iStartTurn, iEndTurn, szEndKey, szVictoryKey, "
+			"iWinnerParticipantID, szSeries, szSeason FROM main.Game "
+			"WHERE iArchiveID = ?1;";
+	/*	How many of its upgrade rows say that it began under a schema
+		version that recorded too little (below 3), or say nothing that can
+		be read */
+	const char* const szSeedOld =
+			"SELECT count(*) FROM main.SchemaUpgrade WHERE iArchiveID = ?1 "
+			"AND (typeof(iFromVersion) <> 'integer' OR iFromVersion < 3);";
+	// The victories that were enabled
+	const char* const szSeedVictories =
+			"SELECT szVictoryKey FROM main.GameVictory "
+			"WHERE iArchiveID = ?1 ORDER BY iVictoryID;";
+	const char* const szSeedParticipants =
+			"SELECT iParticipantID, iPlayerID, szLeaderKey, szCivKey, iTurnJoined, "
+			"bAlive, iScore, iTeamLeaderParticipantID FROM main.Participant "
+			"WHERE iArchiveID = ?1 ORDER BY iParticipantID;";
+	const char* const szSeedPersonalities =
+			"SELECT iPersonalityID, iParticipantID, szLeaderKey, szPersonalityKey "
+			"FROM main.ParticipantPersonality "
+			"WHERE iArchiveID = ?1 ORDER BY iPersonalityID;";
+	const char* const szSeedControls =
+			"SELECT iParticipantID, iTurn, szControlKey FROM main.ParticipantControl "
+			"WHERE iArchiveID = ?1 ORDER BY iControlID;";
+	const char* const szSeedContacts =
+			"SELECT iParticipantID, iOtherParticipantID, bInheritedWar "
+			"FROM main.Contact "
+			"WHERE iArchiveID = ?1 ORDER BY iParticipantID, iOtherParticipantID;";
+	const char* const szSeedWars =
+			"SELECT iDeclarerParticipantID, iTargetParticipantID, szCauseKey, "
+			"szWarPlanKey, iDeclarerUtility, iDeclarerBaseUtility, iTargetUtility, "
+			"iTargetBaseUtility, iAgainstParticipantID, iDeclarerPersonalityID, "
+			"iAgainstPersonalityID, szEndKey, iLoserParticipantID FROM main.War "
+			"WHERE iArchiveID = ?1 ORDER BY iWarID;";
+	const char* const szSeedEliminations =
+			"SELECT iParticipantID, iTurn, szCauseKey, iTakerParticipantID "
+			"FROM main.Elimination "
+			"WHERE iArchiveID = ?1 ORDER BY iEliminationID;";
+	// XANA: 12-23-2026 The reader of the seed (Claude)
 }
 // XANA: 12-21-2026 The archive file: its tables, the copy of a game, the record hash (Claude)
 

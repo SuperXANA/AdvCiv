@@ -955,6 +955,25 @@ static int file_seed(sqlite3_vfs *vfs, const char *path, const char *none,
     FILE_CHECK(votes[0] == 3 && votes[1] == -3 && votes[2] == 0 && votes[3] == 0
         && votes[4] == 1 && votes[5] == -42 && votes[6] == 50
         && votes[7] == -50 && votes[8] == 0);
+    /* XANA: 12-23-2026 The reader of the seed (Claude) */
+    /* The shape of the seed's pair table in the game's own database: a
+       table that is STRICT and has no rowid, read back in the order of its
+       key; a text where a number belongs is refused. */
+    rc = sqlite3_exec(c, "CREATE TABLE temp.Pair (iA INTEGER NOT NULL, "
+        "iB INTEGER NOT NULL, iSum INTEGER NOT NULL, PRIMARY KEY (iA, iB)) "
+        "STRICT, WITHOUT ROWID; INSERT INTO temp.Pair VALUES (2, 1, 30), "
+        "(1, 2, -5), (1, 1, 7);", 0, 0, 0);
+    now = sqlite3_exec(c, "INSERT INTO temp.Pair VALUES (3, 3, 'many');",
+        0, 0, 0);
+    file_text(c, "SELECT group_concat(iA || iB || ':' || iSum, ' ') FROM "
+        "(SELECT * FROM temp.Pair ORDER BY iA, iB);", value, 80);
+    rows = file_number(c, "SELECT count(*) FROM temp.Pair;");
+    sprintf(said, "a text for a number: rc=%d, rows=%d: %.40s "
+        "(expected 19, 3: 11:7 12:-5 21:30)", now, rows, value);
+    file_say("a strict table without rowid", rc, said);
+    FILE_CHECK(rc == SQLITE_OK && now == SQLITE_CONSTRAINT && rows == 3
+        && strcmp(value, "11:7 12:-5 21:30") == 0);
+    /* XANA: 12-23-2026 The reader of the seed (Claude) */
     rc = sqlite3_close(c);
     c = 0;
     FILE_CHECK(rc == SQLITE_OK);

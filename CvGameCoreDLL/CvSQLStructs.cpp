@@ -698,6 +698,12 @@ int SQLEliminationData::queryNewest()
 // XANA: 12-23-2026 The seed in the game's database (Claude)
 namespace
 {
+	/*	XANA: 12-23-2026 The reader of the seed (Claude): a key that the
+		reader takes from the archive file is one that a command takes. (An
+		array of -1 elements does not compile.) */
+	typedef char SeedKeyIsCommandText[
+			Seed::MAX_KEY_BYTES == MAX_SQLCOMMAND_TEXT_LENGTH ? 1 : -1];
+
 	/*	Whether a command takes szText as a text value: well-formed UTF-8
 		without a NUL, of at most 127 bytes; and not empty, unless it may be. */
 	bool isSeedText(std::string const& szText, bool bMayBeEmpty)
@@ -754,7 +760,7 @@ namespace
 		if (!kCommand.execute())
 			return false;
 		if (kCounts.iGamesChanged == 0 && kCounts.iGamesShort == 0 &&
-			kCounts.iGamesOld == 0 && kCounts.iRowsDropped == 0)
+			kCounts.iGamesOld == 0 && kCounts.iGamesBeyond == 0)
 		{
 			return true;
 		}
@@ -762,7 +768,7 @@ namespace
 		kLeftOut.addInt(kCounts.iGamesChanged); // :iGamesChanged
 		kLeftOut.addInt(kCounts.iGamesShort); // :iGamesShort
 		kLeftOut.addInt(kCounts.iGamesOld); // :iGamesOld
-		kLeftOut.addInt(kCounts.iRowsDropped); // :iRowsDropped
+		kLeftOut.addInt(kCounts.iGamesBeyond); // :iGamesBeyond
 		return kLeftOut.execute();
 	}
 
@@ -773,7 +779,7 @@ namespace
 				kCounts.iGamesSeen >= 0 && kCounts.iGamesInHistory >= 0 &&
 				kCounts.iGamesUsed >= 0 && kCounts.iGamesChanged >= 0 &&
 				kCounts.iGamesShort >= 0 && kCounts.iGamesOld >= 0 &&
-				kCounts.iRowsDropped >= 0);
+				kCounts.iGamesBeyond >= 0);
 	}
 
 	// One row of four numbers behind a key of one or two IDs (the utility commands)

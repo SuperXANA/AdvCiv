@@ -3181,7 +3181,7 @@ static std::string seedRows()
     +"\nvictories "+text("SELECT iSeedLeaderID || ':' || iSeedLabelID || ':' || szCivKey || ':' || szVictoryKey || ':' || iGamesEnabled || ':' || iGamesRetired || ':' || iWins || ':' || iWinsUnverified "
       "FROM SeedVictory ORDER BY iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey;")
     +"\nendings "+text("SELECT szEndKey || ':' || iGames FROM SeedEnding ORDER BY szEndKey;")
-    +"\ninfo "+text("SELECT szStateKey || ':' || iSeedVersion || ':' || iGamesAsked || ':' || iMinTurns || ':' || iGamesSeen || ':' || iGamesInHistory || ':' || iGamesUsed || ':' || iGamesChanged || ':' || iGamesShort || ':' || iGamesOld || ':' || iRowsDropped FROM SeedInfo;"); }
+    +"\ninfo "+text("SELECT szStateKey || ':' || iSeedVersion || ':' || iGamesAsked || ':' || iMinTurns || ':' || iGamesSeen || ':' || iGamesInHistory || ':' || iGamesUsed || ':' || iGamesChanged || ':' || iGamesShort || ':' || iGamesOld || ':' || iGamesBeyond FROM SeedInfo;"); }
 // The same out of the rows themselves, as the test reads the lists of CvSeedData.h
 static std::string num(int n) { std::ostringstream o;o<<n;return o.str(); }
 static std::string seedText(Seed::Stage const& s,const char* state="SEEDED")
@@ -3200,14 +3200,14 @@ static std::string seedText(Seed::Stage const& s,const char* state="SEEDED")
   t+="\nendings ";
   for(size_t i=0;i<s.endings.size();i++) t+=(i?";":"")+s.endings[i].szEndKey+":"+num(s.endings[i].iGames);
   Seed::Counts const& c=s.kCounts;
-  return t+"\ninfo "+state+":"+num(SQL_SEED_VERSION)+":"+num(c.iGamesAsked)+":"+num(c.iMinTurns)+":"+num(c.iGamesSeen)+":"+num(c.iGamesInHistory)+":"+num(c.iGamesUsed)+":"+num(c.iGamesChanged)+":"+num(c.iGamesShort)+":"+num(c.iGamesOld)+":"+num(c.iRowsDropped); }
+  return t+"\ninfo "+state+":"+num(SQL_SEED_VERSION)+":"+num(c.iGamesAsked)+":"+num(c.iMinTurns)+":"+num(c.iGamesSeen)+":"+num(c.iGamesInHistory)+":"+num(c.iGamesUsed)+":"+num(c.iGamesChanged)+":"+num(c.iGamesShort)+":"+num(c.iGamesOld)+":"+num(c.iGamesBeyond); }
 static const char* const NO_SEED="labels \nleaders \npairs \nvictories \nendings \ninfo ";
 // Rows with a number of their own in every column: five leader rows (the fourth has nothing but zeros, and a
 // personality that is not on record; the fifth a key beyond ASCII), four pairs (one of a row with itself, one
 // with nothing but its key), three pairs of labels, four victory rows, two kinds of ending.
 static Seed::Stage sampleSeed()
 { Seed::Stage s;Seed::Counts& c=s.kCounts;
-  c.iGamesAsked=10;c.iMinTurns=11;c.iGamesSeen=12;c.iGamesInHistory=13;c.iGamesUsed=14;c.iGamesChanged=15;c.iGamesShort=16;c.iGamesOld=17;c.iRowsDropped=18;
+  c.iGamesAsked=10;c.iMinTurns=11;c.iGamesSeen=12;c.iGamesInHistory=13;c.iGamesUsed=14;c.iGamesChanged=15;c.iGamesShort=16;c.iGamesOld=17;c.iGamesBeyond=18;
   { Seed::Label l;s.labels.push_back(l);l.szSeries="League";s.labels.push_back(l);l.szSeason="Season 1";s.labels.push_back(l); }
   const char* const who[5][2]={{"LEADER_A","LEADER_A"},{"LEADER_A","LEADER_A"},{"LEADER_A","LEADER_B"},{"LEADER_B",""},{"LEADER_\xC3\x89","LEADER_C"}};
   const Seed::PlayedTypes how[5]={Seed::PLAYED_AI,Seed::PLAYED_PLAYER,Seed::PLAYED_MIXED,Seed::PLAYED_AI,Seed::PLAYED_AI};
@@ -3296,7 +3296,7 @@ static void seedRowsTest()
     BAD(s.endings[1].szEndKey="RETIRED",                            "bad order");
     BAD(s.kCounts.iGamesAsked=-2,                                   "bad counts");
     BAD(s.kCounts.iMinTurns=-1,                                     "bad counts");
-    BAD(s.kCounts.iRowsDropped=-1,                                  "bad counts");
+    BAD(s.kCounts.iGamesBeyond=-1,                                  "bad counts");
     #undef BAD
     // (the key of the row before it, in a row whose own key comes later)
     s=sample;s.victories[2].iLabel=0;s.victories[2].szCivKey="CIVILIZATION_A";s.victories[2].szVictoryKey="VICTORY_CONQUEST";assert(refusesSeed(s,"bad order"));

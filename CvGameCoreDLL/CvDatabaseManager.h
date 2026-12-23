@@ -10,6 +10,7 @@ struct sqlite3_stmt;
 class SQLiteConnection;
 class CvSQLCommand; // XANA: 12-14-2026 SQL command net message (Claude)
 class FDataStreamBase; // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+namespace Seed { struct Request; struct Stage; } // XANA: 12-23-2026 The reader of the seed (Claude)
 
 class CvDatabaseManager : private boost::noncopyable
 {
@@ -34,6 +35,13 @@ public:
 	int getNumCommandsExecuted() const { return m_iCommandsExecuted; }
 	unsigned int getCommandDigest() const { return m_uiCommandDigest; }
 	// XANA: 12-14-2026 SQL command net message (Claude)
+	// XANA: 12-23-2026 The reader of the seed (Claude)
+	/*	Whether the iLength bytes at szText are well-formed UTF-8 without
+		a NUL: what a text value of a command has to be, and a key that
+		the reader of the seed takes from the archive file. It touches
+		nothing of the manager. */
+	static bool isWellFormedUTF8(const char* szText, int iLength);
+	// XANA: 12-23-2026 The reader of the seed (Claude)
 	
 private:
 	// XANA: 10-27-2026 Track transaction boundaries, including raw SQL batches.
@@ -130,6 +138,25 @@ private:
 	static void formatUTC(unsigned long uiHigh, unsigned long uiLow, char* szOut);
 	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 	// XANA: 12-21-2026 The archive file (Claude)
+	// XANA: 12-23-2026 The reader of the seed (Claude)
+	/*	Sums the seed of a new game out of the archive file: the rows
+		for the tables of schema version 5, in kStage, by the rules of
+		SQL_SEED_VERSION (docs/SQLiteGameDatabase.md). A connection of its
+		own opens the file, without creating it or a folder, reads in one
+		transaction and writes nothing; the game's own connection is not
+		touched. See CvDatabaseManager.cpp.
+		SEED_READ: kStage has the rows (none if no game of the file
+		counts) and the numbers for table SeedInfo.
+		SEED_NO_FILE: there is no archive file; kStage has only what was
+		asked.
+		SEED_REFUSED: the file could not be used. szReason says why, in at
+		most 12 characters, and SQLite's code, if SQLite was the cause, is
+		noted for the event that reports it (noteError). Never a part of
+		a seed: kStage has no rows then. */
+	enum SeedRead { SEED_READ, SEED_NO_FILE, SEED_REFUSED };
+	SeedRead readSeed(Seed::Request const& kRequest, Seed::Stage& kStage,
+			const char*& szReason);
+	// XANA: 12-23-2026 The reader of the seed (Claude)
 	bool init();
 	bool uninit();
 	bool reset()

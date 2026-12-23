@@ -5,6 +5,12 @@
 #include "CvDatabaseFwd.h"
 #include "CvGameDatabaseSchema.h" // XANA: 12-16-2026 Schema compiled into the DLL (Claude)
 #include "CvArchiveDatabaseSchema.h" // XANA: 12-21-2026 The archive file's tables (Claude)
+// XANA: 12-23-2026 The reader of the seed (Claude)
+#include "CvSeedData.h"
+#include <algorithm>
+#include <map>
+#include <set>
+// XANA: 12-23-2026 The reader of the seed (Claude)
 
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 namespace
@@ -2030,6 +2036,63 @@ bool CvDatabaseManager::computeRecordHash(sqlite3* pArchive, int iArchiveID,
 	return hashRecord(pArchive, iArchiveID, iHashVersion, szHash, szFailure);
 }
 
+// XANA: 12-23-2026 The reader of the seed (Claude)
+/*	The work of CvDatabaseManager::isRecordIntact, as a function that the
+	reader of the seed can call as well (the member is the manager's own):
+	see there. */
+namespace
+{
+	bool isStoredRecordIntact(sqlite3* pArchive, int iArchiveID, const char*& szFailure)
+	{
+		szFailure = RECORD_UNREADABLE;
+		char szStored[17];
+		szStored[0] = '\0';
+		int iHashVersion = 0;
+		bool bStored = false;
+		sqlite3_stmt* pStatement = NULL;
+		if (sqlite3_prepare_v2(pArchive, ArchiveDatabaseSchema::szStoredHash, -1,
+			&pStatement, NULL) == SQLITE_OK &&
+			sqlite3_bind_int(pStatement, 1, iArchiveID) == SQLITE_OK)
+		{
+			int const iResult = sqlite3_step(pStatement);
+			if (iResult == SQLITE_DONE)
+				szFailure = "no such game";
+			else if (iResult == SQLITE_ROW)
+			{
+				szFailure = "no record hash";
+				if (sqlite3_column_type(pStatement, 0) == SQLITE_TEXT &&
+					sqlite3_column_type(pStatement, 1) == SQLITE_INTEGER)
+				{
+					const unsigned char* pText = sqlite3_column_text(pStatement, 0);
+					sqlite3_int64 const iVersion = sqlite3_column_int64(pStatement, 1);
+					if (pText != NULL && sqlite3_column_bytes(pStatement, 0) == 16 &&
+						iVersion >= 1 && iVersion <= 0x7fffffff)
+					{
+						std::memcpy(szStored, pText, 16);
+						szStored[16] = '\0';
+						iHashVersion = static_cast<int>(iVersion);
+						bStored = true;
+					}
+				}
+			}
+		}
+		sqlite3_finalize(pStatement);
+		if (!bStored)
+			return false;
+		char szNow[17];
+		if (!hashRecord(pArchive, iArchiveID, iHashVersion, szNow, szFailure))
+			return false;
+		if (std::memcmp(szNow, szStored, 17) != 0)
+		{
+			szFailure = "the record hash does not match";
+			return false;
+		}
+		szFailure = NULL;
+		return true;
+	}
+}
+// XANA: 12-23-2026 The reader of the seed (Claude)
+
 /*	Whether the archived game iArchiveID still has the rows that it was
 	archived with: its hash is computed anew, by the list that the game's own
 	row names, and compared with the one in that row. If not, szFailure says
@@ -2044,52 +2107,1418 @@ bool CvDatabaseManager::computeRecordHash(sqlite3* pArchive, int iArchiveID,
 bool CvDatabaseManager::isRecordIntact(sqlite3* pArchive, int iArchiveID,
 	const char*& szFailure)
 {
-	szFailure = RECORD_UNREADABLE;
-	char szStored[17];
-	szStored[0] = '\0';
-	int iHashVersion = 0;
-	bool bStored = false;
-	sqlite3_stmt* pStatement = NULL;
-	if (sqlite3_prepare_v2(pArchive, ArchiveDatabaseSchema::szStoredHash, -1,
-		&pStatement, NULL) == SQLITE_OK &&
-		sqlite3_bind_int(pStatement, 1, iArchiveID) == SQLITE_OK)
+	return isStoredRecordIntact(pArchive, iArchiveID, szFailure); // XANA: 12-23-2026 (Claude) the body is the function above
+}
+// XANA: 12-23-2026 The reader of the seed (Claude)
+/*	Whether the iLength bytes at szText are well-formed UTF-8 that a text
+	value can be: the Unicode Standard, table 3-7. Refused: a NUL, a byte
+	that UTF-8 does not have (C0, C1, F5 to FF), a continuation byte without
+	its lead byte, a sequence cut short, an overlong form (E0 80..9F,
+	F0 80..8F), a surrogate (ED A0..BF) and anything above U+10FFFF
+	(F4 90..BF). No byte beyond the length is looked at.
+	(Moved here, unchanged, from CvSQLCommand::isWellFormedUTF8, which calls
+	it: XANA: 12-21-2026 UTF-8 text in commands (Claude).) */
+bool CvDatabaseManager::isWellFormedUTF8(const char* szText, int iLength)
+{
+	if (szText == NULL || iLength < 0)
+		return false;
+	const unsigned char* const pText = reinterpret_cast<const unsigned char*>(szText);
+	int i = 0;
+	while (i < iLength)
 	{
-		int const iResult = sqlite3_step(pStatement);
-		if (iResult == SQLITE_DONE)
-			szFailure = "no such game";
-		else if (iResult == SQLITE_ROW)
+		unsigned int const uiLead = pText[i];
+		int iMore = 0; // continuation bytes that follow the lead byte
+		// The range of the first continuation byte; the others: 80 to BF
+		unsigned int uiMin = 0x80;
+		unsigned int uiMax = 0xBF;
+		if (uiLead == 0)
+			return false;
+		if (uiLead >= 0x80)
 		{
-			szFailure = "no record hash";
-			if (sqlite3_column_type(pStatement, 0) == SQLITE_TEXT &&
-				sqlite3_column_type(pStatement, 1) == SQLITE_INTEGER)
+			if (uiLead >= 0xC2 && uiLead <= 0xDF)
+				iMore = 1;
+			else if (uiLead >= 0xE0 && uiLead <= 0xEF)
 			{
-				const unsigned char* pText = sqlite3_column_text(pStatement, 0);
-				sqlite3_int64 const iVersion = sqlite3_column_int64(pStatement, 1);
-				if (pText != NULL && sqlite3_column_bytes(pStatement, 0) == 16 &&
-					iVersion >= 1 && iVersion <= 0x7fffffff)
+				iMore = 2;
+				if (uiLead == 0xE0)
+					uiMin = 0xA0; // below: an overlong form
+				else if (uiLead == 0xED)
+					uiMax = 0x9F; // above: a surrogate
+			}
+			else if (uiLead >= 0xF0 && uiLead <= 0xF4)
+			{
+				iMore = 3;
+				if (uiLead == 0xF0)
+					uiMin = 0x90; // below: an overlong form
+				else if (uiLead == 0xF4)
+					uiMax = 0x8F; // above: beyond U+10FFFF
+			}
+			else return false; // 80 to C1, F5 to FF
+		}
+		if (iMore > iLength - i - 1)
+			return false; // cut short
+		for (int j = 1; j <= iMore; j++)
+		{
+			unsigned int const uiNext = pText[i + j];
+			if (uiNext < uiMin || uiNext > uiMax)
+				return false;
+			uiMin = 0x80;
+			uiMax = 0xBF;
+		}
+		i += iMore + 1;
+	}
+	return true;
+}
+// XANA: 12-23-2026 The reader of the seed (Claude)
+
+// XANA: 12-23-2026 The reader of the seed (Claude)
+/*	The seed of a new game: sums over the games of the cross-save file, by
+	the rules that XANA settled on December 23, 2026
+	(docs/SQLiteGameDatabase.md, "What waits for Build B"; SQL_SEED_VERSION
+	names them).
+
+	Which games count. Those of the new game's mod and ruleset, the newest
+	first. A game is passed over if it lasted iMinTurns turns or fewer
+	("short"), or if an upgrade row says that it began under a schema
+	version below 3 ("old": no contacts, evaluations or control rows).
+	Every other game is checked: its record hash (isRecordIntact), and then
+	every cell that is read here, by its type and its range, and every
+	reference by whether it leads somewhere. A game that fails is left out
+	("changed"); it takes no place among the newest N. The games that pass
+	are the victory history; the newest N of them are the window.
+
+	Who a row is about. A participant counts under the leader head and the
+	personality of its newest personality row (its own leader key and no
+	personality if it has none), and under one of three kinds by the turns
+	that a person played it: its turns run from its joining to its last
+	elimination (if it was not alive at the ending), to the joining of the
+	next participant of its slot, or to the game's end, whichever is first;
+	a person's turns are the spans that begin with a control row HUMAN.
+	PLAYER: at least nine tenths; AI: at most one tenth; else MIXED. (A
+	participant without a turn: by its last control row.) In the facts of
+	a war, the two sides of its evaluation count under the personality rows
+	that the evaluation names, so a row can be without an appearance: a
+	leader that went to war under one personality and ended the game under
+	another.
+
+	What is summed is said with each table of schema version 5
+	(CvGameDatabaseSchema.h). The window feeds the leader rows, the pair
+	rows and the endings; the whole victory history feeds the victory rows.
+
+	Everything is first read into plain structures and judged; only a game
+	that passed is added to the sums. The sums are kept in 64 bits and have
+	to fit into 32 in the end, the rows have to be within the limits of
+	CvSeedData.h, and the reader's own work is counted (MAX_SEED_WORK):
+	otherwise the file gives no seed ("too large"), never a part of one. */
+namespace
+{
+	const int MAX_SEED_CANDIDATES = 5000; // games of one mod and ruleset that are looked at
+	const int MAX_SEED_PARTICIPANTS = 512; // participants of one game
+	// Steps of the reader's own loops (a game of 18 civs takes about a thousand)
+	const sqlite3_int64 MAX_SEED_WORK = 50000000;
+	/*	SQLite's own steps: a call of the progress handler every 1000 steps
+		of a statement, and at most this many calls for the whole read. A
+		count and not a clock, so the same file gives the same outcome on
+		every computer: a hundred million steps, which is seconds of work,
+		and twenty times what five thousand games of 18 civs need. (A
+		statement of fewer steps is never counted; of those there are no
+		more than some twenty for each game.) */
+	const int SEED_PROGRESS_STEPS = 1000;
+	const int MAX_SEED_PROGRESS_CALLS = 100000;
+	const int MAX_SEED_LENGTH = 1000000; // bytes of one value or row that SQLite may load
+
+	enum SeedCauseTypes { SEED_CAUSE_DIRECT, SEED_CAUSE_HIRED, SEED_CAUSE_OTHER };
+
+	// One archived game as the reader takes it: only what the sums need
+	struct SeedParticipant
+	{
+		int iSlot;
+		std::string szLeaderKey;
+		std::string szCivKey;
+		int iTurnJoined;
+		bool bAlive;
+		int iScore;
+		int iTeamLeader; // -1: none on record
+		// Worked out from the other tables (judgeSeedGame):
+		int iTurns;
+		int iPlayerTurns;
+		int iPlayed; // a Seed::PlayedTypes
+		int iIdentity; // its place in SeedSums::identities
+		bool bCredited; // the winner, or a living member of the winner's team
+		int iLastPersonality; // -1: no row
+		int iLastElimination; // the turn of its last death; -1: none
+		bool bLastControlHuman;
+	};
+	struct SeedPersonality
+	{
+		int iParticipant;
+		std::string szLeaderKey; // empty: none on record
+		std::string szPersonalityKey;
+	};
+	struct SeedControl
+	{
+		int iParticipant;
+		int iTurn;
+		bool bHuman;
+	};
+	struct SeedContact
+	{
+		int iFirst;
+		int iSecond;
+		bool bInheritedWar;
+	};
+	struct SeedWar
+	{
+		int iDeclarer;
+		int iTarget;
+		int iCause; // a SeedCauseTypes
+		bool bPlanned; // the war plan was LIMITED or TOTAL
+		bool abValue[4]; // whether the war has: declarer utility, its base, target utility, its base
+		int aiValue[4];
+		int iAgainst; // -1: no evaluation record
+		int iDeclarerPersonality; // -1: none named
+		int iAgainstPersonality;
+		bool bCapitulation;
+		int iLoser; // -1: none
+	};
+	struct SeedElimination
+	{
+		int iParticipant;
+		int iTurn;
+		bool bConquered;
+		int iTaker; // -1: nobody is named
+	};
+	struct SeedGame
+	{
+		int iStartTurn;
+		int iEndTurn;
+		int iWinner; // -1: none
+		bool bRetired;
+		std::string szEndKey;
+		std::string szVictoryKey; // empty: none
+		std::string szSeries;
+		std::string szSeason;
+		std::vector<std::string> victories; // enabled, each once
+		std::vector<SeedParticipant> participants; // by iParticipantID, from 0 on
+		std::vector<SeedPersonality> personalities; // by iPersonalityID, from 0 on
+		std::vector<SeedControl> controls;
+		std::vector<SeedContact> contacts;
+		std::vector<SeedWar> wars;
+		std::vector<SeedElimination> eliminations;
+	};
+
+	// Whom a row is about: the key of a row of table SeedLeader
+	struct SeedIdentity
+	{
+		std::string szLeaderKey;
+		std::string szPersonalityKey;
+		int iPlayed;
+		bool operator<(SeedIdentity const& kOther) const
+		{
+			int iOrder = szLeaderKey.compare(kOther.szLeaderKey);
+			if (iOrder == 0)
+				iOrder = szPersonalityKey.compare(kOther.szPersonalityKey);
+			if (iOrder != 0)
+				return (iOrder < 0);
+			return (iPlayed < kOther.iPlayed);
+		}
+	};
+	struct SeedLeaderSums
+	{
+		SeedLeaderSums() { std::memset(aiValue, 0, sizeof(aiValue)); }
+		sqlite3_int64 aiValue[Seed::NUM_LEADER_VALUES];
+	};
+	struct SeedPairSums
+	{
+		SeedPairSums() : bLinked(false) { std::memset(aiValue, 0, sizeof(aiValue)); }
+		sqlite3_int64 aiValue[Seed::NUM_PAIR_VALUES];
+		bool bLinked; // more than "took part in the same game"
+	};
+	struct SeedVictoryKey
+	{
+		int iIdentity;
+		int iLabel;
+		std::string szCivKey;
+		std::string szVictoryKey;
+		bool operator<(SeedVictoryKey const& kOther) const
+		{
+			if (iIdentity != kOther.iIdentity)
+				return (iIdentity < kOther.iIdentity);
+			if (iLabel != kOther.iLabel)
+				return (iLabel < kOther.iLabel);
+			int const iOrder = szCivKey.compare(kOther.szCivKey);
+			if (iOrder != 0)
+				return (iOrder < 0);
+			return (szVictoryKey.compare(kOther.szVictoryKey) < 0);
+		}
+	};
+	struct SeedVictorySums
+	{
+		SeedVictorySums() { std::memset(aiValue, 0, sizeof(aiValue)); }
+		sqlite3_int64 aiValue[4]; // enabled, retired, wins, wins not verified
+	};
+	typedef std::pair<int, int> SeedPairKey;
+	typedef std::pair<std::string, std::string> SeedLabelKey;
+
+	// The sums over the games read so far. Identities and labels are numbered as they come.
+	struct SeedSums
+	{
+		SeedSums() : iWork(0) {}
+		std::map<SeedIdentity, int> identityNumbers;
+		std::vector<SeedIdentity> identities;
+		std::vector<SeedLeaderSums> leaders;
+		std::map<SeedPairKey, SeedPairSums> pairs;
+		std::map<SeedLabelKey, int> labelNumbers;
+		std::map<SeedVictoryKey, SeedVictorySums> victories;
+		std::map<std::string, sqlite3_int64> endings;
+		sqlite3_int64 iWork;
+	};
+
+	// How the reading of a game, or of the file, went
+	enum SeedStep
+	{
+		SEED_STEP_DONE,
+		SEED_STEP_CHANGED, // the game is not as it was written: left out
+		SEED_STEP_FAILED // SQLite failed, or a limit was reached: no seed
+	};
+
+	// The number of a cell, if it is a whole number that an int holds
+	bool seedInt(sqlite3_stmt* pStatement, int iColumn, int& iValue)
+	{
+		if (sqlite3_column_type(pStatement, iColumn) != SQLITE_INTEGER)
+			return false;
+		sqlite3_int64 const iCell = sqlite3_column_int64(pStatement, iColumn);
+		if (iCell < -0x7fffffff || iCell > 0x7fffffff)
+			return false;
+		iValue = static_cast<int>(iCell);
+		return true;
+	}
+
+	// The same, with iNone for NULL
+	bool seedIntOrNull(sqlite3_stmt* pStatement, int iColumn, int iNone, int& iValue)
+	{
+		if (sqlite3_column_type(pStatement, iColumn) == SQLITE_NULL)
+		{
+			iValue = iNone;
+			return true;
+		}
+		return seedInt(pStatement, iColumn, iValue);
+	}
+
+	// 0 or 1
+	bool seedFlag(sqlite3_stmt* pStatement, int iColumn, bool& bValue)
+	{
+		int iValue = 0;
+		if (!seedInt(pStatement, iColumn, iValue) || (iValue != 0 && iValue != 1))
+			return false;
+		bValue = (iValue == 1);
+		return true;
+	}
+
+	/*	The text of a cell, if a command of the game takes it as a text
+		value: well-formed UTF-8 without a NUL, 1 to 127 bytes
+		(Seed::MAX_KEY_BYTES). NULL gives
+		an empty text, if bMayBeNull. (The file never holds an empty text
+		where the game recorded none: it holds NULL.) */
+	bool seedText(sqlite3_stmt* pStatement, int iColumn, bool bMayBeNull, std::string& szText)
+	{
+		szText.clear();
+		int const iType = sqlite3_column_type(pStatement, iColumn);
+		if (iType == SQLITE_NULL)
+			return bMayBeNull;
+		if (iType != SQLITE_TEXT)
+			return false;
+		const unsigned char* const pText = sqlite3_column_text(pStatement, iColumn);
+		int const iBytes = sqlite3_column_bytes(pStatement, iColumn);
+		if (pText == NULL || iBytes < 1 || iBytes > Seed::MAX_KEY_BYTES ||
+			!CvDatabaseManager::isWellFormedUTF8(reinterpret_cast<const char*>(pText), iBytes))
+		{
+			return false;
+		}
+		szText.assign(reinterpret_cast<const char*>(pText), static_cast<size_t>(iBytes));
+		return true;
+	}
+
+	/*	Whether a code of SQLite says that one game of the file cannot be
+		read, as opposed to the file: a value beyond the limit on lengths
+		that the reader's connection has (SQLITE_TOOBIG; the value is not
+		loaded). Such a game is left out like one with a wrong cell. */
+	bool isSeedGameFailure(int iError)
+	{
+		return ((iError & 0xFF) == SQLITE_TOOBIG);
+	}
+
+	/*	Runs one of the reads of a game (ArchiveDatabaseSchema::szSeed...)
+		and hands each row to pTakeRow, which says whether the row is as
+		the game wrote it. No more than iMaxRows rows.
+		DONE; CHANGED if a row was not taken, there are too many or a value
+		is too long to be loaded; FAILED if SQLite failed otherwise (its
+		code is in iError). */
+	SeedStep readSeedRows(sqlite3* pArchive, const char* szSQL, int iArchiveID, int iMaxRows,
+		bool (*pTakeRow)(sqlite3_stmt*, SeedGame&), SeedGame& kGame, int& iError)
+	{
+		sqlite3_stmt* pStatement = NULL;
+		if (sqlite3_prepare_v2(pArchive, szSQL, -1, &pStatement, NULL) != SQLITE_OK ||
+			sqlite3_bind_int(pStatement, 1, iArchiveID) != SQLITE_OK)
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			sqlite3_finalize(pStatement);
+			return SEED_STEP_FAILED;
+		}
+		SeedStep eStep = SEED_STEP_DONE;
+		int iRows = 0;
+		int iResult = sqlite3_step(pStatement);
+		while (iResult == SQLITE_ROW && eStep == SEED_STEP_DONE)
+		{
+			iRows++;
+			if (iRows > iMaxRows || !pTakeRow(pStatement, kGame))
+				eStep = SEED_STEP_CHANGED;
+			else iResult = sqlite3_step(pStatement);
+		}
+		if (eStep == SEED_STEP_DONE && iResult != SQLITE_DONE)
+		{
+			int const iStepError = sqlite3_extended_errcode(pArchive);
+			if (isSeedGameFailure(iStepError))
+				eStep = SEED_STEP_CHANGED;
+			else
+			{
+				iError = iStepError;
+				eStep = SEED_STEP_FAILED;
+			}
+		}
+		sqlite3_finalize(pStatement);
+		return eStep;
+	}
+
+	// The rows of the reads, one function for each table. False: not as a game writes it.
+	bool takeSeedGame(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		return (seedInt(pStatement, 0, kGame.iStartTurn) && kGame.iStartTurn >= 0 &&
+				seedInt(pStatement, 1, kGame.iEndTurn) && kGame.iEndTurn >= kGame.iStartTurn &&
+				seedText(pStatement, 2, false, kGame.szEndKey) &&
+				seedText(pStatement, 3, true, kGame.szVictoryKey) &&
+				seedIntOrNull(pStatement, 4, -1, kGame.iWinner) && kGame.iWinner >= -1 &&
+				seedText(pStatement, 5, true, kGame.szSeries) &&
+				seedText(pStatement, 6, true, kGame.szSeason));
+	}
+
+	bool takeSeedVictory(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		std::string szKey;
+		if (!seedText(pStatement, 0, false, szKey))
+			return false;
+		// (each once, whatever the file's list has)
+		if (std::find(kGame.victories.begin(), kGame.victories.end(), szKey) == kGame.victories.end())
+			kGame.victories.push_back(szKey);
+		return true;
+	}
+
+	bool takeSeedParticipant(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		SeedParticipant kRow;
+		int iID = -1;
+		// (the IDs count from 0 in the order of joining)
+		if (!seedInt(pStatement, 0, iID) || iID != static_cast<int>(kGame.participants.size()) ||
+			!seedInt(pStatement, 1, kRow.iSlot) || kRow.iSlot < 0 ||
+			!seedText(pStatement, 2, false, kRow.szLeaderKey) ||
+			!seedText(pStatement, 3, false, kRow.szCivKey) ||
+			!seedInt(pStatement, 4, kRow.iTurnJoined) || kRow.iTurnJoined < 0 ||
+			!seedFlag(pStatement, 5, kRow.bAlive) ||
+			!seedInt(pStatement, 6, kRow.iScore) ||
+			!seedIntOrNull(pStatement, 7, -1, kRow.iTeamLeader) || kRow.iTeamLeader < -1)
+		{
+			return false;
+		}
+		kRow.iTurns = kRow.iPlayerTurns = 0;
+		kRow.iPlayed = Seed::PLAYED_AI;
+		kRow.iIdentity = kRow.iLastPersonality = kRow.iLastElimination = -1;
+		kRow.bCredited = kRow.bLastControlHuman = false;
+		kGame.participants.push_back(kRow);
+		return true;
+	}
+
+	bool takeSeedPersonality(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		SeedPersonality kRow;
+		int iID = -1;
+		if (!seedInt(pStatement, 0, iID) || iID != static_cast<int>(kGame.personalities.size()) ||
+			!seedInt(pStatement, 1, kRow.iParticipant) ||
+			!seedText(pStatement, 2, true, kRow.szLeaderKey) ||
+			!seedText(pStatement, 3, true, kRow.szPersonalityKey))
+		{
+			return false;
+		}
+		kGame.personalities.push_back(kRow);
+		return true;
+	}
+
+	bool takeSeedControl(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		SeedControl kRow;
+		std::string szKey;
+		if (!seedInt(pStatement, 0, kRow.iParticipant) ||
+			!seedInt(pStatement, 1, kRow.iTurn) || kRow.iTurn < 0 ||
+			!seedText(pStatement, 2, false, szKey))
+		{
+			return false;
+		}
+		kRow.bHuman = (szKey == "HUMAN");
+		kGame.controls.push_back(kRow);
+		return true;
+	}
+
+	bool takeSeedContact(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		SeedContact kRow;
+		if (!seedInt(pStatement, 0, kRow.iFirst) || !seedInt(pStatement, 1, kRow.iSecond) ||
+			!seedFlag(pStatement, 2, kRow.bInheritedWar))
+		{
+			return false;
+		}
+		kGame.contacts.push_back(kRow);
+		return true;
+	}
+
+	bool takeSeedWar(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		SeedWar kRow;
+		std::string szCause;
+		std::string szPlan;
+		std::string szEnd;
+		if (!seedInt(pStatement, 0, kRow.iDeclarer) || !seedInt(pStatement, 1, kRow.iTarget) ||
+			!seedText(pStatement, 2, false, szCause) || !seedText(pStatement, 3, true, szPlan) ||
+			!seedIntOrNull(pStatement, 8, -1, kRow.iAgainst) || kRow.iAgainst < -1 ||
+			!seedIntOrNull(pStatement, 9, -1, kRow.iDeclarerPersonality) ||
+			kRow.iDeclarerPersonality < -1 ||
+			!seedIntOrNull(pStatement, 10, -1, kRow.iAgainstPersonality) ||
+			kRow.iAgainstPersonality < -1 ||
+			!seedText(pStatement, 11, true, szEnd) ||
+			!seedIntOrNull(pStatement, 12, -1, kRow.iLoser) || kRow.iLoser < -1)
+		{
+			return false;
+		}
+		// The four utilities, columns 4 to 7; NULL where no AI weighed the war
+		for (int i = 0; i < 4; i++)
+		{
+			kRow.abValue[i] = (sqlite3_column_type(pStatement, 4 + i) != SQLITE_NULL);
+			kRow.aiValue[i] = 0;
+			if (kRow.abValue[i] && !seedInt(pStatement, 4 + i, kRow.aiValue[i]))
+				return false;
+		}
+		kRow.iCause = (szCause == "DIRECT" ? SEED_CAUSE_DIRECT :
+				(szCause == "HIRED" ? SEED_CAUSE_HIRED : SEED_CAUSE_OTHER));
+		kRow.bPlanned = (szPlan == "LIMITED" || szPlan == "TOTAL");
+		kRow.bCapitulation = (szEnd == "CAPITULATION");
+		kGame.wars.push_back(kRow);
+		return true;
+	}
+
+	bool takeSeedElimination(sqlite3_stmt* pStatement, SeedGame& kGame)
+	{
+		SeedElimination kRow;
+		std::string szCause;
+		if (!seedInt(pStatement, 0, kRow.iParticipant) ||
+			!seedInt(pStatement, 1, kRow.iTurn) || kRow.iTurn < 0 ||
+			!seedText(pStatement, 2, false, szCause) ||
+			!seedIntOrNull(pStatement, 3, -1, kRow.iTaker) || kRow.iTaker < -1)
+		{
+			return false;
+		}
+		kRow.bConquered = (szCause == "CONQUERED");
+		kGame.eliminations.push_back(kRow);
+		return true;
+	}
+
+	// The game's own row: exactly one. (The other tables are read by readSeedGame.)
+	SeedStep readSeedGameRow(sqlite3* pArchive, int iArchiveID, SeedGame& kGame, int& iError)
+	{
+		// (a row count of 0 is told apart by the end key, which no game lacks)
+		kGame.szEndKey.clear();
+		SeedStep const eStep = readSeedRows(pArchive, ArchiveDatabaseSchema::szSeedGame,
+				iArchiveID, 1, takeSeedGame, kGame, iError);
+		if (eStep == SEED_STEP_DONE && kGame.szEndKey.empty())
+			return SEED_STEP_CHANGED;
+		return eStep;
+	}
+
+	// The rows of the game's other tables, each judged as it is read
+	SeedStep readSeedGame(sqlite3* pArchive, int iArchiveID, SeedGame& kGame, int& iError)
+	{
+		struct Read
+		{
+			const char* szSQL;
+			int iMaxRows;
+			bool (*pTakeRow)(sqlite3_stmt*, SeedGame&);
+		};
+		Read const aReads[] =
+		{
+			{ ArchiveDatabaseSchema::szSeedVictories, MAX_RECORD_ROWS, takeSeedVictory },
+			{ ArchiveDatabaseSchema::szSeedParticipants, MAX_SEED_PARTICIPANTS, takeSeedParticipant },
+			{ ArchiveDatabaseSchema::szSeedPersonalities, MAX_RECORD_ROWS, takeSeedPersonality },
+			{ ArchiveDatabaseSchema::szSeedControls, MAX_RECORD_ROWS, takeSeedControl },
+			{ ArchiveDatabaseSchema::szSeedContacts, MAX_RECORD_ROWS, takeSeedContact },
+			{ ArchiveDatabaseSchema::szSeedWars, MAX_RECORD_ROWS, takeSeedWar },
+			{ ArchiveDatabaseSchema::szSeedEliminations, MAX_RECORD_ROWS, takeSeedElimination }
+		};
+		for (int i = 0; i < static_cast<int>(sizeof(aReads) / sizeof(aReads[0])); i++)
+		{
+			SeedStep const eStep = readSeedRows(pArchive, aReads[i].szSQL, iArchiveID,
+					aReads[i].iMaxRows, aReads[i].pTakeRow, kGame, iError);
+			if (eStep != SEED_STEP_DONE)
+				return eStep;
+		}
+		return SEED_STEP_DONE;
+	}
+
+	/*	Whether every row of the game names participants and personality
+		rows that the game has, and works out for each participant what the
+		sums need of it: its turns, the turns that a person played it, its
+		kind, whether it won. False: the game is not as it was written. */
+	bool judgeSeedGame(SeedGame& kGame)
+	{
+		int const iParticipants = static_cast<int>(kGame.participants.size());
+		int const iPersonalities = static_cast<int>(kGame.personalities.size());
+		if (iParticipants < 1 || kGame.iWinner >= iParticipants)
+			return false;
+		kGame.bRetired = (kGame.szEndKey == "RETIRED");
+		for (int i = 0; i < iPersonalities; i++)
+		{
+			int const iParticipant = kGame.personalities[i].iParticipant;
+			if (iParticipant < 0 || iParticipant >= iParticipants)
+				return false;
+			kGame.participants[iParticipant].iLastPersonality = i;
+		}
+		for (size_t i = 0; i < kGame.eliminations.size(); i++)
+		{
+			SeedElimination const& kRow = kGame.eliminations[i];
+			if (kRow.iParticipant < 0 || kRow.iParticipant >= iParticipants ||
+				kRow.iTaker >= iParticipants)
+			{
+				return false;
+			}
+			kGame.participants[kRow.iParticipant].iLastElimination = kRow.iTurn;
+		}
+		for (size_t i = 0; i < kGame.contacts.size(); i++)
+		{
+			SeedContact const& kRow = kGame.contacts[i];
+			// (the lower ID first, as the game writes a contact)
+			if (kRow.iFirst < 0 || kRow.iSecond <= kRow.iFirst || kRow.iSecond >= iParticipants)
+				return false;
+		}
+		for (size_t i = 0; i < kGame.wars.size(); i++)
+		{
+			SeedWar const& kRow = kGame.wars[i];
+			if (kRow.iDeclarer < 0 || kRow.iDeclarer >= iParticipants ||
+				kRow.iTarget < 0 || kRow.iTarget >= iParticipants ||
+				kRow.iAgainst >= iParticipants || kRow.iLoser >= iParticipants ||
+				kRow.iDeclarerPersonality >= iPersonalities ||
+				kRow.iAgainstPersonality >= iPersonalities)
+			{
+				return false;
+			}
+		}
+		// The end of each participant's time in the game
+		std::vector<int> aiEnd(static_cast<size_t>(iParticipants), kGame.iEndTurn);
+		for (int i = 0; i < iParticipants; i++)
+		{
+			SeedParticipant& kRow = kGame.participants[i];
+			if (kRow.iTeamLeader >= iParticipants)
+				return false;
+			int iEnd = kGame.iEndTurn;
+			if (!kRow.bAlive && kRow.iLastElimination >= 0)
+				iEnd = std::min(iEnd, kRow.iLastElimination);
+			// The next participant of its slot: it took the slot over, or the civilization was changed
+			for (int j = i + 1; j < iParticipants; j++)
+			{
+				if (kGame.participants[j].iSlot == kRow.iSlot)
 				{
-					std::memcpy(szStored, pText, 16);
-					szStored[16] = '\0';
-					iHashVersion = static_cast<int>(iVersion);
-					bStored = true;
+					iEnd = std::min(iEnd, kGame.participants[j].iTurnJoined);
+					break;
+				}
+			}
+			aiEnd[i] = std::max(iEnd, kRow.iTurnJoined);
+			kRow.iTurns = aiEnd[i] - kRow.iTurnJoined;
+			kRow.bCredited = (kGame.iWinner >= 0 && (i == kGame.iWinner ||
+					(kRow.iTeamLeader == kGame.iWinner && kRow.bAlive)));
+		}
+		/*	A person's turns: from each control row HUMAN to the next row of
+			that participant, or to its end. The rows are in the order in
+			which they were written. */
+		std::vector<int> aiOpen(static_cast<size_t>(iParticipants), -1); // the turn of a span HUMAN that is open
+		for (size_t i = 0; i < kGame.controls.size(); i++)
+		{
+			SeedControl const& kRow = kGame.controls[i];
+			if (kRow.iParticipant < 0 || kRow.iParticipant >= iParticipants)
+				return false;
+			SeedParticipant& kWho = kGame.participants[kRow.iParticipant];
+			int const iTurn = std::min(std::max(kRow.iTurn, kWho.iTurnJoined), aiEnd[kRow.iParticipant]);
+			if (aiOpen[kRow.iParticipant] >= 0)
+				kWho.iPlayerTurns += std::max(0, iTurn - aiOpen[kRow.iParticipant]);
+			aiOpen[kRow.iParticipant] = (kRow.bHuman ? iTurn : -1);
+			kWho.bLastControlHuman = kRow.bHuman;
+		}
+		for (int i = 0; i < iParticipants; i++)
+		{
+			SeedParticipant& kRow = kGame.participants[i];
+			if (aiOpen[i] >= 0)
+				kRow.iPlayerTurns += std::max(0, aiEnd[i] - aiOpen[i]);
+			if (kRow.iPlayerTurns > kRow.iTurns)
+				kRow.iPlayerTurns = kRow.iTurns;
+			// Whole numbers only: nine tenths and one tenth of its turns
+			sqlite3_int64 const iTen = static_cast<sqlite3_int64>(10) * kRow.iPlayerTurns;
+			if (kRow.iTurns <= 0)
+				kRow.iPlayed = (kRow.bLastControlHuman ? Seed::PLAYED_PLAYER : Seed::PLAYED_AI);
+			else if (iTen >= static_cast<sqlite3_int64>(9) * kRow.iTurns)
+				kRow.iPlayed = Seed::PLAYED_PLAYER;
+			else if (iTen <= kRow.iTurns)
+				kRow.iPlayed = Seed::PLAYED_AI;
+			else kRow.iPlayed = Seed::PLAYED_MIXED;
+		}
+		return true;
+	}
+
+	/*	The number of an identity in kSums, new if it has none yet. -1 if
+		there would be more than a seed may have. */
+	int seedIdentity(SeedSums& kSums, std::string const& szLeaderKey,
+		std::string const& szPersonalityKey, int iPlayed)
+	{
+		SeedIdentity kKey;
+		kKey.szLeaderKey = szLeaderKey;
+		kKey.szPersonalityKey = szPersonalityKey;
+		kKey.iPlayed = iPlayed;
+		std::map<SeedIdentity, int>::const_iterator const it = kSums.identityNumbers.find(kKey);
+		if (it != kSums.identityNumbers.end())
+			return it->second;
+		if (static_cast<int>(kSums.identities.size()) >= Seed::MAX_LEADERS)
+			return -1;
+		int const iNumber = static_cast<int>(kSums.identities.size());
+		kSums.identityNumbers[kKey] = iNumber;
+		kSums.identities.push_back(kKey);
+		kSums.leaders.push_back(SeedLeaderSums());
+		return iNumber;
+	}
+
+	/*	Under whom a participant counts in the row of a war: by the
+		personality row that the war's evaluation names (iPersonality), if
+		it names one of this participant; else as the participant counts
+		everywhere (its newest row). */
+	int seedIdentityAtWar(SeedSums& kSums, SeedGame const& kGame, int iParticipant,
+		int iPersonality)
+	{
+		SeedParticipant const& kWho = kGame.participants[iParticipant];
+		if (iPersonality < 0 || kGame.personalities[iPersonality].iParticipant != iParticipant)
+			return kWho.iIdentity;
+		SeedPersonality const& kRow = kGame.personalities[iPersonality];
+		return seedIdentity(kSums, kRow.szLeaderKey.empty() ? kWho.szLeaderKey : kRow.szLeaderKey,
+				kRow.szPersonalityKey, kWho.iPlayed);
+	}
+
+	// The sums of an ordered pair of identities, new if the pair has none yet
+	SeedPairSums& seedPair(SeedSums& kSums, int iFirst, int iSecond)
+	{
+		return kSums.pairs[SeedPairKey(iFirst, iSecond)];
+	}
+
+	/*	Rounds iSum / iCount to the nearest whole number, a half away from
+		zero, and limits it to 50 either way: the vote of one game. (No
+		negative operand in the division: every compiler divides alike.) */
+	int seedVote(sqlite3_int64 iSum, int iCount)
+	{
+		sqlite3_int64 const iSize = (iSum < 0 ? -iSum : iSum);
+		sqlite3_int64 iMean = (2 * iSize + iCount) / (2 * static_cast<sqlite3_int64>(iCount));
+		if (iMean > 50)
+			iMean = 50;
+		return static_cast<int>(iSum < 0 ? -iMean : iMean);
+	}
+
+	/*	Adds a game that has passed judgeSeedGame to the sums: to the
+		victory rows always, and to the leader rows, the pair rows and the
+		endings if it is in the window. False if a limit was reached. */
+	bool addSeedGame(SeedSums& kSums, SeedGame& kGame, bool bWindow)
+	{
+		int const iParticipants = static_cast<int>(kGame.participants.size());
+		kSums.iWork += static_cast<sqlite3_int64>(iParticipants) * iParticipants +
+				static_cast<sqlite3_int64>(kGame.wars.size() + kGame.contacts.size() +
+				kGame.controls.size() + kGame.eliminations.size() + kGame.personalities.size()) +
+				static_cast<sqlite3_int64>(iParticipants) * static_cast<sqlite3_int64>(kGame.victories.size());
+		if (kSums.iWork > MAX_SEED_WORK)
+			return false;
+		// Under whom each participant counts
+		for (int i = 0; i < iParticipants; i++)
+		{
+			SeedParticipant& kWho = kGame.participants[i];
+			if (kWho.iLastPersonality >= 0)
+			{
+				SeedPersonality const& kRow = kGame.personalities[kWho.iLastPersonality];
+				kWho.iIdentity = seedIdentity(kSums, kRow.szLeaderKey.empty() ? kWho.szLeaderKey :
+						kRow.szLeaderKey, kRow.szPersonalityKey, kWho.iPlayed);
+			}
+			else kWho.iIdentity = seedIdentity(kSums, kWho.szLeaderKey, std::string(), kWho.iPlayed);
+			if (kWho.iIdentity < 0)
+				return false;
+		}
+		/*	The victory rows: for each leader of a civilization once per
+			game, whatever the number of participants that are it. */
+		{
+			SeedLabelKey const kLabel(kGame.szSeries, kGame.szSeason);
+			std::map<SeedLabelKey, int>::const_iterator const itLabel = kSums.labelNumbers.find(kLabel);
+			int iLabel = (itLabel != kSums.labelNumbers.end() ? itLabel->second : -1);
+			if (iLabel < 0)
+			{
+				if (static_cast<int>(kSums.labelNumbers.size()) >= Seed::MAX_LABELS)
+					return false;
+				iLabel = static_cast<int>(kSums.labelNumbers.size());
+				kSums.labelNumbers[kLabel] = iLabel;
+			}
+			bool const bListed = (!kGame.szVictoryKey.empty() && std::find(kGame.victories.begin(),
+					kGame.victories.end(), kGame.szVictoryKey) != kGame.victories.end());
+			// (identity, civilization) of the game, and whether one of its participants won
+			std::map<std::pair<int, std::string>, bool> leadersOfCivs;
+			for (int i = 0; i < iParticipants; i++)
+			{
+				SeedParticipant const& kWho = kGame.participants[i];
+				bool& bWon = leadersOfCivs[std::make_pair(kWho.iIdentity, kWho.szCivKey)];
+				bWon = (bWon || kWho.bCredited);
+			}
+			for (std::map<std::pair<int, std::string>, bool>::const_iterator it = leadersOfCivs.begin();
+				it != leadersOfCivs.end(); ++it)
+			{
+				SeedVictoryKey kKey;
+				kKey.iIdentity = it->first.first;
+				kKey.iLabel = iLabel;
+				kKey.szCivKey = it->first.second;
+				for (size_t i = 0; i < kGame.victories.size(); i++)
+				{
+					kKey.szVictoryKey = kGame.victories[i];
+					SeedVictorySums& kRow = kSums.victories[kKey];
+					kRow.aiValue[0]++;
+					if (kGame.bRetired)
+						kRow.aiValue[1]++;
+					if (it->second && bListed && kGame.victories[i] == kGame.szVictoryKey)
+						kRow.aiValue[2]++;
+				}
+				if (it->second && !bListed && !kGame.szVictoryKey.empty())
+				{
+					kKey.szVictoryKey = kGame.szVictoryKey;
+					kSums.victories[kKey].aiValue[3]++;
+				}
+				if (static_cast<int>(kSums.victories.size()) > Seed::MAX_VICTORIES)
+					return false;
+			}
+		}
+		if (!bWindow)
+			return true;
+		kSums.endings[kGame.szEndKey]++;
+		// The leader rows
+		for (int i = 0; i < iParticipants; i++)
+		{
+			SeedParticipant const& kWho = kGame.participants[i];
+			sqlite3_int64* const piValue = kSums.leaders[kWho.iIdentity].aiValue;
+			piValue[Seed::LEADER_APPEARANCES]++;
+			if (kWho.bCredited)
+				piValue[Seed::LEADER_WINS]++;
+			if (kWho.bAlive)
+			{
+				piValue[Seed::LEADER_SCORE_SUM] += kWho.iScore;
+				piValue[Seed::LEADER_SCORE_COUNT]++;
+			}
+			piValue[Seed::LEADER_TURNS_PLAYER] += kWho.iPlayerTurns;
+			piValue[Seed::LEADER_TURNS_AI] += kWho.iTurns - kWho.iPlayerTurns;
+		}
+		// What is true of two participants, by their numbers, the lower first
+		std::set<SeedPairKey> met;
+		std::set<SeedPairKey> fought;
+		// The pairs of identities that took part in this game together, and that met in it
+		std::set<SeedPairKey> togetherIdentities;
+		std::set<SeedPairKey> metIdentities;
+		for (int i = 0; i < iParticipants; i++)
+		{
+			for (int j = 0; j < iParticipants; j++)
+			{
+				if (i != j)
+				{
+					togetherIdentities.insert(SeedPairKey(kGame.participants[i].iIdentity,
+							kGame.participants[j].iIdentity));
 				}
 			}
 		}
+		for (size_t i = 0; i < kGame.contacts.size(); i++)
+		{
+			SeedContact const& kRow = kGame.contacts[i];
+			met.insert(SeedPairKey(kRow.iFirst, kRow.iSecond));
+			if (kRow.bInheritedWar)
+				fought.insert(SeedPairKey(kRow.iFirst, kRow.iSecond));
+			int const iFirst = kGame.participants[kRow.iFirst].iIdentity;
+			int const iSecond = kGame.participants[kRow.iSecond].iIdentity;
+			metIdentities.insert(SeedPairKey(iFirst, iSecond));
+			metIdentities.insert(SeedPairKey(iSecond, iFirst));
+		}
+		for (size_t i = 0; i < kGame.eliminations.size(); i++)
+		{
+			SeedElimination const& kRow = kGame.eliminations[i];
+			int const iWho = kGame.participants[kRow.iParticipant].iIdentity;
+			kSums.leaders[iWho].aiValue[Seed::LEADER_ELIMINATIONS]++;
+			if (kRow.bConquered && kRow.iTaker >= 0)
+			{
+				int const iTaker = kGame.participants[kRow.iTaker].iIdentity;
+				kSums.leaders[iTaker].aiValue[Seed::LEADER_CONQUESTS]++;
+				SeedPairSums& kPair = seedPair(kSums, iTaker, iWho);
+				kPair.aiValue[Seed::PAIR_CONQUESTS]++;
+				kPair.bLinked = true;
+			}
+		}
+		/*	The votes of this game: for an ordered pair of identities the
+			base utilities of the first one's own declarations against the
+			second (their sum and number), and whether a participant of the
+			first met one of the second and was never at war with it. */
+		std::map<SeedPairKey, std::pair<sqlite3_int64, int> > scored;
+		for (size_t i = 0; i < kGame.wars.size(); i++)
+		{
+			SeedWar const& kRow = kGame.wars[i];
+			int const iDeclarer = seedIdentityAtWar(kSums, kGame, kRow.iDeclarer,
+					kRow.iDeclarerPersonality);
+			// (the target too, if it is the side that the evaluation is about)
+			int const iTarget = (kRow.iAgainst == kRow.iTarget ? seedIdentityAtWar(kSums, kGame,
+					kRow.iTarget, kRow.iAgainstPersonality) :
+					kGame.participants[kRow.iTarget].iIdentity);
+			if (iDeclarer < 0 || iTarget < 0)
+				return false;
+			fought.insert(SeedPairKey(std::min(kRow.iDeclarer, kRow.iTarget),
+					std::max(kRow.iDeclarer, kRow.iTarget)));
+			sqlite3_int64* const piDeclarer = kSums.leaders[iDeclarer].aiValue;
+			piDeclarer[Seed::LEADER_DECLARED_DIRECT + kRow.iCause]++;
+			kSums.leaders[iTarget].aiValue[Seed::LEADER_RECEIVED_DIRECT + kRow.iCause]++;
+			{
+				SeedPairSums& kPair = seedPair(kSums, iDeclarer, iTarget);
+				kPair.aiValue[Seed::PAIR_WARS_DIRECT + kRow.iCause]++;
+				kPair.bLinked = true;
+			}
+			// What the war was worth to its declarer
+			for (int j = 0; j < 2; j++)
+			{
+				if (kRow.abValue[j])
+				{
+					piDeclarer[Seed::LEADER_DECLARER_UTILITY_SUM + 2 * j] += kRow.aiValue[j];
+					piDeclarer[Seed::LEADER_DECLARER_UTILITY_COUNT + 2 * j]++;
+				}
+			}
+			// And to the side that the declarer was weighed against: the target, or its master
+			if (kRow.iAgainst >= 0)
+			{
+				int const iAgainst = seedIdentityAtWar(kSums, kGame, kRow.iAgainst,
+						kRow.iAgainstPersonality);
+				if (iAgainst < 0)
+					return false;
+				fought.insert(SeedPairKey(std::min(kRow.iDeclarer, kRow.iAgainst),
+						std::max(kRow.iDeclarer, kRow.iAgainst)));
+				sqlite3_int64* const piAgainst = kSums.leaders[iAgainst].aiValue;
+				SeedPairSums& kPair = seedPair(kSums, iDeclarer, iAgainst);
+				for (int j = 0; j < 2; j++)
+				{
+					if (kRow.abValue[j])
+					{
+						kPair.aiValue[Seed::PAIR_DECLARER_UTILITY_SUM + 2 * j] += kRow.aiValue[j];
+						kPair.aiValue[Seed::PAIR_DECLARER_UTILITY_COUNT + 2 * j]++;
+						kPair.bLinked = true;
+					}
+					if (kRow.abValue[2 + j])
+					{
+						piAgainst[Seed::LEADER_TARGET_UTILITY_SUM + 2 * j] += kRow.aiValue[2 + j];
+						piAgainst[Seed::LEADER_TARGET_UTILITY_COUNT + 2 * j]++;
+						kPair.aiValue[Seed::PAIR_TARGET_UTILITY_SUM + 2 * j] += kRow.aiValue[2 + j];
+						kPair.aiValue[Seed::PAIR_TARGET_UTILITY_COUNT + 2 * j]++;
+						kPair.bLinked = true;
+					}
+				}
+				// A declaration of its own that the AI weighed: it counts for the vote
+				if (kRow.iCause == SEED_CAUSE_DIRECT && kRow.bPlanned && kRow.abValue[1] &&
+					kGame.participants[kRow.iDeclarer].iPlayed == Seed::PLAYED_AI)
+				{
+					std::pair<sqlite3_int64, int>& kVote = scored[SeedPairKey(iDeclarer, iAgainst)];
+					kVote.first += kRow.aiValue[1];
+					kVote.second++;
+				}
+			}
+			// A war with a loser: lost by one side, won by the other; a capitulation to the winner
+			if (kRow.iLoser >= 0)
+			{
+				bool const bDeclarerLost = (kRow.iLoser == kRow.iDeclarer);
+				int const iLoser = (bDeclarerLost ? iDeclarer : (kRow.iLoser == kRow.iTarget ?
+						iTarget : kGame.participants[kRow.iLoser].iIdentity));
+				int const iWinner = (bDeclarerLost ? iTarget : iDeclarer);
+				kSums.leaders[iLoser].aiValue[Seed::LEADER_WARS_LOST]++;
+				kSums.leaders[iWinner].aiValue[Seed::LEADER_WARS_WON]++;
+				if (kRow.bCapitulation)
+				{
+					SeedPairSums& kPair = seedPair(kSums, iWinner, iLoser);
+					kPair.aiValue[Seed::PAIR_CAPITULATIONS]++;
+					kPair.bLinked = true;
+				}
+			}
+		}
+		for (std::set<SeedPairKey>::const_iterator it = togetherIdentities.begin();
+			it != togetherIdentities.end(); ++it)
+		{
+			seedPair(kSums, it->first, it->second).aiValue[Seed::PAIR_GAMES_TOGETHER]++;
+		}
+		for (std::set<SeedPairKey>::const_iterator it = metIdentities.begin();
+			it != metIdentities.end(); ++it)
+		{
+			SeedPairSums& kPair = seedPair(kSums, it->first, it->second);
+			kPair.aiValue[Seed::PAIR_GAMES_MET]++;
+			kPair.bLinked = true;
+		}
+		// Peace after contact: a vote of 0, unless the pair has a scored declaration in this game
+		std::set<SeedPairKey> peaceful;
+		for (std::set<SeedPairKey>::const_iterator it = met.begin(); it != met.end(); ++it)
+		{
+			if (fought.find(*it) != fought.end())
+				continue;
+			SeedParticipant const& kFirst = kGame.participants[it->first];
+			SeedParticipant const& kSecond = kGame.participants[it->second];
+			if (kFirst.iPlayed == Seed::PLAYED_AI)
+				peaceful.insert(SeedPairKey(kFirst.iIdentity, kSecond.iIdentity));
+			if (kSecond.iPlayed == Seed::PLAYED_AI)
+				peaceful.insert(SeedPairKey(kSecond.iIdentity, kFirst.iIdentity));
+		}
+		for (std::map<SeedPairKey, std::pair<sqlite3_int64, int> >::const_iterator it = scored.begin();
+			it != scored.end(); ++it)
+		{
+			SeedPairSums& kPair = seedPair(kSums, it->first.first, it->first.second);
+			kPair.aiValue[Seed::PAIR_VOTE_SUM] += seedVote(it->second.first, it->second.second);
+			kPair.aiValue[Seed::PAIR_VOTE_COUNT]++;
+			kPair.bLinked = true;
+			peaceful.erase(it->first);
+		}
+		for (std::set<SeedPairKey>::const_iterator it = peaceful.begin(); it != peaceful.end(); ++it)
+		{
+			SeedPairSums& kPair = seedPair(kSums, it->first, it->second);
+			kPair.aiValue[Seed::PAIR_VOTE_COUNT]++;
+			kPair.bLinked = true;
+		}
+		return (static_cast<int>(kSums.pairs.size()) <= 4 * Seed::MAX_PAIRS);
 	}
-	sqlite3_finalize(pStatement);
-	if (!bStored)
-		return false;
-	char szNow[17];
-	if (!hashRecord(pArchive, iArchiveID, iHashVersion, szNow, szFailure))
-		return false;
-	if (std::memcmp(szNow, szStored, 17) != 0)
+
+	// A sum as a number of a row; false if an int does not hold it
+	bool seedNumber(sqlite3_int64 iSum, int& iValue)
 	{
-		szFailure = "the record hash does not match";
-		return false;
+		if (iSum < -0x7fffffff || iSum > 0x7fffffff)
+			return false;
+		iValue = static_cast<int>(iSum);
+		return true;
 	}
-	szFailure = NULL;
-	return true;
+
+	/*	The sums as the rows of a seed, in the order of their keys: every
+		identity gets its place by its key, and the pairs and victory rows
+		name those places. A pair gets a row only if the two met, were at
+		war or one took the other's last city, in either order; then both
+		orders have a row. False if a sum is beyond what a row holds or
+		there are more rows than a seed may have. (SQLSeedData::validate
+		judges the rows once more before they are written.) */
+	bool stageSeed(SeedSums const& kSums, Seed::Stage& kStage)
+	{
+		std::vector<int> aiPlace(kSums.identities.size(), -1);
+		for (std::map<SeedIdentity, int>::const_iterator it = kSums.identityNumbers.begin();
+			it != kSums.identityNumbers.end(); ++it)
+		{
+			Seed::Leader kRow;
+			kRow.szLeaderKey = it->first.szLeaderKey;
+			kRow.szPersonalityKey = it->first.szPersonalityKey;
+			kRow.iPlayed = it->first.iPlayed;
+			for (int i = 0; i < Seed::NUM_LEADER_VALUES; i++)
+			{
+				if (!seedNumber(kSums.leaders[it->second].aiValue[i], kRow.aiValue[i]))
+					return false;
+			}
+			aiPlace[it->second] = static_cast<int>(kStage.leaders.size());
+			kStage.leaders.push_back(kRow);
+		}
+		std::vector<int> aiLabelPlace(kSums.labelNumbers.size(), -1);
+		for (std::map<SeedLabelKey, int>::const_iterator it = kSums.labelNumbers.begin();
+			it != kSums.labelNumbers.end(); ++it)
+		{
+			Seed::Label kRow;
+			kRow.szSeries = it->first.first;
+			kRow.szSeason = it->first.second;
+			aiLabelPlace[it->second] = static_cast<int>(kStage.labels.size());
+			kStage.labels.push_back(kRow);
+		}
+		/*	The pairs by the places of their two rows. A pair that has a
+			row has one in the other order as well, with nothing but 0 if
+			nothing is known of that order. */
+		SeedPairSums const kNothing;
+		std::map<SeedPairKey, SeedPairSums const*> pairsByPlace;
+		for (std::map<SeedPairKey, SeedPairSums>::const_iterator it = kSums.pairs.begin();
+			it != kSums.pairs.end(); ++it)
+		{
+			if (!it->second.bLinked)
+				continue;
+			pairsByPlace[SeedPairKey(aiPlace[it->first.first], aiPlace[it->first.second])] =
+					&it->second;
+			std::map<SeedPairKey, SeedPairSums>::const_iterator const itBack =
+					kSums.pairs.find(SeedPairKey(it->first.second, it->first.first));
+			if (itBack == kSums.pairs.end() || !itBack->second.bLinked)
+			{
+				pairsByPlace[SeedPairKey(aiPlace[it->first.second], aiPlace[it->first.first])] =
+						(itBack == kSums.pairs.end() ? &kNothing : &itBack->second);
+			}
+		}
+		if (static_cast<int>(pairsByPlace.size()) > Seed::MAX_PAIRS ||
+			static_cast<int>(kSums.endings.size()) > Seed::MAX_ENDINGS)
+		{
+			return false;
+		}
+		for (std::map<SeedPairKey, SeedPairSums const*>::const_iterator it = pairsByPlace.begin();
+			it != pairsByPlace.end(); ++it)
+		{
+			Seed::Pair kRow;
+			kRow.iLeader = it->first.first;
+			kRow.iOther = it->first.second;
+			for (int i = 0; i < Seed::NUM_PAIR_VALUES; i++)
+			{
+				if (!seedNumber(it->second->aiValue[i], kRow.aiValue[i]))
+					return false;
+			}
+			kStage.pairs.push_back(kRow);
+		}
+		std::map<SeedVictoryKey, SeedVictorySums const*> victoriesByPlace;
+		for (std::map<SeedVictoryKey, SeedVictorySums>::const_iterator it = kSums.victories.begin();
+			it != kSums.victories.end(); ++it)
+		{
+			SeedVictoryKey kKey = it->first;
+			kKey.iIdentity = aiPlace[it->first.iIdentity];
+			kKey.iLabel = aiLabelPlace[it->first.iLabel];
+			victoriesByPlace[kKey] = &it->second;
+		}
+		for (std::map<SeedVictoryKey, SeedVictorySums const*>::const_iterator it =
+			victoriesByPlace.begin(); it != victoriesByPlace.end(); ++it)
+		{
+			Seed::Victory kRow;
+			kRow.iLeader = it->first.iIdentity;
+			kRow.iLabel = it->first.iLabel;
+			kRow.szCivKey = it->first.szCivKey;
+			kRow.szVictoryKey = it->first.szVictoryKey;
+			if (!seedNumber(it->second->aiValue[0], kRow.iGamesEnabled) ||
+				!seedNumber(it->second->aiValue[1], kRow.iGamesRetired) ||
+				!seedNumber(it->second->aiValue[2], kRow.iWins) ||
+				!seedNumber(it->second->aiValue[3], kRow.iWinsUnverified))
+			{
+				return false;
+			}
+			kStage.victories.push_back(kRow);
+		}
+		for (std::map<std::string, sqlite3_int64>::const_iterator it = kSums.endings.begin();
+			it != kSums.endings.end(); ++it)
+		{
+			Seed::Ending kRow;
+			kRow.szEndKey = it->first;
+			if (!seedNumber(it->second, kRow.iGames))
+				return false;
+			kStage.endings.push_back(kRow);
+		}
+		return true;
+	}
+
+	// For sqlite3_progress_handler: counts its calls and stops the statement after too many
+	int countSeedProgress(void* pCalls)
+	{
+		int* const piCalls = static_cast<int*>(pCalls);
+		(*piCalls)++;
+		return (*piCalls > MAX_SEED_PROGRESS_CALLS ? 1 : 0);
+	}
+
+	// What a failed step is called: by SQLite's code
+	const char* seedFailure(int iError, const char* szOtherwise)
+	{
+		int const iPrimary = (iError & 0xFF);
+		if (iPrimary == SQLITE_BUSY)
+			return "file busy";
+		if (iPrimary == SQLITE_INTERRUPT) // (the count of steps ran out)
+			return "too large";
+		return szOtherwise;
+	}
+
+	/*	The work of CvDatabaseManager::readSeed on a connection that the
+		caller has opened on the file and closes afterwards. NULL if
+		kStage has the seed; otherwise why the file gives none, with
+		SQLite's code in iError if SQLite was the cause.
+		The order matters, as in writeGameToArchive: nothing of the file is
+		read as a database before its first bytes have been looked at and
+		the connection has been told what it must not do. */
+	const char* readSeedFromArchive(sqlite3* pArchive, const char* szJournal,
+		Seed::Request const& kRequest, Seed::Stage& kStage, int& iError)
+	{
+		iError = SQLITE_OK;
+		sqlite3_int64 iAnswer = 0;
+		if (sqlite3_exec(pArchive, "PRAGMA temp_store = MEMORY;", NULL, NULL, NULL) != SQLITE_OK ||
+			!readInteger(pArchive, "PRAGMA temp_store;", 0, iAnswer) || iAnswer != 2)
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			return "settings";
+		}
+		// No value and no row beyond this is loaded, whatever a hand has put into the file
+		sqlite3_limit(pArchive, SQLITE_LIMIT_LENGTH, MAX_SEED_LENGTH);
+		if (sqlite3_limit(pArchive, SQLITE_LIMIT_LENGTH, -1) != MAX_SEED_LENGTH)
+			return "settings";
+		sqlite3_int64 iFileBytes = 0;
+		unsigned char aHeader[ARCHIVE_HEADER_BYTES];
+		const char* szRefused = lookAtArchiveFile(pArchive, iFileBytes, aHeader, iError);
+		if (szRefused == NULL && iFileBytes > 0 && judgeArchiveHeader(iFileBytes, aHeader) != NULL &&
+			isFileThere(szJournal) && sqlite3_db_readonly(pArchive, "main") == 0)
+		{
+			/*	Not a database by its first bytes, but a journal lies beside
+				it: what a first write that died leaves. SQLite puts the
+				file right at its first read, if the connection may write. */
+			sqlite3_exec(pArchive, "SELECT count(*) FROM main.sqlite_schema;", NULL, NULL, NULL);
+			int const iRead = sqlite3_extended_errcode(pArchive);
+			if ((iRead & 0xFF) == SQLITE_BUSY)
+			{
+				iError = iRead;
+				return "file busy";
+			}
+			szRefused = lookAtArchiveFile(pArchive, iFileBytes, aHeader, iError);
+		}
+		if (szRefused != NULL)
+			return szRefused;
+		// A file of 0 bytes is an archive that has no game yet
+		if (iFileBytes == 0)
+			return NULL;
+		szRefused = judgeArchiveHeader(iFileBytes, aHeader);
+		if (szRefused != NULL)
+			return szRefused;
+		/*	A trigger or a view that somebody has put into the file must not
+			run in the game, nothing that the file's schema says is trusted,
+			and no statement of this connection writes. */
+		int iTriggers = -1;
+		int iViews = -1;
+		if (sqlite3_db_config(pArchive, SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, &iTriggers) != SQLITE_OK ||
+			sqlite3_db_config(pArchive, SQLITE_DBCONFIG_ENABLE_VIEW, 0, &iViews) != SQLITE_OK ||
+			iTriggers != 0 || iViews != 0 ||
+			sqlite3_exec(pArchive, "PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;",
+			NULL, NULL, NULL) != SQLITE_OK ||
+			!readInteger(pArchive, "PRAGMA trusted_schema;", 0, iAnswer) || iAnswer != 0 ||
+			!readInteger(pArchive, "PRAGMA query_only;", 0, iAnswer) || iAnswer != 1)
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			return "settings";
+		}
+		int iProgressCalls = 0;
+		sqlite3_progress_handler(pArchive, SEED_PROGRESS_STEPS, countSeedProgress, &iProgressCalls);
+		/*	One transaction for everything that follows: what another
+			program commits meanwhile is not seen, so the games, their
+			hashes and their rows are of one moment. (The first read takes
+			the lock; a file that needs a journal put right and may not be
+			written fails here.) */
+		if (sqlite3_exec(pArchive, "BEGIN;", NULL, NULL, NULL) != SQLITE_OK)
+		{
+			iError = sqlite3_extended_errcode(pArchive);
+			return seedFailure(iError, "no lock");
+		}
+		char szWhich[64];
+		ArchiveIdentity const eIdentity = identifyArchive(pArchive, szWhich, iError);
+		if (eIdentity == ARCHIVE_IS_UNREADABLE)
+			return seedFailure(iError, "unreadable");
+		if (eIdentity != ARCHIVE_IS_OURS)
+			return "not ours";
+		/*	The games that can count, the newest first, and how many of
+			them the file has in all */
+		std::vector<int> candidates;
+		sqlite3_int64 iCompatible = 0;
+		for (int iPass = 0; iPass < 2; iPass++)
+		{
+			sqlite3_stmt* pStatement = NULL;
+			int iResult = sqlite3_prepare_v2(pArchive, iPass == 0 ?
+					ArchiveDatabaseSchema::szSeedCandidates :
+					ArchiveDatabaseSchema::szSeedCount, -1, &pStatement, NULL);
+			if (iResult == SQLITE_OK)
+				iResult = sqlite3_bind_int(pStatement, 1, kRequest.iModID);
+			if (iResult == SQLITE_OK)
+			{
+				iResult = sqlite3_bind_text(pStatement, 2, kRequest.szRulesetKey.c_str(), -1,
+						SQLITE_TRANSIENT);
+			}
+			if (iResult == SQLITE_OK)
+			{
+				iResult = sqlite3_bind_text(pStatement, 3, kRequest.szGameID.c_str(), -1,
+						SQLITE_TRANSIENT);
+			}
+			if (iResult == SQLITE_OK && iPass == 0)
+				iResult = sqlite3_bind_int(pStatement, 4, MAX_SEED_CANDIDATES);
+			while (iResult == SQLITE_OK && (iResult = sqlite3_step(pStatement)) == SQLITE_ROW)
+			{
+				if (iPass == 0)
+				{
+					int iArchiveID = 0;
+					if (seedInt(pStatement, 0, iArchiveID) && iArchiveID > 0)
+						candidates.push_back(iArchiveID);
+				}
+				else iCompatible = sqlite3_column_int64(pStatement, 0);
+				iResult = SQLITE_OK;
+			}
+			sqlite3_finalize(pStatement);
+			if (iResult != SQLITE_DONE)
+			{
+				iError = sqlite3_extended_errcode(pArchive);
+				return seedFailure(iError, "unreadable");
+			}
+		}
+		Seed::Counts& kCounts = kStage.kCounts;
+		// (a game whose key is not a positive number that an int holds is among these too)
+		iCompatible -= static_cast<sqlite3_int64>(candidates.size());
+		kCounts.iGamesBeyond = static_cast<int>(std::min<sqlite3_int64>(0x7fffffff,
+				std::max<sqlite3_int64>(0, iCompatible)));
+		SeedSums kSums;
+		for (size_t i = 0; i < candidates.size(); i++)
+		{
+			int const iArchiveID = candidates[i];
+			kCounts.iGamesSeen++;
+			SeedGame kGame;
+			SeedStep eStep = readSeedGameRow(pArchive, iArchiveID, kGame, iError);
+			if (eStep == SEED_STEP_FAILED)
+				return seedFailure(iError, "unreadable");
+			if (eStep == SEED_STEP_DONE && kRequest.iMinTurns > 0 &&
+				kGame.iEndTurn - kGame.iStartTurn <= kRequest.iMinTurns)
+			{
+				kCounts.iGamesShort++;
+				continue;
+			}
+			if (eStep == SEED_STEP_DONE)
+			{
+				sqlite3_int64 iOld = 0;
+				if (!readInteger(pArchive, ArchiveDatabaseSchema::szSeedOld, iArchiveID, iOld))
+				{
+					int const iOldError = sqlite3_extended_errcode(pArchive);
+					// (without a code from SQLite, the answer is no integer)
+					if (iOldError != SQLITE_OK && iOldError != SQLITE_ROW &&
+						iOldError != SQLITE_DONE)
+					{
+						iError = iOldError;
+						return seedFailure(iError, "unreadable");
+					}
+					eStep = SEED_STEP_CHANGED;
+				}
+				else if (iOld != 0)
+				{
+					kCounts.iGamesOld++;
+					continue;
+				}
+			}
+			if (eStep == SEED_STEP_DONE)
+			{
+				const char* szFailure = NULL;
+				if (!isStoredRecordIntact(pArchive, iArchiveID, szFailure))
+				{
+					/*	The record is not as it was archived, or it could not
+						be read. The second is the file's failure, and the end
+						of the seed, only if SQLite says so with a code that is
+						not about this game's values. */
+					int const iHashError = sqlite3_extended_errcode(pArchive);
+					int const iPrimary = (iHashError & 0xFF);
+					if (iPrimary == SQLITE_BUSY || iPrimary == SQLITE_LOCKED ||
+						iPrimary == SQLITE_INTERRUPT || iPrimary == SQLITE_NOMEM ||
+						iPrimary == SQLITE_IOERR || iPrimary == SQLITE_CORRUPT ||
+						iPrimary == SQLITE_NOTADB || iPrimary == SQLITE_FULL ||
+						iPrimary == SQLITE_CANTOPEN || iPrimary == SQLITE_PROTOCOL)
+					{
+						iError = iHashError;
+						return seedFailure(iError, "unreadable");
+					}
+					eStep = SEED_STEP_CHANGED;
+				}
+			}
+			if (eStep == SEED_STEP_DONE)
+			{
+				eStep = readSeedGame(pArchive, iArchiveID, kGame, iError);
+				if (eStep == SEED_STEP_FAILED)
+					return seedFailure(iError, "unreadable");
+			}
+			if (eStep == SEED_STEP_DONE && !judgeSeedGame(kGame))
+				eStep = SEED_STEP_CHANGED;
+			if (eStep != SEED_STEP_DONE)
+			{
+				kCounts.iGamesChanged++;
+				continue;
+			}
+			bool const bWindow = (kRequest.iGames < 0 || kCounts.iGamesUsed < kRequest.iGames);
+			if (!addSeedGame(kSums, kGame, bWindow))
+				return "too large";
+			kCounts.iGamesInHistory++;
+			if (bWindow)
+				kCounts.iGamesUsed++;
+		}
+		if (!stageSeed(kSums, kStage))
+			return "too large";
+		return NULL;
+	}
 }
+
+/*	Sums the seed of a new game out of the archive file: see the comment
+	above the reader's functions for the rules, and CvDatabaseManager.h for
+	what comes back. A connection of its own, which lives for the length
+	of this call, opens the file: for writing too if kRequest allows it,
+	so that SQLite can put right what a write that died has left, and for
+	reading only otherwise. Neither creates the file, and no folder is
+	made. Nothing is written to the file's tables, and nothing on the
+	game's connection: the caller hands the rows to SQLSeedData::publish.
+	iBusyMilliseconds of kRequest: how long a step waits for another program
+	that holds the file. The game's thread waits that long. */
+CvDatabaseManager::SeedRead CvDatabaseManager::readSeed(Seed::Request const& kRequest,
+	Seed::Stage& kStage, const char*& szReason)
+{
+	szReason = NULL;
+	kStage = Seed::Stage();
+	kStage.kCounts.iGamesAsked = kRequest.iGames;
+	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
+	int iError = SQLITE_OK;
+	SeedRead eRead = SEED_REFUSED;
+	CvString szFailure;
+	CvString const szPath = getLocationForFile(szFailure, false);
+	if (GetCurrentThreadId() != m_uiOwnerThread)
+		szReason = "wrong thread";
+	else if (szPath.empty())
+		szReason = "no path";
+	else if (!isFileThere(szPath.GetCString()))
+		eRead = SEED_NO_FILE;
+	else
+	{
+		sqlite3* pArchive = NULL;
+		int const iOpened = sqlite3_open_v2(szPath.GetCString(), &pArchive,
+				kRequest.bWritable ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READONLY, NULL);
+		if (iOpened != SQLITE_OK)
+		{
+			iError = (pArchive != NULL ? sqlite3_extended_errcode(pArchive) : iOpened);
+			szReason = "open failed";
+		}
+		else
+		{
+			sqlite3_busy_timeout(pArchive, kRequest.iBusyMilliseconds);
+			std::string szJournal(szPath.GetCString());
+			szJournal += "-journal";
+			szReason = readSeedFromArchive(pArchive, szJournal.c_str(), kRequest, kStage, iError);
+			if (szReason == NULL)
+				eRead = SEED_READ;
+			// Whatever is open is let go; nothing was written
+			if (sqlite3_get_autocommit(pArchive) == 0)
+				sqlite3_exec(pArchive, "ROLLBACK;", NULL, NULL, NULL);
+			sqlite3_progress_handler(pArchive, 0, NULL, NULL);
+		}
+		// (sqlite3_open_v2 can return a handle even on failure)
+		if (pArchive != NULL && sqlite3_close(pArchive) != SQLITE_OK)
+			FErrorMsg("The connection of the seed's reader did not close");
+	}
+	if (eRead != SEED_READ)
+	{
+		// Never a part of a seed
+		Seed::Counts const kAsked = kStage.kCounts;
+		kStage = Seed::Stage();
+		kStage.kCounts.iGamesAsked = kAsked.iGamesAsked;
+		kStage.kCounts.iMinTurns = kAsked.iMinTurns;
+	}
+	noteError(eRead == SEED_REFUSED ? iError : SQLITE_OK);
+	return eRead;
+}
+// XANA: 12-23-2026 The reader of the seed (Claude)
+
 // XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 /*	The moment that a FILETIME names, as text: see formatMomentUTC. (A member
 	so that a test can ask.) */

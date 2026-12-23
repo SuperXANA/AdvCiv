@@ -498,8 +498,9 @@ namespace GameDatabaseSchema
 			iGamesUsed of those are the window (the newest N), and the
 			others were left out: iGamesChanged (their record hash or a
 			cell is not as it was written), iGamesShort, iGamesOld (begun
-			under a schema version that recorded too little). iRowsDropped
-			rows of the summary had a key that no command takes. */
+			under a schema version that recorded too little). iGamesBeyond
+			more games of this mod and ruleset are in the file and were
+			not looked at, being older than the newest five thousand. */
 		{ 5, "CREATE TABLE SeedInfo ("
 				"iSingleton INTEGER NOT NULL PRIMARY KEY CHECK (iSingleton = 1), "
 				"szStateKey TEXT NOT NULL CHECK (length(szStateKey) > 0), "
@@ -512,7 +513,7 @@ namespace GameDatabaseSchema
 				"iGamesChanged INTEGER NOT NULL DEFAULT 0, "
 				"iGamesShort INTEGER NOT NULL DEFAULT 0, "
 				"iGamesOld INTEGER NOT NULL DEFAULT 0, "
-				"iRowsDropped INTEGER NOT NULL DEFAULT 0"
+				"iGamesBeyond INTEGER NOT NULL DEFAULT 0"
 			") STRICT;" },
 
 		/*	The series and season labels that past games were started with

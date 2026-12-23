@@ -117,7 +117,7 @@ namespace Seed
 	{
 		Counts() : iGamesAsked(0), iMinTurns(0), iGamesSeen(0), iGamesInHistory(0),
 			iGamesUsed(0), iGamesChanged(0), iGamesShort(0), iGamesOld(0),
-			iRowsDropped(0) {}
+			iGamesBeyond(0) {}
 		int iGamesAsked;
 		int iMinTurns;
 		int iGamesSeen;
@@ -126,7 +126,7 @@ namespace Seed
 		int iGamesChanged;
 		int iGamesShort;
 		int iGamesOld;
-		int iRowsDropped;
+		int iGamesBeyond; // not looked at: older than the games that the reader takes
 	};
 
 	struct Stage
@@ -137,6 +137,26 @@ namespace Seed
 		std::vector<Pair> pairs;
 		std::vector<Victory> victories;
 		std::vector<Ending> endings;
+	};
+
+	/*	What the game asks of the reader of the cross-save file
+		(CvDatabaseManager::readSeed). */
+	struct Request
+	{
+		Request() : iModID(0), iGames(0), iMinTurns(0), bWritable(true),
+			iBusyMilliseconds(2000) {}
+		int iModID; // (SAVE_VERSION of the XML; GameSettings.iModID)
+		std::string szRulesetKey; // (SQL_RULESET_KEY)
+		std::string szGameID; // The new game's own ID: its record does not count
+		int iGames; // The N of the window: the newest N games; -1: every game
+		int iMinTurns; // A game of this many turns or fewer is passed over; 0: none is
+		/*	Whether the file may be opened for writing, which lets SQLite
+			put right what a write that died has left (a journal). False
+			where the player has switched the archive's writes off: the
+			file is then opened for reading only. Nothing is written to
+			the file's tables either way. */
+		bool bWritable;
+		int iBusyMilliseconds; // How long to wait for another program that holds the file
 	};
 
 	/*	The most rows that a seed may have, and the most bytes that its rows
@@ -151,6 +171,12 @@ namespace Seed
 	const int MAX_VICTORIES = 65536;
 	const int MAX_ENDINGS = 64;
 	const int MAX_BYTES = 4 * 1024 * 1024;
+	// XANA: 12-23-2026 The reader of the seed (Claude)
+	/*	The most bytes of a key (of a leader, a personality, a civilization,
+		a victory, an ending) and of a label: what a command takes as one
+		text value (MAX_SQLCOMMAND_TEXT_LENGTH; CvSQLStructs.cpp checks that
+		the two are the same when it is compiled). */
+	const int MAX_KEY_BYTES = 127;
 }
 // XANA: 12-23-2026 The seed in the game's database (Claude)
 
