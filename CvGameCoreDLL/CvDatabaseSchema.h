@@ -4,7 +4,8 @@
 #define CV_SQLITESCHEMA_H
 
 // XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
-#define SQL_SCHEMA_VERSION (4)
+// XANA: 12-23-2026 (Claude) 5: the seed in the game's database (it was 4)
+#define SQL_SCHEMA_VERSION (5)
 
 /*	XANA: 12-16-2026 (Claude) Stored with every game (table Game). Says how
 	the XML type keys in the database are to be read. Raise the number by
@@ -31,5 +32,13 @@
 	this DLL archives (CvArchiveDatabaseSchema.h: aRecordHash1). */
 #define SQL_RECORD_HASH_VERSION (1)
 // XANA: 12-21-2026 The archive file (Claude)
+
+// XANA: 12-23-2026 The seed in the game's database (Claude)
+/*	By which rules the rows of a game's seed were summed from the archive
+	file (table SeedInfo, iSeedVersion). Raise it when a rule changes: who
+	counts as played by a person, what a vote is, which games are passed
+	over. A reader of the seed can then tell the rows of an older DLL. */
+#define SQL_SEED_VERSION (1)
+// XANA: 12-23-2026 The seed in the game's database (Claude)
 
 #endif // CV_SQLITESCHEMA_H

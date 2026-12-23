@@ -474,6 +474,180 @@ namespace GameDatabaseSchema
 				"AND Elimination.iTurn >= LastCityLoss.iTurn);" },
 		// XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
 
+		// XANA: 12-23-2026 The seed in the game's database (Claude)
+		/*	Version 5, December 2026: the seed.
+
+			A summary of past games, which a new single-player game copies
+			out of the cross-save file once, when it has been set up
+			(CvGame::seedFromArchive; docs/SQLiteGameDatabase.md). From then
+			on it is part of the savegame, and the file is not asked again
+			for this game: a reload gives the same game, whatever has been
+			archived meanwhile. Nothing here is ever copied into the file.
+			A savegame from before version 5 has these tables empty.
+
+			SeedInfo: one row once the game has asked for its seed, also if
+			it got none. szStateKey: SEEDED; OFF (the XML asks for no
+			seed); NO_FILE; EMPTY (the file has no game that counts);
+			REFUSED (the file could not be used; the log says why); FAILED
+			(the rows could not be written). No row: the game was set up
+			before version 5. iSeedVersion says by which rules the rows were
+			summed (SQL_SEED_VERSION). iGamesAsked is the N of the window
+			(-1: every game), iMinTurns the length up to which a game is
+			passed over. Of the games of this mod and ruleset in the file,
+			iGamesSeen were looked at, iGamesInHistory passed every check,
+			iGamesUsed of those are the window (the newest N), and the
+			others were left out: iGamesChanged (their record hash or a
+			cell is not as it was written), iGamesShort, iGamesOld (begun
+			under a schema version that recorded too little). iRowsDropped
+			rows of the summary had a key that no command takes. */
+		{ 5, "CREATE TABLE SeedInfo ("
+				"iSingleton INTEGER NOT NULL PRIMARY KEY CHECK (iSingleton = 1), "
+				"szStateKey TEXT NOT NULL CHECK (length(szStateKey) > 0), "
+				"iSeedVersion INTEGER NOT NULL CHECK (iSeedVersion >= 1), "
+				"iGamesAsked INTEGER NOT NULL CHECK (iGamesAsked >= -1), "
+				"iMinTurns INTEGER NOT NULL CHECK (iMinTurns >= 0), "
+				"iGamesSeen INTEGER NOT NULL DEFAULT 0, "
+				"iGamesInHistory INTEGER NOT NULL DEFAULT 0, "
+				"iGamesUsed INTEGER NOT NULL DEFAULT 0, "
+				"iGamesChanged INTEGER NOT NULL DEFAULT 0, "
+				"iGamesShort INTEGER NOT NULL DEFAULT 0, "
+				"iGamesOld INTEGER NOT NULL DEFAULT 0, "
+				"iRowsDropped INTEGER NOT NULL DEFAULT 0"
+			") STRICT;" },
+
+		/*	The series and season labels that past games were started with
+			(GameSettings.szSeries and szSeason of those games), one row for
+			each pair of labels that table SeedVictory names. NULL: the
+			game had no such label. */
+		{ 5, "CREATE TABLE SeedLabel ("
+				"iSeedLabelID INTEGER NOT NULL PRIMARY KEY CHECK (iSeedLabelID >= 0), "
+				"szSeries TEXT, "
+				"szSeason TEXT"
+			") STRICT;" },
+
+		/*	Whom the rows of the seed are about: a leader head with a
+			personality, played in one of three ways. One row for each that
+			the games of the window or of the victory history have.
+			szLeaderKey and szPersonalityKey are XML type keys, as table
+			ParticipantPersonality of the past games had them (NULL: that
+			game recorded no personality). szPlayedKey says who played the
+			participants that the row counts: PLAYER (a person, for at
+			least nine tenths of the turns that the participant was in its
+			game), AI (a person for at most one tenth), MIXED (between).
+			The numbers are sums over the games of the window, as the
+			docs' query "leaders" defines them: participants, wins, deaths,
+			last cities taken by conquest, the scores of those alive at the
+			ending with their number, the turns that a person played them
+			and that the AI did, wars declared and received by cause, wars
+			won and lost, and the four utility sums with the numbers of
+			wars that had a value. A sum means something only where its
+			count is above 0. A row can have no appearance: a leader head
+			or personality that a participant had when it declared a war
+			and no longer had at the ending. */
+		{ 5, "CREATE TABLE SeedLeader ("
+				"iSeedLeaderID INTEGER NOT NULL PRIMARY KEY CHECK (iSeedLeaderID >= 0), "
+				"szLeaderKey TEXT NOT NULL CHECK (length(szLeaderKey) > 0), "
+				"szPersonalityKey TEXT CHECK (length(szPersonalityKey) > 0), "
+				"szPlayedKey TEXT NOT NULL CHECK (length(szPlayedKey) > 0), "
+				"iAppearances INTEGER NOT NULL DEFAULT 0, "
+				"iWins INTEGER NOT NULL DEFAULT 0, "
+				"iEliminations INTEGER NOT NULL DEFAULT 0, "
+				"iConquests INTEGER NOT NULL DEFAULT 0, "
+				"iScoreSum INTEGER NOT NULL DEFAULT 0, "
+				"iScoreCount INTEGER NOT NULL DEFAULT 0, "
+				"iTurnsPlayer INTEGER NOT NULL DEFAULT 0, "
+				"iTurnsAI INTEGER NOT NULL DEFAULT 0, "
+				"iDeclaredDirect INTEGER NOT NULL DEFAULT 0, "
+				"iDeclaredHired INTEGER NOT NULL DEFAULT 0, "
+				"iDeclaredOther INTEGER NOT NULL DEFAULT 0, "
+				"iReceivedDirect INTEGER NOT NULL DEFAULT 0, "
+				"iReceivedHired INTEGER NOT NULL DEFAULT 0, "
+				"iReceivedOther INTEGER NOT NULL DEFAULT 0, "
+				"iWarsWon INTEGER NOT NULL DEFAULT 0, "
+				"iWarsLost INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerUtilitySum INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerUtilityCount INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerBaseSum INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerBaseCount INTEGER NOT NULL DEFAULT 0, "
+				"iTargetUtilitySum INTEGER NOT NULL DEFAULT 0, "
+				"iTargetUtilityCount INTEGER NOT NULL DEFAULT 0, "
+				"iTargetBaseSum INTEGER NOT NULL DEFAULT 0, "
+				"iTargetBaseCount INTEGER NOT NULL DEFAULT 0"
+			") STRICT;" },
+		// (for a reader that knows the keys and wants the row)
+		{ 5, "CREATE INDEX SeedLeaderKey ON SeedLeader "
+				"(szLeaderKey, szPersonalityKey, szPlayedKey);" },
+
+		/*	What the first of two rows of SeedLeader did to the second, and
+			with it, in the games of the window: one row for each ordered
+			pair that met or was at war in at least one of them. The games
+			that both took part in, and those in which they met; the wars
+			that the first declared on the second, by cause; the wars that
+			ended with the second capitulating to the first; the deaths of
+			the second whose last city the first took by conquest; and the
+			utility sums of the first one's declarations that were weighed
+			against the second (the target, or the target's master).
+			iVoteSum and iVoteCount: one vote of the first about the second
+			for each game in which the first was played by the AI. The vote
+			is the mean base utility of its own DIRECT declarations with the
+			war plan LIMITED or TOTAL that were weighed against the second,
+			rounded to a whole number, a half away from zero, and limited
+			to 50 either way; 0 if the two met and were never at war; and
+			no vote if they were at war without such a declaration or never
+			met. */
+		{ 5, "CREATE TABLE SeedPair ("
+				"iSeedLeaderID INTEGER NOT NULL REFERENCES SeedLeader (iSeedLeaderID), "
+				"iOtherSeedLeaderID INTEGER NOT NULL REFERENCES SeedLeader (iSeedLeaderID), "
+				"iGamesTogether INTEGER NOT NULL DEFAULT 0, "
+				"iGamesMet INTEGER NOT NULL DEFAULT 0, "
+				"iWarsDirect INTEGER NOT NULL DEFAULT 0, "
+				"iWarsHired INTEGER NOT NULL DEFAULT 0, "
+				"iWarsOther INTEGER NOT NULL DEFAULT 0, "
+				"iCapitulations INTEGER NOT NULL DEFAULT 0, "
+				"iConquests INTEGER NOT NULL DEFAULT 0, "
+				"iVoteSum INTEGER NOT NULL DEFAULT 0, "
+				"iVoteCount INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerUtilitySum INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerUtilityCount INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerBaseSum INTEGER NOT NULL DEFAULT 0, "
+				"iDeclarerBaseCount INTEGER NOT NULL DEFAULT 0, "
+				"iTargetUtilitySum INTEGER NOT NULL DEFAULT 0, "
+				"iTargetUtilityCount INTEGER NOT NULL DEFAULT 0, "
+				"iTargetBaseSum INTEGER NOT NULL DEFAULT 0, "
+				"iTargetBaseCount INTEGER NOT NULL DEFAULT 0, "
+				"PRIMARY KEY (iSeedLeaderID, iOtherSeedLeaderID)"
+			") STRICT, WITHOUT ROWID;" },
+
+		/*	The victories of past games: for a row of SeedLeader as the
+			leader of a civilization (szCivKey), in the games that were
+			started with one pair of labels, and for one kind of victory
+			(szVictoryKey, an XML type key): in how many games that victory
+			was enabled while it took part, how many of those games were
+			retired, and how many it won by that victory (as the winner or
+			as a living member of the winner's team). iWinsUnverified: games
+			that it won by a victory which the game had not listed as
+			enabled. Over every game of the file that passed the checks,
+			not only the window: a win does not drop out because newer
+			games exist. */
+		{ 5, "CREATE TABLE SeedVictory ("
+				"iSeedLeaderID INTEGER NOT NULL REFERENCES SeedLeader (iSeedLeaderID), "
+				"iSeedLabelID INTEGER NOT NULL REFERENCES SeedLabel (iSeedLabelID), "
+				"szCivKey TEXT NOT NULL CHECK (length(szCivKey) > 0), "
+				"szVictoryKey TEXT NOT NULL CHECK (length(szVictoryKey) > 0), "
+				"iGamesEnabled INTEGER NOT NULL DEFAULT 0, "
+				"iGamesRetired INTEGER NOT NULL DEFAULT 0, "
+				"iWins INTEGER NOT NULL DEFAULT 0, "
+				"iWinsUnverified INTEGER NOT NULL DEFAULT 0, "
+				"PRIMARY KEY (iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey)"
+			") STRICT, WITHOUT ROWID;" },
+
+		// How the games of the window ended: the number of games per kind of ending
+		{ 5, "CREATE TABLE SeedEnding ("
+				"szEndKey TEXT NOT NULL PRIMARY KEY CHECK (length(szEndKey) > 0), "
+				"iGames INTEGER NOT NULL CHECK (iGames > 0)"
+			") STRICT, WITHOUT ROWID;" },
+		// XANA: 12-23-2026 The seed in the game's database (Claude)
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));

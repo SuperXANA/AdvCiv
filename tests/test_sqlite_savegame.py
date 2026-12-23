@@ -334,7 +334,7 @@ static void gameSetup()
  // four; who plays the two that the AI does not; the settings in ten (no option is on, no victory valid).
  assert(DB.getNumCommandsExecuted()==25);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant|War 1|4|0, ")!=std::string::npos);
  // The image of the registered game: 28 pages, as many as an empty database of schema version 3 has (9 pages under version 2).
- assert(imageOf(raw()).size()==28*1024);
+ assert(imageOf(raw()).size()==39*1024);   // XANA: 12-23-2026 (Claude) with the seed's tables of version 5 (28 pages until then)
  // Called again (it is not, but a savegame brings its rows along): nothing changes.
  { int const asserts=g_iFailedAsserts;Bytes const image=imageOf(raw());g_game.registerInDatabase();
    assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==25&&g_iFailedAsserts==asserts); }
@@ -2522,11 +2522,11 @@ static void eliminations()
    assert(deaths.queryNote(0,150,cause,taker)&&cause=="CEDED"&&taker==1);
    assert(!deaths.queryNote(1,150,cause,taker)&&!deaths.queryNote(2,150,cause,taker));
    assert(deaths.queryNote(3,150,cause,taker)&&taker==1);
-   g_game.completeDatabase();assert(text(UPGRADES)=="3>4:150"&&text(REVISIONS).empty()&&text(CONTACTS).empty());
+   g_game.completeDatabase();assert(text(UPGRADES)=="3>5:150"&&text(REVISIONS).empty()&&text(CONTACTS).empty());
    assert(text(ELIMINATIONS)=="0:148:0:CONQUERED:1:18:1;1:150:1:CONQUERED:3:30:1;2:150:2:CONQUERED:3:50:1");
    FDataStreamBase converted;DB.saveImage(&converted);converted.Write(SENTINEL);
-   assert(load(converted.bytes())&&DB.getLoadedVersion()==4);
-   g_game.completeDatabase();assert(text(UPGRADES)=="3>4:150");
+   assert(load(converted.bytes())&&DB.getLoadedVersion()==5);
+   g_game.completeDatabase();assert(text(UPGRADES)=="3>5:150");
    assert(!deaths.queryNote(1,150,cause,taker));loseLastCity(1,0,true);die(1);
    assert(elimination(3)=="3:150:1:CONQUERED:0:321:1");
    g_testPlayers[0].m_iCities=0;die(0);assert(!deaths.queryNote(0,150,cause,taker));
@@ -3307,7 +3307,8 @@ def static_checks():
  for st in statements:
   assert len(st)<60000 and st.rstrip().endswith(';') and st.count(';')==1,st
   assert not re.search(r'\b(PRAGMA|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|ATTACH|IF\s+NOT\s+EXISTS|REAL|BLOB|ANY)\b',st,re.I),st
-  if st.startswith('CREATE TABLE'): assert st.endswith(') STRICT;'),st
+  # XANA: 12-23-2026 (Claude) A table of the seed that is read by its whole key only is WITHOUT ROWID as well
+  if st.startswith('CREATE TABLE'): assert st.endswith(') STRICT;') or (st.endswith(') STRICT, WITHOUT ROWID;') and st.startswith('CREATE TABLE Seed')),st
  # Reads in CvSQLStructs.cpp: a single row by construction, or ordered.
  structs=re.sub(r'#ifdef SQL_EXAMPLE_COMMANDS.*?#endif // SQL_EXAMPLE_COMMANDS','',(DLL/'CvSQLStructs.cpp').read_text(),flags=re.S)
  structs=re.sub(r'/\*.*?\*/','',structs,flags=re.S);structs=re.sub(r'//[^\n]*','',structs)

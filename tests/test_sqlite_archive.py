@@ -711,7 +711,7 @@ static std::string dumpOfGame()
    +"\nElimination "+text(db,"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed FROM Elimination ORDER BY iEliminationID;")+"\n"; }
 // The game of playGame in the file, spelled out ("ID" stands for its game ID).
 static const char* const PLAYED=
- "Game ID|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|1|0|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|4|4|19|1\n"
+ "Game ID|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|1|0|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|4|5|19|1\n"
  "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\n"
  "GameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\n"
  "SchemaUpgrade \n"
@@ -1073,7 +1073,7 @@ static const char* const LATE_NEW_ROWS=
  "INSERT INTO SchemaUpgrade (iFromVersion, iToVersion, iTurn) VALUES (2, 3, 125);";
 // That game in the file (without the rows from after its ending, whatever the image holds of them)
 static const char* const FIXTURE=
- "Game aaaaaaaaaaaaaaaa|AdvCiv.types.1|0|100|VICTORY|VICTORY_CONQUEST|1|1|2|14223|Test Mod|NONE|Season 1|HANDICAP_NOBLE|HANDICAP_NOBLE|WORLDSIZE_SMALL|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|0|0|1|3|4|19|1\n"
+ "Game aaaaaaaaaaaaaaaa|AdvCiv.types.1|0|100|VICTORY|VICTORY_CONQUEST|1|1|2|14223|Test Mod|NONE|Season 1|HANDICAP_NOBLE|HANDICAP_NOBLE|WORLDSIZE_SMALL|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|0|0|1|3|5|19|1\n"
  "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\n"
  "GameVictory 0|VICTORY_CONQUEST\n"
  "SchemaUpgrade \n"
@@ -1102,7 +1102,7 @@ static void testOldSavegames()
 	std::string const hash=in(file,"SELECT szRecordHash FROM Game;");
 	// XANA: 12-22-2026 A completed Build A game upgrades only its working notes.
 	removeFile(file);r=archiveLoaded(image(oldRows+newRows,3),true);
-	assert(r.in&&allIntact(file)==1&&dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 3|4|240\n"));
+	assert(r.in&&allIntact(file)==1&&dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 3|5|240\n"));
 	// The upgrade row alone cannot excuse standings missing from a game begun under Build A.
 	removeFile(file);r=archiveLoaded(image(oldRows+newRows+"DELETE FROM ParticipantEnd WHERE iParticipantID = 1;",3),true);
 	assert(is(refusal(r),"incomplete (check 9)|0")&&fileBytes(file).empty());
@@ -1140,8 +1140,8 @@ static void testOldSavegames()
 	  assert(gDLL->m_log[lines+1].find("sqlite.log: loaded and upgraded from version 2: thread 1")==0&&lastLog().find("sqlite.log: loaded an ended game; archived (game 1 of the file")==0);
 	  assert(r.in&&r.kind=="news"&&r.screen=="loaded an ended game; archived"&&allIntact(file)==1&&in(file,COUNTS)=="1/2/2/1/4/0/0/0/2/0");
 	  std::string const expect=
-	   "Game 0123456789abcdef|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|0|1|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|3|4|19|1\n"
-	   "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\nGameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\nSchemaUpgrade 2|4|240\n"
+	   "Game 0123456789abcdef|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|0|1|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|3|5|19|1\n"
+	   "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\nGameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\nSchemaUpgrade 2|5|240\n"
 	   "Participant 0|0|LEADER_A|CIVILIZATION_A|1|-|0|0|416C6578616E646572|477265656365|-|-|-|-;1|1|LEADER_B|CIVILIZATION_B|0|-|0|0|426AC3B6726E|4E6F7276C3A86765|-|-|-|-;"
 	   "2|2|LEADER_C|CIVILIZATION_C|0|-|0|0|E7A7A6E5A78BE79A87|4368696E61|-|-|-|-;3|3|LEADER_D|CIVILIZATION_D|0|0|1|120|4469646F20F09F8EB2|4361727468616765|-|-|-|-\n"
 	   "ParticipantPersonality \nParticipantControl \nContact \n"
@@ -1180,7 +1180,7 @@ static void testOldSavegames()
 	    "WHERE a.\"notnull\" = 1 AND a.pk = 0 AND (s.bLeftJoined = 1 OR (g.\"notnull\" = 0 AND g.pk = 0) OR (s.szGameTable = 'War' AND g.name IN ('iEndTurn', 'szEndKey', 'iLoserParticipantID'))) ORDER BY 1;")=="");
 	  // And every column of the savegame's tables has its place in the file, but for the keys that only the savegame
 	  // needs (the row of a table with one row, a war's two team numbers) and the working table of last cities.
-	  assert(text(a,"SELECT group_concat(m.name || '.' || c.name, ' ') FROM game.sqlite_schema AS m JOIN pragma_table_info(m.name, 'game') AS c WHERE m.type = 'table' AND m.name <> 'LastCityLoss' "
+	  assert(text(a,"SELECT group_concat(m.name || '.' || c.name, ' ') FROM game.sqlite_schema AS m JOIN pragma_table_info(m.name, 'game') AS c WHERE m.type = 'table' AND m.name <> 'LastCityLoss' AND m.name NOT LIKE 'Seed%' "
 	    "AND NOT EXISTS (SELECT 1 FROM main.sqlite_schema AS t JOIN pragma_table_info(t.name, 'main') AS d WHERE t.type = 'table' AND d.name = c.name AND t.name = CASE m.name WHEN 'GameEnd' THEN 'Game' WHEN 'GameSettings' THEN 'Game' "
 	    "WHEN 'ParticipantName' THEN 'Participant' WHEN 'ParticipantEnd' THEN 'Participant' WHEN 'WarEvaluation' THEN 'War' ELSE m.name END);")=="Game.iSingleton War.iDeclarerTeamID War.iTargetTeamID GameEnd.iSingleton GameSettings.iSingleton");
 	  // No statement of the copy, of the checks or of the hash needs SQLite's temporary storage, an automatic index or its sorter.
