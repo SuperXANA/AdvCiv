@@ -83,6 +83,8 @@ TEST=r'''
 #include <cassert>
 #include <iostream>
 #include <fstream>
+#include <sys/stat.h>   // XANA: 12-23-2026 (Claude) mkdir, for a folder of the archive file's name
+#include <unistd.h>
 #include <sstream>
 #include <set>
 #include <cstdio>
@@ -153,6 +155,9 @@ static sqlite3* raw() { return DB.m_sqlite->m_database; }
 static void newGame() { bool ok=DB.reset()&&DB.isValid();assert(ok); }
 static const std::string& lastLog() { assert(!gDLL->m_log.empty());return gDLL->m_log.back(); }
 static bool logged(const char* what) { return lastLog().find(std::string("sqlite.log: ")+what)==0; }
+// XANA: 12-23-2026 The seed of a new game (Claude) The line before the last: before the line of a registration comes the line of the seed
+static const std::string& lineBefore() { assert(gDLL->m_log.size()>=2);return gDLL->m_log[gDLL->m_log.size()-2]; }
+static bool loggedBefore(const char* what) { return lineBefore().find(std::string("sqlite.log: ")+what)==0; }
 static void gameType(GameType eType) { GC.getInitCore().m_eType=eType; }
 // The schema version of this binary (plus add), as text. The tests name no
 // version by its number: the same text runs against the DLL's version and
@@ -332,14 +337,15 @@ static void gameSetup()
  assert(id==SQLGameData::makeGameID(2000,1000,11,22).c_str());                              // clock high, clock low, map seed, sync seed
  assert(text("SELECT szGameID || ':' || szRulesetKey || ':' || iStartTurn FROM Game;")==id+":" SQL_RULESET_KEY ":5");
  assert(text(PARTICIPANTS)=="0:0:LEADER_A:CIVILIZATION_A:1:-:0:5;1:1:LEADER_B:CIVILIZATION_B:0:-:0:5;2:3:LEADER_D:CIVILIZATION_D:1:-:0:5;3:4:LEADER_E:CIVILIZATION_E:0:-:0:5");
- // XANA: 12-21-2026 (Claude) 25 commands, 5 until then: the game; a row, a name and a personality for each of the
+ // XANA: 12-21-2026 (Claude) 25 commands, 5 until then (XANA: 12-23-2026 (Claude) and one more for the row of SeedInfo, the last line below): the game; a row, a name and a personality for each of the
  // four; who plays the two that the AI does not; the settings in ten (no option is on, no victory valid).
- assert(DB.getNumCommandsExecuted()==25);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant|War 1|4|0, ")!=std::string::npos);
+ assert(DB.getNumCommandsExecuted()==26);assert(logged("game registered: thread 1"));assert(lastLog().find("rows Game|Participant|War 1|4|0, ")!=std::string::npos);
+ assert(loggedBefore("seed: none (no archive file): thread 1")&&text("SELECT szStateKey || ':' || iSeedVersion || ':' || iGamesAsked || ':' || iMinTurns || ':' || iGamesSeen FROM SeedInfo;")=="NO_FILE:1:10:10:0");   // XANA: 12-23-2026 (Claude)
  // The image of the registered game: 28 pages, as many as an empty database of schema version 3 has (9 pages under version 2).
  assert(imageOf(raw()).size()==39*1024);   // XANA: 12-23-2026 (Claude) with the seed's tables of version 5 (28 pages until then)
  // Called again (it is not, but a savegame brings its rows along): nothing changes.
  { int const asserts=g_iFailedAsserts;Bytes const image=imageOf(raw());g_game.registerInDatabase();
-   assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==25&&g_iFailedAsserts==asserts); }
+   assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==26&&g_iFailedAsserts==asserts); }
  // A colony joins on turn 90 in the slot that was free, and gets its parent.
  g_testPlayers[2]=CvPlayer(2,2,2,true,false,false);g_game.m_iTurn=90;g_game.recordParticipant(g_testPlayers[2]);
  assert(SQLParticipantData().setParent(static_cast<PlayerTypes>(2),static_cast<PlayerTypes>(1),90));
@@ -574,7 +580,7 @@ static void statusOnScreen()
  // A new game: the registration is the news that the screen shows.
  newGame();g_game.m_iTurn=0;g_game.m_iStartTurn=0;g_game.registerInDatabase();
  std::string const id=SQLGameData().queryGameID().c_str();assert(id.size()==16);
- std::string const on=" Database on: schema "+ver()+", game "+id+", 2 participants, 18 commands.";   // XANA: 12-21-2026 (Claude) 3 until then
+ std::string const on=" Database on: schema "+ver()+", game "+id+", 2 participants, 19 commands.";   // XANA: 12-21-2026 (Claude) 3 until then; XANA: 12-23-2026 (Claude) 18 before the row of SeedInfo
  assert(shown(false)=="SQLite: game registered."+on+nowSaid());
  assert(silent());
  Bytes const image=imageOf(raw());
@@ -819,7 +825,12 @@ static void historyGame()
   g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
   g_game.m_eGameState=GAMESTATE_ON;   // XANA: 12-21-2026 (Claude) the game is running, whatever the test before has left
-  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==25);(void)shown(false); }
+  // XANA: 12-23-2026 The seed of a new game (Claude) The registration asks once for the path of the archive file, for the
+  // game's seed (there is no file: noArchive). The tests that use this game count the lookups that an ending or a load
+  // causes, so the registration's own is taken off again.
+  int const lookups=g_iPathLookups,folders=g_iPathFolders;
+  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==26);(void)shown(false);
+  assert(g_iPathLookups==lookups+1&&g_iPathFolders==folders&&text("SELECT szStateKey FROM SeedInfo;")=="NO_FILE");g_iPathLookups=lookups; }
 // The call for a war that a team declared directly, with a plan for total war
 static void declare(int from,int on) { g_game.recordWar(P(from),P(on),from,on,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT); }
 // What must not be written is not: no command, no log line, no failed assertion, the same bytes.
@@ -838,7 +849,7 @@ static void wars()
  { g_game.m_bFinalInitialized=false;Untouched early;assert(!g_game.isRecordingHistory());declare(0,1);assert(early.still());g_game.m_bFinalInitialized=true; }
  // A war: one command, one row, one line for the log and the debugger, nothing for the screen.
  declare(0,1);
- assert(text(WARS)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-");assert(DB.getNumCommandsExecuted()==25+1);
+ assert(text(WARS)=="0:5:0>1:0>1:DIRECT:TOTAL:-:-|-:-:-:-");assert(DB.getNumCommandsExecuted()==26+1);
  assert(logged("war 0: slot 0 on 1, turn 5, DIRECT TOTAL, utility none|none: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
  { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
    Bytes const image=imageOf(raw());assert(size==static_cast<int>(image.size())&&hash==fnv(image)); }
@@ -858,7 +869,7 @@ static void wars()
    const int plans[]={NO_WARPLAN,WARPLAN_ATTACKED_RECENT,WARPLAN_ATTACKED,WARPLAN_PREPARING_LIMITED,WARPLAN_PREPARING_TOTAL,WARPLAN_LIMITED,WARPLAN_TOTAL,WARPLAN_DOGPILE,NUM_WARPLAN_TYPES,-7};
    for(int i=0;i<10;i++) { g_game.recordWar(P(4),P(0),4,0,true,false,false,NO_PLAYER,static_cast<WarPlanTypes>(plans[i]),MIN_INT,MIN_INT);
      std::ostringstream q;q<<"SELECT szWarPlanKey FROM War WHERE iWarID = "<<(6+i)<<";";assert(text(q.str().c_str())==keys[i]); } }
- assert(text("SELECT count(*) FROM War;")=="16"&&DB.getNumCommandsExecuted()==25+16);
+ assert(text("SELECT count(*) FROM War;")=="16"&&DB.getNumCommandsExecuted()==26+16);
  // Not recorded: a side without a participant (a free slot, a minor civ, the
  // barbarians, nobody), one side twice, one team twice, no team.
  { Untouched skipped;
@@ -1065,7 +1076,7 @@ static void endings()
    assert(gDLL->m_log[gDLL->m_log.size()-2].find("sqlite.log: game ended: VICTORY, turn 210: thread 1 (database opened by 1)")==0);
    assert(logged("game ended: VICTORY, turn 210; archived (game 1 of the file, record hash "));
    std::string const id=SQLGameData().queryGameID().c_str();
-   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210; archived. Database on: schema "+ver()+", game "+id+", 4 participants, 30 commands."+nowSaid());
+   assert(shown(false)=="SQLite: game ended: VICTORY, turn 210; archived. Database on: schema "+ver()+", game "+id+", 4 participants, 31 commands."+nowSaid());
    // The first ending is the ending: what follows (extended play, a second
    // "victory", retiring from it) writes nothing. XANA: 12-21-2026 (Claude) Nor is the archive file asked again.
    { Bytes const file=bytesOf(ARCHIVE);int const lookups=g_iPathLookups;Untouched ended;g_game.m_iTurn=300;end(cases[1]);end(cases[4]);end(cases[6]);finishGame(cases[4]);
@@ -1214,7 +1225,7 @@ static void settings()
    g_game.m_bScenario=false;historyGame();assert(text("SELECT bScenario FROM GameSettings;")=="0");
    gameType(GAME_SP_SCENARIO);historyGame();assert(text("SELECT bScenario FROM GameSettings;")=="1");gameType(GAME_SP_NEW); }
  // The options that are on and the victories that are valid, one row each, in the order of the XML.
- { defaultSettings();g_game.m_bRiseFall=true;g_game.m_uiOptions=(1u<<2)|(1u<<4);g_game.m_uiVictories=(1u<<0)|(1u<<2)|(1u<<3);int const before=25;settingsGame();
+ { defaultSettings();g_game.m_bRiseFall=true;g_game.m_uiOptions=(1u<<2)|(1u<<4);g_game.m_uiVictories=(1u<<0)|(1u<<2)|(1u<<3);int const before=26;settingsGame();
    assert(text(OPTIONS)=="0:GAMEOPTION_RISE_FALL;1:GAMEOPTION_NO_BARBARIANS;2:GAMEOPTION_NO_EVENTS"&&text(VICTORIES)=="0:VICTORY_SCORE;1:VICTORY_CONQUEST;2:VICTORY_DOMINATION");
    assert(DB.getNumCommandsExecuted()==before+3+3);
    // All of them.
@@ -1226,7 +1237,7 @@ static void settings()
  { defaultSettings();int const asserts=g_iFailedAsserts;
    g_game.m_eHandicap=NO_HANDICAP;g_game.m_eAIHandicap=NO_HANDICAP;g_game.m_eStartEra=NO_ERA;g_game.m_eGameSpeed=NO_GAMESPEED;g_game.m_eCalendar=NO_CALENDAR;
    GC.getMap().m_eWorldSize=NO_WORLDSIZE;GC.getMap().m_eClimate=NO_CLIMATE;GC.getMap().m_eSeaLevel=NO_SEALEVEL;historyGame();
-   assert(text(SETTINGS)=="1|0|Test Mod|-|-|-|-|-|-|-|-|-|-|-4000|-|84|52|500|0|1|4"&&DB.getNumCommandsExecuted()==25);     // (no SAVE_VERSION either: 0, and no assertion)
+   assert(text(SETTINGS)=="1|0|Test Mod|-|-|-|-|-|-|-|-|-|-|-4000|-|84|52|500|0|1|4"&&DB.getNumCommandsExecuted()==26);     // (no SAVE_VERSION either: 0, and no assertion)
    defaultSettings();const char* const era=g_eraKeys[0];const char* const speed=g_speedKeys[1];const char* const calendar=g_calendarKeys[0];
    g_eraKeys[0]=KEY_128;g_speedKeys[1]="GAMESPEED_\xC9";g_calendarKeys[0]=NULL;
    const char* const option=g_optionKeys[2];const char* const option4=g_optionKeys[4];const char* const victory=g_victoryKeys[1];g_optionKeys[2]=KEY_128;g_optionKeys[4]=NULL;g_victoryKeys[1]="VICTORY_\xC9";
@@ -1760,7 +1771,7 @@ static void soloGame()
   g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,false));
   g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
-  g_game.m_eGameState=GAMESTATE_ON;newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==24);(void)shown(false); }
+  g_game.m_eGameState=GAMESTATE_ON;newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==25);(void)shown(false); }
 // The game's section of a savegame, as it is now, with what follows it
 static Bytes sectionNow() { FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);return out.bytes(); }
 // XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
@@ -2019,7 +2030,7 @@ static void contacts()
  { g_game.m_bFinalInitialized=false;Untouched early;meet(0,1);g_game.recordContacts();assert(early.still());g_game.m_bFinalInitialized=true;teams(); }
  // A first contact: one command, one row, one line for the log and the debugger, nothing for the screen.
  g_game.m_iTurn=12;meet(0,1);assert(DB.isValid());
- assert(text(CONTACTS)=="0-1:12");assert(DB.getNumCommandsExecuted()==25+1);
+ assert(text(CONTACTS)=="0-1:12");assert(DB.getNumCommandsExecuted()==26+1);
  assert(logged("contact: slot 0 and 1, turn 12: thread 1 (database opened by 1), game type 0, image "));assert(debugOutput().back()==lastLog());assert(silent());
  { int size=-1;unsigned hash=0;assert(std::sscanf(lastLog().c_str()+lastLog().find("image "),"image %d bytes, hash %x",&size,&hash)==2);
    Bytes const image=imageOf(raw());assert(size==static_cast<int>(image.size())&&hash==fnv(image)); }
@@ -2051,7 +2062,7 @@ static void contacts()
  { g_game.m_iTurn=50;met(1,3,7);g_game.recordContact(T(1),T(3));assert(text(CONTACTS)=="0-1:12;0-3:13;1-2:7");
    assert(logged("contact: slot 1 and 3, turn 7: thread 1"));
    g_testTeams[3].m_aiHasMetTurn[4]=20;g_testTeams[4].m_aiHasMetTurn[3]=21;g_game.recordContact(T(3),T(4));assert(text(CONTACTS)=="0-1:12;0-3:13;1-2:7;2-3:20"); }
- assert(DB.getNumCommandsExecuted()==25+4);
+ assert(DB.getNumCommandsExecuted()==26+4);
  // A slot that is used again stands for its new holder: slot 1 gets a colony
  // (participant 4) with a team that has met nobody. Its contacts are its own,
  // and the first holder's stay.
@@ -2132,10 +2143,11 @@ static void contacts()
    g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
    g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
    newGame();gDLL->m_log.clear();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();
-   assert(text(CONTACTS)=="0-1:0!;0-2:2;1-3:5;2-3:5!");assert(DB.getNumCommandsExecuted()==25+4);
+   assert(text(CONTACTS)=="0-1:0!;0-2:2;1-3:5;2-3:5!");assert(DB.getNumCommandsExecuted()==26+4);
    // In the order of the teams, and before the registration is announced (after the settings: the driver holds that text)
-   { size_t const n=gDLL->m_log.size();assert(n>=5);const char* const lines[]={"contact: slot 0 and 1, turn 0, inherited war: ","contact: slot 0 and 3, turn 2: ","contact: slot 1 and 4, turn 5: ","contact: slot 3 and 4, turn 5, inherited war: ","game registered: thread 1"};
-     for(int i=0;i<5;i++) assert(gDLL->m_log[n-5+i].find(std::string("sqlite.log: ")+lines[i])==0); }
+   // XANA: 12-23-2026 (Claude) (and before the line of the seed, which comes between them and the registration)
+   { size_t const n=gDLL->m_log.size();assert(n>=6);const char* const lines[]={"contact: slot 0 and 1, turn 0, inherited war: ","contact: slot 0 and 3, turn 2: ","contact: slot 1 and 4, turn 5: ","contact: slot 3 and 4, turn 5, inherited war: ","seed: none (no archive file): thread 1","game registered: thread 1"};
+     for(int i=0;i<6;i++) assert(gDLL->m_log[n-6+i].find(std::string("sqlite.log: ")+lines[i])==0); }
    assert(shown(false).find("SQLite: game registered. Database on: schema "+ver()+", game ")==0);
    assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
    { Untouched again;g_game.registerInDatabase();g_game.recordContacts();assert(again.still()); } }
@@ -2181,7 +2193,7 @@ static void contacts()
  { g_testPlayers.clear();for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=CvTeam();
    for(int i=0;i<18;i++) { g_testPlayers.push_back(CvPlayer(i,i%5,i%5,true,i==0,false));g_testTeams[i].m_bAlive=true;g_testTeams[i].m_eLeader=P(i); }
    newGame();Bytes const empty=imageOf(raw());g_game.m_iStartTurn=0;g_game.m_iTurn=0;g_game.registerInDatabase();
-   int const registration=1+18*3+1+10;assert(DB.getNumCommandsExecuted()==registration);              // (the game; a row, a name and a personality each; the human's control; the settings)
+   int const registration=1+18*3+1+10+1;assert(DB.getNumCommandsExecuted()==registration);              // (the game; a row, a name and a personality each; the human's control; the settings; XANA: 12-23-2026 (Claude) the row of SeedInfo)
    Bytes const registered=imageOf(raw());
    // In the order in which a game brings them about: scattered over the pairs (here by a fixed shuffle)
    std::vector<std::pair<int,int> > pairs;for(int i=0;i<18;i++) for(int j=i+1;j<18;j++) pairs.push_back(std::make_pair(i,j));
@@ -2568,7 +2580,7 @@ static void autoPlayGame()
   g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
   noArchive();   // XANA: 12-21-2026 (Claude) (no archive file from the game before)
   teams();g_game.m_eGameState=GAMESTATE_ON;g_game.m_scores.clear();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;g_game.m_scores[5]=11;
-  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==24);(void)shown(false,true); }
+  newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();assert(DB.getNumCommandsExecuted()==25);(void)shown(false,true); }
 // What CvGame::setWinner and CvGame::setGameState do for the game's record
 // when the team that the player in slot leader leads wins. setWinner notes
 // whose player AI Auto Play runs and then reports the victory; the Auto Play
@@ -3230,14 +3242,18 @@ static bool refusesSeed(Seed::Stage const& s,const char* why)
 { const char* const said=SQLSeedData::validate(s);
   if(said==NULL||std::string(said)!=why) { std::cerr<<"expected \""<<why<<"\", got "<<(said==NULL?"no refusal":said)<<"\n";return false; }
   Untouched none;SQLSeedData seed;return !seed.publish(s)&&none.still(); }
+// XANA: 12-23-2026 The seed of a new game (Claude) The game of historyGame as it is before it asks for its seed, in the
+// middle of its registration: without the row of SeedInfo. (A savegame from before schema version 5 is such a game
+// too; nothing asks for a seed for one.) The tests of the seed's rows write their own.
+static void unseededGame() { historyGame();bool const ok=DB.exec("DELETE FROM SeedInfo;");assert(ok&&text("SELECT count(*) FROM SeedInfo;")=="0");(void)ok; }
 static void seedRowsTest()
 { SQLSeedData seed;Seed::Stage const sample=sampleSeed();
   // No database, and a game without a seed: nothing is written, and nothing is there
   { assert(DB.uninit());assert(!seed.publish(sample)&&!seed.setInfo("OFF",sample.kCounts)&&!seed.isRecorded());
-    historyGame();assert(!seed.isRecorded()&&seed.queryState().empty()&&seed.queryLeaders()==0&&seed.queryPairs()==0&&seed.queryVictories()==0&&seedRows()==NO_SEED); }
+    unseededGame();assert(!seed.isRecorded()&&seed.queryState().empty()&&seed.queryLeaders()==0&&seed.queryPairs()==0&&seed.queryVictories()==0&&seedRows()==NO_SEED); }
   // The sample: every value in its column, and nothing else changed. 5 leader rows take 5 + 4 * 4 commands (the row of
   // zeros has only its first), 4 pairs 4 + 3 * 3, with 3 labels, 4 victory rows, 2 endings and the 2 of the info: 45.
-  { historyGame();std::string const before=text(PARTICIPANTS);int const commands=DB.getNumCommandsExecuted();
+  { unseededGame();std::string const before=text(PARTICIPANTS);int const commands=DB.getNumCommandsExecuted();
     assert(SQLSeedData::validate(sample)==NULL&&seed.publish(sample));
     if(seedRows()!=seedText(sample)) { std::cerr<<"the tables have:\n"<<seedRows()<<"\nthe rows are:\n"<<seedText(sample)<<"\n";assert(false); }
     assert(DB.getNumCommandsExecuted()==commands+45&&text(PARTICIPANTS)==before);
@@ -3249,17 +3265,17 @@ static void seedRowsTest()
     { FDataStreamBase stream;DB.saveImage(&stream);stream.Write(SENTINEL);Bytes const image=imageOf(raw());unsigned const digest=DB.getCommandDigest();int const count=DB.getNumCommandsExecuted();
       assert(load(stream.bytes())&&imageOf(raw())==image&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==count&&seedRows()==seedText(sample)); } }
   // A seed without rows (a file whose games had nothing to say), and with only leader rows
-  { historyGame();Seed::Stage none;assert(SQLSeedData::validate(none)==NULL&&seed.publish(none)&&seedRows()==seedText(none)&&seed.queryState()=="SEEDED");
-    historyGame();Seed::Stage few=sample;few.pairs.clear();few.victories.clear();few.labels.clear();few.endings.clear();assert(seed.publish(few)&&seedRows()==seedText(few)); }
+  { unseededGame();Seed::Stage none;assert(SQLSeedData::validate(none)==NULL&&seed.publish(none)&&seedRows()==seedText(none)&&seed.queryState()=="SEEDED");
+    unseededGame();Seed::Stage few=sample;few.pairs.clear();few.victories.clear();few.labels.clear();few.endings.clear();assert(seed.publish(few)&&seedRows()==seedText(few)); }
   // The row of a game that gets no seed, with and without numbers for what was left out; one row only
   { const char* const states[]={"OFF","NO_FILE","EMPTY","REFUSED","FAILED"};
     for(int i=0;i<5;i++)
-    { historyGame();int const commands=DB.getNumCommandsExecuted();Seed::Stage none;if(i%2==0) none.kCounts=sample.kCounts;
+    { unseededGame();int const commands=DB.getNumCommandsExecuted();Seed::Stage none;if(i%2==0) none.kCounts=sample.kCounts;
       assert(seed.setInfo(states[i],none.kCounts)&&seedRows()==seedText(none,states[i])&&seed.queryState()==states[i]&&DB.getNumCommandsExecuted()==commands+(i%2==0?2:1));
       Untouched once;assert(!seed.setInfo(states[i],none.kCounts)&&!seed.publish(sample)&&once.still()); }
-    historyGame();Untouched none;Seed::Counts bad;bad.iGamesShort=-1;assert(!seed.setInfo(NULL,sample.kCounts)&&!seed.setInfo("",sample.kCounts)&&!seed.setInfo("OFF",bad)&&none.still()); }
+    unseededGame();Untouched none;Seed::Counts bad;bad.iGamesShort=-1;assert(!seed.setInfo(NULL,sample.kCounts)&&!seed.setInfo("",sample.kCounts)&&!seed.setInfo("OFF",bad)&&none.still()); }
   // What validate refuses, each with its word, and publish with it: nothing is written
-  { historyGame();Seed::Stage s;
+  { unseededGame();Seed::Stage s;
     #define BAD(change,why) s=sample;change;assert(refusesSeed(s,why))
     BAD(s.leaders[1].szLeaderKey="",                                "bad leader");                 // a row about nobody
     BAD(s.leaders[1].szLeaderKey=std::string(128,'L'),              "bad leader");                 // a key that no command takes: too long,
@@ -3303,7 +3319,7 @@ static void seedRowsTest()
     // Sums can be negative, a personality and a label can be missing, a pair can name one row twice: all in the sample.
     assert(SQLSeedData::validate(sample)==NULL); }
   // Too large: one row more than a list may have, and rows that are reckoned to take more than the limit
-  { historyGame();Seed::Stage s;char key[16];
+  { unseededGame();Seed::Stage s;char key[16];
     for(int i=0;i<=Seed::MAX_LEADERS;i++) { Seed::Leader l;std::sprintf(key,"LEADER_%05d",i);l.szLeaderKey=key;s.leaders.push_back(l); }
     assert(refusesSeed(s,"too large"));s.leaders.pop_back();assert(SQLSeedData::validate(s)==NULL);
     for(int i=0;i<=Seed::MAX_ENDINGS;i++) { Seed::Ending e;std::sprintf(key,"END_%05d",i);e.szEndKey=key;e.iGames=1;s.endings.push_back(e); }
@@ -3321,7 +3337,7 @@ static void seedRowsTest()
       std::printf("a seed of 3,000 leader rows and 40,000 pairs: %d commands in %.2f seconds; the image grows from %d to %d bytes (reckoned: %d for the rows)\n",
         DB.getNumCommandsExecuted()-commands,took,static_cast<int>(before),static_cast<int>(imageOf(raw()).size()),SQLSeedData::rowBytes(s)); }
     // 250 * 250 pairs are within the number of pairs that a seed may have and beyond the bytes
-    historyGame();s.pairs.clear();
+    unseededGame();s.pairs.clear();
     for(int a=0;a<250;a++) for(int b=0;b<250;b++) { Seed::Pair p;p.iLeader=a;p.iOther=b;s.pairs.push_back(p); }
     assert(static_cast<int>(s.pairs.size())<Seed::MAX_PAIRS&&SQLSeedData::rowBytes(s)>Seed::MAX_BYTES&&refusesSeed(s,"too large"));
     s.pairs.clear();s.victories.resize(static_cast<size_t>(Seed::MAX_VICTORIES)+1);assert(refusesSeed(s,"too large")); }
@@ -3336,7 +3352,7 @@ static void seedRowsTest()
       {"INSERT ON SeedEnding","WHEN NEW.szEndKey = 'VICTORY' "},{"INSERT ON SeedInfo",""},{"UPDATE OF iGamesChanged ON SeedInfo",""}};
     int const count=static_cast<int>(sizeof(places)/sizeof(places[0]));
     for(int i=0;i<count;i++)
-    { historyGame();std::string const rows=text(PARTICIPANTS);int const commands=DB.getNumCommandsExecuted(),asserts=g_iFailedAsserts;
+    { unseededGame();std::string const rows=text(PARTICIPANTS);int const commands=DB.getNumCommandsExecuted(),asserts=g_iFailedAsserts;
       assert(DB.exec((std::string("CREATE TRIGGER Stop BEFORE ")+places[i][0]+" "+places[i][1]+"BEGIN SELECT RAISE(ABORT, 'stop'); END;").c_str()));
       Bytes const image=imageOf(raw());
       assert(!seed.publish(sample));g_iFailedAsserts=asserts;
@@ -3347,15 +3363,127 @@ static void seedRowsTest()
       if(i%2==0) { assert(DB.exec("DROP TRIGGER Stop;"));assert(seed.publish(sample)&&seedRows()==seedText(sample)); }
       else if(std::string(places[i][0]).find("SeedInfo")==std::string::npos) { Seed::Counts none;assert(seed.setInfo("FAILED",none)&&seed.queryState()=="FAILED"&&seed.queryLeaders()==0); } }
     // And if the row of a game without a seed fails as well, the tables stay empty
-    historyGame();assert(DB.exec("CREATE TRIGGER Stop BEFORE INSERT ON SeedInfo BEGIN SELECT RAISE(ABORT, 'stop'); END;"));
+    unseededGame();assert(DB.exec("CREATE TRIGGER Stop BEFORE INSERT ON SeedInfo BEGIN SELECT RAISE(ABORT, 'stop'); END;"));
     { int const asserts=g_iFailedAsserts;Seed::Counts none;assert(!seed.setInfo("FAILED",none)&&seedRows()==NO_SEED&&sqlite3_get_autocommit(raw())!=0);g_iFailedAsserts=asserts; } }
   // Not inside a transaction that somebody else has begun: nothing is written, and that transaction is left alone
-  { historyGame();assert(DB.exec("BEGIN;"));Untouched open;Seed::Counts none;int const asserts=g_iFailedAsserts;
+  { unseededGame();assert(DB.exec("BEGIN;"));Untouched open;Seed::Counts none;int const asserts=g_iFailedAsserts;
     assert(!seed.publish(sample)&&!seed.setInfo("OFF",none));g_iFailedAsserts=asserts;assert(sqlite3_get_autocommit(raw())==0);assert(DB.exec("ROLLBACK;"));assert(seedRows()==NO_SEED); }
   teams();
   std::cout<<"the seed's rows: every value in its column, one seed for a game, what is refused, a command that fails at any place\n";
 }
 // XANA: 12-23-2026 The seed in the game's database (Claude)
+// XANA: 12-23-2026 The seed of a new game (Claude)
+// CvGame::seedFromArchive, which the registration of a game calls: the game asks the archive file for its seed once,
+// writes what it got into its own tables, and says so in the log and on the screen.
+// The players of historyGame, and a game that is registered while the archive file is as the test has left it. The
+// number makes the game's ID. Returns the two lines that the registration has logged, without what follows the event.
+static std::string seededGame(int number,const char* trigger=NULL)
+{ g_testPlayers.clear();
+  g_testPlayers.push_back(CvPlayer(0,0,0,true,true,false));g_testPlayers.push_back(CvPlayer(1,1,1,true,false,false));
+  g_testPlayers.push_back(CvPlayer(2,2,2,false,false,false));g_testPlayers.push_back(CvPlayer(3,3,3,true,false,true));
+  g_testPlayers.push_back(CvPlayer(4,4,4,true,false,false));
+  g_testPlayers.push_back(CvPlayer(5,0,0,true,false,false,false));g_testPlayers.push_back(CvPlayer(6,0,0,true,false,false,false));
+  g_game.m_eGameState=GAMESTATE_ON;g_clock.dwLowDateTime=3000u+static_cast<unsigned>(number);
+  newGame();(void)shown(false);if(trigger!=NULL) { bool const ok=DB.exec(trigger);assert(ok);(void)ok; }
+  g_game.m_iStartTurn=5;g_game.m_iTurn=5;size_t const lines=gDLL->m_log.size();g_game.registerInDatabase();
+  std::string said;
+  for(size_t i=lines;i<gDLL->m_log.size();i++) { std::string const& line=gDLL->m_log[i];assert(line.find("sqlite.log: ")==0);said+=(i>lines?"|":"")+line.substr(12,line.find(": thread ")-12); }
+  return said; }
+static std::string seedInfo() { return text("SELECT szStateKey || ':' || iSeedVersion || ':' || iGamesAsked || ':' || iMinTurns || ':' || iGamesSeen || ':' || iGamesInHistory || ':' || iGamesUsed || ':' || iGamesChanged || ':' || iGamesShort || ':' || iGamesOld || ':' || iGamesBeyond FROM SeedInfo;"); }
+static void seedAtSetup()
+{ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");testDatabasePath=ARCHIVE;
+  const char* const NONE=":1:10:10:0:0:0:0:0:0:0";
+  // No file: the game says so, in the log only, and the screen has the registration. No folder is made for the question.
+  { noArchive();int const lookups=g_iPathLookups,folders=g_iPathFolders;
+    assert(seededGame(0)=="seed: none (no archive file)|game registered"&&seedInfo()==std::string("NO_FILE")+NONE&&g_iPathLookups==lookups+1&&g_iPathFolders==folders&&!isFile(ARCHIVE));
+    assert(has(shown(false),"SQLite: game registered. Database on: schema ")&&seedRows().find("labels \nleaders \npairs \nvictories \nendings \ninfo NO_FILE")==0); }
+  // A game is played and archived: the person in slot 0 declares war on slot 1; the AI in slot 1 declares a war that it
+  // has weighed on slot 4, which wins by conquest on turn 210.
+  { undefine("SQL_ARCHIVE_WRITE");(void)seededGame(1);g_game.m_iTurn=40;declare(0,1);
+    g_game.m_iTurn=90;g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(4),30,-20,g_game.personalityOnRecord(P(1)),g_game.personalityOnRecord(P(4)));
+    Facts const conquest={ true,"VICTORY_CONQUEST",4,1,false,false,false,"" };
+    g_game.m_iTurn=210;finishGame(conquest);assert(has(lastLog(),"; archived (game 1 of the file, record hash ")); }
+  Bytes const archive=bytesOf(ARCHIVE);
+  // The next game finds it. One line says what the seed is made of; the registration's line follows, and the screen shows both.
+  { int const lookups=g_iPathLookups,folders=g_iPathFolders;std::string const said=seededGame(2);
+    if(said!="seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history)|game registered") { std::cerr<<said<<"\n"<<seedRows()<<"\n";assert(false); }
+    assert(g_iPathLookups==lookups+1&&g_iPathFolders==folders&&bytesOf(ARCHIVE)==archive&&!isFile((std::string(ARCHIVE)+"-journal").c_str()));
+    std::string const id=SQLGameData().queryGameID().c_str();
+    assert(shown(false)=="SQLite: game registered; seed: 1 games, 4 leaders, 4 pairs. Database on: schema "+ver()+", game "+id+", 4 participants, "+num(DB.getNumCommandsExecuted())+" commands."+nowSaid());
+    assert(silent()&&seedInfo()=="SEEDED:1:10:10:1:1:1:0:0:0:0");
+    // Who the rows are about: the person, and three that the AI played (one of them a person's own civ under AI Auto Play)
+    assert(text("SELECT szLeaderKey || ':' || szPlayedKey || ':' || iAppearances || ':' || iWins || ':' || iTurnsPlayer || ':' || iTurnsAI FROM SeedLeader ORDER BY iSeedLeaderID;")
+      =="LEADER_A:PLAYER:1:0:205:0;LEADER_B:AI:1:0:0:205;LEADER_D:AI:1:0:0:205;LEADER_E:AI:1:1:0:205");
+    // The AI's declaration is its vote on the war: its base utility, 30. The person's war is none, nor is being at war with it.
+    assert(text("SELECT a.szLeaderKey || '>' || b.szLeaderKey || ':' || p.iWarsDirect || ':' || p.iVoteSum || '/' || p.iVoteCount || ':' || p.iDeclarerUtilitySum || ':' || p.iTargetBaseSum FROM SeedPair AS p, SeedLeader AS a, SeedLeader AS b "
+      "WHERE a.iSeedLeaderID = p.iSeedLeaderID AND b.iSeedLeaderID = p.iOtherSeedLeaderID ORDER BY 1;")=="LEADER_A>LEADER_B:1:0/0:0:0;LEADER_B>LEADER_A:0:0/0:0:0;LEADER_B>LEADER_E:1:30/1:37:-20;LEADER_E>LEADER_B:0:0/0:0:0");
+    assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+    // For the driver, which reads the same file by the rules as it has them: the game's ID, its rows, and the file
+    writeFile("seeded.txt",id+"\n"+seedRows()+"\n");writeFile("seeded.sqlite",archive);
+    // Asked again (it is not): nothing. Saved and loaded: the seed is the savegame's, and nobody looks for the file.
+    std::string const rows=seedRows();
+    { Untouched again;g_game.registerInDatabase();CvString const news=g_game.seedFromArchive();assert(again.still()&&news.empty()&&g_iPathLookups==lookups+1); }
+    { Bytes const image=imageOf(raw());int const commands=DB.getNumCommandsExecuted();unsigned const digest=DB.getCommandDigest();FDataStreamBase save;DB.saveImage(&save);save.Write(SENTINEL);
+      noArchive();assert(load(save.bytes()));size_t const lines=gDLL->m_log.size();g_game.completeDatabase();g_game.registerInDatabase();g_game.archiveIfEnded();
+      assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==commands&&DB.getCommandDigest()==digest&&seedRows()==rows&&gDLL->m_log.size()==lines&&g_iPathLookups==lookups+1&&!isFile(ARCHIVE));
+      (void)shown(false);writeFile(ARCHIVE,archive); } }
+  // A savegame from before the seed (schema version 3): its game has no seed and asks for none.
+  { int const lookups=g_iPathLookups;oldPlayers();assert(load(section(imageOfVersion(3),5,7u)));g_game.completeDatabase();g_game.registerInDatabase();
+    assert(DB.isValid()&&seedRows()==NO_SEED&&!SQLSeedData().isRecorded()&&g_iPathLookups==lookups&&bytesOf(ARCHIVE)==archive);(void)shown(false,true); }
+  // Regenerate Map: another game, which asks anew.
+  { (void)seededGame(3);assert(seedInfo()=="SEEDED:1:10:10:1:1:1:0:0:0:0");std::string const rows=seedRows();bool const ok=DB.reset();assert(ok&&seedRows()==NO_SEED);(void)ok;(void)shown(false);
+    g_clock.dwLowDateTime=3033u;g_game.registerInDatabase();assert(seedRows()==rows);(void)shown(false); }
+  // The two entries of the XML. How many games: 0 is "no seed", and then nothing asks for the path; -1 and less: every
+  // game; no more than 1000; an entry that is not a number counts as a missing one. Up to how many turns a game is
+  // passed over: the archived game lasted 205.
+  { int const lookups=g_iPathLookups;defineInt("SQL_ARCHIVE_SEED_GAMES",0);
+    assert(seededGame(4)=="seed: off|game registered"&&seedInfo()=="OFF:1:0:10:0:0:0:0:0:0:0"&&g_iPathLookups==lookups&&has(shown(false),"SQLite: game registered. Database on: schema ")); }
+  { struct Asked { int games,asked; };Asked const numbers[]={{-1,-1},{-7,-1},{1,1},{1000,1000},{1001,1000},{2147483647,1000}};
+    for(int i=0;i<6;i++)
+    { defineInt("SQL_ARCHIVE_SEED_GAMES",numbers[i].games);assert(seededGame(10+i)=="seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history)|game registered");
+      assert(seedInfo()=="SEEDED:1:"+num(numbers[i].asked)+":10:1:1:1:0:0:0:0");(void)shown(false); }
+    defineText("SQL_ARCHIVE_SEED_GAMES","12");(void)seededGame(16);assert(seedInfo()=="SEEDED:1:10:10:1:1:1:0:0:0:0");(void)shown(false);undefine("SQL_ARCHIVE_SEED_GAMES"); }
+  { defineInt("SQL_ARCHIVE_SEED_MIN_TURNS",205);
+    assert(seededGame(20)=="seed: none (1 seen, 0 in the victory history, 1 short)|game registered"&&seedInfo()=="EMPTY:1:10:205:1:0:0:0:1:0:0"&&seedRows().find("labels \nleaders \npairs \nvictories \nendings \ninfo EMPTY")==0);
+    assert(has(shown(false),"SQLite: game registered. Database on: schema "));
+    defineInt("SQL_ARCHIVE_SEED_MIN_TURNS",204);(void)seededGame(21);assert(seedInfo()=="SEEDED:1:10:204:1:1:1:0:0:0:0");(void)shown(false);
+    defineInt("SQL_ARCHIVE_SEED_MIN_TURNS",-3);(void)seededGame(22);assert(seedInfo()=="SEEDED:1:10:0:1:1:1:0:0:0:0");(void)shown(false);
+    defineText("SQL_ARCHIVE_SEED_MIN_TURNS","none");(void)seededGame(23);assert(seedInfo()=="SEEDED:1:10:10:1:1:1:0:0:0:0");(void)shown(false);undefine("SQL_ARCHIVE_SEED_MIN_TURNS"); }
+  // Another mod's games are not this game's past
+  { defineInt("SAVE_VERSION",77);assert(seededGame(30)=="seed: none (0 seen, 0 in the victory history)|game registered"&&seedInfo()=="EMPTY:1:10:10:0:0:0:0:0:0:0");(void)shown(false);undefine("SAVE_VERSION"); }
+  // An installation that writes no archive reads the file all the same, without a write to it
+  { defineInt("SQL_ARCHIVE_WRITE",0);(void)seededGame(31);assert(seedInfo()=="SEEDED:1:10:10:1:1:1:0:0:0:0"&&bytesOf(ARCHIVE)==archive);(void)shown(false);undefine("SQL_ARCHIVE_WRITE"); }
+  // A game of the file that is not as it was archived is left out, and the line says so
+  { sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READWRITE,NULL);assert(rc==SQLITE_OK);
+    rc=sqlite3_exec(db,"UPDATE Participant SET iScore = iScore + 1 WHERE iParticipantID = 0;",NULL,NULL,NULL);assert(rc==SQLITE_OK&&sqlite3_changes(db)==1);rc=sqlite3_close(db);assert(rc==SQLITE_OK);
+    assert(seededGame(32)=="seed: none (1 seen, 0 in the victory history, 1 changed)|game registered"&&seedInfo()=="EMPTY:1:10:10:1:0:0:1:0:0:0");(void)shown(false);writeFile(ARCHIVE,archive); }
+  // A file that cannot be used: the game has no seed and says why, as a problem, which the news of the registration
+  // does not take off the screen. The game is registered and records as ever.
+  { writeFile(ARCHIVE,std::string(3000,'x'));int const asserts=g_iFailedAsserts;
+    assert(seededGame(40)=="seed: left out: not SQLite|game registered"&&seedInfo()==std::string("REFUSED")+NONE&&g_iFailedAsserts==asserts&&DB.isValid()&&SQLGameData().isRegistered());
+    assert(has(shown(true),"SQLite: seed: left out: not SQLite. Database on: schema ")&&silent()&&bytesOf(ARCHIVE)==std::string(3000,'x'));
+    declare(0,1);assert(text("SELECT count(*) FROM War;")=="1");
+    // (no path at all; and a folder of the file's name, with SQLite's code in the line)
+    testDatabasePath="";assert(seededGame(41)=="seed: left out: no path|game registered"&&seedInfo()==std::string("REFUSED")+NONE);(void)shown(true);
+    noArchive();assert(mkdir("seed-folder.sqlite",0700)==0);testDatabasePath="seed-folder.sqlite";
+    assert(seededGame(42)=="seed: left out: open failed|game registered"&&has(gDLL->m_log[gDLL->m_log.size()-2],", SQLite error 14\n")&&has(lastLog(),", SQLite error 0\n"));
+    assert(has(shown(true),"SQLite: seed: left out: open failed. Database on: schema ")&&rmdir("seed-folder.sqlite")==0);testDatabasePath=ARCHIVE;writeFile(ARCHIVE,archive); }
+  // A row of the seed that cannot be written although it has been judged (here a trigger refuses the pairs): the
+  // transaction is undone, the game has no row of a seed, says so and goes on.
+  { int const asserts=g_iFailedAsserts;
+    std::string const said=seededGame(50,"CREATE TRIGGER NoPairs BEFORE INSERT ON SeedPair BEGIN SELECT RAISE(ABORT, 'refused'); END;");
+    assert(said=="seed: left out: not written|game registered"&&seedInfo()=="FAILED:1:10:10:1:1:1:0:0:0:0"&&g_iFailedAsserts==asserts&&DB.isValid());
+    assert(seedRows().find("labels \nleaders \npairs \nvictories \nendings \ninfo FAILED")==0&&has(gDLL->m_log[gDLL->m_log.size()-2],", SQLite error 1811\n")&&sqlite3_get_autocommit(raw())!=0);
+    assert(has(shown(true),"SQLite: seed: left out: not written. Database on: schema ")); }
+  // Not even the one row that says what became of the seed: the game gives up its database.
+  { int const asserts=g_iFailedAsserts;
+    std::string const said=seededGame(51,"CREATE TRIGGER NoInfo BEFORE INSERT ON SeedInfo BEGIN SELECT RAISE(ABORT, 'refused'); END;");
+    assert(said=="given up: the seed's state could not be written"&&!DB.isValid()&&DB.m_sqlite==NULL&&g_iFailedAsserts>asserts);(void)shown(true); }
+  noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";
+  std::cout<<"the seed when a game is set up: no file, a file with a game (the line, the screen, the rows; asked once; saved and loaded; an older savegame; Regenerate Map), the two XML entries, another mod, "
+    "a changed game, a file that cannot be used, a row that cannot be written: passed\n"; }
+// XANA: 12-23-2026 The seed of a new game (Claude)
+
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -3380,6 +3508,7 @@ int main(int argc,char** argv)
  contacts();evaluations();eliminations();standings();   // XANA: 12-21-2026 (Claude)
  secondChances();   // XANA: 12-21-2026 (Claude)
  seedRowsTest();   // XANA: 12-23-2026 The seed in the game's database (Claude)
+ seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
@@ -3402,6 +3531,7 @@ CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory
 // XANA: 12-23-2026 (Claude) The archive's write asks the clock (CvDatabaseManager.cpp); nothing here archives a game
 void GetSystemTimeAsFileTime(FILETIME* pTime) { pTime->dwLowDateTime=0; pTime->dwHighDateTime=0; }
 int g_iPathLookups=0,g_iPathFolders=0;   // XANA: 12-21-2026 (Claude) (for the stand-in of getLocationForFile)
+
 static CvGame g_game; CvGame& TestGlobals::getGame()const { return g_game; }
 FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;
 int g_iFailedAsserts=0;
@@ -3492,7 +3622,8 @@ def static_checks():
  SHIPPED={1:(3,'596e849e61ad3957aa995fd0d3b9f7628dcb5084de41a1a10c9c85600d8310f9'),
           2:(2,'3b472d6640149c637c584fc41e1071c6f38cf8d33e1a52d8ff3f9a4a265acb37'),   # XANA: 12-20-2026 (Claude) tables War and GameEnd
           3:(12,'652fcebca99be773add32b07cf2b6bd73653f203316df2825bda212635e82ae5'),   # XANA: 12-21-2026 (Claude) the twelve tables of Build A (frozen with step A11, the last that fills them)
-          4:(2,'f668ad4b7dfa3403a5f336d1baec79ead9bd3b4a27ffcb251301d7deabd99793')}   # XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
+          4:(2,'f668ad4b7dfa3403a5f336d1baec79ead9bd3b4a27ffcb251301d7deabd99793'),   # XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
+          5:(7,'2cde948f0ddfd48caba523fc40d0f60238806673ce55b239207c8fe227972204')}   # XANA: 12-23-2026 (Claude) the tables of the seed (frozen with step B7 of Build B, which fills them when a game is set up)
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()
@@ -3541,7 +3672,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  game_cpp=(DLL/'CvGame.cpp').read_text()
  start=game_cpp.index('void CvGame::registerInDatabase()\n');end=game_cpp.index('// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n',start)
  assert 'void CvGame::recordParticipant(CvPlayer const& kPlayer)\n' in game_cpp[start:end]
- (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
+ (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
  # Where CvGame and CvPlayer call them (not compiled here; their presence is all that can be checked).
  assert re.search(r'itTeam->AI_updateAreaStrategies\(\);\n\tregisterInDatabase\(\);',game_cpp)
  assert 'if (uiFlag >= 29)\n\t\tDB.loadImage(pStream);\n\telse\n\t{\n\t\tDB.uninit();\n' in game_cpp and '\tuiFlag = 29;' in game_cpp
@@ -3676,7 +3807,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.cpp'] if i==0 else ['CvGame.cpp'] if i==1 else ['CvGame.h','CvGame.cpp']),(path.name,what)
  # (declared, defined, called once; the switch: asked once, named once in the log's line; declared, defined, called
  # at the ending and, XANA: 12-21-2026 (Claude) since step A14, at the second chance; that one: declared, defined, called once)
- assert calls==[3,2,4,3],calls
+ # XANA: 12-23-2026 The seed of a new game (Claude): the switch is asked a second time, by seedFromArchive, for whether the
+ # reader of the seed may open the file for writing (it writes nothing to the file's tables either way)
+ assert calls==[3,3,4,3],calls
  # XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
  # XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
  # CvGame::archiveIfEnded has its own condition (a database, the game's row, the ending's row; not the game's state
@@ -3783,7 +3916,19 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # In the cut block: the registration writes the settings after the participants, and a participant's row brings its name, its personality and its control.
  assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings();\n'
   '\t// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario\'s too)\n\trecordContacts();\n'   # XANA: 12-21-2026 (Claude) this line: first contacts
-  '\tif (DB.isValid())\n\t\tDB.logState("game registered", CvDatabaseManager::STATUS_NEWS);\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
+  '\t// XANA: 12-23-2026 The seed of a new game (Claude)\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
+ # XANA: 12-23-2026 The seed of a new game (Claude): asked for once, by the registration, after everything that the registration
+ # records and before its line in the log, which is its last statement; nothing else calls it, and a load does not.
+ registration=game_cpp[start:game_cpp.index('\n}\n',start)]
+ assert registration.count('seedFromArchive(')==1 and registration.index('recordContacts();')<registration.index('CvString const szSeedNews = seedFromArchive();')<registration.index('DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);')
+ assert registration.rstrip().endswith('// XANA: 12-23-2026 The seed of a new game (Claude)') and registration.count('DB.logState(')==2   # (the other one: a game that is not running)
+ calls=0
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  found=len(re.findall(r'\bseedFromArchive\(',code_of(path.read_text(errors='replace'))));calls+=found
+  assert found==0 or path.name in ('CvGame.h','CvGame.cpp'),path.name
+ assert calls==3,calls   # declared, defined, called once
+ for name in ('SQL_ARCHIVE_SEED_GAMES','SQL_ARCHIVE_SEED_MIN_TURNS'):
+  assert game_cpp.count('defineInt("%s", 10)'%name)==1 and re.search(r'<DefineName>%s</DefineName>\s*<iDefineIntVal>10</iDefineIntVal>'%name,(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1')),name
  assert ('\t\tkPlayer.isHuman() || kPlayer.isHumanDisabled(), getGameTurn()))\n\t{\n' in game_cpp[start:end] and
   '\t\tnameParticipants();\n\t\trecordPersonality(kPlayer, true);\n\t\trecordControl(kPlayer, true);\n' in game_cpp[start:end] and
   game_cpp.count('recordPersonality(kPlayer, true);')==1 and game_cpp.count('recordControl(kPlayer, true);')==1 and game_cpp.count('nameParticipants();')==2)   # (the other one: completeDatabase)
@@ -4076,6 +4221,19 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  sources=[str(d/(n+'.cpp')) for n in names]+[str(d/'game_glue.cpp')]
  subprocess.run(flags+sources+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')],check=True)
  subprocess.run([str(d/'test'),str(FUZZ)],check=True,cwd=d)
+ # XANA: 12-23-2026 The seed of a new game (Claude)
+ # A second answer for the seed that a game of the test has made (seedAtSetup): the archive file that the DLL's own code
+ # wrote, read by the rules as tests/test_sqlite_seed.py has them in Python (reference). The same rows, and the same
+ # numbers in the row of SeedInfo.
+ import importlib.util, sys
+ sys.dont_write_bytecode=True   # (no folder __pycache__ beside the drivers)
+ spec=importlib.util.spec_from_file_location('seed_driver',ROOT/'tests/test_sqlite_seed.py');seed_driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(seed_driver)
+ seeded=(d/'seeded.txt').read_text(encoding='utf-8').split('\n')
+ want=seed_driver.reference(d/'seeded.sqlite',mod=0,own=seeded[0]).split('\n')
+ assert len(seeded)==8 and seeded[1:6]==want[:5],'the seed of the test\'s game is not what the rules give:\n%s\n%s'%('\n'.join(seeded[1:6]),'\n'.join(want[:5]))
+ counts=dict(w.split('=') for w in want[5].split(' ')[1:])
+ assert seeded[6]=='info SEEDED:1:%(asked)s:%(min)s:%(seen)s:%(history)s:%(used)s:%(changed)s:%(short)s:%(old)s:%(beyond)s'%counts,(seeded[6],want[5])
+ print('the seed of a game of the test, from a file that the DLL wrote: the rows that the rules give (%d leader rows, %d pairs, %d victory rows)'%tuple(len(seed_driver.rows_of('\n'.join(want),n)) for n in ('leaders','pairs','victories')))
  # A DLL of the next round: the next schema version, with two invented steps.
  # It loads the save that the run above left, and this DLL's binary refuses
  # its save.

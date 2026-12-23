@@ -33,6 +33,7 @@
 // XANA: 10-04-2025 Data Storage Interface for Advanced Civ
 // XANA: 12-21-2026 (Claude) For XML defines that a mod's XML may lack (CvGame::recordSettings)
 #include "FVariableSystem.h"
+#include "CvSeedData.h" // XANA: 12-23-2026 The seed of a new game (Claude)
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
 	(Won't matter so long as CvGame is a singleton class.) */
@@ -5326,9 +5327,156 @@ void CvGame::registerInDatabase()
 	recordSettings();
 	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)
 	recordContacts();
+	// XANA: 12-23-2026 The seed of a new game (Claude)
+	/*	The seed, before the line of the registration: that line then tells
+		the image and the commands that the game starts with. A seed is
+		news that the screen shows with the registration. (A seed that was
+		refused is a problem of its own, and the screen keeps a problem
+		that it has not shown.) */
+	CvString const szSeedNews = seedFromArchive();
 	if (DB.isValid())
-		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS);
+	{
+		char szScreen[100];
+		sprintf(szScreen, "game registered%s%.43s", szSeedNews.empty() ? "" : "; ",
+				szSeedNews.c_str());
+		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);
+	}
+	// XANA: 12-23-2026 The seed of a new game (Claude)
 }
+
+// XANA: 12-23-2026 The seed of a new game (Claude)
+namespace
+{
+	int defineInt(const char* szName, int iDefault); // (below, with the settings)
+
+	/*	The games that the reader of the seed has seen, by what became of
+		them, for the seed's line in the log: "5 seen, 4 in the victory
+		history, 1 short". A kind without a game is not named. szOut: 200
+		characters. */
+	void describeSeedGames(Seed::Counts const& kCounts, char* szOut)
+	{
+		struct Kind { int iGames; const char* szName; };
+		Kind const aKinds[] =
+		{
+			{ kCounts.iGamesShort, "short" }, { kCounts.iGamesOld, "old" },
+			{ kCounts.iGamesChanged, "changed" }, { kCounts.iGamesBeyond, "not looked at" }
+		};
+		int iLength = sprintf(szOut, "%d seen, %d in the victory history",
+				kCounts.iGamesSeen, kCounts.iGamesInHistory);
+		for (int i = 0; i < static_cast<int>(sizeof(aKinds) / sizeof(aKinds[0])); i++)
+		{
+			if (aKinds[i].iGames > 0)
+				iLength += sprintf(szOut + iLength, ", %d %s", aKinds[i].iGames, aKinds[i].szName);
+		}
+	}
+}
+
+/*	The seed of a new game: a summary of the games that the cross-save
+	file holds of this mod and ruleset, copied into the game's own database
+	(the tables of schema version 5; CvDatabaseManager::readSeed sums it,
+	SQLSeedData::publish writes it). Once, when the game is set up
+	(registerInDatabase): the seed is saved with the game, and the file is
+	not read again for it, so that a savegame gives the same game wherever
+	it is loaded. A game that was saved before it had a seed gets none.
+	Nothing in the DLL acts on the seed yet.
+	Two entries of GlobalDefines_advc.xml. SQL_ARCHIVE_SEED_GAMES: the
+	newest N games that the leader rows and the pair rows are about; 10 if
+	the entry is missing; 0: no seed, and nothing looks for the file; -1
+	(or less): every game; at most 1000. SQL_ARCHIVE_SEED_MIN_TURNS: a game
+	of this many turns or fewer is passed over; 10 if the entry is missing;
+	0: no game is.
+	Whatever becomes of the seed, the game gets the one row of table
+	SeedInfo, which says so (SEEDED, OFF, NO_FILE, EMPTY, REFUSED, FAILED),
+	and one line in the log. A file that cannot be used costs the game its
+	seed and nothing else; that is a problem for the screen. No line has a
+	name or a path.
+	Returns what the screen is to say of a seed that the game has got
+	("seed: 4 games, 38 leaders, 614 pairs", at most 43 characters); empty
+	otherwise. */
+CvString CvGame::seedFromArchive()
+{
+	if (!DB.isValid() || !SQLGameData().isRegistered())
+		return CvString();
+	SQLSeedData kSeed;
+	if (kSeed.isRecorded())
+		return CvString();
+	Seed::Request kRequest;
+	kRequest.iGames = std::min(1000, std::max(-1, defineInt("SQL_ARCHIVE_SEED_GAMES", 10)));
+	kRequest.iMinTurns = std::max(0, defineInt("SQL_ARCHIVE_SEED_MIN_TURNS", 10));
+	Seed::Stage kStage;
+	kStage.kCounts.iGamesAsked = kRequest.iGames;
+	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
+	const char* szState = "OFF";
+	char szLine[300];
+	char szNews[64];
+	sprintf(szLine, "seed: off");
+	szNews[0] = '\0';
+	bool bProblem = false;
+	if (kRequest.iGames != 0)
+	{
+		kRequest.iModID = defineInt("SAVE_VERSION", 0);
+		kRequest.szRulesetKey = SQL_RULESET_KEY;
+		kRequest.szGameID = SQLGameData().queryGameID().GetCString();
+		// (an installation that writes no archive does not write to the file here either)
+		kRequest.bWritable = (defineInt("SQL_ARCHIVE_WRITE", 1) != 0);
+		const char* szReason = NULL;
+		CvDatabaseManager::SeedRead const eRead = DB.readSeed(kRequest, kStage, szReason);
+		// The rows are judged once more before any is written: no command may fail for what a file holds
+		if (eRead == CvDatabaseManager::SEED_READ)
+			szReason = SQLSeedData::validate(kStage);
+		char szGames[200];
+		describeSeedGames(kStage.kCounts, szGames);
+		if (eRead == CvDatabaseManager::SEED_NO_FILE)
+		{
+			szState = "NO_FILE";
+			sprintf(szLine, "seed: none (no archive file)");
+		}
+		else if (szReason != NULL)
+		{
+			szState = "REFUSED";
+			sprintf(szLine, "seed: left out: %.12s", szReason);
+			bProblem = true;
+		}
+		else if (kStage.kCounts.iGamesInHistory <= 0)
+		{
+			szState = "EMPTY";
+			sprintf(szLine, "seed: none (%s)", szGames);
+		}
+		else
+		{
+			szState = "SEEDED";
+			sprintf(szNews, "seed: %d games, %d leaders, %d pairs", kStage.kCounts.iGamesUsed,
+					static_cast<int>(kStage.leaders.size()), static_cast<int>(kStage.pairs.size()));
+			sprintf(szLine, "%s (%s)", szNews, szGames);
+		}
+	}
+	bool bWritten = false;
+	if (szNews[0] != '\0')
+	{
+		bWritten = kSeed.publish(kStage);
+		if (!bWritten)
+		{
+			/*	A command failed although the rows had been judged (the
+				database is full, or there is no memory), and the
+				transaction was rolled back: no row of the seed is there
+				(publish has noted SQLite's code for the line below). The
+				game keeps its database if it can still say so. */
+			szState = "FAILED";
+			sprintf(szLine, "seed: left out: not written");
+			szNews[0] = '\0';
+			bProblem = true;
+		}
+	}
+	if (!bWritten && !kSeed.setInfo(szState, kStage.kCounts))
+	{
+		giveUpHistory("given up: the seed's state could not be written");
+		return CvString();
+	}
+	DB.logState(szLine, bProblem ? CvDatabaseManager::STATUS_PROBLEM :
+			CvDatabaseManager::STATUS_LOG_ONLY);
+	return CvString(szNews);
+}
+// XANA: 12-23-2026 The seed of a new game (Claude)
 
 /*	A row for kPlayer in table Participant. For a player that joins a running
 	game (CvPlayer::initInGame: a colony, or a player that Python adds), and

@@ -1088,6 +1088,11 @@ bool SQLSeedData::publish(Seed::Stage const& kStage)
 		bWritten = writeSeedInfo("SEEDED", kStage.kCounts);
 	if (bWritten && kTransaction.commit())
 		return true;
+	/*	XANA: 12-23-2026 The seed of a new game (Claude): SQLite's code of
+		what has failed, for the line that reports it (CvGame::
+		seedFromArchive); after the rollback the connection no longer has
+		it. */
+	DB.noteError(DB.lastError());
 	kTransaction.rollback();
 	return false;
 }

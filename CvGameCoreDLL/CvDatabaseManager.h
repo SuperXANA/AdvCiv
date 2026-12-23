@@ -18,6 +18,7 @@ class CvDatabaseManager : private boost::noncopyable
 	friend class SQLiteTransaction; // XANA: 10-27-2026 Validate transaction ownership.
 	friend class CvGame; // XANA (note): The CvGame class is the only one needing access to the initializing functions. For safety we will hide the loading methods from the rest of the normal game code.
 	friend class CvSQLCommand; // XANA: 12-14-2026 SQL command net message (Claude)
+	friend struct SQLSeedData; // XANA: 12-23-2026 (Claude) The seed's rows are written in a transaction: SQLite's code of the command that failed has to be noted before the transaction is rolled back (noteError)
 public:
 	CvDatabaseManager();
 	~CvDatabaseManager();

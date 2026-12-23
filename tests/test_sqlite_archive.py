@@ -1951,7 +1951,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlarchive-') as td:
  # The functions of CvGame.cpp that record a game, exactly as CvGame.cpp has them (see tests/test_sqlite_savegame.py).
  game_cpp=(DLL/'CvGame.cpp').read_text()
  start=game_cpp.index('void CvGame::registerInDatabase()\n');end=game_cpp.index('// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n',start)
- (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
+ (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
