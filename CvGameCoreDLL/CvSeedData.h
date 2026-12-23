@@ -14,6 +14,7 @@
 	same file gives the same rows in the same order.
 	Standard C++ only, and no other header of the DLL: the reader works on a
 	connection of its own, apart from the game's classes. */
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -150,6 +151,11 @@ namespace Seed
 
 	struct Stage
 	{
+		Stage() : bWinsOnly(false) {}
+		/* Only when full victory detail exceeds the budget. The strategy
+		   rows stay complete. Every credited key keeps both win counts.
+		   Enabled and retired counts are unavailable (-1) in this mode. */
+		bool bWinsOnly;
 		Counts kCounts;
 		std::vector<Label> labels;
 		std::vector<Leader> leaders;
@@ -157,6 +163,31 @@ namespace Seed
 		std::vector<Victory> victories;
 		std::vector<Ending> endings;
 	};
+
+	// Shared estimate. The archive reader can link without the game SQL commands.
+	inline int rowBytes(Seed::Stage const& kStage)
+	{
+		/*	(Each list is within its limit when validate asks; the sum then
+			stays far below what an int holds.) */
+		std::size_t iBytes = 0;
+		for (std::size_t i = 0; i < kStage.labels.size(); i++)
+			iBytes += 16 + kStage.labels[i].szSeries.length() + kStage.labels[i].szSeason.length();
+		for (std::size_t i = 0; i < kStage.leaders.size(); i++)
+		{
+			// (the keys twice: the table and its index)
+			iBytes += 24 + 4 * Seed::NUM_LEADER_VALUES + 2 * (kStage.leaders[i].szLeaderKey.length() +
+					kStage.leaders[i].szPersonalityKey.length() + 6);
+		}
+		iBytes += kStage.pairs.size() * static_cast<std::size_t>(12 + 8 + 4 * Seed::NUM_PAIR_VALUES);
+		for (std::size_t i = 0; i < kStage.victories.size(); i++)
+		{
+			iBytes += 12 + 8 + 16 + kStage.victories[i].szCivKey.length() +
+					kStage.victories[i].szVictoryKey.length();
+		}
+		for (std::size_t i = 0; i < kStage.endings.size(); i++)
+			iBytes += 16 + kStage.endings[i].szEndKey.length();
+		return (iBytes > static_cast<std::size_t>(0x7fffffff) ? 0x7fffffff : static_cast<int>(iBytes));
+	}
 
 	/*	What the game asks of the reader of the cross-save file
 		(CvDatabaseManager::readSeed). */
@@ -186,9 +217,9 @@ namespace Seed
 	};
 
 	/*	The most rows that a seed may have, and the most bytes that its rows
-		are reckoned to take in the game's database (rowBytes). A summary
-		beyond any of them is not cut down: that game gets no seed, and its
-		row in SeedInfo says so. The whole database of a game may have 16 MiB;
+		are reckoned to take in the game's database (rowBytes). If full victory detail
+		does not fit, the reader tries the complete win projection once.
+		If that also fails, no seed is published. The whole database of a game may have 16 MiB;
 		a seed of 52 leaders, played in two ways each, with every pair among
 		them and seven kinds of victory, stays below 1 MiB. */
 	const int MAX_LABELS = 1024;

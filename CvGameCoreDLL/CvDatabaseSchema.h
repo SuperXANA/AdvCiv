@@ -39,6 +39,8 @@
 	counts as played by a person, what a vote is, which games are passed
 	over. A reader of the seed can then tell the rows of an older DLL. */
 #define SQL_SEED_VERSION (1)
+// Only for WINS_ONLY. Full seeds and failure states keep the original version.
+#define SQL_SEED_WINS_VERSION (2)
 // XANA: 12-23-2026 The seed in the game's database (Claude)
 
 #endif // CV_SQLITESCHEMA_H

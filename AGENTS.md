@@ -1,3 +1,7 @@
+# SQLiteSeedCapacity-ChatGPT
+
+The [capacity note](docs/SQLiteSeedCapacity.md) describes the overflow-only WINS_ONLY v2 representation. Full seeds keep SEEDED v1. Run `python3 tests/seed_capacity/test_seed_capacity.py` in addition to the Build B tests. Keep the archive, shipped schema steps, and savegame flag unchanged.
+
 # AdvCiv SQLite NetMessage
 
 ## December 22, 2026 · SQLiteSerialize-ChatGPT

@@ -766,11 +766,11 @@ namespace
 
 	/*	The two commands of table SeedInfo. The second only if one of its
 		numbers is not 0. */
-	bool writeSeedInfo(const char* szStateKey, Seed::Counts const& kCounts)
+	bool writeSeedInfo(const char* szStateKey, Seed::Counts const& kCounts, bool bWinsOnly = false)
 	{
 		CvSQLCommand kCommand(SQLCOMMAND_SEED_INFO_ADD);
 		kCommand.addText(CvString(szStateKey)); // :szStateKey
-		kCommand.addInt(SQL_SEED_VERSION); // :iSeedVersion
+		kCommand.addInt(bWinsOnly ? SQL_SEED_WINS_VERSION : SQL_SEED_VERSION); // :iSeedVersion
 		kCommand.addInt(kCounts.iGamesAsked); // :iGamesAsked
 		kCommand.addInt(kCounts.iMinTurns); // :iMinTurns
 		kCommand.addInt(kCounts.iGamesSeen); // :iGamesSeen
@@ -856,26 +856,7 @@ int SQLSeedData::queryVictories()
 
 int SQLSeedData::rowBytes(Seed::Stage const& kStage)
 {
-	/*	(Each list is within its limit when validate asks; the sum then
-		stays far below what an int holds.) */
-	size_t iBytes = 0;
-	for (size_t i = 0; i < kStage.labels.size(); i++)
-		iBytes += 16 + kStage.labels[i].szSeries.length() + kStage.labels[i].szSeason.length();
-	for (size_t i = 0; i < kStage.leaders.size(); i++)
-	{
-		// (the keys twice: the table and its index)
-		iBytes += 24 + 4 * Seed::NUM_LEADER_VALUES + 2 * (kStage.leaders[i].szLeaderKey.length() +
-				kStage.leaders[i].szPersonalityKey.length() + 6);
-	}
-	iBytes += kStage.pairs.size() * static_cast<size_t>(12 + 8 + 4 * Seed::NUM_PAIR_VALUES);
-	for (size_t i = 0; i < kStage.victories.size(); i++)
-	{
-		iBytes += 12 + 8 + 16 + kStage.victories[i].szCivKey.length() +
-				kStage.victories[i].szVictoryKey.length();
-	}
-	for (size_t i = 0; i < kStage.endings.size(); i++)
-		iBytes += 16 + kStage.endings[i].szEndKey.length();
-	return (iBytes > static_cast<size_t>(0x7fffffff) ? 0x7fffffff : static_cast<int>(iBytes));
+	return Seed::rowBytes(kStage);
 }
 
 const char* SQLSeedData::validate(Seed::Stage const& kStage)
@@ -962,7 +943,10 @@ const char* SQLSeedData::validate(Seed::Stage const& kStage)
 		if (kVictory.iLeader < 0 || kVictory.iLeader >= iLeaders ||
 			kVictory.iLabel < 0 || kVictory.iLabel >= iLabels ||
 			!isSeedText(kVictory.szCivKey, false) || !isSeedText(kVictory.szVictoryKey, false) ||
-			kVictory.iGamesEnabled < 0 || kVictory.iGamesRetired < 0 ||
+			(kStage.bWinsOnly ?
+				(kVictory.iGamesEnabled != -1 || kVictory.iGamesRetired != -1 ||
+				(kVictory.iWins == 0 && kVictory.iWinsUnverified == 0)) :
+				(kVictory.iGamesEnabled < 0 || kVictory.iGamesRetired < 0)) ||
 			kVictory.iWins < 0 || kVictory.iWinsUnverified < 0)
 		{
 			return "bad victory";
@@ -1110,7 +1094,8 @@ bool SQLSeedData::publish(Seed::Stage const& kStage)
 	}
 	// Last: with this row the seed is whole
 	if (bWritten)
-		bWritten = writeSeedInfo("SEEDED", kStage.kCounts);
+		bWritten = writeSeedInfo(kStage.bWinsOnly ? "WINS_ONLY" : "SEEDED",
+				kStage.kCounts, kStage.bWinsOnly);
 	if (bWritten && kTransaction.commit())
 		return true;
 	/*	XANA: 12-23-2026 The seed of a new game (Claude): SQLite's code of
@@ -1125,7 +1110,7 @@ bool SQLSeedData::publish(Seed::Stage const& kStage)
 bool SQLSeedData::setInfo(const char* szStateKey, Seed::Counts const& kCounts)
 {
 	if (!DB.isValid() || szStateKey == NULL || szStateKey[0] == '\0' ||
-		!isSeedCounts(kCounts) || isRecorded())
+		!isSeedCounts(kCounts) || isRecorded() || std::string(szStateKey) == "WINS_ONLY")
 	{
 		return false;
 	}

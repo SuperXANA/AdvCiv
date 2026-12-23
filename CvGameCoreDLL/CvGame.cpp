@@ -5412,7 +5412,7 @@ namespace
 	of this many turns or fewer is passed over; 10 if the entry is missing;
 	0: no game is.
 	Whatever becomes of the seed, the game gets the one row of table
-	SeedInfo, which says so (SEEDED, OFF, NO_FILE, EMPTY, REFUSED, FAILED),
+	SeedInfo, which says so (SEEDED, WINS_ONLY, OFF, NO_FILE, EMPTY, REFUSED, FAILED),
 	and one line in the log. A file that cannot be used costs the game its
 	seed and nothing else; that is a problem for the screen. No line has a
 	name or a path.
@@ -5484,8 +5484,10 @@ CvString CvGame::seedFromArchive()
 		}
 		else
 		{
-			szState = "SEEDED";
-			sprintf(szNews, "seed: %d games, %d leaders, %d pairs", kStage.kCounts.iGamesUsed,
+			szState = (kStage.bWinsOnly ? "WINS_ONLY" : "SEEDED");
+			if (kStage.bWinsOnly)
+				sprintf(szNews, "seed: %d games, strategy and wins only", kStage.kCounts.iGamesUsed);
+			else sprintf(szNews, "seed: %d games, %d leaders, %d pairs", kStage.kCounts.iGamesUsed,
 					static_cast<int>(kStage.leaders.size()), static_cast<int>(kStage.pairs.size()));
 			sprintf(szLine, "%s (%s)", szNews, szGames);
 		}

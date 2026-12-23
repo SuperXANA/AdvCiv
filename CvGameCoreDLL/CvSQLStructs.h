@@ -342,7 +342,7 @@ struct SQLSeedData
 		demand, so that no command can fail for what the cross-save file
 		holds: every key well-formed UTF-8 of at most 127 bytes and not
 		empty (a personality key and a label may be empty: none), every
-		count not negative, the lists in the strict order of their keys
+		count nonnegative (except the two unavailable counts of WINS_ONLY), the lists in the strict order of their keys
 		(which makes each key unique), every place that a pair or a victory
 		names within its list, and the whole within the limits of
 		CvSeedData.h ("too large"). Uses no database. */
@@ -352,7 +352,7 @@ struct SQLSeedData
 		a row. A measure for Seed::MAX_BYTES, on the safe side. */
 	static int rowBytes(Seed::Stage const& kStage);
 	/*	Writes the rows of kStage, and then the row of SeedInfo with the
-		state SEEDED, in one transaction. True if all of it is in the
+		state SEEDED or WINS_ONLY, in one transaction. True if all of it is in the
 		database. False if the game has no database, has asked for its seed
 		before, kStage does not pass validate, or a command failed: then
 		the transaction has been rolled back and no row of the seed is

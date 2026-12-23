@@ -2385,7 +2385,7 @@ namespace
 	// The sums over the games read so far. Identities and labels are numbered as they come.
 	struct SeedSums
 	{
-		SeedSums() : iWork(0) {}
+		SeedSums() : iWork(0), bWinsOnly(false) {}
 		std::map<SeedIdentity, int> identityNumbers;
 		std::vector<SeedIdentity> identities;
 		std::vector<SeedLeaderSums> leaders;
@@ -2394,7 +2394,30 @@ namespace
 		std::map<SeedVictoryKey, SeedVictorySums> victories;
 		std::map<std::string, sqlite3_int64> endings;
 		sqlite3_int64 iWork;
+		bool bWinsOnly;
 	};
+
+	/* A full key never disappears as older games are read. Once the
+	   victory row limit is crossed, keep only the two win counters for
+	   every credited key, including keys first credited later. Do not
+	   restart the read or spend a second work budget. */
+	bool fitSeedVictories(SeedSums& kSums)
+	{
+		if (kSums.victories.size() <= static_cast<size_t>(Seed::MAX_VICTORIES))
+			return true;
+		if (kSums.bWinsOnly)
+			return false;
+		kSums.bWinsOnly = true;
+		typedef std::map<SeedVictoryKey, SeedVictorySums> VictoryMap;
+		VictoryMap::iterator it = kSums.victories.begin();
+		while (it != kSums.victories.end())
+		{
+			VictoryMap::iterator const here = it++;
+			if (here->second.aiValue[2] == 0 && here->second.aiValue[3] == 0)
+				kSums.victories.erase(here);
+		}
+		return kSums.victories.size() <= static_cast<size_t>(Seed::MAX_VICTORIES);
+	}
 
 	// How the reading of a game, or of the file, went
 	enum SeedStep
@@ -2952,6 +2975,17 @@ namespace
 				kKey.iIdentity = it->first.first;
 				kKey.iLabel = iLabel;
 				kKey.szCivKey = it->first.second;
+				if (kSums.bWinsOnly)
+				{
+					if (it->second && !kGame.szVictoryKey.empty())
+					{
+						kKey.szVictoryKey = kGame.szVictoryKey;
+						kSums.victories[kKey].aiValue[bListed ? 2 : 3]++;
+						if (!fitSeedVictories(kSums))
+							return false;
+					}
+					continue;
+				}
 				for (size_t i = 0; i < kGame.victories.size(); i++)
 				{
 					kKey.szVictoryKey = kGame.victories[i];
@@ -2967,7 +3001,7 @@ namespace
 					kKey.szVictoryKey = kGame.szVictoryKey;
 					kSums.victories[kKey].aiValue[3]++;
 				}
-				if (static_cast<int>(kSums.victories.size()) > Seed::MAX_VICTORIES)
+				if (!fitSeedVictories(kSums))
 					return false;
 			}
 		}
@@ -3291,6 +3325,28 @@ namespace
 			if (!seedNumber(it->second, kRow.iGames))
 				return false;
 			kStage.endings.push_back(kRow);
+		}
+		/* The other path to the same projection is the byte limit.
+		   Filter in place, preserving key order, labels and identity IDs.
+		   No denominator in this representation, even for earlier wins.
+		   The normal validator still enforces all limits before publish. */
+		if (kSums.bWinsOnly || Seed::rowBytes(kStage) > Seed::MAX_BYTES)
+		{
+			kStage.bWinsOnly = true;
+			size_t iWrite = 0;
+			for (size_t i = 0; i < kStage.victories.size(); i++)
+			{
+				Seed::Victory& kRow = kStage.victories[i];
+				if (kRow.iWins == 0 && kRow.iWinsUnverified == 0)
+					continue;
+				kRow.iGamesEnabled = kRow.iGamesRetired = -1;
+				if (iWrite != i)
+					kStage.victories[iWrite] = kRow;
+				iWrite++;
+			}
+			kStage.victories.resize(iWrite);
+			if (Seed::rowBytes(kStage) > Seed::MAX_BYTES)
+				return false;
 		}
 		return true;
 	}
