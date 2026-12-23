@@ -65,8 +65,13 @@ documented recipe, and every contact and war equals its log line. In the
 [fifth run, reported December 23, 2026](docs/SQLiteGameDatabase.md#fifth-run-in-the-game-reported-december-23-2026)
 two more games were archived, a write that another program hindered was
 refused without harm (`open failed`, 14), and a game that ended twice kept
-its first record. **Not seen yet:** a death, an ended game that is archived
-when its savegame is loaded, an older savegame.
+its first record. In the
+[sixth run, reported December 23, 2026](docs/SQLiteGameDatabase.md#sixth-run-in-the-game-reported-december-23-2026)
+a civ died, an ended game was archived when its savegame was loaded, and all
+five record hashes of a new export match. **Not seen yet:** a savegame of the
+DLL of #46, a file that is busy, the write switch at 0. For Build B:
+`bAutoPlay` tells who played at the ending only; who played how many turns
+is in `ParticipantControl`.
 <!-- XANA: 12-21-2026 Buildkite #47 (Claude) -->
 
 - A single-player game is written into
