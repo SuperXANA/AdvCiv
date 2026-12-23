@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """XANA: 12-23-2026 The reader of the seed (Claude)
 
-Round 2, stage 2, Build B: CvDatabaseManager::readSeed, which sums the seed
-of a new game out of the cross-save archive file, and SQLSeedData::publish,
-which writes those sums into the game's own database
-(docs/SQLiteGameDatabase.md).
+CvDatabaseManager::readSeed sums a new game's history from the cross-save
+archive. SQLSeedData::publish constructs fixtures in the old Build B format
+so SQLSeedData::readLegacy can recover history from a flag-29 save.
 
 Compiles the production CvDatabaseManager, CvSQLCommand, CvSQLStructs and the
 SQLite wrappers as the DLL has them, with the stand-ins of
 tests/test_sqlite_net_command.py. Only the Windows path discovery is
 replaced, as in the other drivers.
 
-Three answers for the same file have to agree:
+Four answers for the same file have to agree:
 
 - the rows that the DLL's reader stages (a small program prints them),
-- the rows in the game's tables after SQLSeedData::publish (the same program
-  prints those too), and
+- the rows in the old tables after SQLSeedData::publish,
+- all rows and counts recovered from the old tables by readLegacy, and
 - the rows by this file's own reading of the rules, written in Python
   against the archive's tables (reference): another program, another
   language, another shape (one pass over dictionaries, where the DLL keeps
@@ -453,10 +452,59 @@ static std::string tablesText()
     +"\ncounts "+text("SELECT 'asked=' || iGamesAsked || ' min=' || iMinTurns || ' seen=' || iGamesSeen || ' history=' || iGamesInHistory || ' used=' || iGamesUsed || ' changed=' || iGamesChanged "
       "|| ' short=' || iGamesShort || ' old=' || iGamesOld || ' beyond=' || iGamesBeyond || ' scope=' || CASE szScopeKey WHEN 'SEASON' THEN 0 WHEN 'SERIES' THEN 1 WHEN 'ALL' THEN 2 END "
       "|| ' outside=' || iGamesOutside FROM SeedInfo WHERE szStateKey = 'SEEDED' AND iSeedVersion = 1;"); }
+// Exercise the legacy reader even when there is no external archive.
+static void legacyStates()
+{ SQLSeedData seed;Seed::Stage loaded;std::string state("STALE");
+  assert(DB.reset()&&seed.readLegacy(loaded,state)&&state.empty()&&seedText(loaded)==seedText(Seed::Stage()));
+  // The same defaults as a schema-5 SeedInfo after the schema-6 upgrade.
+  assert(DB.exec("INSERT INTO SeedInfo(iSingleton,szStateKey,iSeedVersion,iGamesAsked,iMinTurns) VALUES(1,'SEEDED',1,-1,10);"));
+  assert(seed.readLegacy(loaded,state)&&state=="SEEDED"&&!loaded.bWinsOnly&&loaded.kCounts.iGamesAsked==-1);
+  assert(loaded.kCounts.iScope==Seed::SCOPE_ALL&&loaded.kCounts.iGamesOutside==0);
+  const char* states[]={"OFF","REFUSED","FAILED","NO_FILE","EMPTY"};
+  Seed::Counts counts;counts.iScope=Seed::SCOPE_SERIES;counts.iGamesOutside=123;counts.iGamesAsked=11;
+  for(size_t i=0;i<sizeof(states)/sizeof(states[0]);i++)
+  { assert(DB.reset()&&seed.setInfo(states[i],counts));
+    assert(seed.readLegacy(loaded,state)&&state==states[i]&&loaded.kCounts.iGamesOutside==123&&
+      loaded.kCounts.iScope==Seed::SCOPE_SERIES&&loaded.kCounts.iGamesAsked==11); }
+  Seed::Stage compact;compact.bWinsOnly=true;compact.kCounts=counts;compact.labels.push_back(Seed::Label());
+  Seed::Leader person;person.szLeaderKey="LEADER_ONE";person.iPlayed=Seed::PLAYED_MIXED;
+  compact.leaders.push_back(person);
+  Seed::Victory victory;victory.iLeader=0;victory.iLabel=0;victory.szCivKey="CIVILIZATION_ONE";victory.szVictoryKey="VICTORY_TIME";
+  victory.iGamesEnabled=-1;victory.iGamesRetired=-1;victory.iWins=7;victory.iWinsUnverified=6;
+  compact.victories.push_back(victory);
+  assert(DB.reset()&&seed.publish(compact));
+  FDataStreamBase out;DB.saveImage(&out);FDataStreamBase in(out.bytes());
+  assert(DB.reset()&&DB.loadImage(&in)&&in.left()==0);
+  assert(seed.readLegacy(loaded,state)&&state=="WINS_ONLY"&&loaded.bWinsOnly&&seedText(loaded)==seedText(compact));
+  // Failed reads must leave the caller's complete previous summary intact.
+  const char* bad[]={
+    "UPDATE SeedInfo SET iSeedVersion=1;",
+    "UPDATE SeedInfo SET szStateKey='UNKNOWN', iSeedVersion=1;",
+    "UPDATE SeedInfo SET szScopeKey='UNKNOWN';",
+    "UPDATE SeedInfo SET iGamesUsed=2147483648;",
+    "UPDATE SeedLeader SET szPlayedKey='UNKNOWN';",
+    "INSERT INTO SeedLabel(iSeedLabelID,szSeason) VALUES (2,'gap');",
+    "UPDATE SeedVictory SET iGamesEnabled=7;",
+    "UPDATE SeedVictory SET szVictoryKey=CAST(X'410042' AS TEXT);",
+    "UPDATE SeedVictory SET szVictoryKey=CAST(X'80' AS TEXT);",
+    "UPDATE SeedVictory SET szVictoryKey=printf('%0128d',1);",
+    "UPDATE SeedInfo SET szStateKey='OFF', iSeedVersion=1;",
+    "DELETE FROM SeedInfo;"
+  };
+  for(size_t i=0;i<sizeof(bad)/sizeof(bad[0]);i++)
+  { assert(DB.exec("BEGIN;")&&DB.exec(bad[i]));
+    std::string sentinel("unchanged");Seed::Stage previous=compact;previous.victories[0].iWins=99;
+    std::string const before=seedText(previous);
+    assert(!seed.readLegacy(previous,sentinel)&&sentinel=="unchanged"&&previous.bWinsOnly&&seedText(previous)==before);
+    assert(DB.exec("ROLLBACK;")); }
+  assert(DB.reset()&&seed.readLegacy(loaded,state)&&state.empty()&&!loaded.bWinsOnly&&seedText(loaded)==seedText(Seed::Stage()));
+  assert(g_iPathLookups==0&&g_iPathFolders==0);
+}
 // read FILE MOD RULES OWN GAMES MINTURNS WRITABLE BUSY TIMES CANDIDATES WORK CALLS SCOPE SERIES SEASON: what the reader makes
 // of a file, and what the game's tables hold of it. (CANDIDATES, WORK and CALLS are read by the build whose limits are variables.)
 int main(int argc,char** argv)
-{ if(argc!=16) return 2;
+{ if(argc==2&&std::string(argv[1])=="--legacy") { legacyStates();return 0; }
+  if(argc!=16) return 2;
   testDatabasePath=argv[1];
   Seed::Request request;request.iModID=std::atoi(argv[2]);request.szRulesetKey=argv[3];request.szGameID=argv[4];request.iGames=std::atoi(argv[5]);
   request.iMinTurns=std::atoi(argv[6]);request.bWritable=(std::atoi(argv[7])!=0);request.iBusyMilliseconds=std::atoi(argv[8]);
@@ -487,6 +535,10 @@ int main(int argc,char** argv)
   // And written: the tables hold the same
   SQLSeedData seed;bool const written=seed.publish(stage);assert(written&&seed.queryState()=="SEEDED");
   if(tablesText()!=seedText(stage)) { std::printf("TABLES DIFFER\n%s\n",tablesText().c_str());return 1; }
+  Seed::Stage restored;std::string state;
+  int const commands=DB.getNumCommandsExecuted(),changes=sqlite3_total_changes(DB.m_sqlite->m_database);
+  assert(seed.readLegacy(restored,state)&&state==seed.queryState()&&restored.bWinsOnly==stage.bWinsOnly&&seedText(restored)==seedText(stage));
+  assert(DB.getNumCommandsExecuted()==commands&&sqlite3_total_changes(DB.m_sqlite->m_database)==changes&&g_iPathLookups==times&&g_iPathFolders==0);
   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
   return 0; }
 '''
@@ -500,7 +552,7 @@ def build(d):
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
  for n in names:
   for ext in ['h','cpp']: shutil.copy(DLL/(n+'.'+ext),d)
- for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h','CvSeedData.h']: shutil.copy(DLL/n,d)
+ for n in ['CvDatabaseFwd.h','CvDatabaseSchema.h','CvGameDatabaseSchema.h','CvArchiveDatabaseSchema.h','SQLiteValue.h','CvDatabaseQuery.h','CvSeedData.h','CvSeedSnapshot.h']: shutil.copy(DLL/n,d)
  (d/'sqlite').mkdir();shutil.copy(DLL/'sqlite/sqlite3.h',d/'sqlite')
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text()
  s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; extern int g_iPathLookups, g_iPathFolders; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder) { g_iPathLookups++; if (bMakeFolder) g_iPathFolders++; szFailure = (testDatabasePath.empty() ? "folder 2, error 5" : ""); return testDatabasePath; }\n'''
@@ -1108,6 +1160,8 @@ if __name__=='__main__':
   d=pathlib.Path(td)
   static_checks()
   production=build(d)
+  subprocess.run([str(d/'test'),'--legacy'],check=True)
+  print('old saves: scope defaults, no history, all five status codes, WINS_ONLY and malformed summaries passed')
   by_hand(d)
   scopes(d)
   at_random(d,60 if not os.environ.get('SQLITE_TEST_SANITIZE') else 25,20261223)

@@ -2,6 +2,7 @@
 #include "CvGameCoreDLL.h"
 #include "CvSQLStructs.h"
 #include "CvDatabaseManager.h"
+#include "CvDatabaseFwd.h"
 #include "CvDatabaseQuery.h"
 #include "SQLiteTransaction.h"
 #include "SQLiteStatement.h"
@@ -1199,3 +1200,265 @@ int SQLWarHistoryData::count(LeaderHeadTypes eAggressor, LeaderHeadTypes eTarget
 }
 // XANA: 12-14-2026 SQL command net message (Claude)
 #endif // SQL_EXAMPLE_COMMANDS
+
+// Build B used the per-game SQLite image for history (save flag 29).
+// After the normal schema upgrades, a schema-5 seed has scope ALL and
+// zero games outside scope. Never consult the external archive on load.
+namespace
+{
+	// The old keys are byte strings and old integers must fit in an int.
+	// Reject invalid encodings, embedded NULs and truncation before copying.
+	struct LegacySeedRows : private boost::noncopyable
+	{
+		sqlite3_stmt* p;
+		int iResult;
+		LegacySeedRows() : p(NULL), iResult(SQLITE_OK) {}
+		~LegacySeedRows() { sqlite3_finalize(p); }
+		bool next()
+		{
+			iResult = sqlite3_step(p);
+			return iResult == SQLITE_ROW;
+		}
+		bool done() const { return iResult == SQLITE_DONE; }
+		bool number(int iColumn, int& iOut) const
+		{
+			if (sqlite3_column_type(p, iColumn) != SQLITE_INTEGER)
+				return false;
+			sqlite3_int64 const iValue = sqlite3_column_int64(p, iColumn);
+			if (iValue < INT_MIN || iValue > INT_MAX)
+				return false;
+			iOut = static_cast<int>(iValue);
+			return true;
+		}
+		bool numbers(int iFirst, int* piOut, int iCount) const
+		{
+			if (iFirst + iCount != sqlite3_column_count(p))
+				return false;
+			for (int i = 0; i < iCount; i++)
+			{
+				if (!number(iFirst + i, piOut[i]))
+					return false;
+			}
+			return true;
+		}
+		bool key(int iColumn, std::string& szOut, bool bOptional = false) const
+		{
+			int const iType = sqlite3_column_type(p, iColumn);
+			if (bOptional && iType == SQLITE_NULL)
+			{
+				szOut.clear();
+				return true;
+			}
+			if (iType != SQLITE_TEXT)
+				return false;
+			const char* const sz = reinterpret_cast<const char*>(sqlite3_column_text(p, iColumn));
+			int const iSize = sqlite3_column_bytes(p, iColumn);
+			if (sz == NULL || iSize < 0 || iSize > Seed::MAX_KEY_BYTES ||
+				(!bOptional && iSize == 0) || !CvDatabaseManager::isWellFormedUTF8(sz, iSize))
+			{
+				return false;
+			}
+			szOut.assign(sz, static_cast<size_t>(iSize));
+			return true;
+		}
+	};
+}
+
+bool SQLSeedData::readLegacy(Seed::Stage& kStage, std::string& szState) const
+{
+	Seed::Stage kCopy;
+	std::string szSaved;
+	{
+		LegacySeedRows r;
+		if (!DB.prepare(r.p, "SELECT iSingleton, szStateKey, iSeedVersion, iGamesAsked, "
+				"iMinTurns, iGamesSeen, iGamesInHistory, iGamesUsed, iGamesChanged, "
+				"iGamesShort, iGamesOld, iGamesBeyond, szScopeKey, iGamesOutside "
+				"FROM main.SeedInfo ORDER BY iSingleton;"))
+		{
+			return false;
+		}
+		if (r.next())
+		{
+			Seed::Counts& c = kCopy.kCounts;
+			int iID, iVersion;
+			std::string szScope;
+			if (!r.number(0, iID) || iID != 1 || !r.key(1, szSaved) || !r.number(2, iVersion) ||
+				!r.number(3, c.iGamesAsked) || !r.number(4, c.iMinTurns) ||
+				!r.number(5, c.iGamesSeen) || !r.number(6, c.iGamesInHistory) ||
+				!r.number(7, c.iGamesUsed) || !r.number(8, c.iGamesChanged) ||
+				!r.number(9, c.iGamesShort) || !r.number(10, c.iGamesOld) ||
+				!r.number(11, c.iGamesBeyond) || !r.key(12, szScope) ||
+				!r.number(13, c.iGamesOutside) || r.next())
+			{
+				return false;
+			}
+			if (szScope == "SEASON") c.iScope = Seed::SCOPE_SEASON;
+			else if (szScope == "SERIES") c.iScope = Seed::SCOPE_SERIES;
+			else if (szScope == "ALL") c.iScope = Seed::SCOPE_ALL;
+			else return false;
+			kCopy.bWinsOnly = (szSaved == "WINS_ONLY");
+			if (!kCopy.bWinsOnly && szSaved != "SEEDED" && szSaved != "OFF" &&
+				szSaved != "NO_FILE" && szSaved != "EMPTY" &&
+				szSaved != "REFUSED" && szSaved != "FAILED")
+			{
+				return false;
+			}
+			if (iVersion != (kCopy.bWinsOnly ? SQL_SEED_WINS_VERSION : SQL_SEED_VERSION))
+				return false;
+		}
+		if (!r.done())
+			return false;
+	}
+	bool const bHasRows = (szSaved == "SEEDED" || kCopy.bWinsOnly);
+	{
+		LegacySeedRows r;
+		if (!DB.prepare(r.p, "SELECT iSeedLabelID, szSeries, szSeason "
+				"FROM main.SeedLabel ORDER BY iSeedLabelID;"))
+			return false;
+		while (r.next())
+		{
+			Seed::Label kRow;
+			int iID;
+			if (!bHasRows || kCopy.labels.size() >= static_cast<size_t>(Seed::MAX_LABELS) ||
+				!r.number(0, iID) || iID != static_cast<int>(kCopy.labels.size()) ||
+				!r.key(1, kRow.szSeries, true) || !r.key(2, kRow.szSeason, true))
+			{
+				return false;
+			}
+			kCopy.labels.push_back(kRow);
+		}
+		if (!r.done())
+			return false;
+	}
+	{
+		LegacySeedRows r;
+		if (!DB.prepare(r.p, "SELECT iSeedLeaderID, szLeaderKey, szPersonalityKey, szPlayedKey, "
+				"iAppearances, iWins, iEliminations, iConquests, iScoreSum, iScoreCount, "
+				"iTurnsPlayer, iTurnsAI, iDeclaredDirect, iDeclaredHired, iDeclaredOther, "
+				"iReceivedDirect, iReceivedHired, iReceivedOther, iWarsWon, iWarsLost, "
+				"iDeclarerUtilitySum, iDeclarerUtilityCount, iDeclarerBaseSum, iDeclarerBaseCount, "
+				"iTargetUtilitySum, iTargetUtilityCount, iTargetBaseSum, iTargetBaseCount "
+				"FROM main.SeedLeader ORDER BY iSeedLeaderID;"))
+		{
+			return false;
+		}
+		while (r.next())
+		{
+			Seed::Leader kRow;
+			int iID;
+			std::string szPlayed;
+			if (!bHasRows || kCopy.leaders.size() >= static_cast<size_t>(Seed::MAX_LEADERS) ||
+				!r.number(0, iID) || iID != static_cast<int>(kCopy.leaders.size()) ||
+				!r.key(1, kRow.szLeaderKey) || !r.key(2, kRow.szPersonalityKey, true) ||
+				!r.key(3, szPlayed) || !r.numbers(4, kRow.aiValue, Seed::NUM_LEADER_VALUES))
+			{
+				return false;
+			}
+			if (szPlayed == "AI") kRow.iPlayed = Seed::PLAYED_AI;
+			else if (szPlayed == "PLAYER") kRow.iPlayed = Seed::PLAYED_PLAYER;
+			else if (szPlayed == "MIXED") kRow.iPlayed = Seed::PLAYED_MIXED;
+			else return false;
+			kCopy.leaders.push_back(kRow);
+		}
+		if (!r.done())
+			return false;
+	}
+	{
+		LegacySeedRows r;
+		if (!DB.prepare(r.p, "SELECT iSeedLeaderID, iOtherSeedLeaderID, iGamesTogether, iGamesMet, "
+				"iWarsDirect, iWarsHired, iWarsOther, iCapitulations, iConquests, iVoteSum, iVoteCount, "
+				"iDeclarerUtilitySum, iDeclarerUtilityCount, iDeclarerBaseSum, iDeclarerBaseCount, "
+				"iTargetUtilitySum, iTargetUtilityCount, iTargetBaseSum, iTargetBaseCount "
+				"FROM main.SeedPair ORDER BY iSeedLeaderID, iOtherSeedLeaderID;"))
+		{
+			return false;
+		}
+		while (r.next())
+		{
+			Seed::Pair kRow;
+			if (!bHasRows || kCopy.pairs.size() >= static_cast<size_t>(Seed::MAX_PAIRS) ||
+				!r.number(0, kRow.iLeader) || !r.number(1, kRow.iOther) ||
+				!r.numbers(2, kRow.aiValue, Seed::NUM_PAIR_VALUES))
+			{
+				return false;
+			}
+			kCopy.pairs.push_back(kRow);
+		}
+		if (!r.done())
+			return false;
+	}
+	{
+		LegacySeedRows r;
+		if (!DB.prepare(r.p, "SELECT iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey, "
+				"iGamesEnabled, iGamesRetired, iWins, iWinsUnverified FROM main.SeedVictory "
+				"ORDER BY iSeedLeaderID, iSeedLabelID, szCivKey, szVictoryKey;"))
+		{
+			return false;
+		}
+		while (r.next())
+		{
+			Seed::Victory kRow;
+			if (!bHasRows || kCopy.victories.size() >= static_cast<size_t>(Seed::MAX_VICTORIES) ||
+				!r.number(0, kRow.iLeader) || !r.number(1, kRow.iLabel) ||
+				!r.key(2, kRow.szCivKey) || !r.key(3, kRow.szVictoryKey) ||
+				!r.number(4, kRow.iGamesEnabled) || !r.number(5, kRow.iGamesRetired) ||
+				!r.number(6, kRow.iWins) || !r.number(7, kRow.iWinsUnverified))
+			{
+				return false;
+			}
+			kCopy.victories.push_back(kRow);
+		}
+		if (!r.done())
+			return false;
+	}
+	{
+		LegacySeedRows r;
+		if (!DB.prepare(r.p, "SELECT szEndKey, iGames FROM main.SeedEnding ORDER BY szEndKey;"))
+			return false;
+		while (r.next())
+		{
+			Seed::Ending kRow;
+			if (!bHasRows || kCopy.endings.size() >= static_cast<size_t>(Seed::MAX_ENDINGS) ||
+				!r.key(0, kRow.szEndKey) || !r.number(1, kRow.iGames))
+			{
+				return false;
+			}
+			kCopy.endings.push_back(kRow);
+		}
+		if (!r.done())
+			return false;
+	}
+	// Do not expose a partially read summary, even if the last key is bad.
+	if (validate(kCopy) != NULL)
+		return false;
+	kStage.kCounts = kCopy.kCounts;
+	kStage.bWinsOnly = kCopy.bWinsOnly;
+	kStage.labels.swap(kCopy.labels);
+	kStage.leaders.swap(kCopy.leaders);
+	kStage.pairs.swap(kCopy.pairs);
+	kStage.victories.swap(kCopy.victories);
+	kStage.endings.swap(kCopy.endings);
+	szState.swap(szSaved);
+	return true;
+}
+
+// Only the in-memory copy of a flag-29 save is changed. Leave its game,
+// command history, contacts, victories, wars and ending alone.
+bool SQLSeedData::removeLegacy() const
+{
+	if (!DB.exec("BEGIN IMMEDIATE;"))
+		return false;
+	if (!DB.exec("DELETE FROM main.SeedVictory; DELETE FROM main.SeedPair; "
+			"DELETE FROM main.SeedEnding; DELETE FROM main.SeedLabel; "
+			"DELETE FROM main.SeedLeader; DELETE FROM main.SeedInfo;") ||
+		!DB.exec("COMMIT;"))
+	{
+		DB.exec("ROLLBACK;");
+		return false;
+	}
+	// Reclaim the old seed's pages before serializing main again. Lack of
+	// working space for VACUUM is harmless once the deletes have committed.
+	if (!DB.exec("VACUUM main;"))
+		DB.logState("seed: could not reclaim unused pages", CvDatabaseManager::STATUS_LOG_ONLY);
+	return true;
+}

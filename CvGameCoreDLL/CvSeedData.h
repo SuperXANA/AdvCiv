@@ -3,12 +3,9 @@
 #ifndef CV_SEED_DATA_H
 #define CV_SEED_DATA_H
 
-// XANA: 12-23-2026 The seed in the game's database (Claude)
-/*	The seed of a game before it is written: plain rows, as the reader of
-	the cross-save file has summed them (CvDatabaseManager::readSeed), for
-	SQLSeedData to check and to write into the tables of schema version 5
-	(CvGameDatabaseSchema.h, where each column is explained; see also
-	docs/SQLiteGameDatabase.md).
+/*	CvGame owns the archived summary for this game. CvDatabaseManager::readSeed
+	builds it once. SQLSeedData::validate checks it without querying SQLite.
+	CvSeedSnapshot.h stores the fields directly in the save stream.
 	A row is named by its place in its list: the leader row with index 3 is
 	iSeedLeaderID 3. The lists are in the order of their keys, so that the
 	same file gives the same rows in the same order.
@@ -162,6 +159,80 @@ namespace Seed
 		std::vector<Pair> pairs;
 		std::vector<Victory> victories;
 		std::vector<Ending> endings;
+
+		// All keys use the byte order checked by SQLSeedData::validate.
+		// A miss means absent from this snapshot, not necessarily never seen.
+		int findLeader(std::string const& szLeader, std::string const& szPersonality,
+			int iPlayed) const
+		{
+			int lo = 0, hi = static_cast<int>(leaders.size());
+			while (lo < hi)
+			{
+				int const mid = lo + (hi - lo) / 2;
+				Leader const& k = leaders[mid];
+				int cmp = k.szLeaderKey.compare(szLeader);
+				if (cmp == 0) cmp = k.szPersonalityKey.compare(szPersonality);
+				if (cmp == 0 && k.iPlayed == iPlayed) return mid;
+				if (cmp < 0 || (cmp == 0 && k.iPlayed < iPlayed)) lo = mid + 1;
+				else hi = mid;
+			}
+			return -1;
+		}
+
+		int findLabel(std::string const& szSeries, std::string const& szSeason) const
+		{
+			int lo = 0, hi = static_cast<int>(labels.size());
+			while (lo < hi)
+			{
+				int const mid = lo + (hi - lo) / 2;
+				Label const& k = labels[mid];
+				int cmp = k.szSeries.compare(szSeries);
+				if (cmp == 0) cmp = k.szSeason.compare(szSeason);
+				if (cmp == 0) return mid;
+				if (cmp < 0) lo = mid + 1;
+				else hi = mid;
+			}
+			return -1;
+		}
+
+		// Direction matters. Ask separately for A -> B and B -> A.
+		Pair const* findPair(int iLeader, int iOther) const
+		{
+			int lo = 0, hi = static_cast<int>(pairs.size());
+			while (lo < hi)
+			{
+				int const mid = lo + (hi - lo) / 2;
+				Pair const& k = pairs[mid];
+				if (k.iLeader == iLeader && k.iOther == iOther) return &k;
+				if (k.iLeader < iLeader || (k.iLeader == iLeader && k.iOther < iOther))
+					lo = mid + 1;
+				else hi = mid;
+			}
+			return NULL;
+		}
+
+		Victory const* findVictory(int iLeader, int iLabel, std::string const& szCiv,
+			std::string const& szVictory) const
+		{
+			int lo = 0, hi = static_cast<int>(victories.size());
+			while (lo < hi)
+			{
+				int const mid = lo + (hi - lo) / 2;
+				Victory const& k = victories[mid];
+				int cmp = 0;
+				if (k.iLeader != iLeader) cmp = (k.iLeader < iLeader ? -1 : 1);
+				else if (k.iLabel != iLabel) cmp = (k.iLabel < iLabel ? -1 : 1);
+				else
+				{
+					cmp = k.szCivKey.compare(szCiv);
+					if (cmp == 0) cmp = k.szVictoryKey.compare(szVictory);
+				}
+				if (cmp == 0) return &k;
+				if (cmp < 0) lo = mid + 1;
+				else hi = mid;
+			}
+			return NULL;
+		}
 	};
 
 	// Shared estimate. The archive reader can link without the game SQL commands.
@@ -217,7 +288,7 @@ namespace Seed
 	};
 
 	/*	The most rows that a seed may have, and the most bytes that its rows
-		are reckoned to take in the game's database (rowBytes). If full victory detail
+		are estimated to cost under the original Build B budget (rowBytes). If full victory detail
 		does not fit, the reader tries the complete win projection once.
 		If that also fails, no seed is published. The whole database of a game may have 16 MiB;
 		a seed of 52 leaders, played in two ways each, with every pair among

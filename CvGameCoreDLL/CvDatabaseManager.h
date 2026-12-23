@@ -140,9 +140,8 @@ private:
 	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 	// XANA: 12-21-2026 The archive file (Claude)
 	// XANA: 12-23-2026 The reader of the seed (Claude)
-	/*	Sums the seed of a new game out of the archive file: the rows
-		for the tables of schema version 5, in kStage, by the rules of
-		SQL_SEED_VERSION (docs/SQLiteGameDatabase.md). A connection of its
+	/*	Sums the seed of a new game from the archive into the ordered
+		rows owned by CvGame (docs/SQLiteGameHistory.md). A connection of its
 		own opens the file, without creating it or a folder, reads in one
 		transaction and writes nothing; the game's own connection is not
 		touched. See CvDatabaseManager.cpp.
@@ -167,9 +166,12 @@ private:
 		file that is empty or an earlier copy (by a mark in its header) is
 		replaced. One line in the log says "debug copy written" or, as a
 		problem, why not. True if the file has the copy. Nothing reads the
-		file. iBusyMilliseconds: how long to wait for another program
-		that holds the file. See CvDatabaseManager.cpp. */
-	bool exportDebugCopy(int iBusyMilliseconds = 500);
+		file. For a game with a history state, populate the Seed tables
+		only in the copy, from the frozen history that CvGame supplies.
+		iBusyMilliseconds: how long to wait for another program that
+		holds the file. See CvDatabaseManager.cpp. */
+	bool exportDebugCopy(int iBusyMilliseconds = 500,
+			Seed::Stage const* pHistory = NULL, const char* szState = NULL);
 	// XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	bool init();
 	bool uninit();

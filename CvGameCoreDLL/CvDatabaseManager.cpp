@@ -561,7 +561,7 @@ bool CvDatabaseManager::applySizeLimit()
 	return (iResult == SQLITE_OK);
 }
 
-/*	The savegame section, written at the end of CvGame::write:
+/*	Current-game section, followed by the CvGame history from flag 30:
 		int   size of the image in bytes; 0 if the game has no database
 	and, only if the size is not 0,
 		uint  FNV-1a hash of the image
@@ -3300,6 +3300,7 @@ namespace
 			kKey.iLabel = aiLabelPlace[it->first.iLabel];
 			victoriesByPlace[kKey] = &it->second;
 		}
+		kStage.victories.reserve(victoriesByPlace.size());
 		for (std::map<SeedVictoryKey, SeedVictorySums const*>::const_iterator it =
 			victoriesByPlace.begin(); it != victoriesByPlace.end(); ++it)
 		{
@@ -3345,6 +3346,13 @@ namespace
 				iWrite++;
 			}
 			kStage.victories.resize(iWrite);
+			// The vector now lives for the entire game. Release unused
+			// full-detail capacity when the projection is much smaller.
+			if (iWrite * 2 < kStage.victories.capacity())
+			{
+				std::vector<Seed::Victory> kept(kStage.victories);
+				kept.swap(kStage.victories);
+			}
 			if (Seed::rowBytes(kStage) > Seed::MAX_BYTES)
 				return false;
 		}
@@ -3683,6 +3691,163 @@ namespace
 		its own number. A file without this mark is not replaced. */
 	const int DEBUG_APPLICATION_ID = 0x43764744;
 
+	/*	One prepared INSERT per table on the private copy. Keep the first
+		error, including errors while binding. Every row must supply every
+		parameter, so no previous binding can leak into the next row. */
+	class DebugSeedWriter
+	{
+	public:
+		explicit DebugSeedWriter(sqlite3* pCopy) :
+			m_pCopy(pCopy), m_pStmt(NULL), m_iNext(1), m_iResult(SQLITE_OK) {}
+		~DebugSeedWriter() { finish(); }
+		bool good() const { return m_iResult == SQLITE_OK; }
+		void prepare(const char* szSQL)
+		{
+			if (finish() == SQLITE_OK)
+				m_iResult = sqlite3_prepare_v2(m_pCopy, szSQL, -1, &m_pStmt, NULL);
+		}
+		void number(int iValue)
+		{
+			if (good())
+				m_iResult = sqlite3_bind_int(m_pStmt, m_iNext++, iValue);
+		}
+		void text(const char* szValue)
+		{
+			if (good())
+				m_iResult = sqlite3_bind_text(m_pStmt, m_iNext++, szValue, -1, SQLITE_TRANSIENT);
+		}
+		void insert()
+		{
+			if (!good())
+				return;
+			if (m_iNext != sqlite3_bind_parameter_count(m_pStmt) + 1)
+				m_iResult = SQLITE_RANGE;
+			else
+			{
+				m_iResult = sqlite3_step(m_pStmt);
+				if (m_iResult == SQLITE_DONE)
+					m_iResult = sqlite3_reset(m_pStmt);
+			}
+			m_iNext = 1;
+		}
+		int finish()
+		{
+			int const iResult = sqlite3_finalize(m_pStmt);
+			m_pStmt = NULL;
+			if (good())
+				m_iResult = iResult;
+			return m_iResult;
+		}
+	private:
+		sqlite3* m_pCopy;
+		sqlite3_stmt* m_pStmt;
+		int m_iNext;
+		int m_iResult;
+		DebugSeedWriter(DebugSeedWriter const&);
+		DebugSeedWriter& operator=(DebugSeedWriter const&);
+	};
+
+	// The game has already validated the frozen rows. Preserve their IDs,
+	// optional keys and the full set of counters, even on a status-only seed.
+	int insertDebugHistory(sqlite3* pCopy, Seed::Stage const& kHistory, const char* szState)
+	{
+		static const char* const aszScope[] = { "SEASON", "SERIES", "ALL" };
+		static const char* const aszPlayed[] = { "AI", "PLAYER", "MIXED" };
+		Seed::Counts const& c = kHistory.kCounts;
+		if (c.iScope < 0 || c.iScope >= Seed::NUM_SCOPE_TYPES)
+			return SQLITE_RANGE;
+		DebugSeedWriter w(pCopy);
+		w.prepare("INSERT INTO main.SeedInfo (iSingleton, szStateKey, iSeedVersion, "
+				"iGamesAsked, iMinTurns, iGamesSeen, iGamesInHistory, iGamesUsed, "
+				"iGamesChanged, iGamesShort, iGamesOld, iGamesBeyond, szScopeKey, "
+				"iGamesOutside) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);");
+		w.text(szState);
+		w.number(kHistory.bWinsOnly ? SQL_SEED_WINS_VERSION : SQL_SEED_VERSION);
+		w.number(c.iGamesAsked);
+		w.number(c.iMinTurns);
+		w.number(c.iGamesSeen);
+		w.number(c.iGamesInHistory);
+		w.number(c.iGamesUsed);
+		w.number(c.iGamesChanged);
+		w.number(c.iGamesShort);
+		w.number(c.iGamesOld);
+		w.number(c.iGamesBeyond);
+		w.text(aszScope[c.iScope]);
+		w.number(c.iGamesOutside);
+		w.insert();
+		w.prepare("INSERT INTO main.SeedLabel VALUES (?, NULLIF(?, ''), NULLIF(?, ''));");
+		for (size_t i = 0; w.good() && i < kHistory.labels.size(); i++)
+		{
+			w.number(static_cast<int>(i));
+			w.text(kHistory.labels[i].szSeries.c_str());
+			w.text(kHistory.labels[i].szSeason.c_str());
+			w.insert();
+		}
+		// The value enums in CvSeedData.h follow the schema's column order.
+		w.prepare("INSERT INTO main.SeedLeader VALUES (?, ?, NULLIF(?, ''), ?, "
+				"?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?);");
+		for (size_t i = 0; w.good() && i < kHistory.leaders.size(); i++)
+		{
+			Seed::Leader const& r = kHistory.leaders[i];
+			if (r.iPlayed < 0 || r.iPlayed >= Seed::NUM_PLAYED_TYPES)
+				return SQLITE_RANGE;
+			w.number(static_cast<int>(i));
+			w.text(r.szLeaderKey.c_str());
+			w.text(r.szPersonalityKey.c_str());
+			w.text(aszPlayed[r.iPlayed]);
+			for (int j = 0; j < Seed::NUM_LEADER_VALUES; j++)
+				w.number(r.aiValue[j]);
+			w.insert();
+		}
+		w.prepare("INSERT INTO main.SeedPair VALUES (?, ?, ?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?, ?);");
+		for (size_t i = 0; w.good() && i < kHistory.pairs.size(); i++)
+		{
+			Seed::Pair const& r = kHistory.pairs[i];
+			w.number(r.iLeader);
+			w.number(r.iOther);
+			for (int j = 0; j < Seed::NUM_PAIR_VALUES; j++)
+				w.number(r.aiValue[j]);
+			w.insert();
+		}
+		w.prepare("INSERT INTO main.SeedVictory VALUES (?, ?, ?, ?, ?, ?, ?, ?);");
+		for (size_t i = 0; w.good() && i < kHistory.victories.size(); i++)
+		{
+			Seed::Victory const& r = kHistory.victories[i];
+			w.number(r.iLeader);
+			w.number(r.iLabel);
+			w.text(r.szCivKey.c_str());
+			w.text(r.szVictoryKey.c_str());
+			w.number(r.iGamesEnabled);
+			w.number(r.iGamesRetired);
+			w.number(r.iWins);
+			w.number(r.iWinsUnverified);
+			w.insert();
+		}
+		w.prepare("INSERT INTO main.SeedEnding VALUES (?, ?);");
+		for (size_t i = 0; w.good() && i < kHistory.endings.size(); i++)
+		{
+			w.text(kHistory.endings[i].szEndKey.c_str());
+			w.number(kHistory.endings[i].iGames);
+			w.insert();
+		}
+		return w.finish();
+	}
+
+	// Complete the copy before opening the destination. A failed insert
+	// leaves an earlier debug file untouched and never affects the game.
+	int addDebugHistory(sqlite3* pCopy, Seed::Stage const& kHistory, const char* szState)
+	{
+		int iResult = sqlite3_exec(pCopy, "PRAGMA trusted_schema = OFF; "
+				"PRAGMA foreign_keys = ON; BEGIN;", NULL, NULL, NULL);
+		if (iResult == SQLITE_OK)
+			iResult = insertDebugHistory(pCopy, kHistory, szState);
+		if (iResult == SQLITE_OK)
+			iResult = sqlite3_exec(pCopy, "COMMIT;", NULL, NULL, NULL);
+		if (iResult != SQLITE_OK && !sqlite3_get_autocommit(pCopy))
+			sqlite3_exec(pCopy, "ROLLBACK;", NULL, NULL, NULL);
+		return iResult;
+	}
+
 	/*	Replaces the database of the file that pFile has opened by the one
 		that pCopy holds in memory (a copy of the game's image, which this
 		function marks). NULL, or why the file was not written; SQLite's
@@ -3742,7 +3907,8 @@ namespace
 	writes the file. Both live for the length of this call.
 	The folder is made if it is not there (the player has asked for the
 	file). Without a database there is nothing to copy, and no line. */
-bool CvDatabaseManager::exportDebugCopy(int iBusyMilliseconds)
+bool CvDatabaseManager::exportDebugCopy(int iBusyMilliseconds,
+		Seed::Stage const* pHistory, const char* szState)
 {
 	if (!isValid())
 		return false;
@@ -3782,10 +3948,15 @@ bool CvDatabaseManager::exportDebugCopy(int iBusyMilliseconds)
 			else if ((pImage = sqlite3_serialize(m_sqlite->m_database, "main", &iBytes, 0)) == NULL)
 				szReason = "no image";
 			else if (sqlite3_deserialize(pCopy, "main", pImage, iBytes, iBytes,
-				SQLITE_DESERIALIZE_FREEONCLOSE) != SQLITE_OK)
+				SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE) != SQLITE_OK)
 			{
 				iError = sqlite3_extended_errcode(pCopy);
 				szReason = "no copy";
+			}
+			else if (pHistory != NULL && szState != NULL && szState[0] != '\0' &&
+				(iError = addDebugHistory(pCopy, *pHistory, szState)) != SQLITE_OK)
+			{
+				szReason = "history copy failed";
 			}
 			else
 			{

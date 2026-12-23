@@ -7,7 +7,7 @@ from pathlib import Path
 import hashlib, tempfile, sys, csv, subprocess
 import capacity as c
 
-def harness(s,patched):
+def harness(s,patched,snapshot):
     # Extend the existing C++03 test executable, never the production translation units.
     a=s.TEST
     a=a.replace('WHERE szStateKey = \'SEEDED\' AND iSeedVersion = 1;',
@@ -31,6 +31,35 @@ def harness(s,patched):
   }
   assert(seed.publish(stage)&&seed.queryState()==(compact?"WINS_ONLY":"SEEDED"));
   assert(!seed.publish(stage));'''
+    if snapshot:
+        a='#include "CvSeedSnapshot.h"\n'+a
+        # Same ordered rows on both paths. Compare the section lengths including
+        # each outer size field. Use an empty current game for both.
+        pre=r"""
+  std::vector<unsigned char> history;
+  std::string const key=compact ? "WINS_ONLY" : "SEEDED";
+  FDataStreamBase current; DB.saveImage(&current);
+  assert(Seed::encodeSnapshot(stage,key,history));
+  Seed::Stage roundtrip; std::string restoredKey;
+  assert(Seed::decodeSnapshot(&history[0],static_cast<int>(history.size()),roundtrip,restoredKey));
+  assert(SQLSeedData::validate(roundtrip)==NULL && restoredKey==key && seedText(roundtrip)==seedText(stage));
+  for(size_t j=0;j<stage.leaders.size();j++) {
+    Seed::Leader const& r=stage.leaders[j];
+    assert(roundtrip.findLeader(r.szLeaderKey,r.szPersonalityKey,r.iPlayed)==static_cast<int>(j));
+  }
+  for(size_t j=0;j<stage.labels.size();j++) {
+    Seed::Label const& r=stage.labels[j];
+    assert(roundtrip.findLabel(r.szSeries,r.szSeason)==static_cast<int>(j));
+  }
+  for(size_t j=0;j<stage.pairs.size();j++) {
+    Seed::Pair const& r=stage.pairs[j];assert(roundtrip.findPair(r.iLeader,r.iOther)==&roundtrip.pairs[j]);
+  }
+  for(size_t j=0;j<stage.victories.size();j++) {
+    Seed::Victory const& r=stage.victories[j];
+    assert(roundtrip.findVictory(r.iLeader,r.iLabel,r.szCivKey,r.szVictoryKey)==&roundtrip.victories[j]);
+  }
+  std::printf("SECTIONS %d %d\n",static_cast<int>(current.bytes().size()),static_cast<int>(history.size()+4));
+""" + pre
     assert marker in a
     a=a.replace(marker,'bool const compact='+('stage.bWinsOnly' if patched else 'false')+';'+pre)
     end=r'''
@@ -90,15 +119,20 @@ def run(s,d,patched,profile,count,special=False):
     raw=subprocess.run(cmd,cwd=d,check=True,stdout=subprocess.PIPE).stdout.decode('utf8')
     assert before==hashlib.sha256(path.read_bytes()).digest()
     prefix='patched' if patched else 'baseline'
+    extra=['','','','']
     if raw.startswith('REFUSED '):
         assert (not patched and r['victories']>65536 or not r['compact_fit']) and raw.startswith('REFUSED too large ')
-        return [prefix,profile.name,count,'REFUSED','','','','','','']
+        return [prefix,profile.name,count,'REFUSED','','','','','','']+extra
     first,rest=raw.split('\n',1)
     size=int(first.split()[1])
     if rest.startswith('INVALID'):
         assert not patched and size==r['bytes'] and size>c.CAP and 'too large' in rest
-        return [prefix,profile.name,count,'INVALID',size,'','','','','']
+        return [prefix,profile.name,count,'INVALID',size,'','','','','']+extra
     data,last=rest.rstrip().rsplit('\n',1)
+    if '\nSECTIONS ' in data:
+        data,sections=data.rsplit('\nSECTIONS ',1)
+        current,history=map(int,sections.split())
+        extra=[current,history,current+history,int(last.split()[1])-current-history]
     _,data=data.split('\n',1)
     _,saved,state=last.split()
     assert state==('WINS_ONLY' if special else r['projected_state'])
@@ -110,16 +144,16 @@ def run(s,d,patched,profile,count,special=False):
     good=sum(int(v[6]) for v in vs)
     unverified=sum(int(v[7]) for v in vs)
     if special: assert (good,unverified)==(count,1) and max(int(v[6]) for v in vs)>=2
-    return [prefix,profile.name+('_special' if special else ''),count,state,size,saved,len(s.rows_of(data,'pairs')),len(vs),good,unverified]
+    return [prefix,profile.name+('_special' if special else ''),count,state,size,saved,len(s.rows_of(data,'pairs')),len(vs),good,unverified]+extra
 
 def main():
     root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[2]
     sys.path.insert(0,str(root/'tests'))
     import test_sqlite_seed as s
     patched='bWinsOnly' in (root/'CvGameCoreDLL/CvSeedData.h').read_text()
-    harness(s,patched)
+    harness(s,patched,(root/'CvGameCoreDLL/CvSeedSnapshot.h').exists())
     writer=csv.writer(sys.stdout,lineterminator='\n')
-    writer.writerow('version profile games state estimated_B save_section_B pairs victories wins unverified'.split())
+    writer.writerow('version profile games state estimated_B old_db_B pairs victories wins unverified current_db_B history_B combined_B saved_B'.split())
     with tempfile.TemporaryDirectory(prefix='seed-capacity-') as td:
         d=Path(td)
         s.build(d)

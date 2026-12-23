@@ -1,6 +1,10 @@
+# SQLiteGameHistory-ChatGPT
+
+See [Shared Loop history](docs/SQLiteGameHistory.md) for this branch. Flag 30 appends a frozen CvGame snapshot after the per-game image. Read flag 29 legacy seeds during load. Keep the archive and shipped schema steps unchanged. Run the five history and database drivers in the note. The sections below describe earlier builds.
+
 # SQLiteSeedCapacity-ChatGPT
 
-The [capacity note](docs/SQLiteSeedCapacity.md) describes the overflow-only WINS_ONLY v2 representation. Full seeds keep SEEDED v1. Run `python3 tests/seed_capacity/test_seed_capacity.py` in addition to the Build B tests. Keep the archive, shipped schema steps, and savegame flag unchanged.
+The [capacity note](docs/SQLiteSeedCapacity.md) describes the overflow-only WINS_ONLY v2 representation. Full seeds keep SEEDED v1. Run `python3 tests/seed_capacity/test_seed_capacity.py` in addition to the Build B tests. The capacity-only branch retained the archive, shipped schema steps and save flag 29.
 
 # AdvCiv SQLite NetMessage
 

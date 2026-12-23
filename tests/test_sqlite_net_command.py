@@ -195,6 +195,7 @@ extern FakeDLL* gDLL;
 GAME_H=r'''
 #ifndef TEST_GAME_H
 #define TEST_GAME_H
+#include "CvSeedData.h"
 // XANA: 12-16-2026 (Claude) Players, and the iterator over those alive, for the
 // two CvGame functions that tests/test_sqlite_savegame.py takes from CvGame.cpp.
 // XANA: 12-21-2026 (Claude) The numbers of the teams, with the limits as in CvEnums.h: a player has a team (below).
@@ -280,6 +281,13 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  bool isAwaitingEnding() const; PlayerTypes autoPlayHost() const; void recordFinalStandings(PlayerTypes eAutoPlayHost);
  // XANA: 12-21-2026 (Claude) The archive file: declared as in CvGame.h
  void archiveRecord(const char* szEvent, bool bSecondChance); void archiveIfEnded();
+	Seed::Stage m_kLoopHistory;
+	std::string m_szLoopHistoryState;
+	void clearLoopHistory();
+	void readLoopHistory(FDataStreamBase* pStream, uint uiFlag);
+	void writeLoopHistory(FDataStreamBase* pStream) const;
+	Seed::Stage const& getLoopHistory() const;
+	std::string const& getLoopHistoryState() const;
  CvString seedFromArchive(); // XANA: 12-23-2026 The seed of a new game (Claude)
  void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game

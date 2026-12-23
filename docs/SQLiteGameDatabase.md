@@ -1,5 +1,7 @@
 # The game database: in the savegame, with a cross-save archive beside it
 
+> On SQLiteGameHistory-ChatGPT, [Shared Loop history](SQLiteGameHistory.md) supersedes the earlier save layout and live seed storage described below. New saves use flag 30.
+
 XANA: 2026-12-16 (Claude). Design for the database that records games, and
 the first round of its implementation. Round 1 is in the DLL sources of this
 branch. **It has been tested on the host, compiled with MSVC 7.1

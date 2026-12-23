@@ -33,6 +33,8 @@
 // XANA: 10-04-2025 Data Storage Interface for Advanced Civ
 // XANA: 12-21-2026 (Claude) For XML defines that a mod's XML may lack (CvGame::recordSettings)
 #include "FVariableSystem.h"
+#include <cstdlib>
+#include "CvSeedSnapshot.h"
 #include "CvSeedData.h" // XANA: 12-23-2026 The seed of a new game (Claude)
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
@@ -305,6 +307,7 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 		initialization comes: below, or, for the automated regeneration during
 		setup (AUTO_REGEN_MAP), when the EXE ends the setup. (A game that has
 		no database does not get one here.) */
+	clearLoopHistory();
 	if (DB.isValid())
 		DB.reset();
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
@@ -455,6 +458,7 @@ void CvGame::showDawnOfMan()
 
 void CvGame::uninit()
 {
+	clearLoopHistory();
 	m_aszPastCities.clear();
 	m_aszGreatPeopleBorn.clear();
 
@@ -5282,6 +5286,7 @@ void CvGame::registerInDatabase()
 	SQLGameData kGameData;
 	if (kGameData.isRegistered())
 		return;
+	clearLoopHistory();
 	// XANA: 12-21-2026 A game is registered only while it is running (Claude)
 	/*	A game that is not running is not recorded (isRecordingHistory:
 		nobody would join it, and nothing would be written for it), so it
@@ -5397,22 +5402,133 @@ namespace
 	}
 }
 
-/*	The seed of a new game: a summary of the games that the cross-save
-	file holds of this mod and ruleset, copied into the game's own database
-	(the tables of schema version 5; CvDatabaseManager::readSeed sums it,
-	SQLSeedData::publish writes it). Once, when the game is set up
-	(registerInDatabase): the seed is saved with the game, and the file is
-	not read again for it, so that a savegame gives the same game wherever
-	it is loaded. A game that was saved before it had a seed gets none.
-	Nothing in the DLL acts on the seed yet.
+// The EXE can change the game type after load. Do not expose local
+// history to multiplayer, even when the load started in single player.
+Seed::Stage const& CvGame::getLoopHistory() const
+{
+	static Seed::Stage const kNone;
+	return CvDatabaseManager::isGameModeSupported() ? m_kLoopHistory : kNone;
+}
+
+std::string const& CvGame::getLoopHistoryState() const
+{
+	static std::string const szNone;
+	return CvDatabaseManager::isGameModeSupported() ? m_szLoopHistoryState : szNone;
+}
+
+// History is an immutable, game-owned snapshot. A new registration never
+// inherits pointers, counters or a state from the previous game.
+void CvGame::clearLoopHistory()
+{
+	Seed::Stage kEmpty;
+	m_kLoopHistory.labels.swap(kEmpty.labels);
+	m_kLoopHistory.leaders.swap(kEmpty.leaders);
+	m_kLoopHistory.pairs.swap(kEmpty.pairs);
+	m_kLoopHistory.victories.swap(kEmpty.victories);
+	m_kLoopHistory.endings.swap(kEmpty.endings);
+	m_kLoopHistory.kCounts = Seed::Counts();
+	m_kLoopHistory.bWinsOnly = false;
+	m_szLoopHistoryState.clear();
+}
+
+void CvGame::writeLoopHistory(FDataStreamBase* pStream) const
+{
+	// Independent of the current game's SQLite connection, even if saving
+	// that image failed. No archive access, row commands or RNG calls.
+	std::vector<unsigned char> aBytes;
+	if (CvDatabaseManager::isGameModeSupported() && !m_szLoopHistoryState.empty() &&
+		(SQLSeedData::validate(m_kLoopHistory) != NULL ||
+		!Seed::encodeSnapshot(m_kLoopHistory, m_szLoopHistoryState, aBytes)))
+	{
+		DB.logState("seed: history NOT saved", CvDatabaseManager::STATUS_PROBLEM);
+	}
+	int const iSize = static_cast<int>(aBytes.size());
+	pStream->Write(iSize);
+	if (iSize > 0)
+		pStream->Write(iSize, &aBytes[0]);
+}
+
+void CvGame::readLoopHistory(FDataStreamBase* pStream, uint uiFlag)
+{
+	clearLoopHistory();
+	if (uiFlag < 29)
+		return;
+	if (uiFlag == 29)
+	{
+		// loadImage has already upgraded the in-memory schema. A game
+		// predating Build B stays unseeded, regardless of today's archive.
+		if (!DB.isValid() || DB.getLoadedVersion() < 5)
+			return;
+		SQLSeedData kLegacy;
+#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
+		try
+		{
+#endif
+		if (!kLegacy.readLegacy(m_kLoopHistory, m_szLoopHistoryState))
+		{
+			m_szLoopHistoryState = "REFUSED";
+			DB.logState("seed: refused legacy history", CvDatabaseManager::STATUS_PROBLEM);
+		}
+#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
+		}
+		catch (std::bad_alloc const&)
+		{
+			// A resource failure does not establish that the saved rows are bad.
+			clearLoopHistory();
+			DB.logState("seed: legacy migration out of memory", CvDatabaseManager::STATUS_PROBLEM);
+			return;
+		}
+#endif
+		if (!m_szLoopHistoryState.empty() && !kLegacy.removeLegacy())
+			DB.logState("seed: legacy tables could not be cleared", CvDatabaseManager::STATUS_PROBLEM);
+		return;
+	}
+	int iSize = 0;
+	pStream->Read(&iSize);
+	if (iSize == 0)
+		return;
+	if (iSize < 0 || iSize >= 32 * 1024 * 1024)
+	{
+		// As for loadImage, an impossible length gives no reliable next field.
+		FErrorMsg("Impossible size of the game history in the savegame");
+		DB.logState("seed: impossible history size", CvDatabaseManager::STATUS_PROBLEM);
+		return;
+	}
+	bool const bSupported = CvDatabaseManager::isGameModeSupported();
+	unsigned char* pBytes = NULL;
+	if (bSupported && iSize <= Seed::MAX_SNAPSHOT_BYTES)
+		pBytes = static_cast<unsigned char*>(std::calloc(static_cast<size_t>(iSize), 1));
+	if (pBytes == NULL)
+	{
+		unsigned char aSkip[1024];
+		for (int iLeft = iSize; iLeft > 0; iLeft -= 1024)
+			pStream->Read(std::min(iLeft, 1024), aSkip);
+		if (!bSupported)
+			return;
+	}
+	else
+	{
+		pStream->Read(iSize, pBytes);
+		bool const bOK = Seed::decodeSnapshot(pBytes, iSize, m_kLoopHistory, m_szLoopHistoryState);
+		std::free(pBytes);
+		if (bOK && !m_szLoopHistoryState.empty() && SQLSeedData::validate(m_kLoopHistory) == NULL)
+			return;
+	}
+	clearLoopHistory();
+	m_szLoopHistoryState = "REFUSED";
+	DB.logState("seed: refused saved history", CvDatabaseManager::STATUS_PROBLEM);
+}
+
+/*	Freeze the reader's ordered rows in CvGame once at registration.
+	A savegame gives the same history wherever it is loaded. A game
+	that was saved before it had a seed gets none.
 	Two entries of GlobalDefines_advc.xml. SQL_ARCHIVE_SEED_GAMES: the
 	newest N games that the leader rows and the pair rows are about; 10 if
 	the entry is missing; 0: no seed, and nothing looks for the file; -1
 	(or less): every game; at most 1000. SQL_ARCHIVE_SEED_MIN_TURNS: a game
 	of this many turns or fewer is passed over; 10 if the entry is missing;
 	0: no game is.
-	Whatever becomes of the seed, the game gets the one row of table
-	SeedInfo, which says so (SEEDED, WINS_ONLY, OFF, NO_FILE, EMPTY, REFUSED, FAILED),
+	CvGame keeps the state of the request (SEEDED, WINS_ONLY, OFF, NO_FILE, EMPTY, REFUSED, FAILED),
 	and one line in the log. A file that cannot be used costs the game its
 	seed and nothing else; that is a problem for the screen. No line has a
 	name or a path.
@@ -5423,13 +5539,12 @@ CvString CvGame::seedFromArchive()
 {
 	if (!DB.isValid() || !SQLGameData().isRegistered())
 		return CvString();
-	SQLSeedData kSeed;
-	if (kSeed.isRecorded())
+	if (!m_szLoopHistoryState.empty())
 		return CvString();
 	Seed::Request kRequest;
 	kRequest.iGames = std::min(1000, std::max(-1, defineInt("SQL_ARCHIVE_SEED_GAMES", 10)));
 	kRequest.iMinTurns = std::max(0, defineInt("SQL_ARCHIVE_SEED_MIN_TURNS", 10));
-	Seed::Stage kStage;
+	Seed::Stage& kStage = m_kLoopHistory;
 	kStage.kCounts.iGamesAsked = kRequest.iGames;
 	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
 	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
@@ -5461,7 +5576,7 @@ CvString CvGame::seedFromArchive()
 		kRequest.bWritable = (defineInt("SQL_ARCHIVE_WRITE", 1) != 0);
 		const char* szReason = NULL;
 		CvDatabaseManager::SeedRead const eRead = DB.readSeed(kRequest, kStage, szReason);
-		// The rows are judged once more before any is written: no command may fail for what a file holds
+		// Check the complete result before making it available to callers.
 		if (eRead == CvDatabaseManager::SEED_READ)
 			szReason = SQLSeedData::validate(kStage);
 		char szGames[200];
@@ -5492,28 +5607,14 @@ CvString CvGame::seedFromArchive()
 			sprintf(szLine, "%s (%s)", szNews, szGames);
 		}
 	}
-	bool bWritten = false;
-	if (szNews[0] != '\0')
+	if (szNews[0] == '\0')
 	{
-		bWritten = kSeed.publish(kStage);
-		if (!bWritten)
-		{
-			/*	A command failed although the rows had been judged (the
-				database is full, or there is no memory), and the
-				transaction was rolled back: no row of the seed is there
-				(publish has noted SQLite's code for the line below). The
-				game keeps its database if it can still say so. */
-			szState = "FAILED";
-			sprintf(szLine, "seed: left out: not written");
-			szNews[0] = '\0';
-			bProblem = true;
-		}
+		// Retain the diagnostic counts, never a partially accepted summary.
+		Seed::Counts const kCounts = kStage.kCounts;
+		clearLoopHistory();
+		kStage.kCounts = kCounts;
 	}
-	if (!bWritten && !kSeed.setInfo(szState, kStage.kCounts))
-	{
-		giveUpHistory("given up: the seed's state could not be written");
-		return CvString();
-	}
+	m_szLoopHistoryState = szState;
 	DB.logState(szLine, bProblem ? CvDatabaseManager::STATUS_PROBLEM :
 			CvDatabaseManager::STATUS_LOG_ONLY);
 	return CvString(szNews);
@@ -6430,7 +6531,7 @@ void CvGame::exportDebugCopy()
 {
 	if (!DB.isValid() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)
 		return;
-	DB.exportDebugCopy();
+	DB.exportDebugCopy(500, &m_kLoopHistory, m_szLoopHistoryState.c_str());
 }
 // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 // XANA: 12-20-2026 War history in the game's database (Claude)
@@ -10747,6 +10848,7 @@ void CvGame::read(FDataStreamBase* pStream)
 				CvDatabaseManager::STATUS_NEWS);
 	}
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	readLoopHistory(pStream, uiFlag);
 	m_iTurnLoadedFromSave = m_iElapsedGameTurns; // advc.044
 	GAMETEXT.setAlwaysShowPlotCulture(uiFlag >= 10); // advc.099f
 	applyOptionEffects(); // advc.310
@@ -10788,7 +10890,8 @@ void CvGame::write(FDataStreamBase* pStream)
 	//uiFlag = 26; // advc.130w: Cache for expansionist hate
 	//uiFlag = 27; // advc.130w: RivalVassalAttitude tweak
 	//uiFlag = 28; // advc: Overflow bugfix for religion, corp count.
-	uiFlag = 29; // XANA: 12-16-2026 Image of the per-game database (Claude)
+	//uiFlag = 29; // Per-game SQLite image
+	uiFlag = 30; // Current game image followed by a separate CvGame history section
 	pStream->Write(uiFlag);
 	REPRO_TEST_BEGIN_WRITE("Game pt1");
 	pStream->Write(m_iElapsedGameTurns);
@@ -10928,10 +11031,11 @@ void CvGame::write(FDataStreamBase* pStream)
 	pStream->Write(m_bScenario); // advc.052
 	REPRO_TEST_END_WRITE();
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
-	/*	Always the last thing that CvGame writes, also when the game has no
-		database (the section then says so). Outside of the reproducibility
-		test: the image holds an ID that differs from game to game. */
+	/*	Write both length-prefixed sections even if one or both are empty.
+		The image carries a per-game ID and the snapshot is local to the
+		original single-player game. Neither is part of the replay test. */
 	DB.saveImage(pStream);
+	writeLoopHistory(pStream);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 }
 

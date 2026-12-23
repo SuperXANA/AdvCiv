@@ -321,13 +321,14 @@ struct SQLEliminationData
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
 
 // XANA: 12-23-2026 The seed in the game's database (Claude)
-/*	The seed of the game: a summary of past games in the tables of schema
-	version 5 (CvGameDatabaseSchema.h), written once, when a new
-	single-player game has been set up (CvGame::seedFromArchive), from rows
-	that CvDatabaseManager::readSeed has summed out of the cross-save file.
-	The writes are CvSQLCommands run with execute(). */
+/*	The validator is shared by the archive reader and the savegame codec.
+	The old table accessors and publisher remain for flag-29 compatibility
+	and fixture construction. Gameplay reads CvGame::getLoopHistory(). */
 struct SQLSeedData
 {
+	// Old saves only. The new-game path never writes seed commands.
+	bool readLegacy(Seed::Stage& kStage, std::string& szState) const;
+	bool removeLegacy() const;
 	// Whether the game has asked for its seed: table SeedInfo has its row
 	bool isRecorded();
 	// The state in that row (SEEDED, OFF, NO_FILE, ...); empty if there is no row

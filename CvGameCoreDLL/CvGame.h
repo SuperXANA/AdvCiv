@@ -3,6 +3,8 @@
 #ifndef CIV4_GAME_H
 #define CIV4_GAME_H
 
+#include "CvSeedData.h"
+
 class CvPlot;
 class CvCity;
 class CvPlayer; // XANA: 12-16-2026 (Claude) For recordParticipant
@@ -520,6 +522,9 @@ public:
 	DllExport void setFinalInitialized(bool bNewValue);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void registerInDatabase();
+	// Shared by every side. References last until reset, load or regeneration.
+	Seed::Stage const& getLoopHistory() const;
+	std::string const& getLoopHistoryState() const;
 	void recordParticipant(CvPlayer const& kPlayer);
 	void recordCivChange(CvPlayer const& kPlayer); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
 	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
@@ -1318,6 +1323,12 @@ private: // advc.003u: (See comments in the private section of CvPlayer.h)
 	virtual void AI_makeAssignWorkDirtyExternal();
 	virtual void AI_updateAssignWorkExternal();
 	virtual int AI_combatValueExternal(UnitTypes eUnit);
+private:
+	Seed::Stage m_kLoopHistory;
+	std::string m_szLoopHistoryState;
+	void clearLoopHistory();
+	void readLoopHistory(FDataStreamBase* pStream, uint uiFlag);
+	void writeLoopHistory(FDataStreamBase* pStream) const;
 };
 
 /*	<advc.007c> Some macros to make the RNG functions of the singleton

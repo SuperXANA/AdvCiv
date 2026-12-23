@@ -1,5 +1,7 @@
 # Seed capacity and Loop Mastery
 
+> On SQLiteGameHistory-ChatGPT, [Shared Loop history](SQLiteGameHistory.md) supersedes the earlier save layout and live seed storage described below. New saves use flag 30.
+
 December 23, 2026 · SQLiteSeedCapacity-ChatGPT · Based on Build B at `661ce72efee2144fcfb01905dd8426a0d168521e`.
 
 A new game still publishes one seed in one transaction. When full victory detail would exceed the row or byte budget, the reader can retain strategic statistics and every win from the eligible history it actually examined. The archive, its hashes, per-game schema 6, save flag 29, scope and candidate limits are unchanged. No age policy or AI consumer is enabled.
