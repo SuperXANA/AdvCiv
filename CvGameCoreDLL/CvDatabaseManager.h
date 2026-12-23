@@ -124,6 +124,11 @@ private:
 	static bool computeRecordHash(sqlite3* pArchive, int iArchiveID, int iHashVersion,
 			char* szHash, const char*& szFailure);
 	static bool isRecordIntact(sqlite3* pArchive, int iArchiveID, const char*& szFailure);
+	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+	/*	The moment that a FILETIME names, as "YYYY-MM-DD HH:MM:SS" in UTC
+		(20 characters for szOut). See CvDatabaseManager.cpp. */
+	static void formatUTC(unsigned long uiHigh, unsigned long uiLow, char* szOut);
+	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 	// XANA: 12-21-2026 The archive file (Claude)
 	bool init();
 	bool uninit();

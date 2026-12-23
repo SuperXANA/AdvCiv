@@ -1278,6 +1278,73 @@ namespace
 		return iResult;
 	}
 
+	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+	/*	The moment that a FILETIME names (steps of 100 nanoseconds since
+		January 1, 1601, UTC; its two halves as GetSystemTimeAsFileTime gives
+		them), as "YYYY-MM-DD HH:MM:SS" and a NUL in szOut: 20 characters.
+		Whole numbers only. SQLite's datetime('now') goes through a Julian day
+		as a floating point number, and the game can run with the processor set
+		to single precision, where such a number is days off.
+		The days are counted in eras of 400 years of the Gregorian calendar,
+		each of 146097 days, from March 1 of the year 0: a leap day is then the
+		last day of its year. 584694 days lie between that day and January 1,
+		1601. A moment beyond the year 9999 is given as that year's last second,
+		so that the text keeps its length. */
+	void formatMomentUTC(unsigned long uiHigh, unsigned long uiLow, char* szOut)
+	{
+		sqlite3_uint64 const uiTicks = (static_cast<sqlite3_uint64>(uiHigh & 0xffffffffu) << 32) |
+				static_cast<sqlite3_uint64>(uiLow & 0xffffffffu);
+		sqlite3_uint64 const uiSeconds = uiTicks / 10000000u;
+		sqlite3_uint64 const uiDays = uiSeconds / 86400u;
+		int const iSecondOfDay = static_cast<int>(uiSeconds % 86400u);
+		// (the year 9999 ends 3067671 days after January 1, 1601)
+		if (uiDays >= 3067671u)
+		{
+			sprintf(szOut, "9999-12-31 23:59:59");
+			return;
+		}
+		int const iDay = static_cast<int>(uiDays) + 584694;
+		int const iEra = iDay / 146097;
+		int const iDayOfEra = iDay - iEra * 146097;
+		int const iYearOfEra = (iDayOfEra - iDayOfEra / 1460 + iDayOfEra / 36524 -
+				iDayOfEra / 146096) / 365;
+		int const iDayOfYear = iDayOfEra - (365 * iYearOfEra + iYearOfEra / 4 - iYearOfEra / 100);
+		int const iMonthFromMarch = (5 * iDayOfYear + 2) / 153;
+		int const iDayOfMonth = iDayOfYear - (153 * iMonthFromMarch + 2) / 5 + 1;
+		int const iMonth = (iMonthFromMarch < 10 ? iMonthFromMarch + 3 : iMonthFromMarch - 9);
+		int const iYear = iYearOfEra + iEra * 400 + (iMonth <= 2 ? 1 : 0);
+		sprintf(szOut, "%04d-%02d-%02d %02d:%02d:%02d", iYear, iMonth, iDayOfMonth,
+				iSecondOfDay / 3600, (iSecondOfDay / 60) % 60, iSecondOfDay % 60);
+	}
+
+	/*	Runs the statement that writes the game's row
+		(ArchiveDatabaseSchema::szCopyGame): ?1 and ?2 as execWithInts takes
+		them, and ?3 the moment of the write as a text. SQLITE_OK if it ran. */
+	int execCopyGame(sqlite3* pDatabase, int iArchiveID, int iGameSchemaVersion,
+		const char* szNowUTC)
+	{
+		sqlite3_stmt* pStatement = NULL;
+		int iResult = sqlite3_prepare_v2(pDatabase, ArchiveDatabaseSchema::szCopyGame,
+				-1, &pStatement, NULL);
+		if (iResult == SQLITE_OK)
+			iResult = sqlite3_bind_int(pStatement, 1, iArchiveID);
+		if (iResult == SQLITE_OK)
+			iResult = sqlite3_bind_int(pStatement, 2, iGameSchemaVersion);
+		if (iResult == SQLITE_OK)
+			iResult = sqlite3_bind_text(pStatement, 3, szNowUTC, -1, SQLITE_TRANSIENT);
+		if (iResult == SQLITE_OK)
+		{
+			iResult = sqlite3_step(pStatement);
+			if (iResult == SQLITE_DONE)
+				iResult = SQLITE_OK;
+			else if (iResult == SQLITE_ROW)
+				iResult = SQLITE_MISUSE;
+		}
+		sqlite3_finalize(pStatement); // (repeats the code of a failed step)
+		return iResult;
+	}
+	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+
 	/*	Runs a statement that returns exactly one row with one integer,
 		which goes to iAnswer. The statement gets iValue as ?1 if it has a
 		parameter. False if SQLite fails (the connection then has its code),
@@ -1425,8 +1492,16 @@ namespace
 					"the highest number in the file");
 		}
 		int const iNewID = static_cast<int>(iHighest) + 1;
-		if (execWithInts(pArchive, ArchiveDatabaseSchema::szCopyGame, iNewID,
-			iGameSchemaVersion) != SQLITE_OK)
+		// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+		/*	The moment of the write by this machine's clock, put together
+			here from whole numbers. (Until that day the statement asked
+			SQLite's datetime('now'), which computes with floating point.) */
+		FILETIME kNow;
+		GetSystemTimeAsFileTime(&kNow);
+		char szNowUTC[20];
+		formatMomentUTC(kNow.dwHighDateTime, kNow.dwLowDateTime, szNowUTC);
+		if (execCopyGame(pArchive, iNewID, iGameSchemaVersion, szNowUTC) != SQLITE_OK)
+		// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 		{
 			return notArchived(kOutcome, "write failed", sqlite3_extended_errcode(pArchive),
 					"the game's row");
@@ -2015,6 +2090,14 @@ bool CvDatabaseManager::isRecordIntact(sqlite3* pArchive, int iArchiveID,
 	szFailure = NULL;
 	return true;
 }
+// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+/*	The moment that a FILETIME names, as text: see formatMomentUTC. (A member
+	so that a test can ask.) */
+void CvDatabaseManager::formatUTC(unsigned long uiHigh, unsigned long uiLow, char* szOut)
+{
+	formatMomentUTC(uiHigh, uiLow, szOut);
+}
+// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 // XANA: 12-21-2026 The archive file (Claude)
 
 // XANA: 12-16-2026 UTF-8 database connection (Claude)

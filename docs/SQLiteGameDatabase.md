@@ -2248,6 +2248,21 @@ nothing reads it. Build B is to compute the time stamp without floating
 point.
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 
+<!-- XANA: 12-23-2026 The archive's time stamp without floating point (Claude) -->
+**Since December 23, 2026 (Build B, step B2) the DLL makes the text itself,**
+from whole numbers: `GetSystemTimeAsFileTime`, which the game's ID already
+asks, gives the steps of 100 nanoseconds since January 1, 1601, and
+`CvDatabaseManager::formatUTC` turns them into `YYYY-MM-DD HH:MM:SS` by
+counting days in eras of 400 years. The statement that writes the game's
+row takes the text as `?3`; no statement of the archive asks SQLite for the
+time any more, which a rule of the test holds. `tests/test_sqlite_archive.py`
+compares 4,061 moments with Python's calendar: the first and the last second
+of the days around the ends of months, years and centuries and around leap
+days, 4,000 moments chosen at random, and what lies beyond the year 9999
+(given as that year's last second, so that the text keeps its 19
+characters). The paragraph above describes the DLLs of #47 to #51.
+<!-- XANA: 12-23-2026 The archive's time stamp without floating point (Claude) -->
+
 **Compatibility between archive versions** (decided before the first file
 exists): a later version may only add tables, or columns that allow `NULL`
 or have a default. It never changes or removes what version 1 has and never
@@ -2993,6 +3008,8 @@ known and accepted for this build; the step named has the details.
     ended game tries again ([step A12](#the-archive-file-build-a-step-a12)).
 19. **`szArchivedUTC` may show a wrong date on a 29 February**
     ([step A12](#the-archive-file-build-a-step-a12)). It is for people only.
+    (Closed by step B2 of Build B: the DLL makes the text from whole
+    numbers. It holds for the DLLs of #47 to #51.)
 20. **With `SQL_ARCHIVE_WRITE` 0 the screen says nothing about an ending**
     ([step A13](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)): decided so.
 21. **The record hash is evidence, not a lock.** It shows accidents and
@@ -3054,6 +3071,7 @@ Settled for Build B, and not built:
   beside the archive, so that every per-game table, the seed included, can
   be looked at in a database browser.
 - **The time stamp without floating point** ([step A12](#the-archive-file-build-a-step-a12)).
+  Built: step B2, December 23, 2026.
 
 <!-- XANA: 12-23-2026 Build B as decided (Claude) -->
 **Decided on December 23, 2026,** by XANA, after the
@@ -3446,9 +3464,9 @@ for cell. No test repeats that.
    `CvSQLStructs.cpp` for this.
 3. **Integers and text only.** No floating point columns, no `random()`, no
    `'now'`, no `last_insert_rowid()`: see "Where byte equality ends" in the
-   serialization document. (The archive file's own connection writes
-   `datetime('now')` into `szArchivedUTC`. That is not the game's database,
-   and nothing reads the column.)
+   serialization document. (Until step B2 of Build B the archive file's own
+   connection wrote `datetime('now')` into `szArchivedUTC`; since then the
+   DLL binds a text that it has made from whole numbers.)
 4. **Never keep a transaction or a statement at a row across the end of a
    function that the EXE can interrupt with a save.** `saveImage` refuses to
    save inside a transaction and writes the game without a database rather
@@ -4439,5 +4457,5 @@ and K are slots, P is a participant's ID, N a row's number.
 24. Optional, **the date.** With the system clock set to 29 February 2028,
     end a game. `szArchivedUTC` reads `2028-02-29 ...` if the game's thread
     computes with full precision, and `2029-02-31 ...` if it computes with
-    24 bits.
+    24 bits. (With a DLL of Build B the date is right either way: step B2.)
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->

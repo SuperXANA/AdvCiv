@@ -250,6 +250,22 @@ int TestGlobals::getNumVictoryInfos()const { return static_cast<int>(sizeof(g_vi
 static FILETIME g_clock={1000,2000};
 void GetSystemTimeAsFileTime(FILETIME* pTime) { *pTime=g_clock; }
 typedef std::string Bytes;
+// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+// CvDatabaseManager::formatUTC against Python's calendar: the first and the last second of days around the ends of
+// months, years, centuries and leap days, moments chosen at random, and what lies beyond the year 9999.
+struct ClockCase { unsigned long uiHigh, uiLow; const char* szExpected; };
+static const ClockCase CLOCK_CASES[]={
+@CLOCK_CASES@
+};
+static void checkClock()
+{
+	int const n=static_cast<int>(sizeof(CLOCK_CASES)/sizeof(CLOCK_CASES[0]));
+	for(int i=0;i<n;i++)
+	{ char out[20];std::memset(out,'#',sizeof(out));CvDatabaseManager::formatUTC(CLOCK_CASES[i].uiHigh,CLOCK_CASES[i].uiLow,out);
+	  if(out[19]!='\0'||std::strcmp(out,CLOCK_CASES[i].szExpected)!=0) { std::cerr<<"formatUTC("<<CLOCK_CASES[i].uiHigh<<", "<<CLOCK_CASES[i].uiLow<<"): expected "<<CLOCK_CASES[i].szExpected<<"\n";assert(false); } }
+	std::printf("the archive's clock: %d moments as Python's calendar has them\n",n);
+}
+// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 static std::string g_self;                                         // this program, for the runs in a process of their own
 
 // ---- helpers ------------------------------------------------------------
@@ -731,8 +747,12 @@ static void testWrites()
 	  assert(in(file,schema)==text(model,schema)&&in(file,"SELECT count(*) FROM sqlite_schema;")=="11");closeDb(model); }
 	// Its rows: spelled out, and the same as the test's own reading of the game's tables
 	if(dumpOfGame()!=played()||dumpOf(file,1)!=played()) { std::cerr<<"expected:\n"<<played()<<"the game has:\n"<<dumpOfGame()<<"the file has:\n"<<dumpOf(file,1);assert(false); }
-	// (the time is this moment's, in UTC: 19 characters, a date and a time of day)
-	{ std::string const t=in(file,"SELECT szArchivedUTC || '|' || (abs(julianday('now') - julianday(szArchivedUTC)) < 0.01) FROM Game;");assert(t.size()==21&&t[4]=='-'&&t[10]==' '&&t[13]==':'&&t.substr(19)=="|1"); }
+	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+	// (the time is the clock's, in UTC: 19 characters, a date and a time of day. The test's clock stands at 2000 * 2^32 + 1000
+	// steps of 100 nanoseconds after January 1, 1601: 9 days, 22 hours, 36 minutes and 33 seconds.)
+	assert(in(file,"SELECT szArchivedUTC || '|' || typeof(szArchivedUTC) FROM Game;")=="1601-01-10 22:36:33|text");
+	checkClock();
+	// XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
 	Bytes const one=fileBytes(file);
 	std::printf("a new file with one game of 4 participants: %d bytes (the game's image has %d)\n",static_cast<int>(one.size()),static_cast<int>(imageOf(raw()).size()));
 	// 2. A second game: the next number; the first one is as it was.
@@ -1579,6 +1599,31 @@ int main(int argc,char** argv)
 	return 0;
 }
 '''
+# XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+def clock_cases():
+ """Rows for CLOCK_CASES: the two halves of a FILETIME and what Python's calendar says of it."""
+ import datetime, random
+ epoch=datetime.datetime(1601,1,1);day=86400;top=datetime.datetime(9999,12,31,23,59,59)
+ seconds=set([0,1,day-1,day,858993459])
+ for y,m,dd in ((1601,12,31),(1700,2,28),(1700,3,1),(1900,2,28),(1900,3,1),(1999,12,31),(2000,2,28),(2000,2,29),(2000,3,1),(2000,12,31),
+   (2024,2,29),(2026,12,23),(2027,1,1),(2028,2,29),(2028,3,1),(2100,2,28),(2100,3,1),(2400,2,29),(9999,12,31)):
+  s=int((datetime.datetime(y,m,dd)-epoch).total_seconds())
+  seconds.update((s-1,s,s+day-1))
+ rng=random.Random(20261223)
+ seconds.update(rng.randrange(0,int((top-epoch).total_seconds())+1) for _ in range(2000))
+ seconds.update(rng.randrange(int((datetime.datetime(2020,1,1)-epoch).total_seconds()),int((datetime.datetime(2040,1,1)-epoch).total_seconds())) for _ in range(2000))
+ rows=[]
+ for s in sorted(seconds):
+  ticks=s*10000000+rng.randrange(0,10000000)
+  rows.append(' { %du, %du, "%s" },'%(ticks>>32,ticks&0xffffffff,(epoch+datetime.timedelta(seconds=s)).strftime('%Y-%m-%d %H:%M:%S').rjust(19,'0')))
+ last=int((top-epoch).total_seconds())
+ for s in (last+1,last+day,last*3,(2**64-1)//10000000):
+  ticks=min(s*10000000,2**64-1)
+  rows.append(' { %du, %du, "9999-12-31 23:59:59" },'%(ticks>>32,ticks&0xffffffff))
+ rows.append(' { 4294967295u, 4294967295u, "9999-12-31 23:59:59" }')
+ return '\n'.join(rows)
+# XANA: 12-23-2026 The archive's time stamp without floating point (Claude)
+
 def header():
  """CvArchiveDatabaseSchema.h without its comments, its quoted pieces, and its statements list by list (the pieces of each joined)."""
  text=(DLL/'CvArchiveDatabaseSchema.h').read_text()
@@ -1636,7 +1681,10 @@ def static_checks():
   assert not re.search(r'\b(?:FROM|JOIN)\s+main\.',st),'the copy reads a table of the file: '+st
   assert st.count('?1')==1 and st.count('?2')==(1 if st is game[0] else 0),st
   assert 'FROM game.Game AS g CROSS JOIN game.GameEnd AS e ON e.iSingleton = g.iSingleton' in st or 'FROM game.GameEnd AS e' in st,'a copy statement that does not begin at the ending: '+st
- assert sum(st.count("datetime('now')") for st in everything)==1 and "?2, datetime('now') FROM game.Game AS g" in game[0] and game[0].startswith('INSERT INTO main.Game (iArchiveID, szGameID, ') and 'SELECT ?1, g.szGameID, ' in game[0]
+ # XANA: 12-23-2026 (Claude) The moment of the write is a text that the DLL binds (?3); no statement asks SQLite for the time.
+ for st in everything: assert not re.search(r"\bnow\b|datetime|julianday|strftime|unixepoch|\bdate\(|\btime\(",st),'a statement asks SQLite for the time: '+st
+ for st in list(game)+list(rows): assert st.count('?3')==(1 if st is game[0] else 0),'?3 is the moment of the write, in the game\'s row only: '+st
+ assert "?2, ?3 FROM game.Game AS g" in game[0] and game[0].startswith('INSERT INTO main.Game (iArchiveID, szGameID, ') and 'SELECT ?1, g.szGameID, ' in game[0]
  assert 'iWinnerParticipantID' not in game[0],'the winner is written once its participant is there'
  assert [re.match(r'(?:INSERT INTO|UPDATE) main\.(\w+)',st).group(1) for st in rows]==['GameOption','GameVictory','SchemaUpgrade','Participant','Game','ParticipantPersonality','ParticipantControl','Contact','War','Elimination'],'the order of the foreign keys'
  for cond in ['CROSS JOIN game.Participant AS p ON p.iTurnJoined <= e.iEndTurn','CROSS JOIN game.ParticipantPersonality AS y ON y.iTurn <= e.iEndTurn','CROSS JOIN game.ParticipantControl AS k ON k.iTurn <= e.iEndTurn','CROSS JOIN game.Contact AS c ON c.iTurn <= e.iEndTurn',
@@ -1724,7 +1772,7 @@ def static_checks():
  lock=code[code.index('bool archiveUnderLock('):code.index('void writeGameToArchive(')]
  assert lock.index('lookAtArchiveFile(')<lock.index('if (iFileBytes == 0)')<lock.index('runSchemaSteps(pArchive, ArchiveDatabaseSchema::aSteps,')<lock.index('identifyArchive(pArchive, szWhich, iError)')<lock.index('return copyGameToArchive(pArchive, SQL_SCHEMA_VERSION, kOutcome);')
  copy=code[code.index('bool copyGameToArchive('):code.index('const int ARCHIVE_HEADER_BYTES')]
- assert (copy.index('findArchivedGame(')<copy.index('szHighestArchiveID')<copy.index('ArchiveDatabaseSchema::szCopyGame, iNewID,')<copy.index('if (sqlite3_changes(pArchive) != 1)\n\t\t\treturn notArchived(kOutcome, "no ending", SQLITE_OK, NULL);')
+ assert (copy.index('findArchivedGame(')<copy.index('szHighestArchiveID')<copy.index('GetSystemTimeAsFileTime(&kNow);')<copy.index('execCopyGame(pArchive, iNewID, iGameSchemaVersion, szNowUTC)')<copy.index('if (sqlite3_changes(pArchive) != 1)\n\t\t\treturn notArchived(kOutcome, "no ending", SQLITE_OK, NULL);')
   <copy.index('ArchiveDatabaseSchema::aCopyRows[i]')<copy.index('ArchiveDatabaseSchema::aCheckRows[i]')<copy.index('hashRecord(pArchive, iNewID, SQL_RECORD_HASH_VERSION,')<copy.index('ArchiveDatabaseSchema::szStoreHash'))
 def recipe():
  """The record hashes of the two fixed games, a third time: Python's own SQLite, whole numbers, and the description of
@@ -1888,7 +1936,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlarchive-') as td:
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; extern int g_iPathLookups, g_iPathFolders; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder) { g_iPathLookups++; if (bMakeFolder) g_iPathFolders++; szFailure = (testDatabasePath.empty() ? "folder 2, error 5" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(part('STUB'));(d/'CvGame.h').write_text(part('GAME_H'));(d/'CvMessageControl.h').write_text(part('CONTROL_H'))
  quoted=lambda t:'"%s"'%t.replace('\\','\\\\').replace('"','\\"')
- (d/'test.cpp').write_text(TEST.replace('@FIXED_HASH_1@',FIXED_HASH_1).replace('@FIXED_HASH_2@',FIXED_HASH_2)+'\nconst char* const FIXED_GAMES=\n'+'\n'.join(' '+quoted(st) for st in FIXED_GAMES)+';\n')
+ (d/'test.cpp').write_text(TEST.replace('@CLOCK_CASES@',clock_cases()).replace('@FIXED_HASH_1@',FIXED_HASH_1).replace('@FIXED_HASH_2@',FIXED_HASH_2)+'\nconst char* const FIXED_GAMES=\n'+'\n'.join(' '+quoted(st) for st in FIXED_GAMES)+';\n')
  # The functions of CvGame.cpp that record a game, exactly as CvGame.cpp has them (see tests/test_sqlite_savegame.py).
  game_cpp=(DLL/'CvGame.cpp').read_text()
  start=game_cpp.index('void CvGame::registerInDatabase()\n');end=game_cpp.index('// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n',start)

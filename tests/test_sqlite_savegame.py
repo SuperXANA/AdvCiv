@@ -3154,6 +3154,8 @@ BROKEN=r'''
 #include <cassert>
 #include <iostream>
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:"); unsigned long g_ulTestThread=1;
+// XANA: 12-23-2026 (Claude) The archive's write asks the clock (CvDatabaseManager.cpp); nothing here archives a game
+void GetSystemTimeAsFileTime(FILETIME* pTime) { pTime->dwLowDateTime=0; pTime->dwHighDateTime=0; }
 int g_iPathLookups=0,g_iPathFolders=0;   // XANA: 12-21-2026 (Claude) (for the stand-in of getLocationForFile)
 static CvGame g_game; CvGame& TestGlobals::getGame()const { return g_game; }
 FakeDLL g_fakeDLL; FakeDLL* gDLL=&g_fakeDLL;

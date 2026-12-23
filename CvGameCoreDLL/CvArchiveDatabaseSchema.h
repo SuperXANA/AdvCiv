@@ -321,7 +321,9 @@ namespace ArchiveDatabaseSchema
 			"ifnull((SELECT max(iArchiveID) FROM main.Elimination), 0));";
 
 	/*	The game's row. ?1 is the game's iArchiveID, ?2 the schema version
-		of the image. It writes exactly one row for a game that has its
+		of the image, ?3 the moment of the write (XANA: 12-23-2026 (Claude)
+		a text that the DLL makes, CvDatabaseManager::formatUTC; it was
+		datetime('now')). It writes exactly one row for a game that has its
 		ending and none for any other: nothing else of a game may be copied
 		unless this statement has changed one row. A game ID that the file
 		has already is refused by the UNIQUE column. The winner follows
@@ -340,7 +342,7 @@ namespace ArchiveDatabaseSchema
 			"s.szAIHandicapKey, s.szWorldSizeKey, s.szClimateKey, s.szSeaLevelKey, "
 			"s.szStartEraKey, s.szGameSpeedKey, s.szCalendarKey, s.iStartYear, "
 			"s.szMapScriptName, s.iMapWidth, s.iMapHeight, s.iMaxTurns, s.bScenario, "
-			"s.bUWAI, s.iMajorCivsAtStart, ?2, datetime('now') "
+			"s.bUWAI, s.iMajorCivsAtStart, ?2, ?3 "
 			"FROM game.Game AS g "
 			"CROSS JOIN game.GameEnd AS e ON e.iSingleton = g.iSingleton "
 			"LEFT JOIN game.GameSettings AS s ON s.iSingleton = g.iSingleton;";

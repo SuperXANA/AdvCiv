@@ -49,6 +49,9 @@ class scaled { int i; public:
 #define FErrorMsg(msg) assert(!msg)
 typedef unsigned char byte;
 inline unsigned long GetCurrentThreadId() { return 1; }
+// XANA: 12-23-2026 (Claude) The archive's write asks the clock (CvDatabaseManager.cpp)
+struct FILETIME { unsigned long dwLowDateTime; unsigned long dwHighDateTime; };
+inline void GetSystemTimeAsFileTime(FILETIME* pTime) { pTime->dwLowDateTime=0; pTime->dwHighDateTime=0; }
 // XANA: 12-18-2026 (Claude) What CvDatabaseManager::logEvent hands to the debugger
 inline std::vector<std::string>& debugOutput() { static std::vector<std::string> kLines; return kLines; }
 inline void OutputDebugStringA(const char* szText) { debugOutput().push_back(szText); }
