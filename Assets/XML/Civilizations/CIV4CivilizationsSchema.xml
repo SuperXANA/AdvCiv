@@ -226,6 +226,11 @@
 		<element type="Type"/>
 		<element type="Description" minOccurs="0"/>
 		<element type="ParentPersonality" minOccurs="0"/>
+		<!-- mlp.personality: Traits that AI players with this personality
+			 have instead of the Traits of their leader; see the comment at
+			 the top of CIV4LeaderPersonalityInfos.xml. (Same element type as
+			 in LeaderHeadInfo.) -->
+		<element type="Traits" minOccurs="0"/>
 		<element type="iWonderConstructRand" minOccurs="0"/>
 		<element type="iBaseAttitude" minOccurs="0"/>
 		<element type="iBasePeaceWeight" minOccurs="0"/>

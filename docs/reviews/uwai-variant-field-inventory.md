@@ -48,10 +48,11 @@ The fallback column describes a profile with no explicit value in its defaults o
 
 ## Reference order for a future combined schema
 
-The linked field list gives the full sequence of 139 direct children. Removing these 49 additions reproduces the 90-entry sequence on the pinned variant branch. This table supplies ordering information for offline authoring. The shipped variant schema still accepts its original sequence. [Ordered field list](../../Tools/uwai_compat/order.py)
+The linked field list gives the full sequence of 140 direct children: the 90-entry sequence on the pinned variant branch, these 49 additions, and `Traits` (the optional trait override of a variant, added to the variant schema after the pin, directly after `ParentPersonality`). This table supplies ordering information for offline authoring. The shipped variant schema still accepts its original sequence. [Ordered field list](../../Tools/uwai_compat/order.py)
 
 | Position in `LeaderPersonalityInfo` | Optional addition sequence |
 | --- | --- |
+| Following `ParentPersonality` | `Traits` (optional trait override; not part of either pinned schema, where `Traits` is a child of `LeaderHeadInfo` only). |
 | Following `iWonderConstructRand` | Five wonder rows above, each followed by its own aliases. |
 | Following `iBuildUnitProb`, preceding `iBaseAttackOddsChange` | Draft, tech check, military loss, nuclear deterrence, plea, nuclear production, total confidence, naval cap, limited confidence, wandering defender. Each is followed by its aliases. Next come the four canonical UWAI integers in vengefulness, ally loss, angered partner, pride order. Then come their four draft integers in that same decision order. |
 | Before `iAtWarAttitudeDivisor` and before `iAtPeaceAttitudeDivisor` | `iAtWarAttitudeChange` and `iAtPeaceAttitudeChange`, respectively. |

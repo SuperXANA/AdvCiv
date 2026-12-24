@@ -199,7 +199,10 @@ void testNewWrite() {
     assert(stream.operations == "uisiii"); // Old writer emits the integer, not the key.
     assert(reproBytes == std::string("PERSONALITY_B\0", 14));
     GC.load(true); // B moves from 1 to 2, but the saved key remains unchanged.
-    assertRead(p, stream, 25u, 0, "uisiii", PERSON_C);
+    // XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+    // The writer is at version 26 now (applied traits); the personality key is unchanged.
+    assertRead(p, stream, 26u, 0, "uisiii", PERSON_C);
+    // XANA: 12-24-2026 Let personality variants override leader traits (Claude)
     assert(std::strcmp(GC.getInfo(p.m_ePersonalityType).getType(), "PERSONALITY_B") == 0);
 
     p.alive = p.everAlive = false;
@@ -207,7 +210,7 @@ void testNewWrite() {
     FDataStreamBase emptyStream;
     p.writeSlot(&emptyStream);
     assert(reproBytes == std::string(1, '\0'));
-    assertRead(p, emptyStream, 25u, 0, "uisiii", NO_LEADERPERSONALITY);
+    assertRead(p, emptyStream, 26u, 0, "uisiii", NO_LEADERPERSONALITY);
 }
 
 int main(int argc, char const* const* argv) {

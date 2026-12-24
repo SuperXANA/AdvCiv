@@ -49,6 +49,9 @@ public:
 	std::wstring parseCorporationInfo(int /*CorporationTypes*/ iCorporationType, bool bCivilopediaText);
 	std::wstring parseCivInfos(int /*CivilizationTypes*/ iCivilization, bool bDawnOfMan);
 	std::wstring parseLeaderTraits(int /*LeaderHeadTypes*/ iLeader, int /*CivilizationTypes*/ iCivilization, bool bDawnOfMan, bool bCivilopediaText);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	std::wstring parsePlayerLeaderTraits(int /*PlayerTypes*/ iPlayer, bool bDawnOfMan, bool bCivilopediaText);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	std::wstring getTradeString(TradeData* pTradeData, int iPlayer1, int iPlayer2);
 	std::wstring getSpecialistHelp(int iSpecialist, bool bCivilopediaText);
 	std::wstring buildHintsList();

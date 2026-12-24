@@ -2,12 +2,15 @@
 
 Computed from the pinned schemas listed in docs/reviews/uwai-variant-field-inventory.md.
 The game schemas on the two independent branches have different record types.
+"Traits" (the optional trait override of a variant) was added to the variant
+schema after the pinned commit; it follows "ParentPersonality".
 """
 
 ORDER = (
     "Type",
     "Description",
     "ParentPersonality",
+    "Traits",
     "iWonderConstructRand",
     "iWonderSmallEmpireBuildTurnLimitRand",
     "iWonderConstructNewbornEmpireRand",

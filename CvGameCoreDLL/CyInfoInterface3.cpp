@@ -147,6 +147,10 @@ void CyInfoPythonInterface3()
 		.def("getNoWarAttitudeProb", &CvLeaderPersonalityInfo::getNoWarAttitudeProb, "int (int i)")
 		.def("getUnitAIWeightModifier", &CvLeaderPersonalityInfo::getUnitAIWeightModifier, "int (int i)")
 		.def("getImprovementWeightModifier", &CvLeaderPersonalityInfo::getImprovementWeightModifier, "int (int i)")
+		// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+		.def("hasTrait", &CvLeaderPersonalityInfo::hasTrait, "bool (int i)")
+		.def("isAnyTrait", &CvLeaderPersonalityInfo::isAnyTrait, "bool ()")
+		// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 		;
 
 	python::class_<CvProcessInfo, boost::noncopyable, python::bases<CvInfoBase> >("CvProcessInfo")

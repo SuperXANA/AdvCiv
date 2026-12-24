@@ -210,6 +210,19 @@ std::wstring CyGameTextMgr::parseLeaderTraits(int /*LeaderHeadTypes*/ iLeader, i
 	return szBuffer.getCString();
 }
 
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+std::wstring CyGameTextMgr::parsePlayerLeaderTraits(int /*PlayerTypes*/ iPlayer, bool bDawnOfMan, bool bCivilopediaText)
+{
+	CvWStringBuffer szBuffer;
+	if (iPlayer >= 0 && iPlayer < MAX_PLAYERS)
+	{
+		GAMETEXT.parsePlayerLeaderTraits(szBuffer, (PlayerTypes)iPlayer,
+				bDawnOfMan, bCivilopediaText);
+	}
+	return szBuffer.getCString();
+}
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+
 std::wstring CyGameTextMgr::getTradeString(TradeData* pTradeData, int iPlayer1, int iPlayer2)
 {
 	CvWStringBuffer szBuffer;

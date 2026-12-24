@@ -132,7 +132,11 @@ bool CvPlayer::initOtherData()
 
 	/*  advc.003q: Moved into a (sub-)subroutine - except for the setCivics code;
 		that's handled (only) by resetCivTypeEffects. */
-	processTraits(1);
+	//processTraits(1);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	// (The personality has been rolled above.)
+	updateTraits(true);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	return true;
 }
 
@@ -439,13 +443,15 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 	m_bSavingReplay = false; // advc.106i
 	m_bScoreboardExpanded = false; // advc.085
 	m_bRandomWBStart = false; // advc.027
+	m_bTraitsInit = false; // XANA: 12-24-2026 Personality traits (Claude)
 
 	m_eID = eID;
 	updateTeamType();
 	updateHuman();
-	/*	<mlp.personality> Was the leader type. The leader's first-listed
-		personality is what (only) the Barbarians will keep using;
-		changePersonalityType deals with everyone else. */
+	/*	<mlp.personality> Was the leader type. The leader's default
+		personality (see CvLeaderHeadInfo::getDefaultPersonality) is what
+		(only) the Barbarians will keep using; changePersonalityType deals
+		with everyone else. */
 	m_ePersonalityType = NO_LEADERPERSONALITY;
 	if (m_eID != NO_PLAYER)
 	{
@@ -515,6 +521,7 @@ void CvPlayer::reset(PlayerTypes eID, bool bConstructorCall)
 	m_aiUpkeepCount.reset();
 	m_aiSpecialistValidCount.reset();
 	m_aeCivics.reset();
+	m_abTraits.reset(); // XANA: 12-24-2026 Personality traits (Claude)
 	m_abFeatAccomplished.reset();
 	m_abOptions.reset();
 	m_abResearchingTech.reset();
@@ -633,6 +640,104 @@ void CvPlayer::processTraits(int iChange)
 			setUnitExtraCost(kCiv.unitClass(eUnit), getNewCityProductionValue());
 	}
 }
+
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+// The traits of our leader. (None if we don't have a valid leader.)
+void CvPlayer::getBaseTraits(ArrayEnumMap<TraitTypes,bool>& kTraits) const
+{
+	kTraits.reset();
+	LeaderHeadTypes const eLeader = getLeaderType();
+	if (eLeader == NO_LEADER || eLeader >= GC.getNumLeaderHeadInfos())
+		return;
+	CvLeaderHeadInfo const& kLeader = GC.getInfo(eLeader);
+	FOR_EACH_ENUM(Trait)
+	{
+		if (kLeader.hasTrait(eLoopTrait))
+			kTraits.set(eLoopTrait, true);
+	}
+}
+
+/*	Whether the traits that ePersonality sets (if any) replace those of our
+	leader. Only for AI players - going by the slot, so that AI Auto Play
+	makes no difference - and only for personalities that our own leader
+	lists, i.e. not for those of other leaders that the Random Personalities
+	option or a Python call can assign.
+	This only matters at the times when updateTraits gets called;
+	m_abTraits (hasTrait) says which traits are in effect. */
+bool CvPlayer::isPersonalityTraits(LeaderPersonalityTypes ePersonality) const
+{
+	if (ePersonality == NO_LEADERPERSONALITY || isBarbarian() ||
+		isHuman() || isHumanDisabled())
+	{
+		return false;
+	}
+	LeaderHeadTypes const eLeader = getLeaderType();
+	if (eLeader == NO_LEADER || eLeader >= GC.getNumLeaderHeadInfos())
+		return false;
+	return (GC.getInfo(ePersonality).isAnyTrait() &&
+			GC.getInfo(eLeader).isPersonality(ePersonality));
+}
+
+/*	Brings the traits in effect in line with our leader and personality.
+	To be called whenever either of them gets (re-)assigned - and only then;
+	in particular, not when control passes between a human and the AI.
+	bInit: For applying traits for the first time after a reset. Until that
+	has happened, other calls have no effect. */
+void CvPlayer::updateTraits(bool bInit)
+{
+	if (m_bTraitsInit)
+	{
+		FAssertMsg(!bInit, "Traits already applied");
+		bInit = false;
+	}
+	else if (!bInit)
+		return; // Too early; initOtherData will apply our traits.
+	ArrayEnumMap<TraitTypes,bool> abTraits;
+	LeaderPersonalityTypes const ePersonality = getPersonalityType();
+	if (isPersonalityTraits(ePersonality))
+	{
+		CvLeaderPersonalityInfo const& kPersonality = GC.getInfo(ePersonality);
+		FOR_EACH_ENUM(Trait)
+		{
+			if (kPersonality.hasTrait(eLoopTrait))
+				abTraits.set(eLoopTrait, true);
+		}
+	}
+	else getBaseTraits(abTraits);
+	if (bInit)
+	{
+		m_abTraits = abTraits;
+		/*	Needs to happen even when there are no traits; e.g. the max.
+			anarchy length gets set there. */
+		processTraits(1);
+		m_bTraitsInit = true;
+		return;
+	}
+	bool bChange = false;
+	FOR_EACH_ENUM(Trait)
+	{
+		if (abTraits.get(eLoopTrait) != m_abTraits.get(eLoopTrait))
+		{
+			bChange = true;
+			break;
+		}
+	}
+	if (!bChange)
+		return;
+	processTraits(-1); // Removes exactly what had been added
+	m_abTraits = abTraits;
+	processTraits(1);
+	/*	Trait effects that get applied only once - free promotions, free city
+		culture - are neither taken back nor made up for (same as when the
+		leader changes). */
+	gDLL->UI().setDirty(CityInfo_DIRTY_BIT, true);
+	gDLL->UI().setDirty(UnitInfo_DIRTY_BIT, true);
+	gDLL->UI().setDirty(InfoPane_DIRTY_BIT, true);
+	gDLL->UI().setDirty(GameData_DIRTY_BIT, true);
+	gDLL->UI().setDirty(Score_DIRTY_BIT, true);
+	gDLL->UI().setDirty(Foreign_Screen_DIRTY_BIT, true);
+}
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 /*	advc (note): The Change Player mod has copied this from CvPlayer::init.
 	I've deleted the code there, so now it has effectively been moved from init.*/
@@ -805,7 +910,10 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 		return;
 
 	//clearTraitBonuses(); // Clear old traits
-	processTraits(-1); // advc.003q
+	//processTraits(-1); // advc.003q
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	// (updateTraits will swap the traits once the new personality is known.)
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	GC.getInitCore().setLeader(getID(), eNewLeader);
 	// <advc.tsl>
 	if (bChangeName && (!isHuman() || // Preserve human custom name
@@ -815,10 +923,15 @@ void CvPlayer::changeLeader(LeaderHeadTypes eNewLeader,
 		GC.getInitCore().setLeaderName(getID(), szEmpty);
 	} // </advc.tsl>
 	// addTraitBonuses(); // Add new traits
-	processTraits(1); // advc.003q
+	//processTraits(1); // advc.003q
 
 	// Set new personality
 	changePersonalityType();
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	/*	setPersonalityType will normally have taken care of the traits already -
+		but not for the Barbarians or when no personality was found. */
+	updateTraits();
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 	if (isAlive() || isEverAlive())
 	{
@@ -9397,6 +9510,11 @@ void CvPlayer::setPersonalityType(LeaderPersonalityTypes eNewValue)
 		return;
 	}
 	m_ePersonalityType = eNewValue;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	/*	(No effect while a new player is being initialized; initOtherData
+		applies the traits after having rolled the personality.) */
+	updateTraits();
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	AI().AI_updatePersonality(); // advc.104
 }
 
@@ -14177,6 +14295,9 @@ namespace
 {
 	// This is a CvPlayer stream version on the independent personality branch.
 	uint const LEADER_PERSONALITY_KEY_SAVE_VERSION = 25;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	uint const PLAYER_TRAITS_SAVE_VERSION = 26; // m_abTraits
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 	bool isStoredPersonalityIndex(int iIndex)
 	{
@@ -14255,6 +14376,60 @@ namespace
 		kStream.WriteString(szKey);
 	}
 }
+
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+/*	The traits in effect are saved by their XML type keys (like the personality
+	above), so that changes to the trait XML can't silently turn them into
+	other traits. */
+void CvPlayer::writeAppliedTraits(FDataStreamBase* pStream) const
+{
+	int iTraits = 0;
+	FOR_EACH_ENUM(Trait)
+	{
+		if (m_abTraits.get(eLoopTrait))
+			iTraits++;
+	}
+	pStream->Write(iTraits);
+	FOR_EACH_ENUM(Trait)
+	{
+		if (!m_abTraits.get(eLoopTrait))
+			continue;
+		TCHAR const* szType = GC.getInfo(eLoopTrait).getType();
+		std::string const szKey(szType != NULL ? szType : "");
+		// WriteString is an EXE virtual and does not report the synchronized field.
+		REPRO_TEST_REPORT(static_cast<int>(szKey.size() + 1), szKey.c_str());
+		pStream->WriteString(szKey);
+	}
+}
+
+void CvPlayer::readAppliedTraits(FDataStreamBase* pStream, uint uiFlag)
+{
+	m_abTraits.reset();
+	if (uiFlag >= PLAYER_TRAITS_SAVE_VERSION)
+	{
+		int iTraits = 0;
+		pStream->Read(&iTraits);
+		for (int i = 0; i < iTraits; i++)
+		{
+			std::string szKey;
+			pStream->ReadString(szKey);
+			int const iTrait = GC.getInfoTypeForString(szKey.c_str(), true);
+			// The global type map shares numeric indices between info classes.
+			TCHAR const* szType = (iTrait >= 0 && iTrait < GC.getNumTraitInfos()) ?
+					GC.getInfo(static_cast<TraitTypes>(iTrait)).getType() : NULL;
+			if (szType != NULL && szKey == szType)
+				m_abTraits.set(static_cast<TraitTypes>(iTrait), true);
+			/*	(The effects of that trait remain applied, but we can no longer
+				tell what they were.) */
+			else FErrorMsg("Saved trait type has no matching XML entry");
+		}
+	}
+	// Older versions had always applied the traits of the leader.
+	else if (isEverAlive())
+		getBaseTraits(m_abTraits);
+	m_bTraitsInit = isEverAlive();
+}
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 // read object from a stream. used during load
 void CvPlayer::read(FDataStreamBase* pStream)
@@ -14420,6 +14595,7 @@ void CvPlayer::read(FDataStreamBase* pStream)
 	pStream->Read((int*)&m_eParent);
 	updateTeamType(); //m_eTeamType not saved
 	updateHuman();
+	readAppliedTraits(pStream, uiFlag); // XANA: 12-24-2026 Personality traits (Claude)
 
 	if (uiFlag >= 16)
 	{
@@ -14928,7 +15104,8 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	//uiFlag = 22; // advc: Bugs fixed with civ-wide special commerce rate cache
 	//uiFlag = 23; // advc: Larger EnumMap for religion, corporation count
 	//uiFlag = 24; // mlp.personality: m_ePersonalityType is a LeaderPersonalityTypes
-	uiFlag = LEADER_PERSONALITY_KEY_SAVE_VERSION; // mlp.personality: canonical XML type key
+	//uiFlag = 25; // mlp.personality: canonical XML type key (LEADER_PERSONALITY_KEY_SAVE_VERSION)
+	uiFlag = PLAYER_TRAITS_SAVE_VERSION; // XANA: 12-24-2026 Personality traits (Claude)
 	pStream->Write(uiFlag);
 
 	// <advc.027>
@@ -15059,6 +15236,7 @@ void CvPlayer::write(FDataStreamBase* pStream)
 	pStream->Write(m_eLastStateReligion);
 	pStream->Write(m_eParent);
 	//m_eTeamType not saved
+	writeAppliedTraits(pStream); // XANA: 12-24-2026 Personality traits (Claude)
 
 	m_aiSeaPlotYield.write(pStream);
 	m_aiYieldRateModifier.write(pStream);

@@ -358,6 +358,12 @@ void UWAICache::update(bool bNewPlayer)
 {
 	PROFILE_FUNC();
 	clear(true);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	/*	The traits of our owner can change during a game: leader change
+		(e.g. True Starts), personality change. (This is UWAICache::updateTraits,
+		i.e. the two cached flags. Needs to precede the war evaluation.) */
+	updateTraits();
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	m_bFocusOnPeacefulVictory = calculateFocusOnPeacefulVictory();
 	// Needs to be done before updating cities
 	updateTransports();

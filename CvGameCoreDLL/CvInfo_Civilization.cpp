@@ -415,6 +415,7 @@ namespace
 
 // <mlp.personality> Mostly cut from CvLeaderHeadInfo
 CvLeaderPersonalityInfo::CvLeaderPersonalityInfo() :
+m_pbTraits(NULL), // XANA: 12-24-2026 Personality traits (Claude)
 m_bInherited(false),
 m_iWonderConstructRand(0),
 m_iBaseAttitude(0),
@@ -512,7 +513,8 @@ m_piImprovementWeightModifier(NULL)
 /*	advc.xmldefault: For copying the defaults type.
 	mlp.personality: Or a named parent; see CvXMLLoadUtility::SetGlobalClassInfo. */
 CvLeaderPersonalityInfo::CvLeaderPersonalityInfo(CvLeaderPersonalityInfo const& kOther)
-:	m_bInherited(true)
+:	m_pbTraits(NULL), // XANA: 12-24-2026 Personality traits (Claude)
+	m_bInherited(true)
 {
 	/*	Better not to memcpy the base class. (It gets default-constructed;
 		type and text keys are read from XML in any case.)
@@ -530,10 +532,15 @@ CvLeaderPersonalityInfo::CvLeaderPersonalityInfo(CvLeaderPersonalityInfo const& 
 	allocCopy(m_piNoWarAttitudeProb, kOther.m_piNoWarAttitudeProb, NUM_ATTITUDE_TYPES);
 	allocCopy(m_piUnitAIWeightModifier, kOther.m_piUnitAIWeightModifier, NUM_UNITAI_TYPES);
 	allocCopy(m_piImprovementWeightModifier, kOther.m_piImprovementWeightModifier, GC.getNumImprovementInfos());
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	// (Not covered by the memcpy above)
+	allocCopy(m_pbTraits, kOther.m_pbTraits, GC.getNumTraitInfos());
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 }
 
 CvLeaderPersonalityInfo::~CvLeaderPersonalityInfo()
 {
+	SAFE_DELETE_ARRAY(m_pbTraits); // XANA: 12-24-2026 Personality traits (Claude)
 	SAFE_DELETE_ARRAY(m_piFlavorValue);
 	SAFE_DELETE_ARRAY(m_piContactRand);
 	SAFE_DELETE_ARRAY(m_piContactDelay);
@@ -591,6 +598,14 @@ int CvLeaderPersonalityInfo::getImprovementWeightModifier(int i) const
 	FAssertBounds(0, GC.getNumImprovementInfos(), i);
 	return m_piImprovementWeightModifier ? m_piImprovementWeightModifier[i] : 0;
 }
+
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+bool CvLeaderPersonalityInfo::hasTrait(int i) const
+{
+	FAssertBounds(0, GC.getNumTraitInfos(), i);
+	return m_pbTraits ? m_pbTraits[i] : false;
+}
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 #if ENABLE_XML_FILE_CACHE
 void CvLeaderPersonalityInfo::read(FDataStreamBase* stream)
@@ -705,6 +720,16 @@ void CvLeaderPersonalityInfo::read(FDataStreamBase* stream)
 	SAFE_DELETE_ARRAY(m_piImprovementWeightModifier);
 	m_piImprovementWeightModifier = new int[GC.getNumImprovementInfos()];
 	stream->Read(GC.getNumImprovementInfos(), m_piImprovementWeightModifier);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	SAFE_DELETE_ARRAY(m_pbTraits);
+	bool bAnyTrait = false;
+	stream->Read(&bAnyTrait);
+	if (bAnyTrait)
+	{
+		m_pbTraits = new bool[GC.getNumTraitInfos()];
+		stream->Read(GC.getNumTraitInfos(), m_pbTraits);
+	}
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 }
 
 void CvLeaderPersonalityInfo::write(FDataStreamBase* stream)
@@ -803,6 +828,12 @@ void CvLeaderPersonalityInfo::write(FDataStreamBase* stream)
 	stream->Write(NUM_ATTITUDE_TYPES, m_piNoWarAttitudeProb);
 	stream->Write(NUM_UNITAI_TYPES, m_piUnitAIWeightModifier);
 	stream->Write(GC.getNumImprovementInfos(), m_piImprovementWeightModifier);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	bool const bAnyTrait = isAnyTrait();
+	stream->Write(bAnyTrait);
+	if (bAnyTrait)
+		stream->Write(GC.getNumTraitInfos(), m_pbTraits);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 }
 #endif
 
@@ -933,6 +964,7 @@ bool CvLeaderPersonalityInfo::read(CvXMLLoadUtility* pXML)
 	pXML->SetVariableListTagPair(&m_piNoWarAttitudeProb, "NoWarAttitudeProbs", NUM_ATTITUDE_TYPES);
 	pXML->SetVariableListTagPair(&m_piUnitAIWeightModifier, "UnitAIWeightModifiers", NUM_UNITAI_TYPES);
 	pXML->SetVariableListTagPair(&m_piImprovementWeightModifier, "ImprovementWeightModifiers", GC.getNumImprovementInfos());
+	readTraits(kXML); // XANA: 12-24-2026 Personality traits (Claude)
 	// <advc.xmldefault>
 	#ifdef FASSERT_ENABLE
 	if (!isDefaultsType())
@@ -972,6 +1004,73 @@ void CvLeaderPersonalityInfo::readAttitude(CvXMLLoadUtility& kXML, int& r,
 	if (!szTextVal.IsEmpty())
 		r = CvXMLLoadUtility::FindInInfoClass(szTextVal);
 } // </mlp.personality>
+
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+/*	Traits are optional. Unlike the other lists, they don't get merged with
+	an inherited list (cf. the Personalities in CvLeaderHeadInfo::read): Once
+	an element lists any trait, only the traits that it sets to 1 count; if it
+	sets none to 1, then the traits of the leader are back in effect. No (or
+	an empty) Traits element leaves the inherited traits alone. */
+void CvLeaderPersonalityInfo::readTraits(CvXMLLoadUtility& kXML)
+{
+	int const iTraits = GC.getNumTraitInfos();
+	std::vector<bool> abTraits(iTraits, false);
+	int iEntries = 0;
+	{	// (No two tag pair iterators should exist in the same scope)
+		CvXMLLoadUtility::XMLTagPairIterator<bool> it(kXML, "Traits");
+		CvString szKey;
+		for (std::pair<int,bool> ibPair = it.next(&szKey); ibPair.first != -1;
+			ibPair = it.next(&szKey))
+		{
+			// The global type map shares numeric indices between info classes.
+			TCHAR const* szType = (ibPair.first >= 0 && ibPair.first < iTraits) ?
+					GC.getInfo(static_cast<TraitTypes>(ibPair.first)).getType() : NULL;
+			if (szType == NULL || szKey.compare(szType) != 0)
+			{
+				char szMessage[1024];
+				sprintf(szMessage, "%s: Traits need to be TRAIT types.\n"
+						"Current XML file is: %s", m_szType.c_str(),
+						GC.getCurrentXMLFile().GetCString());
+				CvXMLLoadUtility::reportError(szMessage);
+				continue;
+			}
+			abTraits[ibPair.first] = ibPair.second;
+			iEntries++;
+		}
+	}
+	if (isDefaultsType())
+	{
+		/*	Would get copied into (almost) all personalities. (A defaults type
+			could even have copied traits from a named parent.) */
+		if (iEntries > 0)
+		{
+			char szMessage[1024];
+			sprintf(szMessage, "%s: The defaults type can't set Traits.\n"
+					"Current XML file is: %s", m_szType.c_str(),
+					GC.getCurrentXMLFile().GetCString());
+			CvXMLLoadUtility::reportError(szMessage);
+		}
+		SAFE_DELETE_ARRAY(m_pbTraits);
+		return;
+	}
+	if (iEntries <= 0)
+		return;
+	// Replace - don't merge with - a list copied from the parent
+	SAFE_DELETE_ARRAY(m_pbTraits);
+	for (int i = 0; i < iTraits; i++)
+	{
+		if (!abTraits[i])
+			continue;
+		if (m_pbTraits == NULL) // Remains NULL if no trait is set
+		{
+			m_pbTraits = new bool[iTraits];
+			for (int j = 0; j < iTraits; j++)
+				m_pbTraits[j] = false;
+		}
+		m_pbTraits[i] = true;
+	}
+}
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 CvLeaderHeadInfo::CvLeaderHeadInfo() :
 m_eFavoriteCivic(NO_CIVIC),

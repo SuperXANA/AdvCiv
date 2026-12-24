@@ -108,7 +108,11 @@ public:
 	CvSelectionGroup* cycleSelectionGroups(CvUnit* pUnit, bool bForward,
 			bool bWorkers, bool* pbWrap /* advc: */ = NULL);
 
-	bool hasTrait(TraitTypes eTrait) const { return GC.getInfo(getLeaderType()).hasTrait(eTrait); }					// Exposed to Python
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	/*	The traits in effect: those of our leader or - see isPersonalityTraits -
+		those of our personality. (Was a lookup of the leader's traits.) */
+	bool hasTrait(TraitTypes eTrait) const { return m_abTraits.get(eTrait); }										// Exposed to Python
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	// BETTER_BTS_AI_MOD, 12/30/08, jdog5000: START
 	void initInGame(PlayerTypes eID);
 	void resetPlotAndCityData();
@@ -1467,6 +1471,13 @@ public:
 protected:  // <advc.210>
 	void initAlerts(bool bSilentCheck = false);
 	void uninitAlerts(); // </advc.210>
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	void getBaseTraits(ArrayEnumMap<TraitTypes,bool>& kTraits) const;
+	bool isPersonalityTraits(LeaderPersonalityTypes ePersonality) const;
+	void updateTraits(bool bInit = false);
+	void readAppliedTraits(FDataStreamBase* pStream, uint uiFlag);
+	void writeAppliedTraits(FDataStreamBase* pStream) const;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 	PlayerTypes m_eID; // advc: Moved up for easier access in the debugger
 
@@ -1593,6 +1604,9 @@ protected:  // <advc.210>
 	bool m_bSavingReplay; // advc.106i
 	bool m_bScoreboardExpanded; // advc.085
 	bool m_bRandomWBStart; // advc.027
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	bool m_bTraitsInit; // Whether the effects of m_abTraits have been applied; not saved.
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 	LeaderPersonalityTypes m_ePersonalityType; // advc (tbd.): Move to CvPlayerAI
 	EraTypes m_eCurrentEra;
@@ -1653,6 +1667,12 @@ protected:  // <advc.210>
 
 	CivicMap m_aeCivics;
 
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	/*	The traits whose effects (processTraits) have been applied. Stored,
+		and saved, so that exactly those effects can be removed again -
+		regardless of what happens to leader, personality or XML in between. */
+	ArrayEnumMap<TraitTypes,bool> m_abTraits;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	ArrayEnumMap<FeatTypes,bool> m_abFeatAccomplished;
 	ArrayEnumMap<PlayerOptionTypes,bool> m_abOptions;
 	ArrayEnumMap<TechTypes,bool> m_abResearchingTech;

@@ -479,6 +479,11 @@ int /* CitySizeTypes */ CyCity::getCitySizeType()
 
 bool CyCity::hasTrait(int /*TraitTypes*/ iTrait)
 {
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	// (The enum map behind CvPlayer::hasTrait can't handle invalid keys.)
+	if (iTrait < 0 || iTrait >= GC.getNumTraitInfos())
+		return false;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	return m_pCity ? m_pCity->hasTrait((TraitTypes) iTrait) : false;
 }
 

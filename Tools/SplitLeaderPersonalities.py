@@ -59,7 +59,29 @@ PERSONALITY_FILE_COMMENT = """\
 	 Either way, an element only needs to set what it wants to be different.
 	 For the list elements (Flavors, ContactRands etc.), this works per list
 	 entry - to get rid of an inherited entry, set it to 0 explicitly.
-	 Description is optional; if set, it is shown next to the leader's name. -->
+	 Description is optional; if set, it is shown next to the leader's name.
+	 Traits is optional too; it has to come before iWonderConstructRand,
+	 i.e. right after ParentPersonality or, if that is absent, right after
+	 Description or Type. An element that sets any Trait to 1 gives AI
+	 players the traits listed here INSTEAD OF (not in addition to) the
+	 Traits of their leader, so list all the traits that the variant is
+	 supposed to have. This only applies to leaders that list the element
+	 under Personalities (an iWeight of 0 is fine there: never rolled, only
+	 assigned through Python). Players that are human when their
+	 personality or leader gets assigned (AI Auto Play doesn't make them
+	 AI players), the Barbarians and leaders that receive the personality
+	 of another leader (Random Personalities option) keep the traits of
+	 their leader.
+	 Traits is the exception to the per-entry rule above: An element that
+	 lists any Trait discards the traits of its parent as a whole; if it
+	 sets none of them to 1 (list any TRAIT type with 0), then the traits of
+	 the leader apply again. No Traits element, or an empty one, means: same
+	 as the parent. LEADERPERSONALITY_DEFAULTS can't set Traits. A variant
+	 that sets or inherits Traits should set a Description of its own
+	 (Description is not inherited), so that players can tell why a leader
+	 has different traits. A game in progress keeps the traits of its
+	 players until their personality or leader changes; that goes for a
+	 player that a human takes over from the AI too. -->
 """
 
 

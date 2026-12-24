@@ -113,6 +113,11 @@ void CyPlayer::killUnits()
 
 bool CyPlayer::hasTrait(int /*TraitTypes*/ iIndex)
 {
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	// (The enum map behind CvPlayer::hasTrait can't handle invalid keys.)
+	if (iIndex < 0 || iIndex >= GC.getNumTraitInfos())
+		return false;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	return m_pPlayer ? m_pPlayer->hasTrait((TraitTypes) iIndex) : false;
 }
 

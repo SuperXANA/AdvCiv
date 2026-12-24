@@ -4849,8 +4849,11 @@ void CvDLLWidgetData::parseFlagHelp(CvWidgetDataStruct &widgetDataStruct, CvWStr
 	szBuffer.append(NEWLINE);
 
 
-	GAMETEXT.parseLeaderTraits(szBuffer, kActivePlayer.getLeaderType(),
-			kActivePlayer.getCivilizationType());
+	/*GAMETEXT.parseLeaderTraits(szBuffer, kActivePlayer.getLeaderType(),
+			kActivePlayer.getCivilizationType());*/
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	GAMETEXT.parsePlayerLeaderTraits(szBuffer, kActivePlayer.getID());
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 	// <advc.027b> (Might be nicer to show this on the Settings tab, but - too much hassle.)
 	if (kGame.isDebugMode() && GC.ctrlKey())

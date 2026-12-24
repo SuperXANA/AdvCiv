@@ -87,6 +87,10 @@ public:
 	void parseSingleCivicRevealHelp(CvWStringBuffer& szBuffer, CivicTypes eCivic); // advc.mnai
 	void parseCivicInfo(CvWStringBuffer &szBuffer, CivicTypes eCivic, bool bCivilopediaText = false, bool bPlayerContext = false, bool bSkipName = false);
 	void parsePlayerTraits(CvWStringBuffer &szBuffer, PlayerTypes ePlayer);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	void parsePlayerLeaderTraits(CvWStringBuffer &szHelpString, PlayerTypes ePlayer,
+			bool bDawnOfMan = false, bool bCivilopediaText = false);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	// mlp.personality:
 	void parsePlayerPersonality(CvWStringBuffer &szBuffer, PlayerTypes ePlayer);
 	void parseLeaderHeadHelp(CvWStringBuffer &szBuffer, PlayerTypes eThisPlayer, PlayerTypes eOtherPlayer);

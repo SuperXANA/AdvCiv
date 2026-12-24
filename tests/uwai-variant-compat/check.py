@@ -332,6 +332,23 @@ class AuthoringTests(unittest.TestCase):
         self.run_cli(*args, ok=False)
     # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 
+    # XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+    def test_trait_override_follows_the_parent_field(self):
+        parent = b"<ParentPersonality>LEADERPERSONALITY_SUMMER</ParentPersonality>"
+        traits = b"<Traits><Trait><TraitType>TRAIT_CREATIVE</TraitType><bTrait>1</bTrait></Trait></Traits>"
+        args = ("validate", "weighted-leaders.xml", "weighted-personalities.xml")
+        self.change("weighted-personalities.xml", parent, parent + b"\n      " + traits)
+        self.run_cli(*args)
+        # The list is not a setting; a transfer leaves it alone.
+        self.apply("weighted-leaders.xml", "weighted-personalities.xml", "winter-settings.xml")
+        self.assertIn(parent + b"\n      " + traits, self.read("preview.xml"))
+        # The schema is a sequence: Traits can't go anywhere else.
+        self.change("weighted-personalities.xml", parent + b"\n      " + traits, parent)
+        peace = b"<iBasePeaceWeight>4</iBasePeaceWeight>"
+        self.change("weighted-personalities.xml", peace, peace + traits)
+        self.run_cli(*args, ok=False)
+    # XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+
     def test_encoding_and_crlf_preserved_for_unrelated_bytes(self):
         raw = self.read("personalities.xml").decode().replace("UTF-8", "iso-8859-1")
         raw = raw.replace("Author’s", "André's").replace("\n", "\r\n").encode("latin-1")

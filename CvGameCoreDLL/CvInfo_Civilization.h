@@ -117,6 +117,11 @@ protected:
 	XML data not set by a personality element itself is inherited from its
 	ParentPersonality if it names one, otherwise from LEADERPERSONALITY_DEFAULTS.
 	(See CvXMLLoadUtility::SetGlobalClassInfo.) */
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+/*	A personality can also set traits. Those replace the traits of the leader
+	for AI players whose leader lists the personality; see
+	CvPlayer::isPersonalityTraits. */
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 class CvLeaderPersonalityInfo : public CvInfoBase
 {
 	typedef CvInfoBase base_t;
@@ -221,6 +226,11 @@ public: // The const functions are exposed to Python
 	int getNoWarAttitudeProb(int i) const;
 	int getUnitAIWeightModifier(int i) const;
 	int getImprovementWeightModifier(int i) const;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	bool hasTrait(int i) const;
+	// Whether this personality sets any traits (of its own or inherited)
+	bool isAnyTrait() const { return (m_pbTraits != NULL); }
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 
 	// (not exposed to Python)
 	#if ENABLE_XML_FILE_CACHE
@@ -230,6 +240,13 @@ public: // The const functions are exposed to Python
 	bool read(CvXMLLoadUtility* pXML);
 
 protected:
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	/*	NULL unless at least one trait is set. Needs to be declared before
+		m_iWonderConstructRand, so that the copy-ctor's memcpy leaves it alone;
+		gets copied separately. Not AI weight data, i.e. deliberately absent
+		from UWAI::applyPersonalityWeight. */
+	bool* m_pbTraits;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 	/*	True if copy-constructed, i.e. from the defaults type or from a
 		named parent. Absent XML elements then leave the copied data alone.
 		Needs to be declared before m_iWonderConstructRand (see copy-ctor). */
@@ -337,6 +354,9 @@ protected:
 	void readInt(CvXMLLoadUtility& kXML, int& r, TCHAR const* szName,
 			int iDefault = MIN_INT) const;
 	void readAttitude(CvXMLLoadUtility& kXML, int& r, TCHAR const* szName) const;
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+	void readTraits(CvXMLLoadUtility& kXML);
+	// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
 };
 
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -344,7 +364,9 @@ protected:
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 /*	mlp.personality: The AI behavior data has moved into CvLeaderPersonalityInfo.
 	What remains here is the leader's identity - text, art, music, traits,
-	favorite civic and religion - and the list of personality variants. */
+	favorite civic and religion - and the list of personality variants.
+	(The traits here can be replaced by those of a personality variant;
+	see CvPlayer::isPersonalityTraits.) */
 class CvLeaderHeadInfo : public CvInfoBase
 {
 	typedef CvInfoBase base_t;
@@ -362,8 +384,9 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getPersonalityWeight(int i) const;
 	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 	/*	The first-listed personality with a positive weight (weight 0: never
-		rolled, only assigned through Python); NO_LEADERPERSONALITY if none
-		are listed. */
+		rolled, only assigned through Python). If all the listed weights
+		are 0 (which gets reported as an XML error), then the first-listed
+		personality. NO_LEADERPERSONALITY if none are listed. */
 	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 	LeaderPersonalityTypes getDefaultPersonality() const;
 	bool isPersonality(LeaderPersonalityTypes ePersonality) const;

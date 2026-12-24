@@ -6335,6 +6335,43 @@ void CvGameTextMgr::parseLeaderTraits(CvWStringBuffer &szHelpString, LeaderHeadT
 	}
 }
 
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+/*	Like parseLeaderTraits, but for the traits that a player actually has -
+	which can be those of its personality rather than those of its leader. */
+void CvGameTextMgr::parsePlayerLeaderTraits(CvWStringBuffer &szHelpString,
+	PlayerTypes ePlayer, bool bDawnOfMan, bool bCivilopediaText)
+{
+	CvPlayer const& kPlayer = GET_PLAYER(ePlayer);
+	LeaderHeadTypes const eLeader = kPlayer.getLeaderType();
+	if (eLeader == NO_LEADER)
+	{
+		parseLeaderTraits(szHelpString, NO_LEADER, kPlayer.getCivilizationType(),
+				bDawnOfMan, bCivilopediaText);
+		return;
+	}
+	if (!bDawnOfMan && !bCivilopediaText)
+	{
+		CvWString szTempBuffer;
+		szTempBuffer.Format(SETCOLR L"%s" ENDCOLR, TEXT_COLOR("COLOR_HIGHLIGHT_TEXT"),
+				GC.getInfo(eLeader).getDescription());
+		szHelpString.append(szTempBuffer);
+	}
+	bool bFirst = true;
+	FOR_EACH_ENUM(Trait)
+	{
+		if (!kPlayer.hasTrait(eLoopTrait))
+			continue;
+		if (!bFirst)
+		{
+			if (bDawnOfMan)
+				szHelpString.append(L", ");
+		}
+		else bFirst = false;
+		parseTraits(szHelpString, eLoopTrait, kPlayer.getCivilizationType(), bDawnOfMan);
+	}
+}
+// XANA: 12-24-2026 Let personality variants override leader traits (Claude)
+
 // parseLeaderTraits - SimpleCivPicker
 void CvGameTextMgr::parseLeaderShortTraits(CvWStringBuffer &szHelpString,
 	LeaderHeadTypes eLeader)
@@ -21941,7 +21978,8 @@ void CvGameTextMgr::setProductionSpeedHelp(CvWStringBuffer& szBuffer,
 	{
 		if (!bCivilopediaText)
 		{
-			if(!GC.getInfo(GET_PLAYER(eActivePlayer).getLeaderType()).hasTrait(eTrait))
+			// XANA: 12-24-2026 Personality traits: Was a lookup of the leader's traits. (Claude)
+			if (!GET_PLAYER(eActivePlayer).hasTrait(eTrait))
 				continue;
 		}
 		int iProductionModifier = 0;
