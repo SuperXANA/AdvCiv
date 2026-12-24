@@ -107,7 +107,10 @@ struct Dll
 Dll* gDLL = &dll;
 
 template<typename T> struct enum_traits { static const bool is_enum = false; };
-enum LeaderPersonalityTypes { BARBARIAN_PERSONALITY, ALEXANDER_PERSONALITY, STATESMAN, PERSONALITY_COUNT = 54 };
+// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+enum LeaderPersonalityTypes { NO_LEADERPERSONALITY = -1, BARBARIAN_PERSONALITY, ALEXANDER_PERSONALITY,
+	STATESMAN, PERSONALITY_COUNT = 54 };
+// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 enum LeaderHeadTypes { BARBARIAN, ALEXANDER, PERICLES = 35, LEADER_COUNT = 53 };
 struct TypeName
 {
@@ -246,6 +249,9 @@ struct CvLeaderHeadInfo : Base
 	bool isDefaultsType() const { return m_szType == "LEADER_DEFAULTS"; }
 	bool read(CvXMLLoadUtility* pXML);
 	bool readPass2(CvXMLLoadUtility* pXML);
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+	LeaderPersonalityTypes getDefaultPersonality() const;
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 };
 '''
 
@@ -360,9 +366,61 @@ int checkModularLeaders(std::string const& scenario)
 }
 // XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
 
+// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+// A weight of 0 lists a variant that is never rolled; negative weights stay invalid.
+int checkEventOnlyVariants(std::string const& scenario)
+{
+	Node root("LeaderHeadInfo"), p("Personalities");
+	add(p, "Personality", "LEADERPERSONALITY_ALEXANDER_STATESMAN",
+			scenario == "event-negative" ? "-1" : "0");
+	if (scenario != "event-all-zero")
+		add(p, "Personality", "LEADERPERSONALITY_ALEXANDER", "3");
+	root.children.push_back(p);
+	FXml xml(root);
+	CvXMLLoadUtility reader(&xml);
+	CvLeaderHeadInfo leader;
+	assert(leader.getDefaultPersonality() == NO_LEADERPERSONALITY);
+	assert(leader.read(&reader));
+	assert(xml.current == &root && xml.parents.empty());
+	if (scenario == "event-zero")
+	{
+		assert(CvXMLLoadUtility::errors == 0);
+		assert(leader.m_aeiPersonalities.size() == 2);
+		assert(leader.m_aeiPersonalities[0] == std::make_pair(STATESMAN, 0));
+		assert(leader.m_aeiPersonalities[1] == std::make_pair(ALEXANDER_PERSONALITY, 3));
+		// The event-only variant is listed first, but can't be the default.
+		assert(leader.getDefaultPersonality() == ALEXANDER_PERSONALITY);
+	}
+	else if (scenario == "event-negative")
+	{
+		assert(CvXMLLoadUtility::errors == 1);
+		assert(CvXMLLoadUtility::lastError.find("iWeight of 0 or more") != std::string::npos);
+		assert(leader.m_aeiPersonalities.size() == 1);
+		assert(leader.m_aeiPersonalities[0] == std::make_pair(ALEXANDER_PERSONALITY, 3));
+		assert(leader.getDefaultPersonality() == ALEXANDER_PERSONALITY);
+	}
+	else
+	{
+		assert(scenario == "event-all-zero");
+		assert(CvXMLLoadUtility::errors == 1);
+		assert(CvXMLLoadUtility::lastError.find("positive iWeight") != std::string::npos);
+		assert(leader.m_aeiPersonalities.size() == 1);
+		assert(leader.m_aeiPersonalities[0] == std::make_pair(STATESMAN, 0));
+		// Last resort, so that the player has some personality.
+		assert(leader.getDefaultPersonality() == STATESMAN);
+	}
+	std::cout << "Personality XML event-only case passed: " << scenario << std::endl;
+	return 0;
+}
+// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+
 int main(int argc, char** argv)
 {
 	std::string scenario = argc > 1 ? argv[1] : "valid";
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+	if (scenario.compare(0, 6, "event-") == 0)
+		return checkEventOnlyVariants(scenario);
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 	// XANA: 12-07-2026 Exercise optional personality contact arrays (ChatGPT)
 	if (scenario.compare(0, 8, "contact-") == 0)
 		return checkContactArrays(scenario);
@@ -439,6 +497,9 @@ def main():
     cases += ("module-wrong", "module-unknown", "module-omitted", "module-empty",
               "module-final-invalid")
     # XANA: 12-08-2026 Exercise modular random personality leader lists (ChatGPT)
+    # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+    cases += ("event-zero", "event-negative", "event-all-zero")
+    # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, default=Path(__file__).resolve().parents[2] / "CvGameCoreDLL")
     parser.add_argument("--case", choices=("all",) + cases, default="all")
@@ -454,6 +515,10 @@ def main():
         + section(util, "int CvXMLLoadUtility::getGlobalEnumFromString(", "// advc: Cut from FindInInfoClass")
         + section(setup, "void CvXMLLoadUtility::XMLTagPairIteratorBase::setToParent()", "// Explicit instantiations")
         + section(leader, "bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)", "CvTraitInfo::CvTraitInfo()")
+        # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+        + section(leader, "LeaderPersonalityTypes CvLeaderHeadInfo::getDefaultPersonality() const",
+                  "bool CvLeaderHeadInfo::isPersonality(")
+        # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
     )
     with tempfile.TemporaryDirectory(prefix="advciv-personality-xml-") as directory:
         path = Path(directory)

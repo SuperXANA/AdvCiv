@@ -360,7 +360,11 @@ public: // advc: All the const functions are exposed to Python except those adde
 	int getNumPersonalities() const { return (int)m_aeiPersonalities.size(); }
 	LeaderPersonalityTypes getPersonality(int i) const;
 	int getPersonalityWeight(int i) const;
-	// The personality listed first; NO_LEADERPERSONALITY if none are listed.
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+	/*	The first-listed personality with a positive weight (weight 0: never
+		rolled, only assigned through Python); NO_LEADERPERSONALITY if none
+		are listed. */
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 	LeaderPersonalityTypes getDefaultPersonality() const;
 	bool isPersonality(LeaderPersonalityTypes ePersonality) const;
 	/*	Leaders whose personalities this leader can additionally receive

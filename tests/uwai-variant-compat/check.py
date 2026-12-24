@@ -311,6 +311,27 @@ class AuthoringTests(unittest.TestCase):
         reject("weighted-personalities.xml", b">LEADERPERSONALITY_WINTER</Type>",
                b">LEADERPERSONALITY_SUMMER</Type>")
 
+    # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+    def test_event_only_choice_needs_a_rollable_sibling(self):
+        def weights(summer, winter):
+            raw = (FIXTURES / "weighted-leaders.xml").read_bytes()
+            for name, old, new in ((b"SUMMER", b"7", summer), (b"WINTER", b"3", winter)):
+                entry = b"<PersonalityType>LEADERPERSONALITY_" + name + b"</PersonalityType><iWeight>"
+                self.assertIn(entry + old + b"<", raw)
+                raw = raw.replace(entry + old + b"<", entry + new + b"<")
+            (self.root / "weighted-leaders.xml").write_bytes(raw)
+
+        args = ("validate", "weighted-leaders.xml", "weighted-personalities.xml")
+        weights(b"7", b"0")  # Weight 0: listed, but only assigned through Python.
+        self.run_cli(*args)
+        weights(b"0", b"3")  # ... also when it is listed first.
+        self.run_cli(*args)
+        weights(b"7", b"-1")
+        self.run_cli(*args, ok=False)
+        weights(b"0", b"0")  # At least one choice has to be rollable.
+        self.run_cli(*args, ok=False)
+    # XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+
     def test_encoding_and_crlf_preserved_for_unrelated_bytes(self):
         raw = self.read("personalities.xml").decode().replace("UTF-8", "iso-8859-1")
         raw = raw.replace("Author’s", "André's").replace("\n", "\r\n").encode("latin-1")

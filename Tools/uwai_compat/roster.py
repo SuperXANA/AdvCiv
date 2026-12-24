@@ -164,8 +164,11 @@ def choices(nodes, profiles):
             if "Personalities" in fields:
                 local = pairs(fields["Personalities"], "Personality", "PersonalityType", "iWeight")
                 for profile, weight in local:
-                    if profile not in profiles or profile == PROFILE_DEFAULT or weight <= 0:
+                    # Weight 0: listed, but only assigned through Python, never rolled.
+                    if profile not in profiles or profile == PROFILE_DEFAULT or weight < 0:
                         raise ValueError("invalid personality choice %s at weight %d" % (profile, weight))
+                if local and not any(weight > 0 for _, weight in local):
+                    raise ValueError("no personality choice with a positive weight")
             selections[key] = local or selections.get(LEADER_DEFAULT, [])
             if not selections[key] and key != LEADER_DEFAULT:
                 raise ValueError("no effective personality choices")

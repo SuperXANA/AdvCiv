@@ -336,6 +336,10 @@
 			 (only LEADER_DEFAULTS gets by without). The weights are relative
 			 chances; the personality listed first is the one that games saved
 			 before this change will use.
+			 An iWeight of 0 is for variants that are never rolled at the start
+			 of a game, only assigned later through Python (e.g. by an event).
+			 At least one personality needs a positive iWeight; the first such
+			 one counts as the personality listed first.
 			 RandomPersonalityLeaders only matter for the Random Personalities
 			 game option: the leaders whose personalities this leader can
 			 receive in addition to its own. If the list is absent or empty,

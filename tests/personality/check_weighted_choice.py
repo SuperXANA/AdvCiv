@@ -180,6 +180,20 @@ int main(int argc, char** argv)
 		expect("slots beyond the civ players are not consulted", SECOND, 0, 0, 0);
 		// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
 
+		// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+		setup();
+		weight(FIRST, 0);
+		weight(SECOND, 7);
+		for (int i = 0; i < 7; i++)
+			expect("zero-weight variant is never rolled", SECOND, 0, 0, i);
+		players.push_back(CvPlayer(1, SECOND));
+		expect("zero-weight variant stays out when the others are taken", SECOND, 0, 0, 0);
+		setup(true);
+		weight(FIRST, 5);
+		weight(SECOND, 0, OTHER);
+		expect("zero-weight variant is not borrowed either", FIRST, 0, 0, 0);
+		// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+
 		setup(true);
 		GC.heads[OWN].leaders.push_back(std::make_pair(OWN, 2));
 		GC.heads[OWN].leaders.push_back(std::make_pair(OTHER, 3));

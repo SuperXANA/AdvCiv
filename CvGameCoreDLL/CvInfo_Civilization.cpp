@@ -1031,6 +1031,15 @@ LeaderPersonalityTypes CvLeaderHeadInfo::getDefaultPersonality() const
 {
 	if (m_aeiPersonalities.empty())
 		return NO_LEADERPERSONALITY;
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+	/*	A weight of 0 means that the variant doesn't get rolled, only
+		assigned through Python (e.g. by an event). Not a proper default. */
+	for (size_t i = 0; i < m_aeiPersonalities.size(); i++)
+	{
+		if (m_aeiPersonalities[i].second > 0)
+			return m_aeiPersonalities[i].first;
+	}
+	// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 	return m_aeiPersonalities[0].first;
 }
 
@@ -1214,17 +1223,20 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 				TCHAR const* szType = (iiPair.first >= 0 &&
 						iiPair.first < GC.getNumLeaderPersonalityInfos()) ?
 						GC.getInfo(static_cast<LeaderPersonalityTypes>(iiPair.first)).getType() : NULL;
+				// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+				// (An iWeight of 0 is fine: listed, but never rolled.)
 				if (szType == NULL || szKey.compare(szType) != 0 ||
-					iiPair.second <= 0)
+					iiPair.second < 0)
 				{
 					char szMessage[1024];
 					sprintf(szMessage, "%s: Personalities need to be "
-							"LEADERPERSONALITY types with a positive iWeight.\n"
+							"LEADERPERSONALITY types with an iWeight of 0 or more.\n"
 							"Current XML file is: %s", m_szType.c_str(),
 							GC.getCurrentXMLFile().GetCString());
 					CvXMLLoadUtility::reportError(szMessage);
 					continue;
 				}
+				// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 				aeiPersonalities.push_back(std::make_pair(
 						static_cast<LeaderPersonalityTypes>(iiPair.first),
 						iiPair.second));
@@ -1247,6 +1259,25 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 						static_cast<LeaderPersonalityTypes>(0), 1));
 			}
 		}
+		// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
+		if (!isDefaultsType())
+		{
+			bool bAnyRollable = false;
+			for (size_t i = 0; i < m_aeiPersonalities.size(); i++)
+			{
+				if (m_aeiPersonalities[i].second > 0)
+					bAnyRollable = true;
+			}
+			if (!bAnyRollable && !m_aeiPersonalities.empty())
+			{
+				char szMessage[1024];
+				sprintf(szMessage, "%s: At least one of the Personalities needs "
+						"to have a positive iWeight.\nCurrent XML file is: %s",
+						m_szType.c_str(), GC.getCurrentXMLFile().GetCString());
+				CvXMLLoadUtility::reportError(szMessage);
+			}
+		}
+		// XANA: 12-24-2026 Let leaders list event-only personality variants (Claude)
 	} // </mlp.personality>
 	pXML->SetInfoIDFromChildXmlVal(m_eFavoriteCivic,
 			"FavoriteCivic");
