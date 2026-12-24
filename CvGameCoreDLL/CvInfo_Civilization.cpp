@@ -969,10 +969,10 @@ bool CvLeaderHeadInfo::read(CvXMLLoadUtility* pXML)
 	GetChildXmlValByName(m_iBetterRankDifferenceAttitudeChange, "iBetterRankDifferenceAttitudeChange");
 	GetChildXmlValByName(m_iCloseBordersAttitudeChange, "iCloseBordersAttitudeChange");
 	GetChildXmlValByName(m_iLostWarAttitudeChange, "iLostWarAttitudeChange");
-	GetChildXmlValByName(m_iLoopMemoryPercent, "iLoopMemoryPercent");
-	GetChildXmlValByName(m_iLoopGrudgeAttitudeChange, "iLoopGrudgeAttitudeChange");
-	GetChildXmlValByName(m_iLoopGrudgeAttitudeDivisor, "iLoopGrudgeAttitudeDivisor");
-	GetChildXmlValByName(m_iLoopGrudgeAttitudeChangeLimit, "iLoopGrudgeAttitudeChangeLimit");
+	GetChildXmlValByName(m_iLoopMemoryPercent, "iLoopMemoryPercent", 0);
+	GetChildXmlValByName(m_iLoopGrudgeAttitudeChange, "iLoopGrudgeAttitudeChange", 0);
+	GetChildXmlValByName(m_iLoopGrudgeAttitudeDivisor, "iLoopGrudgeAttitudeDivisor", 0);
+	GetChildXmlValByName(m_iLoopGrudgeAttitudeChangeLimit, "iLoopGrudgeAttitudeChangeLimit", 0);
 	GetChildXmlValByName(m_iAtWarAttitudeDivisor, "iAtWarAttitudeDivisor");
 	GetChildXmlValByName(m_iAtWarAttitudeChangeLimit, "iAtWarAttitudeChangeLimit");
 	GetChildXmlValByName(m_iAtPeaceAttitudeDivisor, "iAtPeaceAttitudeDivisor");

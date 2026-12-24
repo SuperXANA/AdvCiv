@@ -22,16 +22,32 @@ CIV4CivilizationsSchema.xml and Text/CIV4GameText_LoopRecall.xml with the DLL.
 - Percent gives each defeat a 0 to 100 percent chance of recall. Two defeats
   at 50 percent give about a 75 percent chance of remembering at least one.
 - Change gives signed points per recalled defeat. Positive means respect.
-- Divisor gives peace counter units per point lost from either sign. Zero
+- The absolute divisor gives peace counter units per point lost. Zero
   preserves the initial value. AdvCiv adjusts the peace counter for game
   speed. The smaller of that counter and turns since meeting is used.
-- Limit caps the magnitude before peace reduces it. Keep it small. Zero
+- The absolute limit caps the magnitude before peace reduces it. Keep it small. Zero
   disables the term, as does zero change or zero percent.
 
 The example is Gandhi. Two recalled defeats give -2, then -1 at 30 and
 zero at 60. A war by either side resets the peace counter and restores -2.
 Alexander uses 60 percent, +1, 40 and 2. LEADER_DEFAULTS disables recall.
 The fields belong to the active personality and use its XML values directly.
+
+For example, put these values in LEADER_DEFAULTS to give every subsequent
+leader that omits the fields a grudge of one point per recalled defeat.
+
+```xml
+<iLoopMemoryPercent>100</iLoopMemoryPercent>
+<iLoopGrudgeAttitudeChange>-1</iLoopGrudgeAttitudeChange>
+<iLoopGrudgeAttitudeDivisor>-5</iLoopGrudgeAttitudeDivisor>
+<iLoopGrudgeAttitudeChangeLimit>-4</iLoopGrudgeAttitudeChangeLimit>
+```
+
+One defeat gives -1 on contact and fades to zero at five peace units.
+Four defeats give -4, then -3, -2, -1 and zero at 5, 10, 15 and 20 units.
+Using 5 and 4 gives the same results. Only the change selects resentment
+or respect. If an older configuration used a negative divisor to prevent
+fading, set the divisor to zero to keep that behavior.
 
 ## Which past counts
 

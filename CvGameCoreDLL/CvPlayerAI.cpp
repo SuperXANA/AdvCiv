@@ -8513,7 +8513,12 @@ int CvPlayerAI::AI_getLoopHistoryAttitude(PlayerTypes ePlayer) const
 	if (ePlayer == getID() || isHuman() || getPersonalityType() == NO_LEADER)
 		return 0;
 	CvLeaderHeadInfo const& kPers = GC.getInfo(getPersonalityType());
-	if (kPers.getLoopMemoryPercent() <= 0)
+	int const iPercent = kPers.getLoopMemoryPercent();
+	int const iChange = kPers.getLoopGrudgeAttitudeChange();
+	int const iLimit = kPers.getLoopGrudgeAttitudeChangeLimit();
+	// Only the change sets the sign. LoopRecall accepts either sign for
+	// the cap and peace interval, including negative XML values for grudges.
+	if (iPercent <= 0 || iChange == 0 || iLimit == 0)
 		return 0;
 	CvPlayerAI const& kOther = GET_PLAYER(ePlayer);
 	CvTeamAI const& kTeam = GET_TEAM(getTeam());
@@ -8530,8 +8535,7 @@ int CvPlayerAI::AI_getLoopHistoryAttitude(PlayerTypes ePlayer) const
 			GC.getInfo(getLeaderType()).getType(), kPers.getType(),
 			GC.getInfo(kOther.getLeaderType()).getType(),
 			GC.getInfo(kOther.getPersonalityType()).getType(),
-			kPers.getLoopMemoryPercent(), kPers.getLoopGrudgeAttitudeChange(),
-			kPers.getLoopGrudgeAttitudeChangeLimit(), kPers.getLoopGrudgeAttitudeDivisor(),
+			iPercent, iChange, iLimit, kPers.getLoopGrudgeAttitudeDivisor(),
 			std::min(kTeam.AI_getAtPeaceCounter(eOther), kTeam.AI_getHasMetCounter(eOther)));
 }
 

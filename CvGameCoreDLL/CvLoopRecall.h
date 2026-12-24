@@ -3,6 +3,8 @@
 #define CV_LOOP_RECALL_H
 
 #include "CvSeedData.h"
+#include <climits>
+#include <cstdlib>
 
 namespace LoopRecall
 {
@@ -35,7 +37,7 @@ namespace LoopRecall
 		std::string const& them, std::string const& theirPersonality,
 		int percent, int change, int limit, int divisor, int peace)
 	{
-		if (percent <= 0 || change == 0 || limit <= 0 || us == them ||
+		if (percent <= 0 || change == 0 || limit == 0 || us == them ||
 			history.pairs.empty())
 			return 0;
 
@@ -78,10 +80,12 @@ namespace LoopRecall
 		int const weight = (change < -100 || change > 100 ? 100 :
 				(change < 0 ? -change : change));
 		int points = remembered * weight;
-		if (points > limit)
-			points = limit;
-		if (divisor > 0 && peace > 0)
-			points -= peace / divisor;
+		// Never take abs(INT_MIN). Its magnitude exceeds every possible
+		// score and peace counter, so it cannot cap or fade the score.
+		if (limit != INT_MIN && points > std::abs(limit))
+			points = std::abs(limit);
+		if (divisor != 0 && divisor != INT_MIN && peace > 0)
+			points -= peace / std::abs(divisor);
 		return (points <= 0 ? 0 : (change < 0 ? -points : points));
 	}
 }
