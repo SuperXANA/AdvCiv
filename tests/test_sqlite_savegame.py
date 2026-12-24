@@ -4205,17 +4205,23 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert registration.count('seedFromArchive(')==1 and registration.index('recordContacts();')<registration.index('CvString const szSeedNews = seedFromArchive();')<registration.index('DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);')
  DEBUG_CALL='\texportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game\'s database (Claude)\n'
  assert registration.endswith('\t// XANA: 12-23-2026 The seed of a new game (Claude)\n'+DEBUG_CALL.rstrip('\n')) and registration.count('DB.logState(')==2   # (the other one: a game that is not running)
- # XANA: 12-23-2026 The debug copy of the game's database (Claude): CvGame asks the XML's switch, in one place, and only then
+ # XANA: 12-23-2026 The debug copy of the game's database (Claude): CvGame checks the XML switch before asking
  # the manager, which looks for the path; it is asked for when a game has been set up (the last statement of the
  # registration, above), when the ending has been recorded (the last statement there, above too) and when a savegame
- # has been read, after the second chance of the archive. Nothing else calls either function or reads the switch.
+ # has been read, after the second chance of the archive. Only the Loop Memory trace also reads the switch.
  calls=[0,0]
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   code=code_of(path.read_text(errors='replace'))
   for i,what in enumerate([r'\bexportDebugCopy\(',r'SQL_DEBUG_EXPORT']):
    found=len(re.findall(what,code));calls[i]+=found
    assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.h','CvGame.cpp'] if i==0 else ['CvGame.cpp']),(path.name,what)
- assert calls==[8,1],calls   # (the manager's: declared, defined, called once; the game's: declared, defined, called three times)
+ assert calls==[8,2],calls   # Same eight export references, two readers of the debug switch.
+ trace=game_cpp[game_cpp.index('void CvGame::traceLoopMemory('):]
+ trace=trace[:trace.index('\n}\n')]
+ assert 'if (!CvDatabaseManager::isGameModeSupported() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;' in trace
+ assert 'exportDebugCopy(' not in trace and 'DB.' not in trace
+ assert trace.index('SQL_DEBUG_EXPORT') < trace.index('getLoopHistory()') < trace.index('AI_getLoopHistoryAttitude(')
+ assert re.findall(r'traceLoopMemory\("(\w+)"',game_cpp)==['setup','load']
  assert game_cpp.count('\tif (!DB.isValid() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;\n\tDB.exportDebugCopy(500, &m_kLoopHistory, m_szLoopHistoryState.c_str());\n}\n')==1
  assert game_cpp.count('\tarchiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)\n'+DEBUG_CALL)==1
  assert re.search(r'<DefineName>SQL_DEBUG_EXPORT</DefineName>\s*<iDefineIntVal>0</iDefineIntVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
@@ -4314,6 +4320,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tCvPlot const* pAt = makeHasMet(eTeam, bNewDiplo, pData);\n\tCvPlot const* pOtherAt = kTeam.makeHasMet(getID(), bNewDiplo, pData);\n'
   +TAG_M+'\tGC.getGame().recordContact(getID(), eTeam);\n'+TAG_M in meet),'the call of CvGame::recordContact in CvTeam::meet'
  assert team_cpp.count('recordContact(')==1 and meet.count('return')==1 and 'recordContacts' not in team_cpp
+ assert team_cpp.count('traceLoopMemory(')==1 and meet.index('kTeam.AI().AI_updateAttitude(') < meet.index('traceLoopMemory("contact", getID(), eTeam)')
  nocomment=lambda t:re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',t,flags=re.S))
  team_code=nocomment(team_cpp)
  assert re.findall(r'm_aiHasMetTurn\s*\.\s*(\w+)',team_code)==['reset','resetVal','set','read','readArray','set','write'],'a new place that changes the has-met turns: tell the game\'s record'
