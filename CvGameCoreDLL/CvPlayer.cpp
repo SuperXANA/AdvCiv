@@ -710,14 +710,20 @@ void CvPlayer::changePersonalityType()
 		in use.) Mainly so that players with the same leader get to be
 		different variants of that leader. */
 	std::vector<bool> abTaken(aiWeights.size(), false);
-	for (PlayerIter<CIV_ALIVE> itOther; itOther.hasNext(); ++itOther)
+	// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
+	/*	Not a PlayerIter: This function also gets called by CvPlayer::init,
+		i.e. before CvAgents::gameStart has set up the sequences of alive
+		players. (Same loop as in BtS and AdvCiv.) */
+	for (int i = 0; i < MAX_CIV_PLAYERS; i++)
 	{
-		if (itOther->getID() != getID() &&
-			itOther->getPersonalityType() != NO_LEADERPERSONALITY)
+		CvPlayer const& kOther = GET_PLAYER((PlayerTypes)i);
+		if (kOther.getID() != getID() && kOther.isAlive() &&
+			kOther.getPersonalityType() != NO_LEADERPERSONALITY)
 		{
-			abTaken[itOther->getPersonalityType()] = true;
+			abTaken[kOther.getPersonalityType()] = true;
 		}
 	}
+	// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
 	int iTotalWeight = 0;
 	int iCandidates = 0;
 	for (int iPass = 0; iPass < 2 && iCandidates <= 0; iPass++)

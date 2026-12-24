@@ -19,7 +19,11 @@ STUBS = r'''
 
 enum LeaderHeadTypes { NO_LEADER = -1, OWN, OTHER, BARBARIAN, LEADER_COUNT };
 enum LeaderPersonalityTypes { NO_LEADERPERSONALITY = -1, FIRST, SECOND, DEFAULT, PERSONALITY_COUNT };
-enum { GAMEOPTION_RANDOM_PERSONALITIES, CIV_ALIVE };
+enum { GAMEOPTION_RANDOM_PERSONALITIES };
+// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
+typedef int PlayerTypes;
+const int MAX_CIV_PLAYERS = 18;
+// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
 const int MAX_UNSIGNED_SHORT = USHRT_MAX;
 class CvRandom
 {
@@ -58,10 +62,13 @@ struct Globals
 
 struct CvPlayer
 {
-	CvPlayer(int id, LeaderPersonalityTypes personality = NO_LEADERPERSONALITY)
-	: id(id), personality(personality) {}
+	CvPlayer(int id, LeaderPersonalityTypes personality = NO_LEADERPERSONALITY,
+			bool alive = true)
+	: id(id), personality(personality), alive(alive) {}
 	int id;
 	LeaderPersonalityTypes personality;
+	bool alive;
+	bool isAlive() const { return alive; }
 	bool isBarbarian() const { return false; }
 	LeaderHeadTypes getLeaderType() const { return OWN; }
 	int getID() const { return id; }
@@ -71,14 +78,19 @@ struct CvPlayer
 };
 
 std::vector<CvPlayer> players;
-template<int> struct PlayerIter
+// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
+// The chooser looks at player slots by ID; slots that the case leaves out are not alive.
+CvPlayer const& GET_PLAYER(PlayerTypes e)
 {
-	size_t i;
-	PlayerIter() : i(0) {}
-	bool hasNext() const { return i < players.size(); }
-	void operator++() { ++i; }
-	CvPlayer const* operator->() const { return &players[i]; }
-};
+	static CvPlayer const unused(-1, NO_LEADERPERSONALITY, false);
+	for (size_t i = 0; i < players.size(); i++)
+	{
+		if (players[i].id == e)
+			return players[i];
+	}
+	return unused;
+}
+// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
 
 int assertions, errors, draws, lastBound, nextRoll;
 int SyncRandNum(int bound)
@@ -154,6 +166,19 @@ int main(int argc, char** argv)
 		expect("prefer unused", SECOND, 0, 0, 0);
 		players.push_back(CvPlayer(2, SECOND));
 		expect("all used, restore pool", FIRST, 1, 12, 4);
+
+		// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
+		setup();
+		weight(FIRST, 5);
+		weight(SECOND, 7);
+		players.push_back(CvPlayer(1, FIRST, false));
+		for (int i = 0; i < 12; i++)
+			expect("dead player's variant stays eligible", i < 5 ? FIRST : SECOND, 1, 12, i);
+		players.push_back(CvPlayer(2, FIRST));
+		expect("alive player's variant is taken", SECOND, 0, 0, 0);
+		players.push_back(CvPlayer(MAX_CIV_PLAYERS, SECOND));
+		expect("slots beyond the civ players are not consulted", SECOND, 0, 0, 0);
+		// XANA: 12-24-2026 Find taken variants without the agent cache (Claude)
 
 		setup(true);
 		GC.heads[OWN].leaders.push_back(std::make_pair(OWN, 2));
