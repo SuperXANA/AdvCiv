@@ -1717,6 +1717,8 @@ void CvTeam::meet(TeamTypes eTeam, bool bNewDiplo,
 		{
 			kTeam.AI().AI_updateAttitude(itOther->getID());
 		}
+		if (getID() != eTeam && kTeam.isMajorCiv() && GC.getGame().isFinalInitialized())
+			GC.getGame().traceLoopMemory("contact", getID(), eTeam);
 	} // </advc.001>
 }
 

@@ -35,6 +35,8 @@
 #include "FVariableSystem.h"
 #include <cstdlib>
 #include "CvSeedSnapshot.h"
+#include "CvLoopRecall.h"
+#include <sstream>
 #include "CvSeedData.h" // XANA: 12-23-2026 The seed of a new game (Claude)
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
@@ -5264,6 +5266,7 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	for (TeamAIIter<ALIVE> itTeam; itTeam.hasNext(); ++itTeam)
 		itTeam->AI_updateAreaStrategies();
 	registerInDatabase(); // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	traceLoopMemory("setup");
 }
 
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
@@ -11220,6 +11223,80 @@ void CvGame::onAllGameDataRead()
 		if (itActive->isTurnActive())
 			itActive->validateDiplomacy();
 	} // </advc.134a>
+	traceLoopMemory("load");
+}
+
+
+// Log outside the attitude and hover paths. No SQL, cache updates or game RNG.
+// Setup and load include unmet opponents, so a missing contact is visible.
+void CvGame::traceLoopMemory(char const* szPhase, TeamTypes eFirst, TeamTypes eSecond) const
+{
+	if (!CvDatabaseManager::isGameModeSupported() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)
+		return;
+	Seed::Stage const& h = getLoopHistory();
+	for (PlayerIter<HUMAN> itHuman; itHuman.hasNext(); ++itHuman)
+	{
+		CvPlayer const& kTarget = *itHuman;
+		TeamTypes const eTarget = kTarget.getTeam();
+		if (eFirst != NO_TEAM && eFirst != eTarget && eSecond != eTarget)
+			continue;
+		for (PlayerAIIter<MAJOR_CIV> itAI; itAI.hasNext(); ++itAI)
+		{
+			CvPlayerAI const& kAI = *itAI;
+			TeamTypes const eUs = kAI.getTeam();
+			if (kAI.isHuman() || eUs == eTarget ||
+				(eFirst != NO_TEAM && eUs != eFirst && eUs != eSecond))
+			{
+				continue;
+			}
+			std::ostringstream out;
+			out << "LoopMemory " << szPhase << " turn=" << getGameTurn()
+				<< " observer=" << static_cast<int>(kAI.getID())
+				<< " target=" << static_cast<int>(kTarget.getID())
+				<< " state=" << getLoopHistoryState() << " pairs=" << h.pairs.size();
+			if (kAI.getLeaderType() == NO_LEADER || kAI.getPersonalityType() == NO_LEADER ||
+				kTarget.getLeaderType() == NO_LEADER || kTarget.getPersonalityType() == NO_LEADER)
+			{
+				out << " missing_identity result=0\n";
+				gDLL->logMsg("sqlite.log", out.str().c_str(), false, false);
+				continue;
+			}
+			CvLeaderHeadInfo const& kPers = GC.getInfo(kAI.getPersonalityType());
+			char const* const szUs = GC.getInfo(kAI.getLeaderType()).getType();
+			char const* const szThem = GC.getInfo(kTarget.getLeaderType()).getType();
+			char const* const szTheirPers = GC.getInfo(kTarget.getPersonalityType()).getType();
+			LoopRecall::Defeats const d = LoopRecall::findDefeats(h, szUs,
+					kPers.getType(), szThem, szTheirPers);
+			CvTeamAI const& kTeam = GET_TEAM(eUs);
+			int const iResult = kAI.AI_getLoopHistoryAttitude(kTarget.getID());
+			out << " us=" << szUs << "/" << kPers.getType()
+				<< " them=" << szThem << "/" << szTheirPers
+				<< " percent=" << kPers.getLoopMemoryPercent()
+				<< " change=" << kPers.getLoopGrudgeAttitudeChange()
+				<< " divisor=" << kPers.getLoopGrudgeAttitudeDivisor()
+				<< " limit=" << kPers.getLoopGrudgeAttitudeChangeLimit()
+				<< " matches=" << d.pairs << " conquests=" << d.conquests
+				<< " capitulations=" << d.capitulations
+				<< " met=" << kTeam.isHasMet(eTarget)
+				<< " metTurns=" << kTeam.AI_getHasMetCounter(eTarget)
+				<< " peace=" << kTeam.AI_getAtPeaceCounter(eTarget)
+				<< " result=" << iResult;
+			if (kTeam.isHasMet(eTarget))
+			{
+				out << " first=" << kAI.AI_getFirstImpressionAttitude(kTarget.getID())
+					<< " cachedTotal=" << kAI.AI_getAttitudeVal(kTarget.getID(), false);
+			}
+			if (iResult != 0)
+			{
+				CvWString const szLabel = gDLL->getText(iResult < 0 ?
+						"TXT_KEY_LOOP_GRUDGE" : "TXT_KEY_LOOP_RESPECT", iResult);
+				out << " label=" << (szLabel.empty() ? "empty" :
+						(szLabel.find(L"TXT_KEY_") != std::wstring::npos ? "unresolved" : "present"));
+			}
+			out << "\n";
+			gDLL->logMsg("sqlite.log", out.str().c_str(), false, false);
+		}
+	}
 }
 
 

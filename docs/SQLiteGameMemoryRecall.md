@@ -68,6 +68,28 @@ including across games with identical seeds. No gameplay RNG draws, SQL
 queries, new save fields or archive changes are needed. WINS_ONLY retains
 the pair rows. Empty history gives zero.
 
+## Trace first contact
+
+In single player, enable game logging and set the existing
+`SQL_DEBUG_EXPORT` to 1 in GlobalDefines_advc.xml. This also enables the
+usual database export. Search `sqlite.log` for `LoopMemory`. Setup and load
+report each living AI rival toward the human, including unmet rivals.
+First contact reports the two teams involved after the attitude updates.
+Reloading a save after contact works without a new game or an archive read.
+
+The trace shows the leader and personality keys, loaded XML, matched
+winner-to-victim rows and their counts before the four-roll cap. It also
+reports both counters and the result of the same function used by the
+tooltip. With one conquest, 100 percent recall, change -1, divisor -5
+and limit -4, expect `met=1` and `result=-1` on contact. Before meeting,
+`met=0` and `result=0` are expected even with `conquests=1`.
+
+For known rivals, `first` is the first impression and `cachedTotal` includes
+all attitude terms. A nonzero result also checks the translated label for
+an empty string or unresolved text key. A present label does not verify
+the final rendered hover. The trace runs outside the hover path and writes
+no game state. The debug database still refreshes at setup, load and ending.
+
 ## Verification
 
 ```sh

@@ -32,19 +32,19 @@ namespace LoopRecall
 		return (h ^ (h >> 16)) % 100u;
 	}
 
-	inline int attitude(Seed::Stage const& history, unsigned int mapSeed,
-		unsigned int syncSeed, std::string const& us, std::string const& ourPersonality,
-		std::string const& them, std::string const& theirPersonality,
-		int percent, int change, int limit, int divisor, int peace)
+	struct Defeats
 	{
-		if (percent <= 0 || change == 0 || limit == 0 || us == them ||
-			history.pairs.empty())
-			return 0;
+		Defeats() : pairs(0), conquests(0), capitulations(0) {}
+		int pairs, conquests, capitulations;
+	};
 
-		// Counts are aggregates, not dated events. Bound work even for very
-		// large archives and give each kind at most four chances to be recalled.
-		int const trials = 4;
-		int counts[2] = { 0, 0 };
+	// Shared by the decision and diagnostic trace. Count the credited
+	// defeats even when the observer's settings disable recall.
+	inline Defeats findDefeats(Seed::Stage const& history,
+		std::string const& us, std::string const& ourPersonality,
+		std::string const& them, std::string const& theirPersonality)
+	{
+		Defeats result;
 		int victims[Seed::NUM_PLAYED_TYPES];
 		for (int i = 0; i < Seed::NUM_PLAYED_TYPES; ++i)
 			victims[i] = history.findLeader(us, ourPersonality, i);
@@ -60,19 +60,32 @@ namespace LoopRecall
 				Seed::Pair const* p = history.findPair(winner, victims[k]);
 				if (p == NULL)
 					continue;
-				for (int kind = 0; kind < 2; ++kind)
-				{
-					int const n = p->aiValue[kind == 0 ?
-							Seed::PAIR_CONQUESTS : Seed::PAIR_CAPITULATIONS];
-					counts[kind] += (n > trials - counts[kind] ? trials - counts[kind] : n);
-				}
+				++result.pairs;
+				int const c = p->aiValue[Seed::PAIR_CONQUESTS];
+				int const v = p->aiValue[Seed::PAIR_CAPITULATIONS];
+				result.conquests = (c > INT_MAX - result.conquests ? INT_MAX : result.conquests + c);
+				result.capitulations = (v > INT_MAX - result.capitulations ? INT_MAX : result.capitulations + v);
 			}
 		}
+		return result;
+	}
+
+	inline int attitude(Seed::Stage const& history, unsigned int mapSeed,
+		unsigned int syncSeed, std::string const& us, std::string const& ourPersonality,
+		std::string const& them, std::string const& theirPersonality,
+		int percent, int change, int limit, int divisor, int peace)
+	{
+		if (percent <= 0 || change == 0 || limit == 0 || us == them ||
+			history.pairs.empty())
+			return 0;
+		Defeats const d = findDefeats(history, us, ourPersonality, them, theirPersonality);
+		int const counts[2] = { d.conquests, d.capitulations };
 		unsigned int h = mix(mix(2166136261u, mapSeed), syncSeed);
 		h = key(key(key(key(h, us), ourPersonality), them), theirPersonality);
 		int remembered = 0;
 		for (int kind = 0; kind < 2; ++kind)
-			for (int n = 0; n < counts[kind]; ++n)
+			// At most four rolls per kind, regardless of archive size.
+			for (int n = 0; n < 4 && n < counts[kind]; ++n)
 				if (roll(h, kind, n) < percent)
 					++remembered;
 

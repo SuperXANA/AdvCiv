@@ -58,6 +58,10 @@ int main()
 	p.aiValue[Seed::PAIR_CONQUESTS] = 1;
 	h.pairs.push_back(p);
 	testSignedSettings(h);
+	LoopRecall::Defeats d = LoopRecall::findDefeats(h, "A", "P", "B", "Q");
+	assert(d.pairs == 1 && d.conquests == 1 && d.capitulations == 0);
+	assert(LoopRecall::findDefeats(h, "B", "Q", "A", "P").pairs == 0);
+	assert(LoopRecall::findDefeats(h, "A", "Z", "B", "Q").pairs == 0);
 	assert(score(h) == -1 && score(h, 0) == 0);
 	assert(LoopRecall::attitude(h, 1, 2, "B", "Q", "A", "P", 100, -1, 2, 40, 0) == 0);
 	assert(LoopRecall::attitude(h, 1, 2, "A", "Z", "B", "Q", 100, -1, 2, 40, 0) == 0);
@@ -80,6 +84,8 @@ int main()
 	p.aiValue[Seed::PAIR_CAPITULATIONS] = 1;
 	h.pairs.push_back(p);
 	h.bWinsOnly = true;
+	d = LoopRecall::findDefeats(h, "A", "P", "B", "Q");
+	assert(d.pairs == 2 && d.conquests == 1 && d.capitulations == 1);
 	assert(score(h, 100, 1, 39) == 2);
 	assert(score(h, 100, -1, 40) == -1);
 	assert(score(h, 100, -1, 80) == 0);
@@ -87,5 +93,9 @@ int main()
 	h.pairs[0].aiValue[Seed::PAIR_CONQUESTS] = INT_MAX;
 	assert(score(h, 100, INT_MIN, 40) == -1);
 	assert(score(h, 100, INT_MAX, 0) == 2);
+	h.pairs[1].aiValue[Seed::PAIR_CONQUESTS] = 1;
+	d = LoopRecall::findDefeats(h, "A", "P", "B", "Q");
+	assert(d.conquests == INT_MAX && d.capitulations == 1);
+	assert(score(h, 100, -1, 0, -5, -10) == -5); // Four rolls and one capitulation
 	return 0;
 }

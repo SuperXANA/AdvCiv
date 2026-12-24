@@ -525,6 +525,8 @@ public:
 	// Shared by every side. References last until reset, load or regeneration.
 	Seed::Stage const& getLoopHistory() const;
 	std::string const& getLoopHistoryState() const;
+	void traceLoopMemory(char const* szPhase, TeamTypes eFirst = NO_TEAM,
+			TeamTypes eSecond = NO_TEAM) const;
 	void recordParticipant(CvPlayer const& kPlayer);
 	void recordCivChange(CvPlayer const& kPlayer); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
 	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
