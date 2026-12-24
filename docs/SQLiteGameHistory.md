@@ -2,6 +2,10 @@
 
 December 23, 2026 · SQLiteGameHistory-ChatGPT · Built on SQLiteSeedCapacity-ChatGPT at `f5cde0077cb414849c705156a1629f2af31cb78b`.
 
+On `SQLiteGameMemoryRecall-ChatGPT`, the AI uses this snapshot for
+[Loop Memory in diplomacy](SQLiteGameMemoryRecall.md). See how Luna’s
+defeat by Sombra in one game cost him an attitude point in the next.
+
 ## What belongs where
 
 | Store | Data | When it changes |
