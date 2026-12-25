@@ -16133,11 +16133,28 @@ namespace
 				(eSecond != NO_PLAYER && (kObs.getID() == eSecond ||
 					GET_TEAM(eSecond).isHasMet(kObs.getTeam()))))
 			{
+				// Meeting one former owner doesn't reveal the other. Keep the
+				// replay and spectator text intact, and pass keys for localization.
+				CvWString szNotice = szMessage;
+				if (eSecond != NO_PLAYER && !kObs.isSpectator() && concealUnknownCivs())
+				{
+					CvTeam const& kTeam = GET_TEAM(kObs.getTeam());
+					bool const bFirst = kTeam.isHasSeen(TEAMID(eFirst));
+					bool const bSecond = kTeam.isHasSeen(TEAMID(eSecond));
+					if (!bFirst || !bSecond)
+					{
+						szNotice = gDLL->getText("TXT_KEY_MISC_MOD_CITY_SPLIT_TWO",
+								bFirst ? GET_PLAYER(eFirst).getNameKey() : L"TXT_KEY_UNKNOWN",
+								bSecond ? GET_PLAYER(eSecond).getNameKey() : L"TXT_KEY_UNKNOWN",
+								GC.getInfo(kPlan.eCiv).getShortDescriptionKey(),
+								GC.getInfo(kPlan.eLeader).getTextKeyWide());
+					}
+				}
 				bool const bRev = (pNewCapital != NULL && pNewCapital->isRevealed(
 						kObs.getTeam(), true));
 				LPCSTR szButton = (bRev ? ARTFILEMGR.getInterfaceArtInfo(
 						"INTERFACE_CITY_BAR_CAPITAL_TEXTURE")->getPath() : NULL);
-				gDLL->UI().addMessage(kObs.getID(), false, -1, szMessage,
+				gDLL->UI().addMessage(kObs.getID(), false, -1, szNotice,
 						"AS2D_REVOLTEND", MESSAGE_TYPE_MAJOR_EVENT,
 						szButton, NO_COLOR, bRev ? pNewCapital->getX() : -1,
 						bRev ? pNewCapital->getY() : -1);
