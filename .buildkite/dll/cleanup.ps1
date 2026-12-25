@@ -17,5 +17,11 @@ foreach ($dir in $cleanupDirs) {
     Write-Output "Successfully wiped: $dir"
   }
 }
+foreach ($name in @('..\CvGameCoreDLL.dll', '..\CvGameCoreDLL.pdb')) {
+  if (Test-Path -LiteralPath $name -PathType Leaf) {
+    Remove-Item -LiteralPath $name -Force
+    Write-Output "Successfully wiped: $name"
+  }
+}
 Remove-Item -LiteralPath $logToken -Force
 Write-Output "Successfully wiped: $logToken"

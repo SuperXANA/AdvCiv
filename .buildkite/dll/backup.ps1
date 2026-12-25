@@ -59,6 +59,11 @@ try {
       $stalePath = Join-Path $projectDir $name
       if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
     }
+    # Never stamp the previous build's root copies as this build's outputs.
+    foreach ($name in @('CvGameCoreDLL.dll', 'CvGameCoreDLL.pdb')) {
+      $stalePath = Join-Path $root $name
+      if (Test-Path -LiteralPath $stalePath -PathType Leaf) { Remove-Item -LiteralPath $stalePath -Force }
+    }
     Set-Content -LiteralPath $stampPath -Encoding ASCII $NewBuildKey
     [Console]::WriteLine('Workspace stamped for build ' + $NewBuildKey)
   }
