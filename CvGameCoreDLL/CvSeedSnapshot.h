@@ -5,7 +5,7 @@
 #include "CvSeedData.h"
 #include <climits>
 #include <cstring>
-#include <new>
+#include <cstdlib>
 
 // XANA: 12-23-2026 Frozen cross-game history in CvGame (ChatGPT)
 namespace Seed
@@ -176,7 +176,8 @@ namespace Seed
 			bool list(std::vector<T>& rows, int iMax, int iMinBytes)
 			{
 				int n;
-				if (!number(n) || n < 0 || n > iMax || n > left / iMinBytes)
+				if (!number(n) || n < 0 || n > iMax || n > left / iMinBytes ||
+					static_cast<std::size_t>(n) > rows.max_size())
 					return false;
 				rows.resize(static_cast<std::size_t>(n));
 				return true;
@@ -248,33 +249,60 @@ namespace Seed
 		}
 	}
 
+	// XANA: 12-24-2026 Check the save buffer before writing the section (ChatGPT)
+	// The DLL uses the same C allocation policy for the encoded bytes as
+	// CvGame::readLoopHistory. No partial section is passed to the stream.
+	class SnapshotBuffer
+	{
+		SnapshotBuffer(SnapshotBuffer const&);
+		SnapshotBuffer& operator=(SnapshotBuffer const&);
+	public:
+		SnapshotBuffer() : data(NULL), size(0) {}
+		~SnapshotBuffer() { std::free(data); }
+		SnapshotCodec::Byte* data;
+		int size;
+	};
+
 	inline bool encodeSnapshot(Stage const& kStage, std::string const& szState,
-		std::vector<unsigned char>& out)
+		SnapshotBuffer& out)
 	{
 		if (!SnapshotCodec::validState(kStage, szState))
 			return false;
 		SnapshotCodec::Writer measure(NULL, MAX_SNAPSHOT_BYTES - 12);
 		if (!measure.text(szState) || !SnapshotCodec::transfer(measure, kStage))
 			return false;
-#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
-		try
-#endif
+		int const n = measure.size + 12;
+		SnapshotCodec::Byte* p = static_cast<SnapshotCodec::Byte*>(
+				std::malloc(static_cast<std::size_t>(n)));
+		if (p == NULL)
+			return false;
+		std::memcpy(p, "CvSH", 4);
+		SnapshotCodec::putWord(p + 4, 1u);
+		SnapshotCodec::Writer write(p + 8, measure.size);
+		if (!write.text(szState) || !SnapshotCodec::transfer(write, kStage) || write.size != measure.size)
 		{
-			std::vector<unsigned char> bytes(static_cast<std::size_t>(measure.size + 12));
-			SnapshotCodec::Byte* p = &bytes[0];
-			std::memcpy(p, "CvSH", 4);
-			SnapshotCodec::putWord(p + 4, 1u);
-			SnapshotCodec::Writer write(p + 8, measure.size);
-			if (!write.text(szState) || !SnapshotCodec::transfer(write, kStage) || write.size != measure.size)
-				return false;
-			SnapshotCodec::putWord(p + 8 + write.size, SnapshotCodec::checksum(p, 8 + write.size));
-			out.swap(bytes);
-			return true;
+			std::free(p);
+			return false;
 		}
-#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
-		catch (std::bad_alloc const&) { return false; }
-#endif
+		SnapshotCodec::putWord(p + 8 + write.size, SnapshotCodec::checksum(p, 8 + write.size));
+		std::free(out.data);
+		out.data = p;
+		out.size = n;
+		return true;
 	}
+
+	// Convenience overload for the host fixtures that compare byte vectors.
+	inline bool encodeSnapshot(Stage const& kStage, std::string const& szState,
+		std::vector<unsigned char>& out)
+	{
+		SnapshotBuffer bytes;
+		if (!encodeSnapshot(kStage, szState, bytes) ||
+			static_cast<std::size_t>(bytes.size) > out.max_size())
+			return false;
+		out.assign(bytes.data, bytes.data + bytes.size);
+		return true;
+	}
+	// XANA: 12-24-2026 Check the save buffer before writing the section (ChatGPT)
 
 	// Reject a damaged section before allocating its lists. Never expose a partial result.
 	inline bool decodeSnapshot(unsigned char const* p, int iSize, Stage& kStage,
@@ -284,31 +312,23 @@ namespace Seed
 			std::memcmp(p, "CvSH", 4) != 0 || SnapshotCodec::getWord(p + 4) != 1u ||
 			SnapshotCodec::getWord(p + iSize - 4) != SnapshotCodec::checksum(p, iSize - 4))
 			return false;
-#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
-		try
-#endif
-		{
-			SnapshotCodec::Reader input(p + 8, iSize - 12);
-			Stage k;
-			std::string state;
-			if (!input.text(state) || !SnapshotCodec::transfer(input, k) || input.left != 0)
-				return false;
-			k.bWinsOnly = (state == "WINS_ONLY");
-			if (!SnapshotCodec::validState(k, state))
-				return false;
-			kStage.labels.swap(k.labels);
-			kStage.leaders.swap(k.leaders);
-			kStage.pairs.swap(k.pairs);
-			kStage.victories.swap(k.victories);
-			kStage.endings.swap(k.endings);
-			kStage.kCounts = k.kCounts;
-			kStage.bWinsOnly = k.bWinsOnly;
-			szState.swap(state);
-			return true;
-		}
-#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
-		catch (std::bad_alloc const&) { return false; }
-#endif
+		SnapshotCodec::Reader input(p + 8, iSize - 12);
+		Stage k;
+		std::string state;
+		if (!input.text(state) || !SnapshotCodec::transfer(input, k) || input.left != 0)
+			return false;
+		k.bWinsOnly = (state == "WINS_ONLY");
+		if (!SnapshotCodec::validState(k, state))
+			return false;
+		kStage.labels.swap(k.labels);
+		kStage.leaders.swap(k.leaders);
+		kStage.pairs.swap(k.pairs);
+		kStage.victories.swap(k.victories);
+		kStage.endings.swap(k.endings);
+		kStage.kCounts = k.kCounts;
+		kStage.bWinsOnly = k.bWinsOnly;
+		szState.swap(state);
+		return true;
 	}
 }
 #endif // CV_SEED_SNAPSHOT_H

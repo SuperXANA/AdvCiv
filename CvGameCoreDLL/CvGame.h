@@ -1329,6 +1329,7 @@ private:
 	Seed::Stage m_kLoopHistory;
 	std::string m_szLoopHistoryState;
 	void clearLoopHistory();
+	void refreshLoopAttitudes();
 	void readLoopHistory(FDataStreamBase* pStream, uint uiFlag);
 	void writeLoopHistory(FDataStreamBase* pStream) const;
 };

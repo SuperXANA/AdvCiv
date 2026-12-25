@@ -3477,6 +3477,19 @@ static void historyIsolation()
     assert(historyRows()==rows&&logged("refused: hash"));(void)shown(true);
     Bytes const without=historySection();assert(getAt(without,0)==0&&without.substr(4)==saved.substr(lengthAt));
     newGame();consumeHistory(without,30,false);assert(historyRows()==rows);(void)shown(false); }
+  // A failed query is not proof of invalid history. Deny only the read,
+  // then check the rows are still available for a successful migration.
+  { restoreHistory(saved);assert(SQLSeedData().publish(g_game.getLoopHistory()));
+    Bytes const old=sectionNow();newGame();FDataStreamBase in(old);
+    assert(DB.loadImage(&in));(void)shown(false);
+    struct Block { static int read(void*,int op,const char* table,const char*,const char*,const char*)
+    { return op==SQLITE_READ && table!=NULL && std::string(table)=="SeedPair" ? SQLITE_DENY : SQLITE_OK; } };
+    assert(sqlite3_set_authorizer(raw(),&Block::read,NULL)==SQLITE_OK);
+    g_game.readLoopHistory(&in,29);
+    assert(sqlite3_set_authorizer(raw(),NULL,NULL)==SQLITE_OK);
+    assert(historyRows()==NO_SEED&&seedRows()!=NO_SEED&&logged("seed: legacy history read failed"));(void)shown(true);
+    g_game.readLoopHistory(&in,29);
+    assert(historyRows()==rows&&seedRows()==NO_SEED&&SQLGameData().isRegistered()); }
   // Reject a malformed final legacy row, even after reading valid leaders,
   // pairs, victories and labels. The current game still loads.
   { restoreHistory(saved);Seed::Stage const& s=g_game.getLoopHistory();

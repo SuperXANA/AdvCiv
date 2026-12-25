@@ -103,6 +103,14 @@ int main(int argc, char** argv)
     assert(views.findPair(a,z)==&views.pairs[0] && views.findPair(z,a)==NULL);
     assert(views.findVictory(z,cup,"CIV","SPACE")==&views.victories[0] &&
            !views.findVictory(z,cup,"CIV","CULTURE") && !views.findVictory(a,cup,"CIV","SPACE"));
+    SnapshotBuffer saved;
+    assert(!encodeSnapshot(k, "OFF", saved) && !saved.data && !saved.size);
+    assert(encodeSnapshot(k, state, saved));
+    assert(Bytes(saved.data, saved.data + saved.size) == ref);
+    assert(!encodeSnapshot(k, "OFF", saved));
+    assert(Bytes(saved.data, saved.data + saved.size) == ref);
+    assert(encodeSnapshot(k, state, saved));
+    assert(Bytes(saved.data, saved.data + saved.size) == ref);
     assert(encodeSnapshot(k, state, b) && b == ref);
     assert(!encodeSnapshot(k, "WINS_ONLY", b) && !encodeSnapshot(k, "OFF", b) && b == ref);
     for (std::size_t i = 0; i < ref.size(); i++)
@@ -201,7 +209,7 @@ if __name__ == '__main__':
         d = Path(folder)
         (d/'test.cpp').write_text(CPP)
         (d/'sample.bin').write_bytes(sample())
-        flags = ['-std=c++03', '-pedantic-errors', '-Wall', '-Wextra', '-O1']
+        flags = ['-std=c++03', '-fno-exceptions', '-pedantic-errors', '-Wall', '-Wextra', '-O1']
         if os.environ.get('SQLITE_TEST_SANITIZE'):
             flags += ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined']
         subprocess.run([os.environ.get('CXX', 'g++')] + flags + ['-I', str(ROOT/'CvGameCoreDLL'),

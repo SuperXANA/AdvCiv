@@ -5266,6 +5266,8 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	for (TeamAIIter<ALIVE> itTeam; itTeam.hasNext(); ++itTeam)
 		itTeam->AI_updateAreaStrategies();
 	registerInDatabase(); // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	if (!getLoopHistory().pairs.empty())
+		refreshLoopAttitudes(); // Scenario contacts can predate registration.
 	traceLoopMemory("setup");
 }
 
@@ -5438,17 +5440,17 @@ void CvGame::writeLoopHistory(FDataStreamBase* pStream) const
 {
 	// Independent of the current game's SQLite connection, even if saving
 	// that image failed. No archive access, row commands or RNG calls.
-	std::vector<unsigned char> aBytes;
+	Seed::SnapshotBuffer aBytes;
 	if (CvDatabaseManager::isGameModeSupported() && !m_szLoopHistoryState.empty() &&
 		(SQLSeedData::validate(m_kLoopHistory) != NULL ||
 		!Seed::encodeSnapshot(m_kLoopHistory, m_szLoopHistoryState, aBytes)))
 	{
 		DB.logState("seed: history NOT saved", CvDatabaseManager::STATUS_PROBLEM);
 	}
-	int const iSize = static_cast<int>(aBytes.size());
+	int const iSize = aBytes.size;
 	pStream->Write(iSize);
 	if (iSize > 0)
-		pStream->Write(iSize, &aBytes[0]);
+		pStream->Write(iSize, aBytes.data);
 }
 
 void CvGame::readLoopHistory(FDataStreamBase* pStream, uint uiFlag)
@@ -5463,25 +5465,20 @@ void CvGame::readLoopHistory(FDataStreamBase* pStream, uint uiFlag)
 		if (!DB.isValid() || DB.getLoadedVersion() < 5)
 			return;
 		SQLSeedData kLegacy;
-#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
-		try
-		{
-#endif
 		if (!kLegacy.readLegacy(m_kLoopHistory, m_szLoopHistoryState))
 		{
+			// A failed SQLite operation does not establish that the rows
+			// are malformed. Leave those rows intact in the loaded image.
+			int const iError = DB.lastError();
+			if (iError != 0)
+			{
+				DB.noteError(iError);
+				DB.logState("seed: legacy history read failed", CvDatabaseManager::STATUS_PROBLEM);
+				return;
+			}
 			m_szLoopHistoryState = "REFUSED";
 			DB.logState("seed: refused legacy history", CvDatabaseManager::STATUS_PROBLEM);
 		}
-#if defined(_CPPUNWIND) || defined(__EXCEPTIONS)
-		}
-		catch (std::bad_alloc const&)
-		{
-			// A resource failure does not establish that the saved rows are bad.
-			clearLoopHistory();
-			DB.logState("seed: legacy migration out of memory", CvDatabaseManager::STATUS_PROBLEM);
-			return;
-		}
-#endif
 		if (!m_szLoopHistoryState.empty() && !kLegacy.removeLegacy())
 			DB.logState("seed: legacy tables could not be cleared", CvDatabaseManager::STATUS_PROBLEM);
 		return;
@@ -11151,6 +11148,16 @@ void CvGame::onAllGameDataRead()
 		if (!bAttitudeUpdated) // advc.130w
 			CvPlayerAI::AI_updateAttitudes();
 	} // </advc.130n>
+	// XANA: 12-24-2026 Restore diplomacy after importing or rejecting history (ChatGPT)
+	// Flags 29 and 30 can carry attitude totals from before Loop Memory.
+	// A refused or omitted section can also leave a saved bonus or penalty.
+	else if (m_uiSaveFlag >= 29 && CvDatabaseManager::isGameModeSupported() &&
+		(!m_kLoopHistory.pairs.empty() || m_szLoopHistoryState == "REFUSED" ||
+		(m_uiSaveFlag >= 30 && m_szLoopHistoryState.empty())))
+	{
+		refreshLoopAttitudes();
+	}
+	// XANA: 12-24-2026 Restore diplomacy after importing or rejecting history (ChatGPT)
 	// <advc.500c>
 	if (m_uiSaveFlag < 19)
 	{
@@ -11226,6 +11233,18 @@ void CvGame::onAllGameDataRead()
 	traceLoopMemory("load");
 }
 
+
+// Recompute the full subtotal, including the war adjustment, before
+// diplomacy can use it. A reload must not decay enemy trade memories.
+void CvGame::refreshLoopAttitudes()
+{
+	for (TeamAIIter<MAJOR_CIV> it; it.hasNext(); ++it)
+	{
+		for (TeamIter<MAJOR_CIV,OTHER_KNOWN_TO> other(it->getID()); other.hasNext(); ++other)
+			it->AI_updateAttitude(other->getID(), false);
+		it->AI_updateWorstEnemy(false);
+	}
+}
 
 // Log outside the attitude and hover paths. No SQL, cache updates or game RNG.
 // Setup and load include unmet opponents, so a missing contact is visible.
