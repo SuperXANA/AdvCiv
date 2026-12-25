@@ -58,7 +58,9 @@ case "${1:-}" in
     rsync -avz --checksum --blocking-io \
     -e "ssh -o IPQoS=throughput" \
     --exclude='/CvGameCoreDLL.dll' --exclude='/CvGameCoreDLL.pdb' \
-    --exclude='/Project/*' \
+    --include='/Project/' \
+    --include='/Project/AISurvivorSQLite.vcxproj' \
+    --exclude='/Project/***' \
     --exclude='/.git/*' \
     --exclude='/.github/*' \
     --include='*/' --include='*' --include='*.cpp' --include='*.h' --include='*.inl' --include='*.c' --exclude='*/' --exclude='*' \
