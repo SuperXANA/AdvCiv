@@ -12,9 +12,12 @@ SQLITE_CFLAGS = /nologo /TC /Y- /MD /W3 /DWIN32 /D_WINDOWS /DSQLITE_CORE /DSQLIT
 # VC7.1 can emit unavailable byte-swap helpers. Keep the portable path
 # in both configurations. Disabling intrinsics also hides MSVC_VERSION.
 SQLITE_CFLAGS = $(SQLITE_CFLAGS) /DSQLITE_DISABLE_INTRINSIC=1 /DSQLITE_HAVE_C99_MATH_FUNCS=0
+# The independent C++ console uses /MT on both builders. Keep debug symbols
+# and checks without requiring an installed VC7.1 debug runtime on the VM.
+# No objects from this executable are linked into SQLite or the DLL.
 !IF "$(TARGET)" == "Debug"
 SQLITE_CFLAGS = $(SQLITE_CFLAGS) /Od /Z7 /D_DEBUG
-LOOP_CHECK_FLAGS = /Od /Z7 /D_DEBUG
+LOOP_CHECK_FLAGS = /Od /Z7
 !ELSE
 SQLITE_CFLAGS = $(SQLITE_CFLAGS) /O2 /DNDEBUG
 LOOP_CHECK_FLAGS = /O2 /DNDEBUG
@@ -488,7 +491,7 @@ sqlite_check: $(SQLITE_LIB)
 	"$(SQLITE_OBJ_DIR)\check35x.exe" > "$(SQLITE_OBJ_DIR)\check35x.log"
 	@type "$(SQLITE_OBJ_DIR)\check35x.log"
 	@findstr /B /L /C:"SQLite static check PASS" "$(SQLITE_OBJ_DIR)\check35x.log" >NUL
-	@$(CPP) /nologo /TP /Y- /MD /EHsc /W3 $(LOOP_CHECK_FLAGS) $(GLOBAL_INCS) /Fo"$(SQLITE_OBJ_DIR)\check-loop-identity.obj" /c "$(SOURCE_DIR)\BuildSQLite\check-loop-identity.cpp"
+	@$(CPP) /nologo /TP /Y- /MT /EHsc /W3 $(LOOP_CHECK_FLAGS) $(GLOBAL_INCS) /Fo"$(SQLITE_OBJ_DIR)\check-loop-identity.obj" /c "$(SOURCE_DIR)\BuildSQLite\check-loop-identity.cpp"
 	@$(LD) /nologo /incremental:no /subsystem:console /out:"$(SQLITE_OBJ_DIR)\check-loop-identity.exe" "$(SQLITE_OBJ_DIR)\check-loop-identity.obj" $(GLOBAL_LIBS) kernel32.lib
 	"$(SQLITE_OBJ_DIR)\check-loop-identity.exe" > "$(SQLITE_OBJ_DIR)\check-loop-identity.log"
 	@type "$(SQLITE_OBJ_DIR)\check-loop-identity.log"
