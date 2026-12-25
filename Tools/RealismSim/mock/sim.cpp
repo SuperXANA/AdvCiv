@@ -58,6 +58,7 @@ static void resetWorld()
 {
 	for (int i = 0; i < MOCK_PLAYERS; i++) { delete g_apPlayers[i]; g_apPlayers[i] = NULL; }
 	memset(&g_world, 0, sizeof(g_world));
+	g_world.uiMapSeed = 123456u;
 	g_world.bFinalInitialized = true;
 	g_world.iKnownPlayers = 4;
 	g_globals.m_vars.defines.clear();
@@ -228,6 +229,64 @@ static int testMode(int iMode)
 
 #include "timing.h"
 
+void CvGame::replaceMap(uint seed, bool bAutomated)
+{
+	g_world.uiMapSeed = seed;
+	MockWorld* gDLL = &g_world;
+	(void)gDLL; // The pre-fix code has no regeneration hook.
+#include "Regeneration.gen.h"
+}
+
+static void testRegeneration()
+{
+	resetWorld();
+	CvPlayerAI& ai = mockPlayer(eAI);
+	CvPlayerAI& other = mockPlayer(eYou);
+	ai.AI_initMemory();
+	other.AI_initMemory();
+	int const original = ai.memory().getSeed();
+	scaled const oldWeight = ai.memory().getAttention(MEMORY_FEATURE_RAPPORT);
+	GC.getGame().replaceMap(234567u, true);
+	CHECK(!ai.memory().isInitialized() && !other.memory().isInitialized());
+	ai.AI_initMemory();
+	CHECK(ai.memory().getSeed() != original);
+	// Manual regeneration can start above game turn zero with no elapsed turns.
+	g_world.iTurn = 42;
+	GC.getGame().replaceMap(345678u, false);
+	CHECK(!ai.memory().isInitialized());
+	g_world.aePersonality[eAI] = MOCK_LEADER_B;
+	ai.AI_initMemory();
+	FDataStreamBase regenerated;
+	ai.memory().write(&regenerated);
+	int const accepted = ai.memory().getSeed();
+	scaled const newWeight = ai.memory().getAttention(MEMORY_FEATURE_RAPPORT);
+	// Compare the stored seed, every attention weight and all profiles.
+	ai.memory().uninit();
+	ai.AI_initMemory();
+	FDataStreamBase direct;
+	ai.memory().write(&direct);
+	CHECK(regenerated.m_aiData == direct.m_aiData);
+	CHECK(oldWeight.getDouble() != newWeight.getDouble());
+	printf("Map seeds (derived): original %d, rerolled %d, direct %d\n",
+			original, accepted, ai.memory().getSeed());
+	printf("Rapport attention: original %.6f, rerolled %.6f, direct %.6f\n",
+			oldWeight.getDouble(), newWeight.getDouble(),
+			ai.memory().getAttention(MEMORY_FEATURE_RAPPORT).getDouble());
+
+	// Repeated initialization, reload and editor calls must retain existing deeds.
+	ai.AI_perceiveMemoryChange(eYou, MEMORY_GIVE_HELP, 2);
+	CHECK(ai.memory().getNumMemories() == 1);
+	reload(ai);
+	int const saved = ai.memory().getSeed();
+	g_world.bEditor = true;
+	GC.getGame().replaceMap(456789u, false);
+	g_world.bEditor = false;
+	g_world.iElapsedTurns = 2;
+	GC.getGame().replaceMap(567890u, false);
+	ai.AI_initMemory();
+	CHECK(ai.memory().getSeed() == saved && ai.memory().getNumMemories() == 1);
+}
+
 int main(int argc, char** argv)
 {
 	if (argc > 1 && strcmp(argv[1], "--timing") == 0)
@@ -235,6 +294,7 @@ int main(int argc, char** argv)
 	if (argc > 1)
 		return testMode(atoi(argv[1]));
 
+	testRegeneration();
 	printf("\n=== Story 1: The long con. 55 good turns with open borders, trade and favors, then you declare war.\n");
 	resetWorld();
 	g_world.aaiAttitude[eAI][eYou] = 4; setTies(eAI, eYou, true);

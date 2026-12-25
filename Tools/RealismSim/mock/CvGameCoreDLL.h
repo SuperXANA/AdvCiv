@@ -168,6 +168,10 @@ inline scaled per100(int i) { return scaled(i, 100); }
 struct MockWorld
 {
 	int iTurn;
+	uint uiMapSeed;
+	int iElapsedTurns;
+	bool bEditor;
+	bool GetWorldBuilderMode() const { return bEditor; }
 	bool bFinalInitialized;
 	int iKnownPlayers; // First N slots have met each other
 	int aiPower[MOCK_PLAYERS];
@@ -237,9 +241,11 @@ class CvGame
 {
 public:
 	int getGameTurn() const { return g_world.iTurn; }
+	int getElapsedGameTurns() const { return g_world.iElapsedTurns; }
+	void replaceMap(uint seed, bool bAutomated);
 	bool isFinalInitialized() const { return g_world.bFinalInitialized; }
 	GameSpeedTypes getGameSpeedType() const { return MOCK_GAMESPEED; }
-	std::pair<uint,uint> getInitialRandSeed() const { return std::make_pair(123456u, 654321u); }
+	std::pair<uint,uint> getInitialRandSeed() const { return std::make_pair(g_world.uiMapSeed, 654321u); }
 };
 class CvGlobals
 {

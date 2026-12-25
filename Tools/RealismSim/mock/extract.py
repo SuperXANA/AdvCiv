@@ -16,6 +16,20 @@ def function(signature, source=cpp):
     start = source.index(signature)
     return source[start:source.index("\n}", start) + 2] + "\n"
 
+# Exercise the real setup hook, including a no-op on the earlier source.
+game = open(SRC + 'CvGame.cpp', encoding='latin-1').read()
+regenerate = function('void CvGame::regenerateMap(', game)
+setup = function('void CvGame::setInitialItems(', game)
+begin = regenerate.index('\n', regenerate.index('m_initialRandSeed.uiMap ='))
+end = regenerate.index('CvMapGenerator::GetInstance().generateRandomMap();')
+if not (regenerate.index('getWBMapScript()') < begin < end <
+        regenerate.index('m_iElapsedGameTurns = 0;') < regenerate.index('setInitialItems();') and
+        setup.index('ts.changeCivs();') < setup.index('it->AI_initMemory();') <
+        setup.index('regenerateMap(true);')):
+    sys.exit('Map initialization order changed, review the regeneration fixture')
+with open('Regeneration.gen.h', 'w') as out:
+    out.write(regenerate[begin:end])
+
 hooks = ["void AI_changeCachedAttitude", "int AI_getMemoryAttitude",
          "int AI_getMemoryCount", "void AI_changeMemoryCount",
          "void AI_setMemoryCount", "void AI_rememberEvent"]

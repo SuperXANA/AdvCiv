@@ -3,6 +3,9 @@
 #include "CvDeal.h"
 #include "CvAgents.h" // advc.agent
 #include "CoreAI.h"
+// XANA: 12-24-2026 Realism map regeneration (ChatGPT)
+#include "CvAIVectorMemory.h"
+// XANA: 12-24-2026 Realism map regeneration (ChatGPT)
 #include "CvCityAI.h"
 #include "CvUnit.h"
 #include "CvSelectionGroupAI.h"
@@ -327,6 +330,16 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 		preserve the civ selection when reproducing a map after a restart.
 		normalizeStartingPlots now uses MapRand exclusively. */
 	m_initialRandSeed.uiMap = getMapRand().getSeed();
+	// XANA: 12-24-2026 Realism map regeneration (ChatGPT)
+	/*  Discard the setup map's attention weights. setInitialItems initializes
+		them again after True Starts has chosen the final personalities.
+		Check elapsed turns before resetting the clock. Leave editor histories alone. */
+	if (getElapsedGameTurns() == 0 && (bAutomated || !gDLL->GetWorldBuilderMode()))
+	{
+		for (int i = 0; i < MAX_CIV_PLAYERS; i++)
+			GET_PLAYER((PlayerTypes)i).memory().uninit();
+	}
+	// XANA: 12-24-2026 Realism map regeneration (ChatGPT)
 	CvMapGenerator::GetInstance().generateRandomMap();
 	CvMapGenerator::GetInstance().addGameElements();
 
