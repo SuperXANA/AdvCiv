@@ -58,32 +58,36 @@ case "${1:-}" in
     rsync -avz --checksum --blocking-io \
     -e "ssh -o IPQoS=throughput" \
     --exclude='/CvGameCoreDLL.dll' --exclude='/CvGameCoreDLL.pdb' \
-    --exclude='/Project/*' \
+    --exclude='/sqlite/' --exclude='/Project/*' \
     --exclude='/.git/*' \
     --exclude='/.github/*' \
     --include='*/' --include='*' --include='*.cpp' --include='*.h' --include='*.inl' --include='*.c' --exclude='*/' --exclude='*' \
     ./CvGameCoreDLL/ Administrator@$WINDOWS_IP:"/cygdrive/r/cvgamecoredll"
 
-    # Enable sha256sum hashing of DLL sources
-    # Verify root game sources and the exact native test input.
-    # Run after rsync, but before invoking the compiler.
-    # Prerequisite: the enclosing workflow already uses set -euo pipefail.
-    printf '%s\n' 'scope=root:.c,.cpp,.h,.inl' 'algorithm=SHA256' \
-      'status=collecting' > source-verification.txt
+    # Preserve the VM's AdvCiv project; compile with this pinned copy beside it.
+    rsync -avz --checksum --blocking-io -e "ssh -o IPQoS=throughput" \
+      ./CvGameCoreDLL/Project/AdvCiv.vcxproj \
+      "Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/Project/ConflictAspects.vcxproj"
 
+    # Confirm the complete set of vendor files. The Project directory has machine-local inputs.
+    rsync -avz --checksum --delete --blocking-io -e "ssh -o IPQoS=throughput" \
+      ./CvGameCoreDLL/sqlite/ "Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/sqlite/"
+
+    scope='root:.c,.cpp,.h,.inl+sqlite:all+BuildSQLite/Makefile.sqlite+Project/AdvCiv.vcxproj'
+    printf '%s\n' "scope=$scope" 'algorithm=SHA256' 'status=collecting' > source-verification.txt
     (
       cd CvGameCoreDLL
-      # Include symlinks in discovery so they cannot silently evade verification.
-      find . -maxdepth 1 \( -type f -o -type l \) \
-      \( -iname '*.cpp' -o -iname '*.h' -o -iname '*.inl' -o -iname '*.c' \) \
-      -print0 |
-      while IFS= read -r -d '' file; do
-        if [[ -L "$file" || "$file" == *$'\n'* || "$file" == *$'\r'* || "$file" == *\\* ]]; then
+      {
+        find . -maxdepth 1 \( -iname '*.cpp' -o -iname '*.h' -o -iname '*.inl' -o -iname '*.c' \) -print0
+        find ./sqlite -mindepth 1 -maxdepth 1 -print0
+        printf '%s\0' ./BuildSQLite/Makefile.sqlite ./Project/AdvCiv.vcxproj
+      } | while IFS= read -r -d '' file; do
+        if [[ -L "$file" || ! -f "$file" || "$file" == *$'\n'* || "$file" == *$'\r'* || "$file" == *\\* ]]; then
           printf 'Unsupported source path: %q\n' "$file" >&2
           exit 1
         fi
         sha256sum -- "$file"
-        done
+      done
     ) | LC_ALL=C sort -k2 > expected-sources.txt
     test -s expected-sources.txt
 
@@ -111,7 +115,7 @@ case "${1:-}" in
     # Add hash verification to build provenance
     {
       printf '%s\n' 'source_hash_algorithm=SHA256' \
-      'source_scope=root:.c,.cpp,.h,.inl' \
+      "source_scope=$scope" \
       'source_manifest_format=sha256sum-v1' 'source_hash_verification=passed'
       printf 'expected_sources_manifest_sha256=%s\n' \
       "$(sha256sum expected-sources.txt | cut -d ' ' -f 1)"
