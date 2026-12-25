@@ -16,18 +16,45 @@ bool SQLiteConnection::open()
 	{
 		return true;
 	}
-	if (sqlite3_open16(m_szFilename.GetCString(), &m_database) == SQLITE_OK)
+	// XANA: 12-24-2026 Keep Win32 paths wide through directory creation.
+	// Only the SQLite open call expects UTF-8, independent of the ANSI code page.
+	// Older Windows versions lack WC_ERR_INVALID_CHARS for CP_UTF8.
+	if (m_szFilename.empty())
+		return false;
+	for (size_t i = 0; i < m_szFilename.size(); i++)
+	{
+		unsigned int const c = m_szFilename[i];
+		if (c == 0 || (c >= 0xDC00 && c <= 0xDFFF))
+			return false;
+		if (c >= 0xD800 && c <= 0xDBFF)
+		{
+			if (++i == m_szFilename.size() ||
+					m_szFilename[i] < 0xDC00 || m_szFilename[i] > 0xDFFF)
+				return false;
+		}
+	}
+	int const iBytes = WideCharToMultiByte(CP_UTF8, 0, m_szFilename.GetCString(),
+			-1, NULL, 0, NULL, NULL);
+	if (iBytes <= 1)
+		return false;
+	std::vector<char> aName(iBytes);
+	if (WideCharToMultiByte(CP_UTF8, 0, m_szFilename.GetCString(),
+			-1, &aName[0], iBytes, NULL, NULL) != iBytes)
+		return false;
+	if (sqlite3_open_v2(&aName[0], &m_database,
+			SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK)
 	{
 		return true;
 	}
 	else
 	{
-		// sqlite3_open16 can return a handle even on failure.
+		// sqlite3_open_v2 can return a handle even on failure.
 		if (m_database != NULL)
 			sqlite3_close(m_database);
 		m_database = NULL;
 	}
 	return false;
+	// XANA: END UTF-8 SQLite open.
 }
 
 bool SQLiteConnection::close()

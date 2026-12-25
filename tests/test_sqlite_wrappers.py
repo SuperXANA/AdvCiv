@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """C++03 regression tests of production SQLite wrappers with minimal Civ stubs.
-Builds the bundled 3.7.5 engine by default; SQLITE_TEST_LIBRARY can override
+Builds the bundled 3.55.0 engine by default; SQLITE_TEST_LIBRARY can override
 the link library. This is not a Civ4 DLL/in-game test. The generated
 manager replaces only its Windows path-discovery function with a test path.
 """
@@ -29,10 +29,36 @@ class CvString : public std::string { public:
  const char* GetCString() const { return c_str(); } int GetLength()const{return size();}
  static CvString format(const char* x,...) { char b[2048];va_list a;va_start(a,x);vsnprintf(b,sizeof(b),x,a);va_end(a);return b; }
 };
-class CvWString { std::basic_string<unsigned short> s; public:
- CvWString() {} CvWString(const char* x) { while(*x) s+=static_cast<unsigned short>(*x++); }
- bool empty()const{return s.empty();} const unsigned short* GetCString()const{return s.c_str();}
+// XANA: 12-24-2026 Model Win32 UTF-16 paths on this host. Use iconv to
+// exercise sizing, termination and error paths without using the system locale.
+#include <iconv.h>
+class CvWString : public std::basic_string<unsigned short> { public:
+ CvWString() {} CvWString(const char* x) { while(*x) push_back(static_cast<unsigned short>(*x++)); }
+ const unsigned short* GetCString()const{return c_str();}
 };
+#define CP_UTF8 65001
+extern int conversionFault;
+inline int WideCharToMultiByte(unsigned page, unsigned flags, const unsigned short* text,
+ int n, char* dst, int capacity, const char* fallback, int* substituted) {
+ if(page!=CP_UTF8 || flags!=0 || n!=-1 || fallback || substituted || (!dst && capacity)) return 0;
+ if(conversionFault==(dst ? 2 : 1)) { conversionFault=0; return 0; }
+ size_t units=0;
+ while(text[units]) ++units;
+ size_t left=(units+1)*sizeof(*text);
+ std::vector<char> buffer(4*(units+1));
+ char* src=reinterpret_cast<char*>(const_cast<unsigned short*>(text));
+ char* out=&buffer[0];size_t space=buffer.size();
+ unsigned short one=1;
+ iconv_t converter=iconv_open("UTF-8", *reinterpret_cast<char*>(&one) ? "UTF-16LE" : "UTF-16BE");
+ if(converter==(iconv_t)-1) return 0;
+ size_t rc=iconv(converter,&src,&left,&out,&space);
+ iconv_close(converter);
+ if(rc==size_t(-1) || left) return 0;
+ int bytes=static_cast<int>(buffer.size()-space);
+ if(dst) { if(capacity<bytes) return 0; std::memcpy(dst,&buffer[0],bytes); }
+ return bytes;
+}
+// XANA: END Win32 UTF-16 path stub.
 // Match the production scaled API: integral ratio constructors, explicit
 // floating conversion, and 1/2048 precision. A double ratio stub hid truncation.
 class scaled { int i; public:
@@ -67,7 +93,7 @@ TEST=r'''
 CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory:");
 static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"); assert(s.exec());return s.getInt("n"); }
 #ifdef SQLITE_TEST_AUTHORIZER_FAULTS
-// The 3.7.5 implementation returns OK on a valid connection. Inject failure
+// The 3.55.0 implementation returns OK on a valid connection. Inject failure
 // at each call site to exercise cleanup paths without changing vendor code.
 typedef int (*TestAuthorizer)(void*,int,const char*,const char*,const char*,const char*);
 static int authorizerFault=0;
@@ -79,7 +105,38 @@ extern "C" int __wrap_sqlite3_set_authorizer(sqlite3* db,TestAuthorizer callback
  return __real_sqlite3_set_authorizer(db,callback,context);
 }
 #endif
+// XANA: 12-24-2026 UTF-8 SQLite open, failed conversions and file identity.
+int conversionFault=0;
+static void checkOpenPath() {
+ CvWString name("test-");
+ name.push_back(0x00E9);name.push_back(0x6587);name.push_back(0xD83C);name.push_back(0xDFB2);
+ for(int stage=1;stage<=2;stage++) {
+  conversionFault=stage; SQLiteConnection broken(name);
+  assert(!broken.open() && !broken.isValid() && conversionFault==0);
+ }
+ const unsigned short invalid[]={0,0xDC00,0xD800};
+ for(int i=0;i<3;i++) {
+  CvWString bad(name);bad.push_back(invalid[i]);bad.push_back('x');
+  SQLiteConnection broken(bad);assert(!broken.open() && !broken.isValid());
+ }
+ SQLiteConnection writer(name);assert(writer.open() && writer.open());
+ assert(writer.exec("CREATE TABLE t(v); INSERT INTO t VALUES(73)"));
+ assert(writer.close());
+ const char* filename="test-\xC3\xA9\xE6\x96\x87\xF0\x9F\x8E\xB2";
+ sqlite3* db=NULL;
+ assert(sqlite3_open_v2(filename,&db,SQLITE_OPEN_READONLY,NULL)==SQLITE_OK);
+ sqlite3_stmt* query=NULL;
+ assert(sqlite3_prepare_v2(db,"SELECT v FROM t",-1,&query,NULL)==SQLITE_OK);
+ assert(sqlite3_step(query)==SQLITE_ROW && sqlite3_column_int(query,0)==73);
+ assert(sqlite3_finalize(query)==SQLITE_OK);
+ assert(sqlite3_prepare_v2(db,"PRAGMA encoding",-1,&query,NULL)==SQLITE_OK);
+ assert(sqlite3_step(query)==SQLITE_ROW);
+ assert(std::strcmp(reinterpret_cast<const char*>(sqlite3_column_text(query,0)),"UTF-8")==0);
+ assert(sqlite3_finalize(query)==SQLITE_OK && sqlite3_close(db)==SQLITE_OK);
+}
+// XANA: END UTF-8 SQLite open regression.
 int main() {
+ checkOpenPath();
  // Missing schema/version zero remains disabled, and init failure is retryable.
  assert(!DB.init());assert(!DB.isValid());assert(DB.m_sqlite==NULL);assert(!DB.init());
 #if SQL_SCHEMA_VERSION > 0
@@ -309,13 +366,14 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlite-') as td:
  if not lib:
   # Use exactly the same upstream core source manifest as the Windows build.
   manifest=(ROOT/'CvGameCoreDLL/BuildSQLite/Makefile.sqlite').read_text()
-  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest)
-  sources=list(dict.fromkeys(sources));assert len(sources)==83
+  sources=re.findall(r'\$\(SQLITE_OBJ_DIR\)\\([a-zA-Z0-9_]+)\.obj',manifest.split('sqlite_dll:',1)[0])
+  sources=list(dict.fromkeys(sources));assert len(sources)==87
   objects=[]
   for name in sources:
    obj=d/(name+'.o');objects.append(str(obj))
-   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=1','-DSQLITE_OMIT_LOAD_EXTENSION','-I',str(ROOT/'CvGameCoreDLL/sqlite'),'-c',str(ROOT/'CvGameCoreDLL/sqlite'/(name+'.c')),'-o',str(obj)],check=True)
-  lib=str(d/'libsqlite3_375.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
+   subprocess.run(['gcc','-std=c89','-w','-DSQLITE_CORE','-DSQLITE_THREADSAFE=0','-DSQLITE_ENABLE_DESERIALIZE','-DSQLITE_OMIT_LOAD_EXTENSION',
+                   '-DSQLITE_DISABLE_INTRINSIC=1','-DSQLITE_HAVE_C99_MATH_FUNCS=0','-I',str(ROOT/'CvGameCoreDLL/sqlite'),'-c',str(ROOT/'CvGameCoreDLL/sqlite'/(name+'.c')),'-o',str(obj)],check=True)
+  lib=str(d/'libsqlite3_3550.a');subprocess.run(['ar','rcs',lib]+objects,check=True)
  cmd=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]+[str(d/(n+'.cpp')) for n in names]+[str(d/'test.cpp'),lib,'-ldl','-lpthread','-o',str(d/'test')]
  if os.environ.get('SQLITE_TEST_AUTHORIZER_FAULTS'):cmd[1:1]=['-DSQLITE_TEST_AUTHORIZER_FAULTS','-Wl,--wrap=sqlite3_set_authorizer']
  if os.environ.get('SQLITE_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
