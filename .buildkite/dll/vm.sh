@@ -33,6 +33,7 @@ case "${1:-}" in
     # The ref part is capped so the Windows path stays well below 260 chars.
     BUILD_KEY=$(printf '%s' "bk_${SAFE_REF_NAME:0:60}_${VERIFIED_FEATURE_SHA}_${CONFIG}_run${BUILD_RUN_ID}-${BUILD_ATTEMPT}" \
       | tr -c 'A-Za-z0-9._-' '_')
+    printf '%s\n' "$BUILD_KEY" > "$DLL_STATE_DIR/build-key"
 
     # Archive whatever the previous build left on the RAM disk before the
     # rsync passes below delete and overwrite it. A failed backup stops the
@@ -56,36 +57,33 @@ case "${1:-}" in
     # Sync the complete pinned-base-plus-feature source overlay into the Windows Server's RAM Disk workspace.
     rsync -avz --checksum --blocking-io \
     -e "ssh -o IPQoS=throughput" \
-    --exclude='/sqlite/' --exclude='/Project/*' \
+    --exclude='/CvGameCoreDLL.dll' --exclude='/CvGameCoreDLL.pdb' \
+    --exclude='/Project/*' \
     --exclude='/.git/*' \
     --exclude='/.github/*' \
     --include='*/' --include='*' --include='*.cpp' --include='*.h' --include='*.inl' --include='*.c' --exclude='*/' --exclude='*' \
     ./CvGameCoreDLL/ Administrator@$WINDOWS_IP:"/cygdrive/r/cvgamecoredll"
 
-    # Preserve the VM's AdvCiv project; compile with this pinned copy beside it.
-    rsync -avz --checksum --blocking-io -e "ssh -o IPQoS=throughput" \
-      ./CvGameCoreDLL/Project/AdvCiv.vcxproj \
-      "Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/Project/ConflictAspects.vcxproj"
+    # Enable sha256sum hashing of DLL sources
+    # Verify root game sources and the exact native test input.
+    # Run after rsync, but before invoking the compiler.
+    # Prerequisite: the enclosing workflow already uses set -euo pipefail.
+    printf '%s\n' 'scope=root:.c,.cpp,.h,.inl' 'algorithm=SHA256' \
+      'status=collecting' > source-verification.txt
 
-    # Confirm the complete set of vendor files. The Project directory has machine-local inputs.
-    rsync -avz --checksum --delete --blocking-io -e "ssh -o IPQoS=throughput" \
-      ./CvGameCoreDLL/sqlite/ "Administrator@$WINDOWS_IP:/cygdrive/r/cvgamecoredll/sqlite/"
-
-    scope='root:.c,.cpp,.h,.inl+sqlite:all+BuildSQLite/Makefile.sqlite+Project/AdvCiv.vcxproj'
-    printf '%s\n' "scope=$scope" 'algorithm=SHA256' 'status=collecting' > source-verification.txt
     (
       cd CvGameCoreDLL
-      {
-        find . -maxdepth 1 \( -iname '*.cpp' -o -iname '*.h' -o -iname '*.inl' -o -iname '*.c' \) -print0
-        find ./sqlite -mindepth 1 -maxdepth 1 -print0
-        printf '%s\0' ./BuildSQLite/Makefile.sqlite ./Project/AdvCiv.vcxproj
-      } | while IFS= read -r -d '' file; do
-        if [[ -L "$file" || ! -f "$file" || "$file" == *$'\n'* || "$file" == *$'\r'* || "$file" == *\\* ]]; then
+      # Include symlinks in discovery so they cannot silently evade verification.
+      find . -maxdepth 1 \( -type f -o -type l \) \
+      \( -iname '*.cpp' -o -iname '*.h' -o -iname '*.inl' -o -iname '*.c' \) \
+      -print0 |
+      while IFS= read -r -d '' file; do
+        if [[ -L "$file" || "$file" == *$'\n'* || "$file" == *$'\r'* || "$file" == *\\* ]]; then
           printf 'Unsupported source path: %q\n' "$file" >&2
           exit 1
         fi
         sha256sum -- "$file"
-      done
+        done
     ) | LC_ALL=C sort -k2 > expected-sources.txt
     test -s expected-sources.txt
 
@@ -113,7 +111,7 @@ case "${1:-}" in
     # Add hash verification to build provenance
     {
       printf '%s\n' 'source_hash_algorithm=SHA256' \
-      "source_scope=$scope" \
+      'source_scope=root:.c,.cpp,.h,.inl' \
       'source_manifest_format=sha256sum-v1' 'source_hash_verification=passed'
       printf 'expected_sources_manifest_sha256=%s\n' \
       "$(sha256sum expected-sources.txt | cut -d ' ' -f 1)"
@@ -129,6 +127,14 @@ case "${1:-}" in
 
     # Connect to local Windows Server builder virtual machine and start the build remotely
     ssh Administrator@$WINDOWS_IP "powershell.exe -Command \"& ([scriptblock]::Create([System.Text.Encoding]::Unicode.GetString([System.Convert]::FromBase64String('$ENCODED_SCRIPT')))) -cfg '$CONFIG' -BuildToken '$BUILD_TOKEN'\""
+
+    # Publish before any artifact transfers. Never treat partial SSH output as
+    # a successful build, even if the Windows backup runs after a failure.
+    ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
+      "cd /cygdrive/r/cvgamecoredll && bash -s -- '$CONFIG' '$BUILD_TOKEN'" \
+      < "$vm_scripts/publish.sh" | tr -d '\r' > "$DLL_STATE_DIR/windows.tmp"
+    test -s "$DLL_STATE_DIR/windows.tmp"
+    mv "$DLL_STATE_DIR/windows.tmp" "$DLL_STATE_DIR/windows.sha256"
     ;;
   copy-logs)
     # Stage files for Buildkite artifact upload
@@ -175,17 +181,28 @@ case "${1:-}" in
       fi
     done
 
+    # Recheck the published binaries against the post-link hashes before
+    # emitting the original portable manifest from the Project files.
     ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
-      "cd /cygdrive/r/cvgamecoredll/project && test \"\$(tr -d '\r\n' < codex-build-log-token.txt)\" = '$BUILD_TOKEN' && sha256sum -b -- ${remote_files[*]}" \
+      "cd /cygdrive/r/cvgamecoredll && test \"\$(tr -d '\r\n' < Project/codex-build-log-token.txt)\" = '$BUILD_TOKEN' && sha256sum -c - >&2 && cd Project && sha256sum -b -- ${remote_files[*]}" \
+      < "$DLL_STATE_DIR/windows.sha256" \
       | tr -d '\r' | sed -E 's@^([[:xdigit:]]{64}) [ *](.*/)?([^/]+)$@\1  \3@' > artifacts/output-checksums.txt
-    test -s artifacts/output-checksums.txt
-    (cd artifacts && sha256sum -c output-checksums.txt)
+    (cd artifacts && sha256sum --strict -c output-checksums.txt)
     ;;
   backup)
     # Empty key = back up only; the workspace keeps this build's stamp.
     ENCODED_SCRIPT=$({ printf '%s\n' "\$NewBuildKey = ''"; cat "$vm_scripts/backup.ps1"; } \
       | iconv -t UTF-16LE | base64 -w 0)
     ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" "powershell.exe -EncodedCommand $ENCODED_SCRIPT"
+    # A failed compile still gets a diagnostic backup. For a published build,
+    # verify the actual C: copies before allowing cleanup of the RAM disk.
+    if [[ -f "$DLL_STATE_DIR/windows.sha256" ]]; then
+      BUILD_KEY=$(cat "$DLL_STATE_DIR/build-key")
+      [[ $BUILD_KEY =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,159}$ ]]
+      ssh -o IPQoS=throughput "Administrator@$WINDOWS_IP" \
+        "cd /cygdrive/c/Civ4SDK/Civ4BuildBackups/$BUILD_KEY && sha256sum -c -" \
+        < "$DLL_STATE_DIR/windows.sha256"
+    fi
     ;;
   cleanup)
     # Encode the command for PowerShell

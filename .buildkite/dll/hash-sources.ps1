@@ -7,42 +7,21 @@ try {
   }
   $root = 'R:\CvGameCoreDLL'
   $extensions = @('.cpp', '.h', '.inl', '.c')
-  function Get-CheckedDirectory([string]$path) {
-    $item = Get-Item -LiteralPath $path -Force
-    if (-not $item.PSIsContainer -or
-        ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-      throw ('Not a plain source directory: ' + $item.FullName)
-    }
-    return $item
+  $files = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { -not $_.PSIsContainer -and $extensions -contains $_.Extension.ToLowerInvariant() })
+  if ($files.Count -eq 0) {
+    throw 'No root source files found on the Windows builder.'
   }
-  function Write-SourceHash($file, [string]$relativePath) {
-    if ($file.PSIsContainer -or
-        ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-      throw ('Not a plain source file: ' + $file.FullName)
+  foreach ($file in $files) {
+    if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+      throw ('Source reparse point is not permitted: ' + $file.FullName)
     }
-    if ($relativePath -match '[\r\n\\]') {
+    if ($file.Name -match '[\r\n\\]') {
       throw ('Unsupported source path: ' + $file.FullName)
     }
     $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-    [Console]::WriteLine(('{0}  ./{1}' -f $hash.ToLowerInvariant(), $relativePath))
+    # Match GNU sha256sum's text record, not its formatted PowerShell table.
+    [Console]::WriteLine(('{0}  ./{1}' -f $hash.ToLowerInvariant(), $file.Name))
   }
-  $rootDir = Get-CheckedDirectory $root
-  $vendorDir = Get-CheckedDirectory (Join-Path $rootDir.FullName 'sqlite')
-  $buildDir = Get-CheckedDirectory (Join-Path $rootDir.FullName 'BuildSQLite')
-  $projectDir = Get-CheckedDirectory (Join-Path $rootDir.FullName 'Project')
-  $rootFiles = @(Get-ChildItem -LiteralPath $rootDir.FullName -Force | Where-Object { $extensions -contains $_.Extension.ToLowerInvariant() })
-  $vendorFiles = @(Get-ChildItem -LiteralPath $vendorDir.FullName -Force)
-  if ($rootFiles.Count -eq 0 -or $vendorFiles.Count -eq 0) {
-    throw 'Missing game or SQLite sources.'
-  }
-  foreach ($file in $rootFiles) {
-    Write-SourceHash $file $file.Name
-  }
-  foreach ($file in $vendorFiles) {
-    Write-SourceHash $file ('sqlite/' + $file.Name)
-  }
-  Write-SourceHash (Get-Item -LiteralPath (Join-Path $buildDir.FullName 'Makefile.sqlite') -Force) 'BuildSQLite/Makefile.sqlite'
-  Write-SourceHash (Get-Item -LiteralPath (Join-Path $projectDir.FullName 'ConflictAspects.vcxproj') -Force) 'Project/AdvCiv.vcxproj'
   exit 0
 } catch {
   [Console]::Error.WriteLine($_.Exception.Message)

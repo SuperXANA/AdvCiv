@@ -66,6 +66,10 @@ upload_set() {
     printf 'No current files to upload for %s.\n' "$group" >&2
     return 1
   fi
+  if [[ $group == CvGameCoreDLL-* ]]; then
+    # Check the exact files Buildkite will read, including the last local copy.
+    (cd "$DLL_STATE_DIR/$group" && sha256sum --strict -c output-checksums.txt) || return 1
+  fi
   (cd "$DLL_STATE_DIR" && buildkite-agent artifact upload "$group/*")
 }
 
