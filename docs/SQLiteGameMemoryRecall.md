@@ -119,6 +119,10 @@ units, which can take a different number of turns.
 
 ## Which past counts
 
+See [Who does Luna remember?](SQLiteLoopIdentity.md) for the timing of
+defeat attribution, randomized personalities and a comparison of three
+recall policies. The comparison runs separately from live diplomacy.
+
 The game takes a [snapshot](SQLiteGameHistory.md) of earlier results at
 the start of a new single-player game. By default it uses the ten most
 recent eligible games in the same series and season. Loading a save restores
