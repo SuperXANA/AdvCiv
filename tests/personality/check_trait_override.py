@@ -205,7 +205,9 @@ struct CvPlayer
 	ArrayEnumMap<TraitTypes,bool> m_abTraits;
 	bool m_bTraitsInit;
 
-	// What CvPlayer::reset does to the data under test
+	/*	What CvPlayer::reset does to the data under test - except that the real
+		reset assigns the leader's default personality. (The cases assign theirs
+		explicitly or leave it unset.) */
 	void reset()
 	{
 		m_ePersonalityType = NO_LEADERPERSONALITY;
