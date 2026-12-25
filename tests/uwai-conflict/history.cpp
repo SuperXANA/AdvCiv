@@ -3,6 +3,7 @@
 #include "sqlite/sqlite3.h"
 #include <cassert>
 #include <climits>
+#include <cstring>
 #include <iostream>
 
 namespace store = RememberedConflictStore;
@@ -24,11 +25,72 @@ static int scalar(sqlite3* db, const char* sql)
     return result;
 }
 
+// XANA: 12-24-2026 Leave other databases and concurrent installations intact.
+static void checkOccupied(std::string const& path, char const* setup)
+{
+    sqlite3* db = NULL;
+    assert(sqlite3_open(path.c_str(), &db) == SQLITE_OK);
+    assert(sqlite3_exec(db, setup, NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_close(db) == SQLITE_OK);
+    store::Snapshot history;
+    history[store::Pair("A", "B")] = 7;
+    assert(!store::loadSnapshot("test", 20, history, path.c_str()));
+    assert(history.empty());
+    std::vector<store::WarEvent> wars;
+    assert(!store::finishGame("test", history, wars, path.c_str()));
+    assert(sqlite3_open(path.c_str(), &db) == SQLITE_OK);
+    assert(scalar(db, "PRAGMA user_version") == 0);
+    assert(scalar(db, "SELECT COUNT(*) FROM sqlite_master") == 1);
+    assert(scalar(db, "SELECT v FROM sentinel") == 73);
+    assert(sqlite3_close(db) == SQLITE_OK);
+}
+
+// The trace fires immediately before the store acquires the write lock.
+// A second handle changes only the version, so an emptiness check alone
+// would let the store overwrite the other writer's new version.
+static sqlite3* writer = NULL;
+static bool changedVersion = false;
+
+static void onStatement(void*, char const* sql)
+{
+    if (!changedVersion && std::strncmp(sql, "BEGIN IMMEDIATE", 15) == 0)
+    {
+        assert(sqlite3_exec(writer, "PRAGMA user_version=2", NULL, NULL, NULL) == SQLITE_OK);
+        changedVersion = true;
+    }
+}
+
+struct sqlite3_api_routines;
+static int traceOpen(sqlite3* db, char**, sqlite3_api_routines const*)
+{
+    sqlite3_trace(db, onStatement, NULL);
+    return SQLITE_OK;
+}
+
+static void checkConcurrentInstall(std::string const& path)
+{
+    assert(sqlite3_open(path.c_str(), &writer) == SQLITE_OK);
+    assert(sqlite3_auto_extension(reinterpret_cast<void (*)(void)>(traceOpen)) == SQLITE_OK);
+    store::Snapshot history;
+    bool const loaded = store::loadSnapshot("test", 20, history, path.c_str());
+    sqlite3_reset_auto_extension();
+    assert(changedVersion && !loaded && history.empty());
+    assert(scalar(writer, "PRAGMA user_version") == 2);
+    assert(scalar(writer, "SELECT COUNT(*) FROM sqlite_master") == 0);
+    assert(sqlite3_close(writer) == SQLITE_OK);
+    writer = NULL;
+}
+// XANA: END archive bootstrap regressions.
+
 int main(int argc, char** argv)
 {
     assert(argc == 2);
     assert(sqlite3_libversion_number() == 3007005);
     char const* path = argv[1];
+    checkOccupied(std::string(path) + ".occupied",
+            "CREATE TABLE sentinel(v); INSERT INTO sentinel VALUES(73);");
+    checkOccupied(std::string(path) + ".view", "CREATE VIEW sentinel AS SELECT 73 AS v;");
+    checkConcurrentInstall(std::string(path) + ".concurrent");
     store::Pair const forward("PERSONALITY_A", "PERSONALITY_B");
     store::Pair const reverse("PERSONALITY_B", "PERSONALITY_A");
     store::Pair const sparse("PERSONALITY_C", "PERSONALITY_D");

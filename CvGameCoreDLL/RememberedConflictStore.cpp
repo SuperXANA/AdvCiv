@@ -124,23 +124,30 @@ namespace
 			if (file.empty() || sqlite3_open(file.c_str(), &handle) != SQLITE_OK)
 				return false;
 			sqlite3_busy_timeout(handle, 1000);
+			// XANA: 12-24-2026 Only bootstrap an empty, unversioned archive.
 			int version = -1;
-			{
-				Statement query;
-				if (!query.prepare(handle, "PRAGMA user_version") ||
-						sqlite3_step(query.value) != SQLITE_ROW)
-					return false;
-				version = sqlite3_column_int(query.value, 0);
-			}
+			if (!readVersion(version))
+				return false;
 			if (version != 0)
 				return version == 1;
-			return exec("BEGIN IMMEDIATE;"
-				"CREATE TABLE IF NOT EXISTS rc_games(game_id TEXT NOT NULL PRIMARY KEY);"
-				"CREATE TABLE IF NOT EXISTS rc_scores(game_id TEXT NOT NULL,"
+			// Another process may have installed a schema since the first probe.
+			if (!exec("BEGIN IMMEDIATE;") || !readVersion(version))
+				return false;
+			if (version != 0)
+				return version == 1 && exec("COMMIT;");
+			{
+				Statement objects;
+				if (!objects.prepare(handle, "SELECT 1 FROM main.sqlite_master LIMIT 1") ||
+						sqlite3_step(objects.value) != SQLITE_DONE)
+					return false;
+			}
+			return exec(
+				"CREATE TABLE rc_games(game_id TEXT NOT NULL PRIMARY KEY);"
+				"CREATE TABLE rc_scores(game_id TEXT NOT NULL,"
 				"agent_type TEXT NOT NULL,target_type TEXT NOT NULL,"
 				"score INTEGER NOT NULL CHECK(typeof(score)='integer' AND score BETWEEN -50 AND 50),"
 				"PRIMARY KEY(game_id,agent_type,target_type));"
-				"CREATE TABLE IF NOT EXISTS rc_wars(game_id TEXT NOT NULL,event_index INTEGER NOT NULL,"
+				"CREATE TABLE rc_wars(game_id TEXT NOT NULL,event_index INTEGER NOT NULL,"
 				"agent_type TEXT NOT NULL,target_type TEXT NOT NULL,"
 				"declaration_turn INTEGER NOT NULL,evaluation_turn INTEGER,war_plan INTEGER,utility INTEGER,"
 				"primary_war INTEGER NOT NULL,sponsored INTEGER NOT NULL,random_event INTEGER NOT NULL,"
@@ -150,6 +157,17 @@ namespace
 		sqlite3* handle;
 
 	private:
+		bool readVersion(int& version)
+		{
+			Statement query;
+			if (!query.prepare(handle, "PRAGMA main.user_version") ||
+					sqlite3_step(query.value) != SQLITE_ROW)
+				return false;
+			version = sqlite3_column_int(query.value, 0);
+			return true;
+		}
+		// XANA: END empty archive bootstrap.
+
 		Database(Database const&);
 		Database& operator=(Database const&);
 	};
