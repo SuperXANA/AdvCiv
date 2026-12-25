@@ -1,0 +1,296 @@
+--- a/CvGameCoreDLL/CvInfo_Civilization.h
++++ b/CvGameCoreDLL/CvInfo_Civilization.h
+@@ -245,7 +245,7 @@
+ 	int getBadReputationAttitudeChange(int iStruct) const;
+ 	int getBadReputationAttitudeChangeDivisor(int iStruct) const;
+ 	int getBadReputationAttitudeChangeLimit(int iStruct) const;
+-	ReputationEffect getReputationEffect(int i, int j) const;
++	ReputationEffectTypes getReputationEffect(int i, int j) const;
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+ 
+ 	// (not exposed to Python)
+@@ -373,9 +373,9 @@
+ 	bool* m_pbHateAlignmentFactions;
+ 	// XANA: 02-14-2026 FfH Faction Alignment for Advanced Civ
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+-	ReputationAttitudeChangeInfo* m_pReputationAttitudeChanges;
++	ReputationAttitudeInfo* m_pReputationAttitudeChanges;
+     // Defines how Reputations are linked with Memories to form opinions
+-    ReputationEffect* m_paeReputationEffectMemories;
++    ReputationEffectTypes* m_paeReputationEffectMemories;
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+ 	// <advc.xmldefault>
+ 	static CvXMLLoadUtility* m_pXML;
+@@ -555,7 +555,7 @@
+ 	CvReputationInfo();
+ 	~CvReputationInfo();
+ 	
+-	ReputationEffect getEffectOnModify(int i) const;
++	ReputationEffectTypes getEffectOnModify(int i) const;
+ 	bool getLinkedMemory(int i) const;
+ 	
+ 	bool read(CvXMLLoadUtility* pXML);
+--- a/CvGameCoreDLL/CvInfo_Civilization.cpp
++++ b/CvGameCoreDLL/CvInfo_Civilization.cpp
+@@ -608,8 +608,12 @@
+ // XANA: 02-14-2026 FfH Faction Alignment for Advanced Civ
+ m_piAlignmentStability(NULL),
+ m_pbFavoriteAlignmentFactions(NULL),
+-m_pbHateAlignmentFactions(NULL)
++m_pbHateAlignmentFactions(NULL),
+ // XANA: 02-14-2026 FfH Faction Alignment for Advanced Civ
++// XANA: 12-24-2026 Initialize optional reputation metadata (ChatGPT)
++m_pReputationAttitudeChanges(NULL),
++m_paeReputationEffectMemories(NULL)
++// XANA: 12-24-2026 Initialize optional reputation metadata (ChatGPT)
+ {}
+ 
+ // <advc.xmldefault>
+@@ -780,45 +784,61 @@
+ int CvLeaderHeadInfo::getGoodReputationAttitudeChange(int iStruct) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), iStruct);
++	if (iStruct < 0 || iStruct >= GC.getNumReputationInfos())
++		return 0;
+ 	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iGoodChange : 0;
+ }
+ 
+ int CvLeaderHeadInfo::getGoodReputationAttitudeChangeDivisor(int iStruct) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), iStruct);
++	if (iStruct < 0 || iStruct >= GC.getNumReputationInfos())
++		return 0;
+ 	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iGoodDivisor : 0;
+ }
+ 
+ int CvLeaderHeadInfo::getGoodReputationAttitudeChangeLimit(int iStruct) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), iStruct);
++	if (iStruct < 0 || iStruct >= GC.getNumReputationInfos())
++		return 0;
+ 	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iGoodLimit : 0;
+ }
+ 
+ int CvLeaderHeadInfo::getBadReputationAttitudeChange(int iStruct) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), iStruct);
++	if (iStruct < 0 || iStruct >= GC.getNumReputationInfos())
++		return 0;
+ 	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iBadChange : 0;
+ }
+ 
+ int CvLeaderHeadInfo::getBadReputationAttitudeChangeDivisor(int iStruct) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), iStruct);
++	if (iStruct < 0 || iStruct >= GC.getNumReputationInfos())
++		return 0;
+ 	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iBadDivisor : 0;
+ }
+ 
+ int CvLeaderHeadInfo::getBadReputationAttitudeChangeLimit(int iStruct) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), iStruct);
+-	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iBadChangeLimit : 0;
+-}
+-
+-
+-ReputationEffect CvLeaderHeadInfo::getReputationEffect(int i, int j) const
++	if (iStruct < 0 || iStruct >= GC.getNumReputationInfos())
++		return 0;
++	return m_pReputationAttitudeChanges ? m_pReputationAttitudeChanges[iStruct].iBadLimit : 0;
++}
++
++
++ReputationEffectTypes CvLeaderHeadInfo::getReputationEffect(int i, int j) const
+ {
+ 	FAssertBounds(0, NUM_MEMORY_TYPES, i);
+ 	FAssertBounds(0, GC.getNumReputationInfos(), j);
+-	int const iFlatIndex = ((i * GC.getNumReputationInfos()) + j);
++	int const iCount = GC.getNumReputationInfos();
++	if (i < 0 || i >= NUM_MEMORY_TYPES || j < 0 || j >= iCount ||
++		iCount > INT_MAX / NUM_MEMORY_TYPES)
++		return NO_REPUTATION_EFFECT;
++	int const iFlatIndex = i * iCount + j;
+ 	return m_paeReputationEffectMemories ? m_paeReputationEffectMemories[iFlatIndex] : NO_REPUTATION_EFFECT;
+ }
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+@@ -1012,7 +1032,7 @@
+ // XANA: 02-14-2026 FfH Faction Alignment for Advanced Civ
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+ 	SAFE_DELETE_ARRAY(m_pReputationAttitudeChanges);
+-	m_pReputationAttitudeChanges = new ReputationAttitudeChangeInfo[GC.getNumReputationInfos()];
++	m_pReputationAttitudeChanges = new ReputationAttitudeInfo[GC.getNumReputationInfos()];
+ 	FOR_EACH_ENUM(Reputation)
+ 	{
+ 		m_pReputationAttitudeChanges[eLoopReputation].read(stream);
+@@ -1862,9 +1882,11 @@
+ 	SAFE_DELETE_ARRAY(m_paiEffectOnModify);
+ }
+ 
+-ReputationEffect CvReputationInfo::getEffectOnModify(int i) const
++ReputationEffectTypes CvReputationInfo::getEffectOnModify(int i) const
+ {
+ 	FAssertBounds(0, GC.getNumReputationInfos(), i);
++	if (i < 0 || i >= GC.getNumReputationInfos())
++		return NO_REPUTATION_EFFECT;
+ 	const int v = m_paiEffectOnModify ? m_paiEffectOnModify[i] : 0;
+ 	if (v < 0) // XANA (note): Is the sub value being decremented by a negative number?
+ 	{
+--- a/CvGameCoreDLL/CvPlayerAI.cpp
++++ b/CvGameCoreDLL/CvPlayerAI.cpp
+@@ -19171,7 +19171,7 @@
+ 	CvLeaderHeadInfo const& kOurPersonality = GC.getInfo(getPersonalityType());
+ 	FOR_EACH_ENUM(Reputation)
+ 	{
+-		ReputationEffect eOurOpinion = kOurPersonality.getReputationEffect(eDecisionMemory, eLoopReputation);
++		ReputationEffectTypes eOurOpinion = kOurPersonality.getReputationEffect(eDecisionMemory, eLoopReputation);
+ 		if (eOurOpinion == NO_REPUTATION_EFFECT) continue;
+ 
+ 		bool bRefreshLinkedReputations = false;
+--- a/CvGameCoreDLL/CvXMLLoadUtility.h
++++ b/CvGameCoreDLL/CvXMLLoadUtility.h
+@@ -171,7 +171,7 @@
+ 	void InitBuildingDefaults(int **ppiDefaults);
+ 	void InitUnitDefaults(int **ppiDefaults);
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+-	void initReputationAttitudeStructList(ReputationAttitudeChangeInfo **ppStructList, int iSize)
++	void initReputationAttitudeStructList(ReputationAttitudeInfo **ppStructList, int iSize);
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+ 	void Init2DIntList(int*** pppiList, int iSizeX, int iSizeY);
+ 	void Init2DFloatList(float*** pppfList, int iSizeX, int iSizeY);
+@@ -191,10 +191,10 @@
+ 	void SetVariableListTagPairForAudioScripts(int **ppiList, TCHAR const* szRootTagName,
+ 			int iInfoBaseLength, int iDefaultListVal = -1);
+ // XANA: 11-15-2025 Reputation System for Advanced Civ	
+-	void SetReputationAttitudeChanges(ReputationAttitudeChangeInfo **ppStructList, TCHAR const* szRootTagName,
++	void SetReputationAttitudeChanges(ReputationAttitudeInfo **ppStructList, TCHAR const* szRootTagName,
+ 			int iInfoBaseLength);
+ 	void SetVariableListFlat2DTagPair(CvString** ppszList, const char* szRootTagName,
+-			int iInfoBaseLengthX, int iInfoBaseLengthY, CvString szDefaultListVal = "")
++			int iInfoBaseLengthX, int iInfoBaseLengthY, CvString szDefaultListVal = "");
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+ 	/*	advc (19 Feb 2021): Deleted four versions (a fifth - AudioScripts - deleted
+ 		much earlier) that took a param CvString* m_paszTagList.
+--- a/CvGameCoreDLL/CvXMLLoadUtilityInit.cpp
++++ b/CvGameCoreDLL/CvXMLLoadUtilityInit.cpp
+@@ -171,21 +171,21 @@
+ }
+ 
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+-void CvXMLLoadUtility::initReputationAttitudeStructList(ReputationAttitudeChangeInfo **ppStructList, int iSize)
+-{
+-    if (ppStructList == NULL)
++void CvXMLLoadUtility::initReputationAttitudeStructList(ReputationAttitudeInfo **ppStructList, int iSize)
++{
++    if (ppStructList == NULL || iSize <= 0)
+         return;
+     // Use a temporary pointer to access the array
+-    ReputationAttitudeChangeInfo*& pStructList = *ppStructList;
++    ReputationAttitudeInfo*& pStructList = *ppStructList;
+     // Ensure any existing memory is freed to prevent memory leaks
+     if (pStructList != NULL)
+     {
+         SAFE_DELETE_ARRAY(pStructList);
+     }
+-    pStructList = new ReputationAttitudeChangeInfo[iSize];
++    pStructList = new ReputationAttitudeInfo[iSize];
+     for (int iCount = 0; iCount < iSize; ++iCount)
+     {
+-		ReputationAttitudeChangeInfo& kStruct = pStructList[iCount];
++		ReputationAttitudeInfo& kStruct = pStructList[iCount];
+         kStruct.iGoodChange = 0;
+         kStruct.iGoodDivisor = 0;
+         kStruct.iGoodLimit = 0;
+--- a/CvGameCoreDLL/CvXMLLoadUtilitySet.cpp
++++ b/CvGameCoreDLL/CvXMLLoadUtilitySet.cpp
+@@ -2052,18 +2052,19 @@
+ }
+ 
+ // XANA: 11-15-2025 Reputation System for Advanced Civ
+-void CvXMLLoadUtility::SetReputationAttitudeChanges(ReputationAttitudeChangeInfo **ppStructList, TCHAR const* szRootTagName, 
++void CvXMLLoadUtility::SetReputationAttitudeChanges(ReputationAttitudeInfo **ppStructList, TCHAR const* szRootTagName,
+ 	int iInfoBaseLength)
+ {
+ 	// <advc.xmldefault>
+-	if (*ppStructList != NULL)
++	if (ppStructList == NULL || *ppStructList != NULL)
+ 		return; // </advc.xmldefault>
+ 	if(iInfoBaseLength <= 0)
+ 	{
+ 		char szMessage[1024];
+-		sprintf(szMessage, "Allocating zero or less memory.\nCurrent XML file is: %s",
++		sprintf(szMessage, "Invalid XML list dimensions.\nCurrent XML file is: %s",
+ 				GC.getCurrentXMLFile().GetCString());
+ 		errorMessage(szMessage);
++		return;
+ 	}
+ 	initReputationAttitudeStructList(ppStructList, iInfoBaseLength);
+ 	if (gDLL->getXMLIFace()->SetToChildByTagName(m_pFXml,szRootTagName))
+@@ -2071,7 +2072,7 @@
+ 		if (SkipToNextVal())
+ 		{
+ 			int iNumSibs = gDLL->getXMLIFace()->GetNumChildren(m_pFXml);
+-			ReputationAttitudeChangeInfo* pStructList = *ppStructList;
++			ReputationAttitudeInfo* pStructList = *ppStructList;
+ 			if (iNumSibs > 0)
+ 			{
+ 				if(iNumSibs > iInfoBaseLength)
+@@ -2090,10 +2091,10 @@
+ 							GetChildXmlVal(szTextVal))
+ 						{
+ 							int iIndexVal = getGlobalEnumFromString(szTextVal);
+-							if (iIndexVal >= 0)
++							if (iIndexVal >= 0 && iIndexVal < iInfoBaseLength)
+ 							{
+ 								FAssert(iIndexVal < iInfoBaseLength); // advc.006
+-								ReputationAttitudeChangeInfo& kStruct = pStructList[iIndexVal];
++								ReputationAttitudeInfo& kStruct = pStructList[iIndexVal];
+ 								GetNextXmlVal(kStruct.iGoodChange);
+ 								GetNextXmlVal(kStruct.iGoodDivisor);
+ 								GetNextXmlVal(kStruct.iGoodLimit);
+@@ -2119,14 +2120,16 @@
+ 	CvString szDefaultListVal)
+ {
+ 	// <advc.xmldefault>
+-	if (*ppszList != NULL)
++	if (ppszList == NULL || *ppszList != NULL)
+ 		return; // </advc.xmldefault>
+-	if(iInfoBaseLengthX <= 0 || iInfoBaseLengthY <= 0)
++	if (iInfoBaseLengthX <= 0 || iInfoBaseLengthY <= 0 ||
++		iInfoBaseLengthX > INT_MAX / iInfoBaseLengthY)
+ 	{
+ 		char szMessage[1024];
+-		sprintf(szMessage, "Allocating zero or less memory.\nCurrent XML file is: %s",
++		sprintf(szMessage, "Invalid XML list dimensions.\nCurrent XML file is: %s",
+ 				GC.getCurrentXMLFile().GetCString());
+ 		errorMessage(szMessage);
++		return;
+ 	}
+ 	bool bListModified = false; // advc.003t, advc.xmldefault
+ 	InitStringList(ppszList, (iInfoBaseLengthX * iInfoBaseLengthY), szDefaultListVal);
+@@ -2149,10 +2152,10 @@
+ 				{
+ 					TCHAR szTextXVal[256];
+ 					if (SkipToNextVal() && // K-Mod. (without this, a comment in the xml could break this)
+-						GetChildXmlVal(szTextXVal)
++						GetChildXmlVal(szTextXVal))
+ 					{
+ 						int iIndexXVal = getGlobalEnumFromString(szTextXVal);
+-						if (iIndexXVal >= 0)
++						if (iIndexXVal >= 0 && iIndexXVal < iInfoBaseLengthX)
+ 						{
+ 							if (gDLL->getXMLIFace()->NextSibling(m_pFXml))
+ 							{
+@@ -2170,10 +2173,10 @@
+ 									{
+ 										TCHAR szTextYVal[256];
+ 										if (SkipToNextVal() && // K-Mod. (without this, a comment in the xml could break this)
+-											GetChildXmlVal(szTextYVal)
++											GetChildXmlVal(szTextYVal))
+ 										{
+ 											int iIndexYVal = getGlobalEnumFromString(szTextYVal);
+-											if (iIndexYVal >= 0)
++											if (iIndexYVal >= 0 && iIndexYVal < iInfoBaseLengthY)
+ 											{
+ 												FAssert(iIndexXVal < iInfoBaseLengthX);
+ 												FAssert(iIndexYVal < iInfoBaseLengthY);
