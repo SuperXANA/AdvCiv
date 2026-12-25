@@ -149,6 +149,18 @@ namespace
 		{
 			"WarEnd",
 			"UPDATE War SET iEndTurn = :iTurn, szEndKey = :szEndKey, "
+			// Keep the declaration's evaluation intact. A replaced slot no
+			// longer identifies a party to this surrender with certainty.
+			"iPersonalitiesBefore = CASE WHEN :szEndKey = 'CAPITULATION' THEN "
+			"CASE WHEN EXISTS (SELECT 1 FROM Participant AS p "
+			"JOIN Participant AS newer ON newer.iPlayerID = p.iPlayerID "
+			"WHERE p.iParticipantID = War.iDeclarerParticipantID "
+			"AND newer.iParticipantID > p.iParticipantID) "
+			"OR EXISTS (SELECT 1 FROM Participant AS p "
+			"JOIN Participant AS newer ON newer.iPlayerID = p.iPlayerID "
+			"WHERE p.iParticipantID = War.iTargetParticipantID "
+			"AND newer.iParticipantID > p.iParticipantID) "
+			"THEN 0 ELSE (SELECT count(*) FROM ParticipantPersonality) END END, "
 			"iLoserParticipantID = CASE :iLoserTeamID "
 			"WHEN iDeclarerTeamID THEN iDeclarerParticipantID "
 			"WHEN iTargetTeamID THEN iTargetParticipantID END "
@@ -473,13 +485,16 @@ namespace
 			// XANA: 12-22-2026 Refresh the next elimination ID even for an identical loss (ChatGPT)
 			"LastCityLossSet",
 			"INSERT INTO LastCityLoss (iParticipantID, iTurn, szCauseKey, "
-			"iTakerParticipantID, iEliminationsBefore) "
+			"iTakerParticipantID, iEliminationsBefore, iPersonalitiesBefore) "
 			"VALUES (:iParticipantID, :iTurn, :szCauseKey, "
 			"(SELECT max(iParticipantID) FROM Participant "
-			"WHERE iPlayerID = :iTakerPlayerID), (SELECT count(*) FROM Elimination)) "
+			"WHERE iPlayerID = :iTakerPlayerID), (SELECT count(*) FROM Elimination), "
+			"CASE WHEN :szCauseKey = 'CONQUERED' THEN "
+			"(SELECT count(*) FROM ParticipantPersonality) END) "
 			"ON CONFLICT (iParticipantID) DO UPDATE SET iTurn = excluded.iTurn, "
 			"szCauseKey = excluded.szCauseKey, "
 			"iTakerParticipantID = excluded.iTakerParticipantID, "
+			"iPersonalitiesBefore = excluded.iPersonalitiesBefore, "
 			"iEliminationsBefore = excluded.iEliminationsBefore;",
 			// XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
 			false,
@@ -502,10 +517,20 @@ namespace
 		{
 			"EliminationAdd",
 			"INSERT INTO Elimination (iEliminationID, iTurn, iParticipantID, "
-			"szCauseKey, iTakerParticipantID, iScore, bConfirmed) VALUES ("
+			"szCauseKey, iTakerParticipantID, iScore, bConfirmed, iPersonalitiesBefore) VALUES ("
 			"(SELECT count(*) FROM Elimination), :iTurn, :iParticipantID, "
 			":szCauseKey, (SELECT iParticipantID FROM Participant "
-			"WHERE iParticipantID = :iTakerParticipantID), :iScore, :bConfirmed);",
+			"WHERE iParticipantID = :iTakerParticipantID), :iScore, :bConfirmed, "
+			// Copy only the note consumed by SQLEliminationData::queryNote.
+			// A missing note gets zero. Preserve NULL on a real legacy note.
+			"CASE WHEN :szCauseKey = 'CONQUERED' THEN "
+			"(SELECT CASE WHEN count(*) = 0 THEN 0 ELSE max(iPersonalitiesBefore) END "
+			"FROM LastCityLoss WHERE iParticipantID = :iParticipantID "
+			"AND szCauseKey = :szCauseKey AND ifnull(iTakerParticipantID, -1) = :iTakerParticipantID "
+			"AND iTurn BETWEEN :iTurn - 1 AND :iTurn AND iEliminationsBefore IS NOT NULL "
+			"AND NOT EXISTS (SELECT 1 FROM Elimination "
+			"WHERE Elimination.iEliminationID >= LastCityLoss.iEliminationsBefore "
+			"AND Elimination.iParticipantID = LastCityLoss.iParticipantID)) END);",
 			false,
 			6,
 			{

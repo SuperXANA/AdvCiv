@@ -48,14 +48,14 @@ RULES='AdvCiv.types.1'
 APPLICATION_ID=1131824961
 
 # ---- the archive's tables, out of the header ----------------------------------------------------
-def archive_steps():
+def archive_steps(version):
  text=(DLL/'CvArchiveDatabaseSchema.h').read_text()
  body=re.sub(r'/\*.*?\*/','',text,flags=re.S);body=re.sub(r'//[^\n]*','',body)
  part=body.split('aSteps[] =',1)[1].split('\n\t};',1)[0]
- steps=[''.join(re.findall(r'"((?:[^"\\]|\\.)*)"',m)) for m in re.findall(r'((?:"(?:[^"\\]|\\.)*"\s*)+)',part)]
- assert len(steps)==10 and all(s.startswith('CREATE TABLE main.') for s in steps)
- return steps
-STEPS=archive_steps()
+ entries=re.findall(r'\{\s*(\d+),\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\}',part)
+ return [''.join(re.findall(r'"((?:[^"\\]|\\.)*)"',m)) for v,m in entries if int(v)==version]
+STEPS=archive_steps(1)
+assert len(STEPS)==10 and all(s.startswith('CREATE TABLE main.') for s in STEPS)
 TABLES=[re.match(r'CREATE TABLE main\.(\w+)',s).group(1) for s in STEPS]
 UNCOVERED=('iArchiveID','szArchivedUTC','szSeries','szSeason','szRecordHash','iRecordHashVersion')
 
@@ -65,6 +65,12 @@ def new_archive(path):
  for s in STEPS: db.execute(s)
  db.execute('PRAGMA application_id = %d'%APPLICATION_ID);db.execute('PRAGMA user_version = 1')
  return db
+
+def upgrade_archive(db):
+ steps=archive_steps(2)
+ assert len(steps)==2 and all(s.startswith('ALTER TABLE main.') for s in steps)
+ for s in steps: db.execute(s)
+ db.execute('PRAGMA user_version = 2')
 
 def hashed_columns():
  """For each table of archive version 1: the columns that record hash version 1 covers, and the key that orders its rows.
@@ -77,11 +83,15 @@ def hashed_columns():
  db.close();return out
 HASHED=hashed_columns()
 
-def record_hash(db,game):
+def record_hash(db,game,version=1):
  """The record hash of a game by the recipe of the docs: 64-bit FNV-1a over the marks V, T, R and one of N, I, S per cell."""
- out=bytearray(b'V'+(1).to_bytes(4,'big'))
- for place,table in enumerate(TABLES):
-  covered,key=HASHED[table]
+ assert version in (1,2)
+ out=bytearray(b'V'+version.to_bytes(4,'big'))
+ projections=[(table,*HASHED[table]) for table in TABLES]
+ if version==2:
+  for table,pk in (('War','iWarID'),('Elimination','iEliminationID')):
+   projections.append((table,[pk,'iPersonalitiesBefore'],[pk]))
+ for place,(table,covered,key) in enumerate(projections):
   out+=b'T'+bytes([place])
   # (each cell with its type, and a text as the bytes that the file has: a text that is not UTF-8 can be hashed too)
   factory=db.text_factory;db.text_factory=bytes
@@ -98,8 +108,8 @@ def record_hash(db,game):
  for b in out: h=((h^b)*0x100000001b3)&0xffffffffffffffff
  return '%016x'%h
 
-def seal(db,game):
- db.execute('UPDATE Game SET szRecordHash = ?, iRecordHashVersion = 1 WHERE iArchiveID = ?',(record_hash(db,game),game))
+def seal(db,game,version=1):
+ db.execute('UPDATE Game SET szRecordHash = ?, iRecordHashVersion = ? WHERE iArchiveID = ?',(record_hash(db,game,version),version,game))
 
 # ---- games --------------------------------------------------------------------------------------
 LEADERS=['LEADER_A','LEADER_B','LEADER_C','LEADER_D','LEADER_E','LEADER_F','LEADER_\u00c9']
@@ -271,7 +281,7 @@ def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns
   game=db.execute('SELECT * FROM Game WHERE iArchiveID = ?',(g,)).fetchone()
   if min_turns>0 and game['iEndTurn']-game['iStartTurn']<=min_turns: counts['short']+=1;continue
   if db.execute('SELECT count(*) FROM SchemaUpgrade WHERE iArchiveID = ? AND iFromVersion < 3',(g,)).fetchone()[0]: counts['old']+=1;continue
-  intact=(record_hash(db,g)==game['szRecordHash']) if accept is None else (g in accept)
+  intact=(record_hash(db,g,game['iRecordHashVersion'])==game['szRecordHash']) if accept is None else (g in accept)
   if not intact: counts['changed']+=1;continue
   # The window is of the games with the new game's labels, as far as the scope says; no label is equal only to no label
   labels=(game['szSeries'] or '',game['szSeason'] or '')
@@ -306,6 +316,17 @@ def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns
    p=people[pid]
    if face is None or faces[face]['iParticipantID']!=pid: return p['who']
    return ((faces[face]['szLeaderKey'] or p['szLeaderKey']),(faces[face]['szPersonalityKey'] or ''),p['kind'])
+  def at_defeat(event,winner,victim,legacy):
+   if game['iRecordHashVersion']==1 or event['iPersonalitiesBefore'] is None: return legacy
+   # Scan only the prefix recorded at the event. New rows can belong to
+   # either side or to unrelated participants, even on that same turn.
+   before=event['iPersonalitiesBefore']
+   then={f['iParticipantID']:f for f in faces[:before]}
+   for pid in (winner,victim):
+    if pid not in then or not then[pid]['szLeaderKey'] or not then[pid]['szPersonalityKey']: return None
+   pair=tuple((then[pid]['szLeaderKey'],then[pid]['szPersonalityKey'],people[pid]['kind']) for pid in (winner,victim))
+   for person in pair: L(person)
+   return pair
   # The victory history
   label=(game['szSeries'] or '',game['szSeason'] or '')
   enabled=[];[enabled.append(r[0]) for r in db.execute('SELECT szVictoryKey FROM GameVictory WHERE iArchiveID = ? ORDER BY iVictoryID',(g,)) if r[0] not in enabled]
@@ -336,7 +357,9 @@ def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns
   for x in deaths:
    who=people[x['iParticipantID']]['who'];L(who)['iEliminations']+=1
    if x['szCauseKey']=='CONQUERED' and x['iTakerParticipantID'] is not None:
-    taker=people[x['iTakerParticipantID']]['who'];L(taker)['iConquests']+=1;P(taker,who)['iConquests']+=1;link(taker,who)
+    taker=x['iTakerParticipantID']
+    pair=at_defeat(x,taker,x['iParticipantID'],(people[taker]['who'],who))
+    if pair: L(pair[0])['iConquests']+=1;P(*pair)['iConquests']+=1;link(*pair)
   scored={}
   for w in db.execute('SELECT * FROM War WHERE iArchiveID = ? ORDER BY iWarID',(g,)):
    a,b=w['iDeclarerParticipantID'],w['iTargetParticipantID']
@@ -359,7 +382,9 @@ def reference(path,mod=MOD,rules=RULES,own='ffffffffffffffff',games=10,min_turns
     declarer_lost=w['iLoserParticipantID']==a
     loser=declarer if declarer_lost else (target if w['iLoserParticipantID']==b else people[w['iLoserParticipantID']]['who']);winner=target if declarer_lost else declarer
     L(loser)['iWarsLost']+=1;L(winner)['iWarsWon']+=1
-    if w['szEndKey']=='CAPITULATION': P(winner,loser)['iCapitulations']+=1;link(winner,loser)
+    if w['szEndKey']=='CAPITULATION':
+     pair=at_defeat(w,b if declarer_lost else a,w['iLoserParticipantID'],(winner,loser))
+     if pair: P(*pair)['iCapitulations']+=1;link(*pair)
   peaceful=set()
   for a,b in met:
    if (a,b) in fought: continue
@@ -923,7 +948,8 @@ def not_to_be_trusted(d,production):
    ('the ending',"UPDATE Game SET szEndKey = 'TIME' WHERE iArchiveID = 2"),('who played',"UPDATE ParticipantControl SET szControlKey = 'HUMAN' WHERE iArchiveID = 2"),
    ('a death that is gone',"DELETE FROM Elimination WHERE iArchiveID = 2"),('the game\'s ID',"UPDATE Game SET szGameID = 'ffffffffffffff51' WHERE iArchiveID = 2"),
    ('the hash itself',"UPDATE Game SET szRecordHash = '0123456789abcdef' WHERE iArchiveID = 2"),('no hash',"UPDATE Game SET szRecordHash = NULL WHERE iArchiveID = 2"),
-   ('a hash version that nobody knows',"UPDATE Game SET iRecordHashVersion = 2 WHERE iArchiveID = 2"))
+   ('a hash version with columns absent from v1',"UPDATE Game SET iRecordHashVersion = 2 WHERE iArchiveID = 2"),
+   ('a hash version that nobody knows',"UPDATE Game SET iRecordHashVersion = 3 WHERE iArchiveID = 2"))
  for what,statement in under_hash: changed(what,[statement])
  # The labels are not part of the record: a game with new labels counts, under them
  text=changed('labels',["UPDATE Game SET szSeries = 'Renamed', szSeason = 'Late' WHERE iArchiveID = 2"],expect_changed=0)
@@ -1003,7 +1029,7 @@ def not_to_be_trusted(d,production):
  for s in STEPS: db.execute(s)
  db.execute('PRAGMA application_id = %d'%APPLICATION_ID);db.execute('PRAGMA user_version = 1');db.close()
  need(ask(d,path)[:2]==('REFUSED','UTF-16'),'a file in UTF-16')
- path=d/'newer.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute('ALTER TABLE Game ADD COLUMN iLater INTEGER');db.execute('CREATE TABLE Later (i INTEGER)');db.execute('PRAGMA user_version = 2');db.close()
+ path=d/'newer.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);upgrade_archive(db);db.execute('ALTER TABLE Game ADD COLUMN iLater INTEGER');db.execute('CREATE TABLE Later (i INTEGER)');db.execute('PRAGMA user_version = 3');db.close()
  need(same(d,path,'a file of a later version, with a column and a table more',games=-1)==whole,'a later version of the archive is read as far as this DLL knows it')
  path=d/'older.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute('PRAGMA user_version = 0');db.close()
  need(ask(d,path)[:2]==('REFUSED','not ours'),'a version below this DLL\'s')
@@ -1147,7 +1173,7 @@ def static_checks():
  need('getLocationForFile(szFailure, false)' in block and 'SQLITE_OPEN_CREATE' not in block and 'kRequest.bWritable ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READONLY' in block,'how readSeed opens the file')
  order=['PRAGMA temp_store = MEMORY;','sqlite3_limit(pArchive, SQLITE_LIMIT_LENGTH, MAX_SEED_LENGTH)','lookAtArchiveFile(pArchive, iFileBytes, aHeader, iError)','judgeArchiveHeader(iFileBytes, aHeader);',
   'SQLITE_DBCONFIG_ENABLE_TRIGGER','PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;','sqlite3_progress_handler(pArchive, SEED_PROGRESS_STEPS','"BEGIN;"','identifyArchive(pArchive, szWhich, iError)',
-  'ArchiveDatabaseSchema::szSeedCandidates','readSeedGameRow(','ArchiveDatabaseSchema::szSeedOld','isStoredRecordIntact(pArchive, iArchiveID, szFailure)','readSeedGame(pArchive, iArchiveID, kGame, iError)',
+  'ArchiveDatabaseSchema::szSeedCandidates','readSeedGameRow(','ArchiveDatabaseSchema::szSeedOld','isStoredRecordIntact(pArchive, iArchiveID, szFailure, &kGame.iHashVersion)','readSeedGame(pArchive, iArchiveID, kGame, iError)',
   'judgeSeedGame(kGame)','addSeedGame(kSums, kGame, bWindow)','stageSeed(kSums, kStage)']
  places=[work.index(o) for o in order];need(places==sorted(places),'the order of the reader\'s steps')
  # Nothing in the reader writes to the file or to the game's connection

@@ -346,8 +346,8 @@ static void gameSetup()
  assert(loggedBefore("seed: none (no archive file): thread 1")&&text("SELECT count(*) FROM SeedInfo;")=="0");
  Seed::Counts const& counts=g_game.getLoopHistory().kCounts;
  assert(g_game.getLoopHistoryState()=="NO_FILE"&&counts.iGamesAsked==10&&counts.iMinTurns==10&&counts.iGamesSeen==0);
- // The image of the registered game: 28 pages, as many as an empty database of schema version 3 has (9 pages under version 2).
- assert(imageOf(raw()).size()==39*1024);   // XANA: 12-23-2026 (Claude) with the seed's tables of version 5 (28 pages until then)
+ // The registered game and the empty database both occupy 40 pages in schema 7.
+ assert(imageOf(raw()).size()==40*1024);
  // Called again (it is not, but a savegame brings its rows along): nothing changes.
  { int const asserts=g_iFailedAsserts;Bytes const image=imageOf(raw());g_game.registerInDatabase();
    assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==25&&g_iFailedAsserts==asserts); }
@@ -798,15 +798,15 @@ static void fileHasGame()
     { "iParticipantID || ':' || iOtherParticipantID || ':' || iTurn || ':' || bInheritedWar","Contact ORDER BY iParticipantID, iOtherParticipantID","Contact ORDER BY iParticipantID, iOtherParticipantID" },
     { "w.iWarID || ':' || w.iStartTurn || ':' || w.iDeclarerParticipantID || ':' || w.iTargetParticipantID || ':' || w.szCauseKey || ':' || w.szWarPlanKey || ':' || ifnull(w.iSponsorParticipantID, '-') || ':' || ifnull(w.iDeclarerUtility, '-')"
       " || ':' || ifnull(w.iTargetUtility, '-') || ':' || ifnull(iAgainstParticipantID, '-') || ':' || ifnull(iDeclarerBaseUtility, '-') || ':' || ifnull(iTargetBaseUtility, '-') || ':' || ifnull(iDeclarerPersonalityID, '-')"
-      " || ':' || ifnull(iAgainstPersonalityID, '-') || ':' || ifnull(w.iEndTurn, '-') || ':' || ifnull(w.szEndKey, '-') || ':' || ifnull(w.iLoserParticipantID, '-')",
+      " || ':' || ifnull(iAgainstPersonalityID, '-') || ':' || ifnull(w.iEndTurn, '-') || ':' || ifnull(w.szEndKey, '-') || ':' || ifnull(w.iLoserParticipantID, '-') || ':' || ifnull(w.iPersonalitiesBefore, '-')",
       "War AS w LEFT JOIN WarEvaluation USING (iWarID) ORDER BY w.iWarID","War AS w ORDER BY w.iWarID" },
-    { "iEliminationID || ':' || iTurn || ':' || iParticipantID || ':' || szCauseKey || ':' || ifnull(iTakerParticipantID, '-') || ':' || ifnull(iScore, '-') || ':' || bConfirmed","Elimination ORDER BY iEliminationID","Elimination ORDER BY iEliminationID" } };
+    { "iEliminationID || ':' || iTurn || ':' || iParticipantID || ':' || szCauseKey || ':' || ifnull(iTakerParticipantID, '-') || ':' || ifnull(iScore, '-') || ':' || bConfirmed || ':' || ifnull(iPersonalitiesBefore, '-')","Elimination ORDER BY iEliminationID","Elimination ORDER BY iEliminationID" } };
   for(size_t i=0;i<sizeof(rows)/sizeof(rows[0]);i++)
   { std::string const had=text((std::string("SELECT ")+rows[i].columns+" FROM "+rows[i].game+";").c_str()),got=archived((std::string("SELECT ")+rows[i].columns+" FROM "+rows[i].file+";").c_str());
     if(got!=had||(i<2&&had.empty())) { std::cerr<<"the archive's rows "<<i<<": "<<got<<"\nthe game's: "<<had<<"\n";assert(false); } }
-  assert(archived("SELECT count(*) || ':' || min(iArchiveID) || ':' || min(iGameSchemaVersion) || ':' || min(length(szRecordHash)) || ':' || min(iRecordHashVersion) || ':' || min(length(szArchivedUTC)) FROM Game;")=="1:1:"+ver()+":16:1:19");
+  assert(archived("SELECT count(*) || ':' || min(iArchiveID) || ':' || min(iGameSchemaVersion) || ':' || min(length(szRecordHash)) || ':' || min(iRecordHashVersion) || ':' || min(length(szArchivedUTC)) FROM Game;")=="1:1:"+ver()+":16:2:19");
   assert(archived("SELECT (SELECT count(*) FROM GameOption WHERE iArchiveID <> 1) + (SELECT count(*) FROM Participant WHERE iArchiveID <> 1) + (SELECT count(*) FROM War WHERE iArchiveID <> 1) + (SELECT count(*) FROM Contact WHERE iArchiveID <> 1);")=="0");
-  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="1");
+  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="2");
   { sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);const char* failure="";
     bool const intact=CvDatabaseManager::isRecordIntact(db,1,failure);assert(intact);
     std::string hash;bool const read=textOf(db,"SELECT szRecordHash FROM Game;",hash);assert(read&&has(lastLog(),("record hash "+hash+")").c_str()));
@@ -2378,6 +2378,32 @@ static void eliminations()
  { historyGame();newGame();Untouched setup;loseLastCity(1,4,true);die(1);assert(setup.still());
    CvString cause("unset");int taker=77;assert(!deaths.setLastCityLoss(1,5,"CONQUERED",P(4))&&!deaths.add(1,5,"OTHER",-1,0,true)&&!deaths.queryNote(1,5,cause,taker)&&deaths.queryNewest()==-1&&setup.still()); }
  { historyGame();g_game.m_bFinalInitialized=false;Untouched early;loseLastCity(1,4,true);die(1);assert(early.still());g_game.m_bFinalInitialized=true; }
+ // A surrender is recorded before the loser is named. A last-city loss can
+ // precede death by a save and a turn. Same-turn changes distinguish all
+ // four points, even when the original evaluation and final faces differ.
+ { historyGame();g_game.m_iTurn=40;
+   g_game.recordWar(P(0),P(1),0,1,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(1),30,-20,0,1);
+   person(0,2);g_game.recordPersonality(g_testPlayers[0]);g_game.recordWarEnd(0,1,true);
+   assert(text("SELECT iPersonalitiesBefore FROM War WHERE iLoserParticipantID IS NULL;")=="5");
+   person(0,3);g_game.recordPersonality(g_testPlayers[0]);g_game.recordCapitulation(1,0);
+   assert(text("SELECT iPersonalitiesBefore FROM War WHERE iLoserParticipantID = 1;")=="5"&&text(WEIGHED)=="0:1:0|1");
+   person(1,2);g_game.recordPersonality(g_testPlayers[1]);loseLastCity(1,0,true);
+   assert(text("SELECT iPersonalitiesBefore FROM LastCityLoss;")=="7");
+   FDataStreamBase pending;DB.saveImage(&pending);pending.Write(SENTINEL);assert(load(pending.bytes()));
+   person(0,4);g_game.recordPersonality(g_testPlayers[0]);person(1,3);g_game.recordPersonality(g_testPlayers[1]);
+   g_game.m_iTurn=41;die(1);assert(text("SELECT count(*) FROM ParticipantPersonality;")=="9");
+   assert(text("SELECT iPersonalitiesBefore FROM Elimination WHERE szCauseKey = 'CONQUERED';")=="7");
+   Bytes const result=imageOf(raw());unsigned const digest=DB.getCommandDigest();
+   assert(load(pending.bytes()));revive(1,0);g_game.m_iTurn=40;
+   g_game.recordPersonality(g_testPlayers[0]);g_game.recordPersonality(g_testPlayers[1]);g_game.m_iTurn=41;die(1);
+   assert(imageOf(raw())==result&&DB.getCommandDigest()==digest); }
+ // A pending loss in a v6 save has no snapshot. Do not date it to the death.
+ { oldTeams();Bytes const legacy=withSql(imageOfVersion(6),
+     "INSERT INTO LastCityLoss VALUES (1,150,'CONQUERED',0,0);"
+     "INSERT INTO ParticipantPersonality VALUES (0, 0, 149, 0, 'LEADER_A', 'LEADER_A');");
+   assert(load(section(legacy,12,7u))&&DB.getLoadedVersion()==6);
+   assert(deaths.add(1,150,"CONQUERED",0,320,true));
+   assert(text("SELECT count(*) FROM Elimination WHERE iPersonalitiesBefore IS NULL;")=="1");teams(); }
  // The game of the tests: slots 0, 1, 3 and 4 hold participants 0 to 3; the game has stored a score for each.
  historyGame();g_game.m_scores[0]=900;g_game.m_scores[1]=321;g_game.m_scores[3]=456;g_game.m_scores[4]=789;
  // Conquered: the last city of slot 1 is taken by slot 4, and the player dies
@@ -2486,14 +2512,16 @@ static void eliminations()
    // What the functions never send, the tables themselves refuse: a row for nobody, a participant as its own
    // taker, a taker that is not there, no cause, an empty one, a turn below 0, an ID that is taken, a flag
    // that is neither 0 nor 1, a text where a number belongs, a second note for a participant.
-   { Untouched rows;const char* const bad[]={"INSERT INTO LastCityLoss VALUES (77, 5, 'CEDED', NULL, 0);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', 0, 0);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', 77, 0);",
-       "INSERT INTO LastCityLoss VALUES (0, 5, NULL, NULL, 0);","INSERT INTO LastCityLoss VALUES (0, 5, '', NULL, 0);","INSERT INTO LastCityLoss VALUES (0, -1, 'CEDED', NULL, 0);","INSERT INTO LastCityLoss VALUES (1, 5, 'CEDED', NULL, 0);",
-       "INSERT INTO LastCityLoss VALUES (NULL, 5, 'CEDED', NULL, 0);","INSERT INTO LastCityLoss VALUES (0, 'five', 'CEDED', NULL, 0);",
-       "INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', NULL, -1);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', NULL, 'bad');",
-       "INSERT INTO Elimination VALUES (9, 5, 77, 'OTHER', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'CEDED', 0, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'CEDED', 77, 0, 1);",
-       "INSERT INTO Elimination VALUES (9, 5, 0, NULL, NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, '', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, -1, 0, 'OTHER', NULL, 0, 1);",
-       "INSERT INTO Elimination VALUES (0, 5, 0, 'OTHER', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 0, 2);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 0, NULL);",
-       "INSERT INTO Elimination VALUES (9, 5, NULL, 'OTHER', NULL, 0, 1);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 'high', 1);"};
+   { Untouched rows;const char* const bad[]={"INSERT INTO LastCityLoss VALUES (77, 5, 'CEDED', NULL, 0, NULL);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', 0, 0, NULL);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', 77, 0, NULL);",
+       "INSERT INTO LastCityLoss VALUES (0, 5, NULL, NULL, 0, NULL);","INSERT INTO LastCityLoss VALUES (0, 5, '', NULL, 0, NULL);","INSERT INTO LastCityLoss VALUES (0, -1, 'CEDED', NULL, 0, NULL);","INSERT INTO LastCityLoss VALUES (1, 5, 'CEDED', NULL, 0, NULL);",
+       "INSERT INTO LastCityLoss VALUES (NULL, 5, 'CEDED', NULL, 0, NULL);","INSERT INTO LastCityLoss VALUES (0, 'five', 'CEDED', NULL, 0, NULL);",
+       "INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', NULL, -1, NULL);","INSERT INTO LastCityLoss VALUES (0, 5, 'CEDED', NULL, 'bad', NULL);",
+       "INSERT INTO Elimination VALUES (9, 5, 77, 'OTHER', NULL, 0, 1, NULL);","INSERT INTO Elimination VALUES (9, 5, 0, 'CEDED', 0, 0, 1, NULL);","INSERT INTO Elimination VALUES (9, 5, 0, 'CEDED', 77, 0, 1, NULL);",
+       "INSERT INTO Elimination VALUES (9, 5, 0, NULL, NULL, 0, 1, NULL);","INSERT INTO Elimination VALUES (9, 5, 0, '', NULL, 0, 1, NULL);","INSERT INTO Elimination VALUES (9, -1, 0, 'OTHER', NULL, 0, 1, NULL);",
+       "INSERT INTO Elimination VALUES (0, 5, 0, 'OTHER', NULL, 0, 1, NULL);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 0, 2, NULL);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 0, NULL, NULL);",
+       "INSERT INTO Elimination VALUES (9, 5, NULL, 'OTHER', NULL, 0, 1, NULL);","INSERT INTO Elimination VALUES (9, 5, 0, 'OTHER', NULL, 'high', 1, NULL);",
+       "INSERT INTO LastCityLoss VALUES (0, 5, 'CONQUERED', 1, 0, -1);",
+       "INSERT INTO Elimination VALUES (9, 5, 0, 'CONQUERED', 1, 0, 1, -1);"};
      for(size_t k=0;k<sizeof(bad)/sizeof(bad[0]);k++) { int const rc=sqlite3_exec(raw(),bad[k],NULL,NULL,NULL);if((rc&0xFF)!=SQLITE_CONSTRAINT) { std::cerr<<bad[k]<<": "<<rc<<"\n";assert(false); } }
      assert(rows.still()); }
    assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
@@ -2541,11 +2569,11 @@ static void eliminations()
    assert(deaths.queryNote(0,150,cause,taker)&&cause=="CEDED"&&taker==1);
    assert(!deaths.queryNote(1,150,cause,taker)&&!deaths.queryNote(2,150,cause,taker));
    assert(deaths.queryNote(3,150,cause,taker)&&taker==1);
-   g_game.completeDatabase();assert(text(UPGRADES)=="3>6:150"&&text(REVISIONS).empty()&&text(CONTACTS).empty());
+   g_game.completeDatabase();assert(text(UPGRADES)=="3>"+ver()+":150"&&text(REVISIONS).empty()&&text(CONTACTS).empty());
    assert(text(ELIMINATIONS)=="0:148:0:CONQUERED:1:18:1;1:150:1:CONQUERED:3:30:1;2:150:2:CONQUERED:3:50:1");
    FDataStreamBase converted;DB.saveImage(&converted);converted.Write(SENTINEL);
    assert(load(converted.bytes())&&DB.getLoadedVersion()==SQL_SCHEMA_VERSION);
-   g_game.completeDatabase();assert(text(UPGRADES)=="3>6:150");
+   g_game.completeDatabase();assert(text(UPGRADES)=="3>"+ver()+":150");
    assert(!deaths.queryNote(1,150,cause,taker));loseLastCity(1,0,true);die(1);
    assert(elimination(3)=="3:150:1:CONQUERED:0:321:1");
    g_testPlayers[0].m_iCities=0;die(0);assert(!deaths.queryNote(0,150,cause,taker));
@@ -3914,7 +3942,8 @@ def static_checks():
           3:(12,'652fcebca99be773add32b07cf2b6bd73653f203316df2825bda212635e82ae5'),   # XANA: 12-21-2026 (Claude) the twelve tables of Build A (frozen with step A11, the last that fills them)
           4:(2,'f668ad4b7dfa3403a5f336d1baec79ead9bd3b4a27ffcb251301d7deabd99793'),   # XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
           5:(7,'2cde948f0ddfd48caba523fc40d0f60238806673ce55b239207c8fe227972204'),   # XANA: 12-23-2026 (Claude) the tables of the seed (frozen with step B7 of Build B, which fills them when a game is set up)
-          6:(2,'6fdd82c5e690163402a6e6da109067b9c6b164fa367da46f04e8b64bef2a8ad2')}   # XANA: 12-23-2026 (Claude) the scope of a seed and the games outside it (step B10 of Build B)
+          6:(2,'6fdd82c5e690163402a6e6da109067b9c6b164fa367da46f04e8b64bef2a8ad2'),   # XANA: 12-23-2026 (Claude) the scope of a seed and the games outside it (step B10 of Build B)
+          7:(3,'ba68397f61b46e7f10eb40b61604ddc87007bee3993efb4aa7fd3165e99a98d4')}   # Event-time attribution
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()

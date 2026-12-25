@@ -102,22 +102,22 @@ static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"
 int main() {
  // XANA: 12-16-2026 Per-game database in the savegame (Claude)
  // A new game gets a database in memory with the schema that is compiled in.
- assert(SQL_SCHEMA_VERSION==6);
+ assert(SQL_SCHEMA_VERSION==7);
  assert(DB.init());assert(DB.isValid());assert(DB.init());
  { SQLiteStatement s("version","PRAGMA user_version");assert(s.exec());assert(s.getInt(0)==SQL_SCHEMA_VERSION); }
  { SQLiteStatement s("page","PRAGMA page_size");assert(s.exec());assert(s.getInt(0)==1024); }
  { SQLiteStatement s("encoding","PRAGMA encoding");assert(s.exec());assert(s.getText(0)=="UTF-8"); }
  { SQLiteStatement s("keys","PRAGMA foreign_keys");assert(s.exec());assert(s.getInt(0)==1); }
  { SQLiteStatement s("objects","SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_schema ORDER BY name)");
-   // XANA: 12-21-2026 (Claude) The twelve tables of version 3; table Contact has a primary key of two columns, hence its index
+   // The same tables as schema 6. Only three nullable columns were added.
    assert(s.exec());assert(s.getText(0)=="Contact,Elimination,Game,GameEnd,GameOption,GameSettings,GameVictory,LastCityLoss,Participant,ParticipantControl,ParticipantEnd,"
      "ParticipantName,ParticipantPersonality,ParticipantSlot,SchemaUpgrade,SeedEnding,SeedInfo,SeedLabel,SeedLeader,SeedLeaderKey,SeedPair,SeedVictory,War,WarEvaluation,sqlite_autoindex_Contact_1"); }
  // It is of the kind that sqlite3_deserialize produces: one buffer, handed out
  // without a copy. The buffer passes for a file of whole pages.
  { sqlite3_int64 n=0;unsigned char* image=sqlite3_serialize(DB.m_sqlite->m_database,"main",&n,SQLITE_SERIALIZE_NOCOPY);
    assert(image!=NULL);assert(n>=3*1024&&n%1024==0);assert(std::memcmp(image,"SQLite format 3",16)==0);
-   // XANA: 12-21-2026 (Claude) What an empty database adds to a savegame: 28 pages under schema version 3 (9 under version 2)
-   assert(n==39*1024); }   // XANA: 12-23-2026 (Claude) 39 pages with the seed's six tables and its index of version 5 (28 until then)
+   // Schema 7 grows by one page compared with schema 6.
+   assert(n==40*1024); }
  // The size limit is in place (a negative value only asks for it).
  { sqlite3_int64 limit=-1;assert(sqlite3_file_control(DB.m_sqlite->m_database,"main",SQLITE_FCNTL_SIZE_LIMIT,&limit)==SQLITE_OK);
    assert(limit==16*1024*1024); }

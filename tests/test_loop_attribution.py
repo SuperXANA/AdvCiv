@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Synthetic defeat attribution in archive v1. Run python3 tests/test_loop_attribution.py.
+"""Defeat attribution in v1 and v2 archives. Run python3 tests/test_loop_attribution.py.
 
 Exercise the shipped seed reader, including its legacy round trip, through
 test_sqlite_seed. These checks describe today's evidence.
 """
 from contextlib import closing
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 
 import test_sqlite_seed as seed
@@ -24,7 +25,19 @@ def duel():
     return game, luna, sombra
 
 
-def check(directory, name, game, expected, winner_head=SOMBRA):
+def write_marks(db, archive, war_marks=(), death_marks=()):
+    db.execute('UPDATE Game SET iGameSchemaVersion = 7 WHERE iArchiveID = ?', (archive,))
+    for table, pk, marks in [('War', 'iWarID', war_marks),
+                             ('Elimination', 'iEliminationID', death_marks)]:
+        for i, mark in enumerate(marks):
+            result = db.execute(f'UPDATE {table} SET iPersonalitiesBefore = ? '
+                                f'WHERE iArchiveID = ? AND {pk} = ?', (mark, archive, i))
+            assert result.rowcount == 1
+    seed.seal(db, archive, 2)
+
+
+def check(directory, name, game, expected, winner_head=SOMBRA, *,
+          war_marks=(), death_marks=(), victim_face=MOON):
     path = directory / (name + '.sqlite')
     with closing(seed.new_archive(path)) as db:
         archive = game.write(db, sealed=False)
@@ -33,21 +46,29 @@ def check(directory, name, game, expected, winner_head=SOMBRA):
         for table in ('ParticipantPersonality', 'ParticipantControl'):
             db.execute('UPDATE ' + table + ' SET iWarsBefore = '
                        '(SELECT count(*) FROM War WHERE iStartTurn < iTurn)')
-        seed.seal(db, archive)
+        if war_marks or death_marks:
+            seed.upgrade_archive(db)
+            write_marks(db, archive, war_marks, death_marks)
+        else:
+            seed.seal(db, archive)
         rows = tuple(db.iterdump())
     result = seed.same(directory, path, name)
     assert seed.counts_of(result)['used'] == 1
+    assert sorted(defeats_of(result, winner_head, victim_face)) == sorted(expected), name
+    return rows
+
+
+def defeats_of(result, winner_head=SOMBRA, victim_face=MOON):
     leaders = {r[0]: tuple(r[1:4]) for r in seed.rows_of(result, 'leaders')}
     defeats = []
     for winner, victim, *values in seed.rows_of(result, 'pairs'):
         pair = dict(zip(seed.PAIR_COLUMNS, map(int, values)))
         counts = pair['iCapitulations'], pair['iConquests']
         if counts != (0, 0):
-            assert leaders[victim] == (LUNA, MOON, 'AI')
+            assert leaders[victim] == (LUNA, victim_face, 'AI')
             assert leaders[winner][0] == winner_head
             defeats.append(leaders[winner][1:] + counts)
-    assert sorted(defeats) == sorted(expected), (name, defeats)
-    return rows
+    return defeats
 
 
 def two_defeats(directory):
@@ -64,6 +85,12 @@ def two_defeats(directory):
     # A change after BOTH defeats moves only the conquest to the newest row.
     game.face(sombra, SOMBRA, THIRD, 80)
     check(directory, 'later', game, [(FIRST, 'AI', 1, 0), (THIRD, 'AI', 0, 1)])
+    # Both sides originally present, one more personality at the later capture.
+    check(directory, 'later-v2', game, [(FIRST, 'AI', 1, 0), (SECOND, 'AI', 0, 1)],
+          war_marks=(2,), death_marks=(3,))
+    # A game upgraded with both events already recorded keeps its old credits.
+    check(directory, 'later-upgraded', game, [(FIRST, 'AI', 1, 0), (THIRD, 'AI', 0, 1)],
+          war_marks=(None,), death_marks=(None,))
 
 
 def no_evaluation(directory):
@@ -76,6 +103,7 @@ def no_evaluation(directory):
     # The winner was human at surrender. The only bucket is for the entire
     # game, and without an evaluation even the target uses its newest face.
     check(directory, 'handoff', game, [(SECOND, 'MIXED', 1, 0)])
+    check(directory, 'handoff-v2', game, [(FIRST, 'MIXED', 1, 0)], war_marks=(2,))
 
 
 def evaluated_target(directory):
@@ -101,6 +129,8 @@ def evaluated_target(directory):
             check(directory, 'master', game, [(THIRD, 'AI', 1, 0)])
         else:
             check(directory, 'target', game, [(FIRST, 'AI', 1, 0)])
+        check(directory, 'master-v2' if against_master else 'target-v2', game,
+              [(SECOND, 'AI', 1, 0)], war_marks=(len(game.personalities) - 1,))
 
 
 def revived(directory):
@@ -112,6 +142,9 @@ def revived(directory):
     game.die(luna, 25, taker=sombra)
     game.participants[luna]['alive'] = 0
     check(directory, 'revived', game, [(FIRST, 'AI', 0, 2)])
+    game.face(sombra, SOMBRA, SECOND, 25)
+    check(directory, 'revived-v2', game, [(FIRST, 'AI', 0, 1), (SECOND, 'AI', 0, 1)],
+          death_marks=(2, 3))
 
 
 def replaced_head(directory):
@@ -126,11 +159,14 @@ def replaced_head(directory):
     game.face(conqueror, 'LEADER_TWILIGHT', 'LEADER_TWILIGHT', 40)
     check(directory, 'new-head', game, [('LEADER_TWILIGHT', 'AI', 0, 1)],
           winner_head='LEADER_TWILIGHT')
+    check(directory, 'new-head-v2', game, [('LEADER_PIMEDASUS', 'AI', 0, 1)],
+          winner_head='LEADER_PIMEDASUS', death_marks=(2,))
 
 
 def ambiguous_turn(directory, ending, decision_turn=25):
-    """Two distinct play orders must serialize to exactly the same archive rows."""
+    """Two orders indistinguishable in v1 must be distinguishable in v2."""
     traces = {}
+    marked = {}
     for order in ('before', 'after'):
         game, luna, sombra = duel()
         game.war(sombra, luna, turn=20, utility=20)
@@ -140,6 +176,7 @@ def ambiguous_turn(directory, ending, decision_turn=25):
         # death and war end on turn 25 appear in the archive.
         at_defeat = next(r['personality'] for r in reversed(game.personalities)
                          if r['pid'] == sombra)
+        mark = len(game.personalities)
         game.wars[0].update(end=ending, loser=luna)
         if ending == 'ELIMINATION':
             game.die(luna, 25, taker=sombra)
@@ -147,8 +184,89 @@ def ambiguous_turn(directory, ending, decision_turn=25):
         if order == 'after':
             game.face(sombra, SOMBRA, SECOND, decision_turn)
         credit = (FIRST, 'AI', 1, 0) if ending == 'CAPITULATION' else (SECOND, 'AI', 0, 1)
-        traces[at_defeat] = check(directory, ending + str(decision_turn) + order, game, [credit])
+        name = ending + str(decision_turn) + order
+        traces[at_defeat] = check(directory, name, game, [credit])
+        marks = dict(war_marks=(mark,)) if ending == 'CAPITULATION' else dict(death_marks=(mark,))
+        marked[at_defeat] = check(directory, name + '-v2', game,
+                                  [(at_defeat,) + credit[1:]], **marks)
     assert traces[FIRST] == traces[SECOND], ending
+    assert marked[FIRST] != marked[SECOND], ending
+
+
+def changed_on_both_sides(directory):
+    """Use two intermediate faces absent from the evaluation and the final roster."""
+    game, luna, sombra = duel()
+    game.war(sombra, luna, turn=20, utility=99, target_utility=-30,
+             end='CAPITULATION', loser=luna)
+    game.face(luna, LUNA, 'ECLIPSE', 22)
+    game.face(sombra, SOMBRA, SECOND, 23)
+    game.join(2, 'UNRELATED', turn=24)
+    mark = len(game.personalities)
+    game.war(sombra, luna, turn=60, end='ELIMINATION', loser=luna)
+    game.die(luna, 65, taker=sombra)
+    # A revival and new assignments after the two events.
+    game.face(luna, LUNA, 'DAWN', 80)
+    game.face(sombra, SOMBRA, THIRD, 81)
+    check(directory, 'both', game, [(SECOND, 'AI', 1, 1)], victim_face='ECLIPSE',
+          war_marks=(mark,), death_marks=(mark,))
+    # Zero means attribution was withheld. It must never fall back to the newest face.
+    check(directory, 'withheld', game, [], war_marks=(0,), death_marks=(0,))
+
+
+def incomplete_keys(directory):
+    for missing in ('row', 'head', 'personality'):
+        game, luna, sombra = duel()
+        if missing == 'row':
+            game.personalities.pop()
+        game.war(sombra, luna, turn=20, utility=99, end='CAPITULATION', loser=luna)
+        if missing == 'head':
+            game.face(luna, None, 'ECLIPSE', 22)
+        elif missing == 'personality':
+            game.face(sombra, SOMBRA, None, 22)
+        mark = len(game.personalities)
+        game.die(luna, 65, taker=sombra)
+        # A later complete row cannot establish either party's earlier identity.
+        game.face(luna, LUNA, 'DAWN', 80)
+        game.face(sombra, SOMBRA, THIRD, 81)
+        check(directory, 'missing-' + missing, game, [], war_marks=(mark,), death_marks=(mark,))
+
+
+def mixed_versions(directory):
+    path = directory / 'mixed.sqlite'
+    game, luna, sombra = duel()
+    game.war(sombra, luna, turn=20, utility=99, end='CAPITULATION', loser=luna)
+    game.face(sombra, SOMBRA, SECOND, 22)
+    game.war(sombra, luna, turn=60, end='ELIMINATION', loser=luna)
+    game.die(luna, 65, taker=sombra)
+    game.participants[luna]['alive'] = 0
+    game.face(sombra, SOMBRA, THIRD, 80)
+    with closing(seed.new_archive(path)) as db:
+        legacy = game.write(db)
+        seed.upgrade_archive(db)
+        # Version 1 never covered the added columns. Edits to them must be ignored.
+        for table in ('War', 'Elimination'):
+            db.execute(f'UPDATE {table} SET iPersonalitiesBefore = 0')
+        game.game_id = '0000000000000002'
+        current = game.write(db, sealed=False)
+        write_marks(db, current, (3,), (3,))
+    before = path.read_bytes()
+    result = seed.same(directory, path, 'read-only mixed archive', writable=0)
+    assert before == path.read_bytes()
+    assert seed.counts_of(result)['used'] == 2
+    old = [(FIRST, 'AI', 1, 0), (THIRD, 'AI', 0, 1)]
+    assert sorted(defeats_of(result)) == sorted(old + [(SECOND, 'AI', 1, 1)])
+    for table in ('War', 'Elimination'):
+        for bad in (2, -1, 100, 'invalid'):
+            with closing(sqlite3.connect(path, isolation_level=None)) as db:
+                db.execute(f'UPDATE {table} SET iPersonalitiesBefore = ? '
+                           'WHERE iArchiveID = ? AND iPersonalitiesBefore IS NOT NULL', (bad, current))
+                if bad != 2:  # First try a valid value under the old hash, then reseal bad values.
+                    seed.seal(db, current, 2)
+            result = seed.same(directory, path, f'invalid {table} mark {bad}', accept={legacy})
+            assert seed.counts_of(result)['changed'] == 1
+            assert sorted(defeats_of(result)) == sorted(old)
+            with closing(sqlite3.connect(path, isolation_level=None)) as db:
+                write_marks(db, current, (3,), (3,))
 
 
 if __name__ == '__main__':
@@ -163,4 +281,7 @@ if __name__ == '__main__':
         ambiguous_turn(root, 'CAPITULATION')
         ambiguous_turn(root, 'ELIMINATION')
         ambiguous_turn(root, 'ELIMINATION', 24)
-    print('Loop attribution passed (13 synthetic archives, three indistinguishable pairs)')
+        changed_on_both_sides(root)
+        incomplete_keys(root)
+        mixed_versions(root)
+    print('Loop attribution passed (v1, v2, mixed, same-turn order, revival and integrity)')

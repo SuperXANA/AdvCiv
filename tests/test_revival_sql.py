@@ -34,6 +34,8 @@ SCHEMA = [(int(v), join_literals(sql)) for v, sql in
 LOSS = statement('CvSQLCommand.cpp', 'LastCityLossSet')
 READ = statement('CvSQLStructs.cpp', 'EliminationNote')
 ADD = statement('CvSQLCommand.cpp', 'EliminationAdd')
+END = statement('CvSQLCommand.cpp', 'WarEnd')
+LOSER = statement('CvSQLCommand.cpp', 'WarSetLoser')
 # Negative control from Build A, SQLEliminationData::queryNote.
 BUILD_A = """SELECT count(*), ifnull(max(szCauseKey), ''), ifnull(max(iTakerParticipantID), -1)
 FROM LastCityLoss WHERE iParticipantID = :iParticipantID AND iTurn BETWEEN :iTurn - 1 AND :iTurn
@@ -80,12 +82,67 @@ def test_build_a():
         db.execute("INSERT OR REPLACE INTO LastCityLoss VALUES (1,?, 'CONQUERED',?)", (turn, taker))
         got = read(db, 1, turn, BUILD_A)
         assert got == (None if expected is None else ('CONQUERED', expected))
-        save_death(db, 1, turn, got)
+        db.execute("INSERT INTO Elimination VALUES ((SELECT count(*) FROM Elimination),"
+                   " ?, 1, ?, ?, 9, 1)", (turn, 'CONQUERED' if got else 'OTHER', expected))
+    db.close()
+
+
+def test_event_time():
+    db = fresh(7)
+
+    def change(who, face):
+        db.execute("INSERT INTO ParticipantPersonality VALUES "
+                   "((SELECT count(*) FROM ParticipantPersonality), ?, 40, "
+                   "(SELECT count(*) FROM War), ?, ?)", (who, 'L' + str(who), face))
+
+    def loss(cause='CONQUERED'):
+        db.execute(LOSS, dict(iParticipantID=1, iTurn=40, szCauseKey=cause, iTakerPlayerID=2))
+
+    def war_end(num, kind):
+        db.execute(END, dict(iWarID=num, iTurn=40, szEndKey=kind, iLoserTeamID=-1))
+
+    for i in range(4):
+        db.execute("INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, "
+                   "iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, "
+                   "szWarPlanKey) VALUES (?, 40, 1, 2, 1, 2, 'DIRECT', 'TOTAL')", (i,))
+    change(1, 'A')
+    change(2, 'B')
+    war_end(0, 'CAPITULATION')
+    change(1, 'C')
+    db.execute(LOSER, dict(iWarID=0, iLoserTeamID=1))
+    war_end(1, 'PEACE')
+    loss()
+    db = reload_image(db)
+    change(2, 'D')
+    save_death(db, 1, 40, read(db, 1, 40))
+    # A second conquest after revival gets the new personalities.
+    loss()
+    change(2, 'E')
+    save_death(db, 1, 40, read(db, 1, 40))
+    # Never transfer a consumed, replaced, mismatched or expired snapshot.
+    save_death(db, 1, 40, ('CONQUERED', 2))
+    loss()
+    loss('CEDED')
+    save_death(db, 1, 40, read(db, 1, 40))
+    loss()
+    save_death(db, 1, 40, ('CONQUERED', 3))
+    loss()
+    save_death(db, 1, 42, ('CONQUERED', 2))
+    assert db.execute("SELECT iPersonalitiesBefore FROM Elimination "
+                      "ORDER BY iEliminationID").fetchall() == [(3,), (4,), (0,), (None,), (0,), (0,)]
+    # A slot reused on either side makes the old war's participants unsafe.
+    db.execute("INSERT INTO Participant VALUES (5, 1, 'L5', 'C5', 0, NULL, 0, 40)")
+    war_end(2, 'CAPITULATION')
+    db.execute("UPDATE War SET iDeclarerParticipantID = 5 WHERE iWarID = 3")
+    db.execute("INSERT INTO Participant VALUES (6, 2, 'L6', 'C6', 0, NULL, 0, 40)")
+    war_end(3, 'CAPITULATION')
+    assert db.execute("SELECT iPersonalitiesBefore FROM War ORDER BY iWarID").fetchall() == [
+        (2,), (None,), (0,), (0,)]
     db.close()
 
 
 def test_revival_sql():
-    db = fresh(4)
+    db = fresh(7)
     # Model A consumes a single pending record on *any* death.
     pending = {}
     # Model B appends uniquely numbered losses. Only the newest for each
@@ -117,7 +174,8 @@ def test_revival_sql():
         if seq is not None:
             closed.add(seq)
         cause, taker = consumed or ('OTHER', -1)
-        expected_rows.append((len(expected_rows), turn, who, cause, None if taker < 0 else taker, 9, int(confirmed)))
+        expected_rows.append((len(expected_rows), turn, who, cause, None if taker < 0 else taker,
+                              9, int(confirmed), 0 if cause == 'CONQUERED' else None))
         assert read(db, who, turn) is None
 
     # A hypothetical Pimedasus restoration returns the same participant
@@ -165,4 +223,6 @@ if __name__ == '__main__':
         raise SystemExit('Run with assertions enabled.')
     test_build_a()
     print('Build A reproduced the missing second credit on turn 40.')
+    test_event_time()
+    print('Event-time attribution, note replacement and slot reuse passed.')
     test_revival_sql()

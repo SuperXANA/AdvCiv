@@ -287,6 +287,11 @@ namespace ArchiveDatabaseSchema
 					"REFERENCES Participant (iArchiveID, iParticipantID)"
 			") WITHOUT ROWID;" },
 
+		// v2. Exclusive upper bound on personality IDs at surrender or
+		// last-city capture. NULL preserves the original attribution.
+		{ 2, "ALTER TABLE main.War ADD COLUMN iPersonalitiesBefore INTEGER;" },
+		{ 2, "ALTER TABLE main.Elimination ADD COLUMN iPersonalitiesBefore INTEGER;" },
+
 		// Steps of later archive versions go here.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));
@@ -421,7 +426,7 @@ namespace ArchiveDatabaseSchema
 		"iSponsorParticipantID, iDeclarerUtility, iTargetUtility, "
 		"iAgainstParticipantID, iDeclarerBaseUtility, iTargetBaseUtility, "
 		"iDeclarerPersonalityID, iAgainstPersonalityID, "
-		"iEndTurn, szEndKey, iLoserParticipantID) "
+		"iEndTurn, szEndKey, iLoserParticipantID, iPersonalitiesBefore) "
 		"SELECT ?1, w.iWarID, w.iStartTurn, "
 		"w.iDeclarerParticipantID, w.iTargetParticipantID, w.szCauseKey, w.szWarPlanKey, "
 		"w.iSponsorParticipantID, w.iDeclarerUtility, w.iTargetUtility, "
@@ -429,15 +434,17 @@ namespace ArchiveDatabaseSchema
 		"v.iDeclarerPersonalityID, v.iAgainstPersonalityID, "
 		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iEndTurn END, "
 		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.szEndKey END, "
-		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iLoserParticipantID END "
+		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iLoserParticipantID END, "
+		"CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iPersonalitiesBefore END "
 		"FROM game.GameEnd AS e "
 		"CROSS JOIN game.War AS w ON w.iStartTurn <= e.iEndTurn "
 		"LEFT JOIN game.WarEvaluation AS v ON v.iWarID = w.iWarID;",
 
 		"INSERT INTO main.Elimination (iArchiveID, iEliminationID, iTurn, "
-		"iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed) "
+		"iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed, iPersonalitiesBefore) "
 		"SELECT ?1, x.iEliminationID, x.iTurn, "
-		"x.iParticipantID, x.szCauseKey, x.iTakerParticipantID, x.iScore, x.bConfirmed "
+		"x.iParticipantID, x.szCauseKey, x.iTakerParticipantID, x.iScore, x.bConfirmed, "
+		"x.iPersonalitiesBefore "
 		"FROM game.GameEnd AS e "
 		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn;"
 	};
@@ -608,6 +615,19 @@ namespace ArchiveDatabaseSchema
 	};
 	const int iNumRecordHash1 = static_cast<int>(sizeof(aRecordHash1) / sizeof(aRecordHash1[0]));
 
+	// v2 adds two ordered projections after the frozen v1 columns. Only
+	// records written with v2 can supply the new attribution to the seed.
+	const char* const aRecordHash2Extra[] =
+	{
+		"SELECT iWarID, iPersonalitiesBefore FROM main.War "
+		"WHERE iArchiveID = ?1 ORDER BY iWarID LIMIT ?2;",
+
+		"SELECT iEliminationID, iPersonalitiesBefore FROM main.Elimination "
+		"WHERE iArchiveID = ?1 ORDER BY iEliminationID LIMIT ?2;"
+	};
+	const int iNumRecordHash2Extra = static_cast<int>(sizeof(aRecordHash2Extra) /
+			sizeof(aRecordHash2Extra[0]));
+
 	// XANA: 12-23-2026 The reader of the seed (Claude)
 	/*	What CvDatabaseManager::readSeed asks of the file, for the seed of
 		a new game. Plain reads in the order of a key, each of one game
@@ -681,6 +701,18 @@ namespace ArchiveDatabaseSchema
 			"WHERE iArchiveID = ?1 ORDER BY iWarID;";
 	const char* const szSeedEliminations =
 			"SELECT iParticipantID, iTurn, szCauseKey, iTakerParticipantID "
+			"FROM main.Elimination "
+			"WHERE iArchiveID = ?1 ORDER BY iEliminationID;";
+	// Read the extra column only when covered by the stored record hash.
+	const char* const szSeedWars2 =
+			"SELECT iDeclarerParticipantID, iTargetParticipantID, szCauseKey, "
+			"szWarPlanKey, iDeclarerUtility, iDeclarerBaseUtility, iTargetUtility, "
+			"iTargetBaseUtility, iAgainstParticipantID, iDeclarerPersonalityID, "
+			"iAgainstPersonalityID, szEndKey, iLoserParticipantID, "
+			"iPersonalitiesBefore FROM main.War "
+			"WHERE iArchiveID = ?1 ORDER BY iWarID;";
+	const char* const szSeedEliminations2 =
+			"SELECT iParticipantID, iTurn, szCauseKey, iTakerParticipantID, iPersonalitiesBefore "
 			"FROM main.Elimination "
 			"WHERE iArchiveID = ?1 ORDER BY iEliminationID;";
 	// XANA: 12-23-2026 The reader of the seed (Claude)

@@ -147,6 +147,76 @@ namespace
 		expect(h, luna, third, 0, -8, -8, -4);
 	}
 
+	// Proposal only. These facts are synthetic. The archive has neither a
+	// profile key nor an event-time control boundary today.
+	enum Control { UNKNOWN, HUMAN, AUTOPLAY, AI };
+	struct Encounter
+	{
+		Actor victim, winner;
+		Control victimControl, winnerControl;
+		std::string profile;
+	};
+
+	// One eligible defeat at first contact, -1 per hit. An opted-in head
+	// takes one route even when both faces would also match exactly.
+	int firstContact(Encounter const& past, Encounter const& now, bool humanOnly,
+		unsigned int mapSeed, int percent)
+	{
+		if (now.victimControl != AI || now.victim.leader != past.victim.leader)
+			return 0;
+		if (!humanOnly)
+		{
+			Seed::Stage h;
+			append(h, past.winner);
+			append(h, past.victim);
+			credit(h, 0, 1, 1, 0);
+			return compare(h, now.victim, now.winner, mapSeed, 29, percent).exact;
+		}
+		if (past.victimControl != AI || past.winnerControl != HUMAN ||
+			now.winnerControl != HUMAN || past.profile.empty() || now.profile != past.profile)
+			return 0;
+		unsigned int h = LoopRecall::mix(LoopRecall::mix(2166136261u, mapSeed), 29);
+		h = LoopRecall::key(LoopRecall::key(LoopRecall::key(h, "HUMAN_V1"),
+				now.victim.leader), now.profile);
+		return (LoopRecall::roll(h, 0, 0) < percent ? -1 : 0);
+	}
+
+	void dreamRecognition()
+	{
+		Actor const dreams("LEADER_SWEETDREAMS", "LEADER_FIRST");
+		Encounter const past = { dreams, first, AI, HUMAN, "profile-A" };
+		Encounter now = past;
+		CHECK(firstContact(past, now, false, 7, 100) == -1);
+		CHECK(firstContact(past, now, true, 7, 100) == -1);
+		now.winner = luna;
+		now.victim = Actor("LEADER_SWEETDREAMS", "LEADER_OTHER");
+		CHECK(firstContact(past, now, false, 7, 100) == 0);
+		CHECK(firstContact(past, now, true, 7, 100) == -1);
+		for (unsigned int i = 0; i < 1024; ++i)
+			CHECK(firstContact(past, now, true, i, 47) ==
+					firstContact(past, past, true, i, 47));
+		now.profile = "profile-B";
+		CHECK(firstContact(past, now, true, 7, 100) == 0);
+		now = past;
+		now.profile.clear();
+		CHECK(firstContact(now, now, true, 7, 100) == 0);
+		now = past;
+		Control const excluded[] = { AI, AUTOPLAY, UNKNOWN };
+		for (int j = 0; j < 3; ++j)
+		{
+			now.winnerControl = excluded[j];
+			CHECK(firstContact(past, now, true, 7, 100) == 0);
+			CHECK(firstContact(now, past, true, 7, 100) == 0);
+		}
+		now = past;
+		now.victimControl = HUMAN;
+		CHECK(firstContact(past, now, true, 7, 100) == 0);
+		CHECK(firstContact(now, past, true, 7, 100) == 0);
+		now = past;
+		now.victim = Actor("LEADER_OTHER", "LEADER_FIRST");
+		CHECK(firstContact(past, now, true, 7, 100) == 0);
+	}
+
 	void reload(bool compact)
 	{
 		Seed::Stage h = splitHistory();
@@ -202,6 +272,8 @@ int main()
 	counterparts();
 	randomized();
 	limitsAndControl();
+	dreamRecognition();
+	std::puts("Human-only proposal PASS (synthetic profiles, handoff, autoplay, 1024 seeds)");
 	reload(false);
 	reload(true);
 	std::puts("Loop identity PASS (exact, leader, hybrid, 11 randomized, control, counterparts, reload)");

@@ -2,6 +2,10 @@
 
 December 25, 2026 · Investigation on `SQLiteGameMemoryRecall-ChatGPT`
 
+**Implementation update.** [Event-time attribution](SQLiteDefeatAttribution.md)
+is now live for new defeats. The archive v1 analysis below still applies
+to older events. The matching alternatives remain experiments.
+
 **Keep exact recall for existing games. For new games, I recommend that
 Luna recognize Sombra across personality changes and remember the particular
 incarnation more strongly.** First preserve who acted at each defeat.
@@ -78,7 +82,7 @@ participant, leader and personality keys, turn and write-order ID.
 which orders changes relative to war **starts**. The ID sequences of
 different tables do not order one another.
 
-| Defeat | What the current [reader](../CvGameCoreDLL/CvDatabaseManager.cpp) credits | Recommended moment |
+| Defeat | What the [reader](../CvGameCoreDLL/CvDatabaseManager.cpp) credits for legacy events | Recommended moment |
 | --- | --- | --- |
 | Conquest | Each participant's newest personality row, including its leader key when present. Without a row, the participant's head and an empty personality. | Both sides when the last city falls, conditional on the corresponding elimination consuming that loss. |
 | Forced capitulation | The declarer's evaluation reference if owned by that participant. The target's evaluation reference only if the evaluation actually names the target and the reference belongs to it. Each side otherwise falls back to its newest identity. The loser determines direction. | Both actual parties when the surrender ends the war, with direction finalized when the vassal is identified. |
@@ -87,14 +91,14 @@ The following cases use the production C++ seed reader, archive v1 tables
 and record hashes. They also check the independent Python reference and
 the legacy seed round trip.
 
-| Synthetic sequence | Credited today | What happened |
+| Synthetic sequence | Credited from v1 | What happened |
 | --- | --- | --- |
 | Evaluation A on 20, B on 22, surrender on 25, C on 40 | A | B was present at surrender. |
 | Same sequence, evaluation against the target's then-master | C | The target was B. The master's personality is inapplicable. |
 | Surrender as A on 25, conquest as B on 65, C on 80 | A and C | The later change moves the conquest away from B. |
 | Unevaluated surrender to a human on 25, AI takeover on 40 of 100 turns, personality change on 50 | Latest personality, MIXED | The winner was human and had the earlier personality. |
 
-**The raw archive cannot always resolve the order.** The test moves a
+**A v1 archive cannot always resolve the order.** The test moves a
 personality change from immediately before to immediately after surrender
 on turn 25. The two SQL dumps are identical, including the hash. The same
 happens at conquest. A third pair moves that change across the last-city
@@ -213,7 +217,7 @@ python3 -B tests/test_loop_refresh.py
 | Check | Coverage |
 | --- | --- |
 | [Native console](../CvGameCoreDLL/BuildSQLite/check-loop-identity.cpp) | Three policies, 11 shuffled identities, transformations and restoration, control combinations, True Name boundary, missing keys, reverse and self pairs, huge counts, shared roll budget, 1,024 seeds in each of SEEDED and WINS_ONLY, byte-identical re-encoding. Checks remain active under NDEBUG. |
-| [Attribution](../tests/test_loop_attribution.py) | 13 synthetic archives, direct and master evaluation, latest fallback, controller handoff, separate revival IDs, wrong head after replacement and three indistinguishable pairs of histories. |
+| [Attribution](../tests/test_loop_attribution.py) | 32 synthetic archives and eight integrity mutations covering v1 and v2, master evaluation, fallback, handoff, separate revival IDs, changed heads and three pairs of histories indistinguishable in v1. |
 | [Controller](../tests/test_loop_controller.py) | Actual C++03 getter with stand-ins for game objects. Tests switching human control on both sides, changing and restoring either personality, contact, team and peace gates. |
 | Existing [recall](../tests/test_loop_recall.cpp), [refresh](../tests/test_loop_refresh.py) and [history](SQLiteGameHistory.md#reproduce-the-measurements) checks | Production scoring, setup/load refresh, legacy history, snapshot integrity, archive reader and capacity. |
 

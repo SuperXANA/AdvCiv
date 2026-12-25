@@ -22,6 +22,8 @@ temporary folder:
   an incomplete game, a row that the file's tables refuse or drop;
 - a trigger and a view in the file that do not run, a database browser's
   ANALYZE, and a file of a later archive version;
+- archive v1 upgraded in the transaction that writes a new game, rollback
+  on failure, mixed v1/v2 records and tampering with each defeat marker;
 - ANOTHER PROCESS that holds the write lock, an exclusive lock or a read
   transaction; two processes that write at once; a writer that is killed in
   the middle of its write;
@@ -307,15 +309,16 @@ static PlayerTypes P(int slot) { return static_cast<PlayerTypes>(slot); }
 static TeamTypes T(int team) { return static_cast<TeamTypes>(team); }
 
 // An archive file as the DLL makes one: the steps, and the two numbers in the header.
-static void makeArchive(sqlite3* db,const char* from=NULL,const char* to=NULL)
+static void makeArchive(sqlite3* db,const char* from=NULL,const char* to=NULL,int version=SQL_ARCHIVE_SCHEMA_VERSION)
 { must(db,"BEGIN IMMEDIATE;");
   for(int i=0;i<ArchiveDatabaseSchema::iNumSteps;i++)
-  { assert(ArchiveDatabaseSchema::aSteps[i].iVersion==1);std::string sql(ArchiveDatabaseSchema::aSteps[i].szSQL);
+  { if(ArchiveDatabaseSchema::aSteps[i].iVersion>version) continue;
+    std::string sql(ArchiveDatabaseSchema::aSteps[i].szSQL);
     // (a test can ask for a table that differs from the DLL's in one place)
     if(from!=NULL) { size_t const at=sql.find(from); if(at!=std::string::npos) sql.replace(at,std::strlen(from),to); }
     must(db,sql); }
-  std::ostringstream s; s<<"PRAGMA main.application_id = "<<SQL_ARCHIVE_APPLICATION_ID<<"; PRAGMA main.user_version = "<<SQL_ARCHIVE_SCHEMA_VERSION<<"; COMMIT;"; must(db,s.str()); }
-static std::string recordHash(sqlite3* db,int id) { char h[17]; const char* why=NULL; bool ok=CvDatabaseManager::computeRecordHash(db,id,1,h,why); assert(ok==(why==NULL)&&(ok?std::strlen(h)==16:h[0]=='\0')); return ok?std::string(h):std::string("! ")+why; }
+  std::ostringstream s; s<<"PRAGMA main.application_id = "<<SQL_ARCHIVE_APPLICATION_ID<<"; PRAGMA main.user_version = "<<version<<"; COMMIT;"; must(db,s.str()); }
+static std::string recordHash(sqlite3* db,int id,int version=1) { char h[17]; const char* why=NULL; bool ok=CvDatabaseManager::computeRecordHash(db,id,version,h,why); assert(ok==(why==NULL)&&(ok?std::strlen(h)==16:h[0]=='\0')); return ok?std::string(h):std::string("! ")+why; }
 static std::string intact(sqlite3* db,int id) { const char* why=NULL; bool ok=CvDatabaseManager::isRecordIntact(db,id,why); assert(ok==(why==NULL)); return ok?"intact":why; }
 static std::string intactIn(const char* path,int id) { sqlite3* db=open(path); std::string s=intact(db,id); closeDb(db); return s; }
 // Every game of a file: its hash is the stored one. Returns how many games there are.
@@ -398,11 +401,15 @@ static const char* const OWN_LIST[][3]={
  {"ParticipantControl","iControlID, iParticipantID, iTurn, iWarsBefore, szControlKey","iControlID"},
  {"Contact","iParticipantID, iOtherParticipantID, iTurn, bInheritedWar","iParticipantID, iOtherParticipantID"},
  {"War","iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iAgainstParticipantID, iDeclarerBaseUtility, iTargetBaseUtility, iDeclarerPersonalityID, iAgainstPersonalityID, iEndTurn, szEndKey, iLoserParticipantID","iWarID"},
- {"Elimination","iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed","iEliminationID"}};
-static std::string ownHash(sqlite3* db,int id)
+ {"Elimination","iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed","iEliminationID"},
+ {"War","iWarID, iPersonalitiesBefore","iWarID"},
+ {"Elimination","iEliminationID, iPersonalitiesBefore","iEliminationID"}};
+static std::string ownHash(sqlite3* db,int id,int version=1)
 {
-	Fnv f; f.byte('V'); f.word(1);
-	for(unsigned t=0;t<sizeof(OWN_LIST)/sizeof(OWN_LIST[0]);t++)
+	assert(version==1||version==2);
+	Fnv f; f.byte('V'); f.word(static_cast<unsigned>(version));
+	unsigned const lists=version==1?10:sizeof(OWN_LIST)/sizeof(OWN_LIST[0]);
+	for(unsigned t=0;t<lists;t++)
 	{
 		f.byte('T'); f.byte(t);
 		std::ostringstream q; q<<"SELECT "<<OWN_LIST[t][1]<<" FROM main."<<OWN_LIST[t][0]<<" WHERE iArchiveID = "<<id<<" ORDER BY "<<OWN_LIST[t][2]<<";";
@@ -436,7 +443,7 @@ static const char* const FIXED_HASH_2="@FIXED_HASH_2@";
 static void testFixedGames()
 {
 	removeFile("fixed.sqlite");
-	sqlite3* db=open("fixed.sqlite"); makeArchive(db); must(db,"PRAGMA foreign_keys = ON;");
+	sqlite3* db=open("fixed.sqlite"); makeArchive(db,NULL,NULL,1); must(db,"PRAGMA foreign_keys = ON;");
 	must(db,"BEGIN IMMEDIATE;"); must(db,FIXED_GAMES);
 	// inside the write transaction ...
 	if(recordHash(db,1)!=FIXED_HASH_1||recordHash(db,2)!=FIXED_HASH_2) { std::fprintf(stderr,"the fixed games hash to %s and %s\n",recordHash(db,1).c_str(),recordHash(db,2).c_str()); std::abort(); }
@@ -461,12 +468,12 @@ static void testFixedGames()
 	must(other,"UPDATE Game SET szRecordHash = '"+h2.substr(0,14)+"', iRecordHashVersion = 1 WHERE iArchiveID = 2;"); assert(intact(other,2)=="no record hash");
 	must(other,"UPDATE Game SET szRecordHash = '"+h2+"x' WHERE iArchiveID = 2;"); assert(intact(other,2)=="no record hash");
 	must(other,"UPDATE Game SET szRecordHash = CAST('"+h2+"' AS BLOB) WHERE iArchiveID = 2;"); assert(intact(other,2)=="no record hash");
-	must(other,"UPDATE Game SET szRecordHash = '"+h2+"', iRecordHashVersion = 2 WHERE iArchiveID = 2;"); assert(intact(other,2)=="a record hash version that this DLL does not know");
+	must(other,"UPDATE Game SET szRecordHash = '"+h2+"', iRecordHashVersion = 3 WHERE iArchiveID = 2;"); assert(intact(other,2)=="a record hash version that this DLL does not know");
 	must(other,"UPDATE Game SET iRecordHashVersion = '1x' WHERE iArchiveID = 2;"); assert(intact(other,2)=="no record hash");
 	must(other,"UPDATE Game SET iRecordHashVersion = 0 WHERE iArchiveID = 2;"); assert(intact(other,2)=="no record hash");
 	must(other,"UPDATE Game SET iRecordHashVersion = NULL WHERE iArchiveID = 2;"); assert(intact(other,2)=="no record hash");
 	must(other,"UPDATE Game SET iRecordHashVersion = 1 WHERE iArchiveID = 2;"); assert(intact(other,2)=="intact");
-	{ char h[17]; const char* why=NULL; assert(!CvDatabaseManager::computeRecordHash(other,2,2,h,why)&&std::string(why)=="a record hash version that this DLL does not know"&&h[0]=='\0'); }
+	{ char h[17]; const char* why=NULL; assert(!CvDatabaseManager::computeRecordHash(other,2,3,h,why)&&std::string(why)=="a record hash version that this DLL does not know"&&h[0]=='\0'); }
 	// NULL, 0 and an empty text are three things, also where the bytes around them are the same
 	const char* const kinds[]={"0","''","x''","0.5","NULL"}; std::string of[5];
 	for(int i=0;i<5;i++) { must(other,std::string("UPDATE War SET iLoserParticipantID = ")+kinds[i]+" WHERE iArchiveID = 2 AND iWarID = 0;"); of[i]=recordHash(other,2); }
@@ -532,13 +539,13 @@ static bool changeCell(sqlite3* db,const std::string& sql,const std::string& loo
 		t.applied++;
 		for(size_t i=0;i<ids.size();i++)
 		{
-			std::string const now=recordHash(db,ids[i]);
+			std::string const now=recordHash(db,ids[i],2);
 			// (the check says the same: "intact" is said of a game only while its rows are those of its hash)
 			assert((now==before[i])==(intact(db,ids[i])=="intact"));
 			if(ids[i]!=game) { if(now!=before[i]) { std::fprintf(stderr,"another game changed: %s\n",sql.c_str()); std::abort(); } }
 			else if(now==before[i]) { t.same++; if(!bExpectSame) std::fprintf(stderr,"not noticed: %s\n",sql.c_str()); }
 			else if(now[0]=='!') t.nohash++;
-			else assert(now==ownHash(db,ids[i]));
+			else assert(now==ownHash(db,ids[i],2));
 		}
 	}
 	must(db,"ROLLBACK TO s; RELEASE s;");
@@ -547,7 +554,7 @@ static bool changeCell(sqlite3* db,const std::string& sql,const std::string& loo
 static void testEveryCell(sqlite3* db,int game,int minCells)
 {
 	std::vector<int> ids; std::vector<std::string> before;
-	{ std::vector<std::string> g=split(text(db,"SELECT iArchiveID FROM main.Game ORDER BY iArchiveID;"),';'); for(size_t i=0;i<g.size();i++) { ids.push_back(std::atoi(g[i].c_str())); before.push_back(recordHash(db,ids.back())); assert(before.back().size()==16&&before.back()==ownHash(db,ids.back())&&intact(db,ids.back())=="intact"); } }
+	{ std::vector<std::string> g=split(text(db,"SELECT iArchiveID FROM main.Game ORDER BY iArchiveID;"),';'); for(size_t i=0;i<g.size();i++) { ids.push_back(std::atoi(g[i].c_str())); before.push_back(recordHash(db,ids.back(),2)); assert(before.back().size()==16&&before.back()==ownHash(db,ids.back(),2)&&intact(db,ids.back())=="intact"); } }
 	assert(ids.size()>=3);
 	std::set<std::string> left; left.insert("iArchiveID"); left.insert("szArchivedUTC"); left.insert("szSeries"); left.insert("szSeason"); left.insert("szRecordHash"); left.insert("iRecordHashVersion");
 	std::vector<std::string> tables=split(text(db,"SELECT name FROM main.sqlite_schema WHERE type = 'table' ORDER BY name;"),';');
@@ -602,7 +609,7 @@ static void testEveryCell(sqlite3* db,int game,int minCells)
 		}
 	}
 	must(db,"ROLLBACK;");
-	for(size_t i=0;i<ids.size();i++) assert(recordHash(db,ids[i])==before[i]);
+	for(size_t i=0;i<ids.size();i++) assert(recordHash(db,ids[i],2)==before[i]);
 	std::printf("every cell: %d covered cells of game %d; %d changes of a value, %d swaps, %d rows deleted, %d rows added, all noticed; %d numbers and blobs, of which %d gave no hash; %d changes of a label or the time, none noticed\n",
 		cells,game,cell.applied,swapped.applied,gone.applied,added.applied,kind.applied,kind.nohash,uncovered.applied);
 	assert(cells>=minCells&&cell.same==0&&cell.nohash==0&&swapped.same==0&&gone.same==0&&added.same==0&&kind.same==0&&kind.nohash>0&&uncovered.applied==3);
@@ -685,17 +692,17 @@ static std::string dump(sqlite3* db,int id)
    +"\nParticipantPersonality "+text(db,"SELECT iPersonalityID, iParticipantID, iTurn, iWarsBefore, szLeaderKey, szPersonalityKey FROM main.ParticipantPersonality"+of+"ORDER BY iPersonalityID;")
    +"\nParticipantControl "+text(db,"SELECT iControlID, iParticipantID, iTurn, iWarsBefore, szControlKey FROM main.ParticipantControl"+of+"ORDER BY iControlID;")
    +"\nContact "+text(db,"SELECT iParticipantID, iOtherParticipantID, iTurn, bInheritedWar FROM main.Contact"+of+"ORDER BY iParticipantID, iOtherParticipantID;")
-   +"\nWar "+text(db,"SELECT iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iAgainstParticipantID, iDeclarerBaseUtility, iTargetBaseUtility, iDeclarerPersonalityID, iAgainstPersonalityID, iEndTurn, szEndKey, iLoserParticipantID FROM main.War"+of+"ORDER BY iWarID;")
-   +"\nElimination "+text(db,"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed FROM main.Elimination"+of+"ORDER BY iEliminationID;")+"\n"; }
+   +"\nWar "+text(db,"SELECT iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iAgainstParticipantID, iDeclarerBaseUtility, iTargetBaseUtility, iDeclarerPersonalityID, iAgainstPersonalityID, iEndTurn, szEndKey, iLoserParticipantID, iPersonalitiesBefore FROM main.War"+of+"ORDER BY iWarID;")
+   +"\nElimination "+text(db,"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed, iPersonalitiesBefore FROM main.Elimination"+of+"ORDER BY iEliminationID;")+"\n"; }
 static std::string dumpOf(const char* path,int id) { sqlite3* db=open(path);std::string const s=dump(db,id);closeDb(db);return s; }
 // The same from the game's own tables, by the test's own reading of them: for
 // a game whose database holds nothing from after its ending. (ended: the
-// version of its schema, the 19 characters of the time, hash version 1)
+// version of its schema, the 19 characters of the time, hash version 2)
 static std::string dumpOfGame()
 { sqlite3* db=raw();std::ostringstream v;v<<SQL_SCHEMA_VERSION;
   return
    "Game "+text(db,"SELECT g.szGameID, g.szRulesetKey, g.iStartTurn, e.iEndTurn, e.szEndKey, e.szVictoryKey, e.iWinnerParticipantID, e.bExtended, e.iSessions, s.iModID, s.szModName, s.szSeries, s.szSeason, s.szHandicapKey, s.szAIHandicapKey, s.szWorldSizeKey, s.szClimateKey, s.szSeaLevelKey, "
-     "s.szStartEraKey, s.szGameSpeedKey, s.szCalendarKey, s.iStartYear, s.szMapScriptName, s.iMapWidth, s.iMapHeight, s.iMaxTurns, s.bScenario, s.bUWAI, s.iMajorCivsAtStart, "+v.str()+", 19, 1 FROM Game AS g, GameEnd AS e LEFT JOIN GameSettings AS s;")
+     "s.szStartEraKey, s.szGameSpeedKey, s.szCalendarKey, s.iStartYear, s.szMapScriptName, s.iMapWidth, s.iMapHeight, s.iMaxTurns, s.bScenario, s.bUWAI, s.iMajorCivsAtStart, "+v.str()+", 19, 2 FROM Game AS g, GameEnd AS e LEFT JOIN GameSettings AS s;")
    +"\nGameOption "+text(db,"SELECT iOptionID, szOptionKey FROM GameOption ORDER BY iOptionID;")
    +"\nGameVictory "+text(db,"SELECT iVictoryID, szVictoryKey FROM GameVictory ORDER BY iVictoryID;")
    +"\nSchemaUpgrade "+text(db,"SELECT iFromVersion, iToVersion, iTurn FROM SchemaUpgrade ORDER BY iToVersion;")
@@ -707,11 +714,11 @@ static std::string dumpOfGame()
    +"\nContact "+text(db,"SELECT iParticipantID, iOtherParticipantID, iTurn, bInheritedWar FROM Contact ORDER BY iParticipantID, iOtherParticipantID;")
    +"\nWar "+text(db,"SELECT w.iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, (SELECT iAgainstParticipantID FROM WarEvaluation AS x WHERE x.iWarID = w.iWarID), "
      "(SELECT iDeclarerBaseUtility FROM WarEvaluation AS x WHERE x.iWarID = w.iWarID), (SELECT iTargetBaseUtility FROM WarEvaluation AS x WHERE x.iWarID = w.iWarID), (SELECT iDeclarerPersonalityID FROM WarEvaluation AS x WHERE x.iWarID = w.iWarID), "
-     "(SELECT iAgainstPersonalityID FROM WarEvaluation AS x WHERE x.iWarID = w.iWarID), iEndTurn, szEndKey, iLoserParticipantID FROM War AS w ORDER BY w.iWarID;")
-   +"\nElimination "+text(db,"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed FROM Elimination ORDER BY iEliminationID;")+"\n"; }
+     "(SELECT iAgainstPersonalityID FROM WarEvaluation AS x WHERE x.iWarID = w.iWarID), iEndTurn, szEndKey, iLoserParticipantID, iPersonalitiesBefore FROM War AS w ORDER BY w.iWarID;")
+   +"\nElimination "+text(db,"SELECT iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed, iPersonalitiesBefore FROM Elimination ORDER BY iEliminationID;")+"\n"; }
 // The game of playGame in the file, spelled out ("ID" stands for its game ID).
 static const char* const PLAYED=
- "Game ID|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|1|0|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|4|6|19|1\n"
+ "Game ID|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|1|0|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|4|7|19|2\n"
  "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\n"
  "GameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\n"
  "SchemaUpgrade \n"
@@ -721,8 +728,8 @@ static const char* const PLAYED=
  "ParticipantPersonality 0|0|0|0|LEADER_A|LEADER_A;1|1|0|0|LEADER_B|LEADER_B;2|2|0|0|LEADER_C|LEADER_C;3|3|0|0|LEADER_D|LEADER_D;4|2|60|1|LEADER_C|LEADER_A;5|4|150|2|LEADER_E|LEADER_E\n"
  "ParticipantControl 0|0|0|0|HUMAN;1|0|70|1|AUTOPLAY;2|0|80|1|HUMAN;3|0|205|3|AUTOPLAY;4|0|210|3|HUMAN\n"
  "Contact 0|1|3|0;0|2|9|0;0|3|25|0;1|2|12|0;1|3|20|0;1|4|150|0\n"
- "War 0|30|1|2|DIRECT|TOTAL|-|31|-40|2|31|-40|1|2|50|PEACE|-;1|90|2|3|HIRED|LIMITED|1|-5|-|3|-5|-|4|3|120|ELIMINATION|3;2|200|0|1|QUEUED|LIMITED|-|-|-|-|-|-|-|-|-|-|-\n"
- "Elimination 0|120|3|CONQUERED|2|140|1;1|210|2|CONQUERED|1|1500|0\n";
+ "War 0|30|1|2|DIRECT|TOTAL|-|31|-40|2|31|-40|1|2|50|PEACE|-|-;1|90|2|3|HIRED|LIMITED|1|-5|-|3|-5|-|4|3|120|ELIMINATION|3|-;2|200|0|1|QUEUED|LIMITED|-|-|-|-|-|-|-|-|-|-|-|-\n"
+ "Elimination 0|120|3|CONQUERED|2|140|1|5;1|210|2|CONQUERED|1|1500|0|6\n";
 static std::string played() { std::string s(PLAYED);s.replace(s.find("ID"),2,gameID());return s; }
 
 // ---- a new file, a second game, the same game again -----------------------
@@ -740,7 +747,7 @@ static void testWrites()
 	assert(hash1.size()==16&&r.said=="game ended: VICTORY, turn 210; archived (game 1 of the file, record hash "+hash1+")");
 	assert(r.screen=="game ended: VICTORY, turn 210; archived"&&r.details.find(" Image ")!=std::string::npos);
 	// The file: the archive's marks, SQLite's own page size, UTF-8, a rollback journal that is gone
-	assert(in(file,"PRAGMA application_id;")=="1131824961"&&in(file,"PRAGMA user_version;")=="1"&&in(file,"PRAGMA page_size;")=="4096"&&in(file,"PRAGMA encoding;")=="UTF-8"&&in(file,"PRAGMA journal_mode;")=="delete");
+	assert(in(file,"PRAGMA application_id;")=="1131824961"&&in(file,"PRAGMA user_version;")=="2"&&in(file,"PRAGMA page_size;")=="4096"&&in(file,"PRAGMA encoding;")=="UTF-8"&&in(file,"PRAGMA journal_mode;")=="delete");
 	assert(!exists(journalOf(file))&&allIntact(file)==1);
 	// Its tables are those of the steps, and nothing else
 	{ sqlite3* model=open(":memory:");makeArchive(model);const char* const schema="SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name;";
@@ -763,7 +770,7 @@ static void testWrites()
 	assert(in(file,"SELECT group_concat(szGameID, ',') FROM (SELECT szGameID FROM Game ORDER BY iArchiveID);")==first+","+second);
 	// (the same play under another ID: another record hash, and with the first one's ID the first one's hash)
 	assert(in(file,"SELECT szRecordHash FROM Game WHERE iArchiveID = 2;")!=hash1);
-	{ sqlite3* db=open(file);must(db,"BEGIN; UPDATE Game SET szGameID = 'x' WHERE iArchiveID = 1; UPDATE Game SET szGameID = '"+first+"' WHERE iArchiveID = 2;");assert(recordHash(db,2)==hash1);must(db,"ROLLBACK;");closeDb(db); }
+	{ sqlite3* db=open(file);must(db,"BEGIN; UPDATE Game SET szGameID = 'x' WHERE iArchiveID = 1; UPDATE Game SET szGameID = '"+first+"' WHERE iArchiveID = 2;");assert(recordHash(db,2,2)==hash1);must(db,"ROLLBACK;");closeDb(db); }
 	Bytes const two=fileBytes(file);
 	// 3. The same game again: the file has it, and not a byte changes. News at an ending ...
 	r=archive();
@@ -950,7 +957,7 @@ static void testRefusals()
 	    "INSERT INTO Contact VALUES (40, 0, 1, 5, 0);",
 	    "INSERT INTO War (iArchiveID, iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, szCauseKey, szWarPlanKey) VALUES (40, 1, 5, 0, 1, 'DIRECT', 'TOTAL');",
 	    "INSERT INTO Elimination (iArchiveID, iEliminationID, iTurn, iParticipantID, szCauseKey, bConfirmed) VALUES (40, 0, 5, 0, 'OTHER', 1);" };
-	  assert(sizeof(stray)/sizeof(stray[0])==static_cast<size_t>(ArchiveDatabaseSchema::iNumSteps));
+	  assert(sizeof(stray)/sizeof(stray[0])==static_cast<size_t>(ArchiveDatabaseSchema::iNumRecordHash1));
 	  for(size_t i=0;i<sizeof(stray)/sizeof(stray[0]);i++)
 	  { removeFile(file);writeFile(file,archiveWith(stray[i]));Result const r=archive();
 	    if(!r.in||r.said.find("; archived (game 41 of the file, record hash ")==std::string::npos) { std::fprintf(stderr,"a row left behind (%s): %s\n",stray[i],r.said.c_str());assert(false); }
@@ -1039,7 +1046,7 @@ static Bytes image(const std::string& rows,int v=SQL_SCHEMA_VERSION)
 static const char* const OLD_ROWS=
  "INSERT INTO Game VALUES (1, 'aaaaaaaaaaaaaaaa', 'AdvCiv.types.1', 0);"
  "INSERT INTO Participant VALUES (0, 0, 'LEADER_A', 'CIVILIZATION_A', 1, NULL, 0, 0), (1, 1, 'LEADER_B', 'CIVILIZATION_B', 0, NULL, 0, 0), (2, 2, 'LEADER_C', 'CIVILIZATION_C', 0, NULL, 0, 0), (3, 3, 'LEADER_D', 'CIVILIZATION_D', 0, 1, 1, 60);"
- "INSERT INTO War VALUES (0, 20, 1, 2, 1, 2, 'DIRECT', 'TOTAL', NULL, 31, -40, 50, 'PEACE', NULL), (1, 70, 2, 3, 2, 3, 'HIRED', 'LIMITED', 1, -5, NULL, 90, 'CAPITULATION', 3), (2, 95, 1, 0, 1, 0, 'DIRECT', 'LIMITED', NULL, 12, NULL, NULL, NULL, NULL);"
+ "INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iEndTurn, szEndKey, iLoserParticipantID) VALUES (0, 20, 1, 2, 1, 2, 'DIRECT', 'TOTAL', NULL, 31, -40, 50, 'PEACE', NULL), (1, 70, 2, 3, 2, 3, 'HIRED', 'LIMITED', 1, -5, NULL, 90, 'CAPITULATION', 3), (2, 95, 1, 0, 1, 0, 'DIRECT', 'LIMITED', NULL, 12, NULL, NULL, NULL, NULL);"
  "INSERT INTO GameEnd VALUES (1, 100, 'VICTORY', 'VICTORY_CONQUEST', 1, 1, 2);";
 // What this DLL records on top of that (schema version 3).
 static const char* const NEW_ROWS=
@@ -1051,7 +1058,7 @@ static const char* const NEW_ROWS=
  "INSERT INTO Contact VALUES (0, 1, 3, 0), (0, 2, 9, 0), (1, 2, 4, 1), (1, 3, 60, 0), (2, 3, 61, 0);"
  "INSERT INTO WarEvaluation VALUES (0, 2, 31, -40, 1, 2), (1, 1, -5, NULL, 2, 1), (2, 0, 12, NULL, 1, 0);"
  "INSERT INTO LastCityLoss (iParticipantID, iTurn, szCauseKey, iTakerParticipantID) VALUES (3, 91, 'CONQUERED', 2);"
- "INSERT INTO Elimination VALUES (0, 91, 3, 'CONQUERED', 2, 140, 1), (1, 100, 2, 'CEDED', 1, 1500, 0);"
+ "INSERT INTO Elimination (iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed) VALUES (0, 91, 3, 'CONQUERED', 2, 140, 1), (1, 100, 2, 'CEDED', 1, 1500, 0);"
  "INSERT INTO ParticipantEnd VALUES (0, 900, 1, 0, 1), (1, 2100, 1, 1, 0), (2, 1500, 1, 1, 0), (3, 0, 0, NULL, NULL);";
 // The row that a savegame of the DLL before gets when this DLL loads it.
 static const char* const UPGRADED="INSERT INTO SchemaUpgrade (iFromVersion, iToVersion, iTurn) VALUES (2, 3, 100);";
@@ -1062,18 +1069,18 @@ static const char* const UPGRADED="INSERT INTO SchemaUpgrade (iFromVersion, iToV
 // the end of a war that was running at the ending; an upgrade on a later turn.
 static const char* const LATE_ROWS=
  "INSERT INTO Participant VALUES (4, 3, 'LEADER_E', 'CIVILIZATION_E', 0, 2, 1, 107);"
- "INSERT INTO War VALUES (3, 108, 4, 0, 40, 0, 'DIRECT', 'TOTAL', NULL, 7, -9, NULL, NULL, NULL), (4, 109, 1, 4, 1, 40, 'HIRED', 'LIMITED', 2, 3, -8, 115, 'CAPITULATION', 4), (5, 110, 0, 2, 0, 2, 'HIRED', 'LIMITED', 4, 1, 2, NULL, NULL, NULL);"
+ "INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iEndTurn, szEndKey, iLoserParticipantID) VALUES (3, 108, 4, 0, 40, 0, 'DIRECT', 'TOTAL', NULL, 7, -9, NULL, NULL, NULL), (4, 109, 1, 4, 1, 40, 'HIRED', 'LIMITED', 2, 3, -8, 115, 'CAPITULATION', 4), (5, 110, 0, 2, 0, 2, 'HIRED', 'LIMITED', 4, 1, 2, NULL, NULL, NULL);"
  "UPDATE War SET iEndTurn = 112, szEndKey = 'CAPITULATION', iLoserParticipantID = 0 WHERE iWarID = 2;";
 static const char* const LATE_NEW_ROWS=
  "INSERT INTO ParticipantName VALUES (4, 'E', 'Civ E'); INSERT INTO ParticipantPersonality VALUES (5, 4, 107, 3, 'LEADER_E', 'LEADER_E'), (6, 4, 111, 6, 'LEADER_E', 'LEADER_A'), (7, 0, 113, 6, 'LEADER_A', 'LEADER_B');"
  "INSERT INTO ParticipantControl VALUES (2, 0, 105, 3, 'HUMAN'), (3, 4, 107, 3, 'AI');"
  "INSERT INTO Contact VALUES (0, 4, 107, 0), (1, 4, 108, 1), (2, 4, 108, 0);"
  "INSERT INTO WarEvaluation VALUES (3, 0, 7, -9, 5, 0), (4, 4, 3, -8, 1, 6);"
- "INSERT INTO Elimination VALUES (2, 114, 2, 'CONQUERED', 4, 800, 1), (3, 120, 4, 'CEDED', 0, 55, 0);"
+ "INSERT INTO Elimination (iEliminationID, iTurn, iParticipantID, szCauseKey, iTakerParticipantID, iScore, bConfirmed) VALUES (2, 114, 2, 'CONQUERED', 4, 800, 1), (3, 120, 4, 'CEDED', 0, 55, 0);"
  "INSERT INTO SchemaUpgrade (iFromVersion, iToVersion, iTurn) VALUES (2, 3, 125);";
 // That game in the file (without the rows from after its ending, whatever the image holds of them)
 static const char* const FIXTURE=
- "Game aaaaaaaaaaaaaaaa|AdvCiv.types.1|0|100|VICTORY|VICTORY_CONQUEST|1|1|2|14223|Test Mod|NONE|Season 1|HANDICAP_NOBLE|HANDICAP_NOBLE|WORLDSIZE_SMALL|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|0|0|1|3|6|19|1\n"
+ "Game aaaaaaaaaaaaaaaa|AdvCiv.types.1|0|100|VICTORY|VICTORY_CONQUEST|1|1|2|14223|Test Mod|NONE|Season 1|HANDICAP_NOBLE|HANDICAP_NOBLE|WORLDSIZE_SMALL|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|0|0|1|3|7|19|2\n"
  "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\n"
  "GameVictory 0|VICTORY_CONQUEST\n"
  "SchemaUpgrade \n"
@@ -1081,8 +1088,8 @@ static const char* const FIXTURE=
  "ParticipantPersonality 0|0|0|0|LEADER_A|LEADER_A;1|1|0|0|LEADER_B|LEADER_B;2|2|0|0|LEADER_C|LEADER_C;3|3|60|1|LEADER_D|LEADER_D;4|2|80|2|LEADER_C|LEADER_A\n"
  "ParticipantControl 0|0|0|0|HUMAN;1|0|40|1|AUTOPLAY\n"
  "Contact 0|1|3|0;0|2|9|0;1|2|4|1;1|3|60|0;2|3|61|0\n"
- "War 0|20|1|2|DIRECT|TOTAL|-|31|-40|2|31|-40|1|2|50|PEACE|-;1|70|2|3|HIRED|LIMITED|1|-5|-|1|-5|-|2|1|90|CAPITULATION|3;2|95|1|0|DIRECT|LIMITED|-|12|-|0|12|-|1|0|-|-|-\n"
- "Elimination 0|91|3|CONQUERED|2|140|1;1|100|2|CEDED|1|1500|0\n";
+ "War 0|20|1|2|DIRECT|TOTAL|-|31|-40|2|31|-40|1|2|50|PEACE|-|-;1|70|2|3|HIRED|LIMITED|1|-5|-|1|-5|-|2|1|90|CAPITULATION|3|-;2|95|1|0|DIRECT|LIMITED|-|12|-|0|12|-|1|0|-|-|-|-\n"
+ "Elimination 0|91|3|CONQUERED|2|140|1|-;1|100|2|CEDED|1|1500|0|-\n";
 static std::string replaced(std::string s,const std::string& from,const std::string& to) { size_t const at=s.find(from);assert(at!=std::string::npos);s.replace(at,from.size(),to);return s; }
 // Loads the image as a savegame's and archives it as CvGame does when an ended game has been loaded
 static Result archiveLoaded(const Bytes& img,bool complete=false)
@@ -1102,20 +1109,25 @@ static void testOldSavegames()
 	std::string const hash=in(file,"SELECT szRecordHash FROM Game;");
 	// XANA: 12-22-2026 A completed Build A game upgrades only its working notes.
 	removeFile(file);r=archiveLoaded(image(oldRows+newRows,3),true);
-	assert(r.in&&allIntact(file)==1&&dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 3|6|240\n"));
+	assert(r.in&&allIntact(file)==1&&dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 3|7|240\n"));
+	// The last pre-marker save has a capitulation, a conquest and a mid-war personality change.
+	// Neither defeat can be assigned a retrospective event boundary on upgrade.
+	removeFile(file);r=archiveLoaded(image(oldRows+newRows,6),true);
+	assert(r.in&&allIntact(file)==1&&dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 6|7|240\n"));
 	// The upgrade row alone cannot excuse standings missing from a game begun under Build A.
 	removeFile(file);r=archiveLoaded(image(oldRows+newRows+"DELETE FROM ParticipantEnd WHERE iParticipantID = 1;",3),true);
 	assert(is(refusal(r),"incomplete (check 9)|0")&&fileBytes(file).empty());
 	// 2. A savegame from extended play, with rows of every kind from after the ending: the file gets the game as it ended. The late
 	// rows stay out, the end of a war that ended later too, the foreign keys hold, and but for the upgrade's row the record is the same.
-	removeFile(file);r=archiveLoaded(image(oldRows+newRows+LATE_ROWS+LATE_NEW_ROWS));
+	removeFile(file);r=archiveLoaded(image(oldRows+newRows+LATE_ROWS+LATE_NEW_ROWS+
+		"UPDATE War SET iPersonalitiesBefore = 7 WHERE iWarID = 2;"));
 	assert(r.in&&allIntact(file)==1&&in(file,COUNTS)=="1/2/1/1/4/5/2/5/3/2");
 	assert(dumpOf(file,1)==replaced(FIXTURE,"SchemaUpgrade \n","SchemaUpgrade 2|3|125\n")&&in(file,"SELECT szRecordHash FROM Game;")!=hash);
-	{ sqlite3* db=open(file);must(db,"DELETE FROM SchemaUpgrade;");assert(recordHash(db,1)==hash);closeDb(db); }
+	{ sqlite3* db=open(file);must(db,"DELETE FROM SchemaUpgrade;");assert(recordHash(db,1,2)==hash);closeDb(db); }
 	// (in the image they are all there)
 	assert(game("SELECT (SELECT count(*) FROM Participant) || '/' || (SELECT count(*) FROM War) || '/' || (SELECT count(*) FROM Contact) || '/' || (SELECT count(*) FROM Elimination) || '/' || (SELECT iEndTurn FROM War WHERE iWarID = 2);")=="5/6/8/4/112");
 	// Rows of the ending's own turn cannot be told apart from the game's, and stay.
-	removeFile(file);r=archiveLoaded(image(oldRows+UPGRADED+"INSERT INTO Participant VALUES (4, 3, 'LEADER_E', 'CIVILIZATION_E', 0, 2, 1, 100); INSERT INTO War VALUES (3, 100, 4, 0, 40, 0, 'DIRECT', 'TOTAL', NULL, 7, -9, 100, 'PEACE', NULL);"));
+	removeFile(file);r=archiveLoaded(image(oldRows+UPGRADED+"INSERT INTO Participant VALUES (4, 3, 'LEADER_E', 'CIVILIZATION_E', 0, 2, 1, 100); INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iEndTurn, szEndKey, iLoserParticipantID) VALUES (3, 100, 4, 0, 40, 0, 'DIRECT', 'TOTAL', NULL, 7, -9, 100, 'PEACE', NULL);"));
 	assert(r.in&&in(file,COUNTS)=="1/0/0/1/5/0/0/0/4/0"&&in(file,"SELECT iEndTurn || szEndKey FROM War WHERE iWarID = 3;")=="100PEACE"&&allIntact(file)==1);
 	// 3. A savegame of the DLL before, upgraded, with nothing of version 3 but the upgrade's row: archived, and what was
 	// never recorded is NULL there (settings, names, scores, evaluations), its lists empty.
@@ -1133,19 +1145,19 @@ static void testOldSavegames()
 	{ const char* const ended=
 	    "INSERT INTO Game VALUES (1, '0123456789abcdef', 'AdvCiv.types.1', 0);"
 	    "INSERT INTO Participant VALUES (0, 0, 'LEADER_A', 'CIVILIZATION_A', 1, NULL, 0, 0), (1, 1, 'LEADER_B', 'CIVILIZATION_B', 0, NULL, 0, 0), (2, 2, 'LEADER_C', 'CIVILIZATION_C', 0, NULL, 0, 0), (3, 3, 'LEADER_D', 'CIVILIZATION_D', 0, 0, 1, 120), (4, 2, 'LEADER_E', 'CIVILIZATION_E', 0, 1, 1, 220);"
-	    "INSERT INTO War VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, 230, 'PEACE', NULL), (2, 225, 4, 0, 2, 0, 'DIRECT', 'TOTAL', NULL, 5, NULL, NULL, NULL, NULL);"
+	    "INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iEndTurn, szEndKey, iLoserParticipantID) VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, 230, 'PEACE', NULL), (2, 225, 4, 0, 2, 0, 'DIRECT', 'TOTAL', NULL, 5, NULL, NULL, NULL, NULL);"
 	    "INSERT INTO GameEnd VALUES (1, 210, 'VICTORY', 'VICTORY_CONQUEST', 0, 1, 2);";
 	  removeFile(file);size_t const lines=gDLL->m_log.size();
 	  r=archiveLoaded(image(ended,2),true);
 	  assert(gDLL->m_log[lines+1].find("sqlite.log: loaded and upgraded from version 2: thread 1")==0&&lastLog().find("sqlite.log: loaded an ended game; archived (game 1 of the file")==0);
 	  assert(r.in&&r.kind=="news"&&r.screen=="loaded an ended game; archived"&&allIntact(file)==1&&in(file,COUNTS)=="1/2/2/1/4/0/0/0/2/0");
 	  std::string const expect=
-	   "Game 0123456789abcdef|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|0|1|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|3|6|19|1\n"
-	   "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\nGameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\nSchemaUpgrade 2|6|240\n"
+	   "Game 0123456789abcdef|AdvCiv.types.1|0|210|VICTORY|VICTORY_CONQUEST|0|1|2|14223|Test Mod|League|-|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Fractal.py|84|52|500|0|1|3|7|19|2\n"
+	   "GameOption 0|GAMEOPTION_AGGRESSIVE_AI;1|GAMEOPTION_NO_EVENTS\nGameVictory 0|VICTORY_CONQUEST;1|VICTORY_DOMINATION\nSchemaUpgrade 2|7|240\n"
 	   "Participant 0|0|LEADER_A|CIVILIZATION_A|1|-|0|0|416C6578616E646572|477265656365|-|-|-|-;1|1|LEADER_B|CIVILIZATION_B|0|-|0|0|426AC3B6726E|4E6F7276C3A86765|-|-|-|-;"
 	   "2|2|LEADER_C|CIVILIZATION_C|0|-|0|0|E7A7A6E5A78BE79A87|4368696E61|-|-|-|-;3|3|LEADER_D|CIVILIZATION_D|0|0|1|120|4469646F20F09F8EB2|4361727468616765|-|-|-|-\n"
 	   "ParticipantPersonality \nParticipantControl \nContact \n"
-	   "War 0|40|0|1|DIRECT|TOTAL|-|37|-12|-|-|-|-|-|90|CAPITULATION|1;1|200|3|1|HIRED|LIMITED|0|-|-|-|-|-|-|-|-|-|-\nElimination \n";
+	   "War 0|40|0|1|DIRECT|TOTAL|-|37|-12|-|-|-|-|-|90|CAPITULATION|1|-;1|200|3|1|HIRED|LIMITED|0|-|-|-|-|-|-|-|-|-|-|-\nElimination \n";
 	  if(dumpOf(file,1)!=expect) { std::cerr<<"expected:\n"<<expect<<"the file has:\n"<<dumpOf(file,1);assert(false); }
 	  // The same savegame without the completion (no test of the game does that; it shows what the rule is for): a database
 	  // that says "never upgraded" and has no settings has not been recorded as this DLL records.
@@ -1189,8 +1201,9 @@ static void testOldSavegames()
 	  all.push_back(ArchiveDatabaseSchema::szCopyGame);all.push_back(ArchiveDatabaseSchema::szStoreHash);all.push_back(ArchiveDatabaseSchema::szStoredHash);
 	  for(int i=0;i<ArchiveDatabaseSchema::iNumCopyRows;i++) all.push_back(ArchiveDatabaseSchema::aCopyRows[i]);
 	  for(int i=0;i<ArchiveDatabaseSchema::iNumRecordHash1;i++) all.push_back(ArchiveDatabaseSchema::aRecordHash1[i]);
+	  for(int i=0;i<ArchiveDatabaseSchema::iNumRecordHash2Extra;i++) all.push_back(ArchiveDatabaseSchema::aRecordHash2Extra[i]);
 	  all.push_back("INSERT INTO main.GameOption SELECT iArchiveID, iOptionID + 100, szOptionKey FROM main.GameOption;");   // (the control: this one needs a temporary table)
-	  assert(all.size()==36);
+	  assert(all.size()==38);
 	  for(size_t i=0;i<all.size();i++)
 	  { sqlite3_stmt* s=NULL;rc=sqlite3_prepare_v2(a,("EXPLAIN "+all[i]).c_str(),-1,&s,NULL);assert(rc==SQLITE_OK);int bad=0;
 	    while((rc=sqlite3_step(s))==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(s,1)); if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo"||op=="VOpen") bad++; }
@@ -1573,6 +1586,60 @@ static int readonlyMode()
   testDatabasePath=file;r=archive();assert(r.in&&allIntact(file)==2);
   assert(DB.uninit());std::printf("a file that may only be read: left as it is, and the reason says so\n");return 0; }
 
+// Upgrade and copy share one transaction. The old hashes stay at version
+// one even when a new game has both kinds of event boundary.
+static void testArchiveUpgrade()
+{
+	settings();
+	const char* const file="upgrade.sqlite";
+	removeFile(file);
+	testDatabasePath=file;
+	sqlite3* db=open(file);
+	makeArchive(db,NULL,NULL,1);
+	must(db,FIXED_GAMES);
+	must(db,std::string("UPDATE Game SET iRecordHashVersion = 1, szRecordHash = CASE iArchiveID WHEN 1 THEN '")+
+			FIXED_HASH_1+"' ELSE '"+FIXED_HASH_2+"' END;");
+	closeDb(db);
+	assert(in(file,"PRAGMA user_version;")=="1"&&allIntact(file)==2);
+	Bytes const before=fileBytes(file);
+
+	// A replay leaves v1 untouched both on the read-only check during load
+	// and after taking the write lock during a second ending of the game.
+	playGame(90);
+	must(raw(),"UPDATE Game SET szGameID = 'fedcba9876543210';");
+	assert(archive("loaded an ended game",true).in&&fileBytes(file)==before);
+	assert(archive().in&&fileBytes(file)==before);
+
+	// Rejecting the game after the two ALTERs must also roll back the DDL.
+	playGame(91);
+	must(raw(),"DELETE FROM ParticipantEnd WHERE iParticipantID = 1;");
+	assert(is(refused(),"incomplete (check 9)|0")&&fileBytes(file)==before);
+
+	// Game 3 has both a capitulation and a conquest, with four personalities.
+	warsGame(92);
+	assert(archive().in&&in(file,"PRAGMA user_version;")=="2"&&allIntact(file)==3);
+	db=open(file);
+	assert(text(db,"SELECT iRecordHashVersion FROM Game ORDER BY iArchiveID;")=="1;1;2");
+	assert(recordHash(db,1)==FIXED_HASH_1&&recordHash(db,2)==FIXED_HASH_2);
+	assert(recordHash(db,3,2)==ownHash(db,3,2));
+	assert(text(db,"SELECT iPersonalitiesBefore FROM War WHERE iArchiveID = 2 ORDER BY iWarID;")=="-;-");
+	assert(text(db,"SELECT iPersonalitiesBefore FROM Elimination WHERE iArchiveID = 2;")=="-");
+	assert(text(db,"SELECT iPersonalitiesBefore FROM War WHERE iArchiveID = 3 ORDER BY iWarID;")=="-;4;-;-;-");
+	assert(text(db,"SELECT iPersonalitiesBefore FROM Elimination WHERE iArchiveID = 3;")=="4");
+	const char* const tables[]={"War","Elimination"};
+	for(int i=0;i<2;i++)
+	{
+		must(db,std::string("BEGIN; UPDATE ")+tables[i]+" SET iPersonalitiesBefore = 3 WHERE iArchiveID = 3 AND iPersonalitiesBefore = 4;");
+		assert(sqlite3_changes(db)==1&&intact(db,3)=="the record hash does not match");
+		assert(intact(db,2)=="intact");
+		must(db,"ROLLBACK;");
+	}
+	closeDb(db);
+	Bytes const after=fileBytes(file);
+	assert(archive().in&&fileBytes(file)==after&&allIntact(file)==3);
+	std::printf("archive upgrade: v1 replay and rollback, mixed hashes, v2 capitulation and conquest markers passed\n");
+}
+
 int main(int argc,char** argv)
 {
 	g_self=argv[0];
@@ -1589,10 +1656,10 @@ int main(int argc,char** argv)
 	  std::string more(FIXED_GAMES);more=more.substr(more.find("INSERT INTO main.Game (iArchiveID, szGameID, szRulesetKey, iStartTurn, iEndTurn, szEndKey, szVictoryKey"));
 	  for(size_t at;(at=more.find("(2, "))!=std::string::npos;) more.replace(at,4,"(3, ");
 	  size_t at=more.find("fedcba9876543210");more.replace(at,16,"0000000000000003");at=more.find("WHERE iArchiveID = 2");more.replace(at,20,"WHERE iArchiveID = 3");
-	  must(db,more);assert(recordHash(db,3)!=recordHash(db,2)&&text(db,"SELECT count(*) FROM War WHERE iArchiveID = 3;")=="2");
-	  for(int id=1;id<=3;id++) { std::ostringstream s;s<<"UPDATE main.Game SET szRecordHash = '"<<recordHash(db,id)<<"', iRecordHashVersion = 1 WHERE iArchiveID = "<<id<<";";must(db,s.str()); }
+	  must(db,more);assert(recordHash(db,3,2)!=recordHash(db,2,2)&&text(db,"SELECT count(*) FROM War WHERE iArchiveID = 3;")=="2");
+	  for(int id=1;id<=3;id++) { std::ostringstream s;s<<"UPDATE main.Game SET szRecordHash = '"<<recordHash(db,id,2)<<"', iRecordHashVersion = 2 WHERE iArchiveID = "<<id<<";";must(db,s.str()); }
 	  testEveryCell(db,2,125);closeDb(db); }
-	testWrites();testRefusals();testAdditions();testOldSavegames();testProcesses();testSizes();
+	testWrites();testArchiveUpgrade();testRefusals();testAdditions();testOldSavegames();testProcesses();testSizes();
 	testQueryGames(); // XANA: 12-21-2026 The summary's queries for a database browser (Claude)
 	assert(DB.uninit());assert(g_iFailedAsserts==0);
 	std::printf("SQLite archive tests passed; runtime %s\n",sqlite3_libversion());
@@ -1632,9 +1699,9 @@ def header():
  def statements(name):
   part=body.split(name,1)[1].split('\n\t};' if '[]' in name else ';\n',1)[0]
   return [''.join(re.findall(r'"((?:[^"\\]|\\.)*)"',m)) for m in re.findall(r'((?:"(?:[^"\\]|\\.)*"\s*)+)',part)]
- # XANA: 12-23-2026 The reader of the seed (Claude): its eleven reads come last, as one more list
- SEED_READS=['szSeedCandidates =','szSeedCount =','szSeedGame =','szSeedOld =','szSeedVictories =','szSeedParticipants =','szSeedPersonalities =','szSeedControls =','szSeedContacts =','szSeedWars =','szSeedEliminations =']
- return body,pieces,[statements(name) for name in ['aSteps[] =','szFindGame =','szHighestArchiveID =','szCopyGame =','aCopyRows[] =','aCheckRows[] =','szStoreHash =','szStoredHash =','aRecordHash1[] =']]+[[st for name in SEED_READS for st in statements(name)]]
+ # XANA: 12-23-2026 The reader of the seed (Claude): its seed reads come last, as one more list
+ SEED_READS=['szSeedCandidates =','szSeedCount =','szSeedGame =','szSeedOld =','szSeedVictories =','szSeedParticipants =','szSeedPersonalities =','szSeedControls =','szSeedContacts =','szSeedWars =','szSeedEliminations =','szSeedWars2 =','szSeedEliminations2 =']
+ return body,pieces,[statements(name) for name in ['aSteps[] =','szFindGame =','szHighestArchiveID =','szCopyGame =','aCopyRows[] =','aCheckRows[] =','szStoreHash =','szStoredHash =','aRecordHash1[] =','aRecordHash2Extra[] =']]+[[st for name in SEED_READS for st in statements(name)]]
 # XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
 def quoted(text):
  """The quoted pieces of C++ source text as a compiler reads it: a comment mark inside a quoted piece begins no comment."""
@@ -1652,7 +1719,7 @@ def quoted(text):
 # XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
 def static_checks():
  """The rules that the text of CvArchiveDatabaseSchema.h and of the block in CvDatabaseManager.cpp has to keep."""
- body,pieces,(steps,find,highest,game,rows,checks,store,stored,hash1,seed_reads)=header()
+ body,pieces,(steps,find,highest,game,rows,checks,store,stored,hash1,extra,seed_reads)=header()
  # XANA: 12-21-2026 (Claude) header() removes comments with patterns that do not know a quoted piece from code: a
  # comment mark inside a quoted piece would hide what follows it from every rule here, the two frozen hashes
  # included. So the quoted pieces that header() finds must be the ones that a compiler reads. (A comment on a
@@ -1660,8 +1727,8 @@ def static_checks():
  assert quoted((DLL/'CvArchiveDatabaseSchema.h').read_text())==pieces,'a comment mark inside a quoted piece of CvArchiveDatabaseSchema.h, which the frozen hashes would not see'
  assert body.count('"')==2*len(pieces) and '\\' not in ''.join(pieces)
  for piece in pieces: assert len(piece)<2000,'a quoted piece of %d characters'%len(piece)
- everything=steps+find+highest+game+rows+checks+store+stored+hash1
- assert [len(x) for x in (steps,find,highest,game,rows,checks,store,stored,hash1,seed_reads)]==[10,1,1,1,10,10,1,1,10,11] and len(''.join(everything+seed_reads))==len(''.join(pieces)),'a statement that the test cannot read'
+ everything=steps+find+highest+game+rows+checks+store+stored+hash1+extra
+ assert [len(x) for x in (steps,find,highest,game,rows,checks,store,stored,hash1,extra,seed_reads)]==[12,1,1,1,10,10,1,1,10,2,13] and len(''.join(everything+seed_reads))==len(''.join(pieces)),'a statement that the test cannot read'
  # XANA: 12-23-2026 The reader of the seed (Claude)
  # Its reads only read: one SELECT each, from the file's own tables by their full names, of one game (?1) but for the
  # list of games, in the order of a key unless the answer is one row, and with no word that writes or asks the clock.
@@ -1669,15 +1736,20 @@ def static_checks():
   assert st.startswith('SELECT ') and st.endswith(';') and st.count(';')==1 and ' FROM main.' in st and not re.search(r'\b(?:FROM|JOIN)\s+(?!main\.)',st),st
   assert not re.search(r'\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM|BEGIN|COMMIT|game\.|temp\.|random|now|datetime)\b',st),st
   assert '?1' in st and (' ORDER BY ' in st or st.startswith('SELECT count(*) ') or 'WHERE iArchiveID = ?1;' in st),st
- assert [re.search(r' FROM main\.(\w+)',st).group(1) for st in seed_reads]==['Game','Game','Game','SchemaUpgrade','GameVictory','Participant','ParticipantPersonality','ParticipantControl','Contact','War','Elimination']
+ assert [re.search(r' FROM main\.(\w+)',st).group(1) for st in seed_reads]==['Game','Game','Game','SchemaUpgrade','GameVictory','Participant','ParticipantPersonality','ParticipantControl','Contact','War','Elimination','War','Elimination']
+ assert seed_reads[11:]==[q.replace(' FROM main.', ', iPersonalitiesBefore FROM main.') for q in seed_reads[9:11]]
  # XANA: 12-23-2026 The reader of the seed (Claude)
- # Every step belongs to the archive version of this DLL, which is the version of the last one
+ # New steps append nullable columns to the frozen v1 definitions.
  schema=(DLL/'CvDatabaseSchema.h').read_text()
- assert '#define SQL_ARCHIVE_SCHEMA_VERSION (1)\n' in schema and '#define SQL_ARCHIVE_APPLICATION_ID (1131824961)\n' in schema and '#define SQL_RECORD_HASH_VERSION (1)\n' in schema
- assert re.findall(r'\{\s*(\d+)\s*,',body.split('aSteps[] =',1)[1].split('\n\t};',1)[0])==['1']*10
+ assert '#define SQL_ARCHIVE_SCHEMA_VERSION (2)\n' in schema and '#define SQL_ARCHIVE_APPLICATION_ID (1131824961)\n' in schema and '#define SQL_RECORD_HASH_VERSION (2)\n' in schema
+ assert re.findall(r'\{\s*(\d+)\s*,',body.split('aSteps[] =',1)[1].split('\n\t};',1)[0])==['1']*10+['2']*2
+ steps,added=steps[:10],steps[10:]
+ assert added==['ALTER TABLE main.%s ADD COLUMN iPersonalitiesBefore INTEGER;'%t for t in ('War','Elimination')]
+ assert extra==['SELECT i%sID, iPersonalitiesBefore FROM main.%s WHERE iArchiveID = ?1 ORDER BY i%sID LIMIT ?2;'%(t,t,t) for t in ('War','Elimination')]
  assert 1131824961==int.from_bytes(b'CvGA','big')
  for st in everything:
   assert st.endswith(';') and st.count(';')==1,st
+  if st in added: continue  # The exact two ALTER statements were verified above.
   assert not re.search(r'\b(STRICT|PRAGMA|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|ATTACH|IF\s+NOT\s+EXISTS|REAL|BLOB|ANY|TEMP|TEMPORARY|TRIGGER|VIEW|ALTER|DROP|DELETE|REPLACE|IGNORE|CHECK|DEFAULT|AUTOINCREMENT|DEFERRABLE|random|last_insert_rowid)\b',st,re.I),st
   # Every table is named with its schema. (REFERENCES takes none: it means the table's own.)
   assert not re.search(r'\b(?:FROM|JOIN|INTO|UPDATE|TABLE|INDEX)\s+(?!(?:main|game)\.[A-Za-z]+\b)',st),'a table without its schema: '+st
@@ -1700,7 +1772,7 @@ def static_checks():
  assert [re.match(r'(?:INSERT INTO|UPDATE) main\.(\w+)',st).group(1) for st in rows]==['GameOption','GameVictory','SchemaUpgrade','Participant','Game','ParticipantPersonality','ParticipantControl','Contact','War','Elimination'],'the order of the foreign keys'
  for cond in ['CROSS JOIN game.Participant AS p ON p.iTurnJoined <= e.iEndTurn','CROSS JOIN game.ParticipantPersonality AS y ON y.iTurn <= e.iEndTurn','CROSS JOIN game.ParticipantControl AS k ON k.iTurn <= e.iEndTurn','CROSS JOIN game.Contact AS c ON c.iTurn <= e.iEndTurn',
    'CROSS JOIN game.War AS w ON w.iStartTurn <= e.iEndTurn','CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn','CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iEndTurn END',
-   'CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.szEndKey END','CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iLoserParticipantID END','LEFT JOIN game.WarEvaluation AS v ON v.iWarID = w.iWarID',
+   'CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.szEndKey END','CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iLoserParticipantID END','CASE WHEN w.iEndTurn <= e.iEndTurn THEN w.iPersonalitiesBefore END','LEFT JOIN game.WarEvaluation AS v ON v.iWarID = w.iWarID',
    'LEFT JOIN game.ParticipantName AS n ON n.iParticipantID = p.iParticipantID','LEFT JOIN game.ParticipantEnd AS c ON c.iParticipantID = p.iParticipantID','CROSS JOIN game.SchemaUpgrade AS u;']:
   assert sum(st.count(cond) for st in rows)==1,cond
  # Each copy names the columns of its table, all of them (the winner and the hash follow by UPDATE), in the table's order.
@@ -1709,6 +1781,7 @@ def static_checks():
  for st in game+[r for r in rows if r.startswith('INSERT')]:
   m=re.match(r'INSERT INTO main\.(\w+) \(([A-Za-z, ]+)\) SELECT ',st);assert m,st
   left=[c for c in columns[m.group(1)] if c not in ('iWinnerParticipantID','szRecordHash','iRecordHashVersion')] if m.group(1)=='Game' else columns[m.group(1)]
+  if m.group(1) in ('War','Elimination'): left=left+['iPersonalitiesBefore']
   assert m.group(2).split(', ')==left,'the copy of %s does not name the table\'s columns in their order'%m.group(1)
  # The number of a new game looks at every table of the file.
  assert highest[0]=='SELECT max(0, '+', '.join('ifnull((SELECT max(iArchiveID) FROM main.%s), 0)'%t for t in tables)+');',highest[0]
@@ -1792,7 +1865,7 @@ def static_checks():
 def recipe():
  """The record hashes of the two fixed games, a third time: Python's own SQLite, whole numbers, and the description of
  the docs. The tables in their order; of each, every column in the table's order but the six; the rows by their key."""
- steps=header()[2][0]
+ steps=header()[2][0][:10]  # Resolve the two fixed games by v1 rules only.
  db=sqlite3.connect(':memory:')
  for st in steps: db.execute(st)
  for st in FIXED_GAMES: db.execute(st)

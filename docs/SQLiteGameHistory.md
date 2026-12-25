@@ -5,6 +5,9 @@ December 23, 2026 · SQLiteGameHistory-ChatGPT · Built on SQLiteSeedCapacity-Ch
 On `SQLiteGameMemoryRecall-ChatGPT`, the AI uses this snapshot for
 [Loop Memory in diplomacy](SQLiteGameMemoryRecall.md). See how Luna’s
 defeat by Sombra in one game cost him an attitude point in the next.
+The [event-time update](SQLiteDefeatAttribution.md) adds evidence in
+live schema 7 and archive schema 2. The snapshot layout below still
+applies. Size measurements on this page used live schema 6.
 
 ## What belongs where
 

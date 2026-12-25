@@ -119,6 +119,12 @@ units, which can take a different number of turns.
 
 ## Which past counts
 
+[Defeat attribution](SQLiteDefeatAttribution.md) now uses the two
+personalities at last-city capture or surrender for newly recorded
+defeats. Earlier events keep their legacy attribution. The same note
+explores [Sweet Dreams recognizing a human](SQLiteDefeatAttribution.md#sweet-dreams-and-the-human-behind-the-leader)
+as a separate proposal.
+
 See [Who does Luna remember?](SQLiteLoopIdentity.md) for the timing of
 defeat attribution, randomized personalities and a comparison of three
 recall policies. The comparison runs separately from live diplomacy.
@@ -140,8 +146,8 @@ nothing. The snapshot has counts, so there is no claim about dates or the
 specific game. At most four occurrences per kind get rolls, even for very
 large counts. Rolls use the two saved initial random seeds, ordered XML
 identities, kind and ordinal. Identical inputs reproduce identical rolls,
-including across games with identical seeds. No gameplay RNG draws, SQL
-queries, new save fields or archive changes are needed. WINS_ONLY retains
+including across games with identical seeds. The attitude calculation
+uses no gameplay RNG draws or SQL queries. WINS_ONLY retains
 the pair rows. Empty history gives zero.
 
 ## Trace first contact

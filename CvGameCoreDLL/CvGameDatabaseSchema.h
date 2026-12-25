@@ -666,6 +666,19 @@ namespace GameDatabaseSchema
 		{ 6, "ALTER TABLE SeedInfo ADD COLUMN iGamesOutside INTEGER NOT NULL DEFAULT 0;" },
 		// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 
+		/*	Version 7. Both sides have the personality that their newest row
+			with iPersonalityID < iPersonalitiesBefore records. The count
+			is taken at surrender or capture, even when the loser or the
+			death is recorded later. NULL leaves old events and pending
+			losses on their original attribution rules. Zero means there
+			is no usable evidence, including a war with a replaced party. */
+		{ 7, "ALTER TABLE War ADD COLUMN iPersonalitiesBefore "
+				"INTEGER CHECK (iPersonalitiesBefore >= 0);" },
+		{ 7, "ALTER TABLE LastCityLoss ADD COLUMN iPersonalitiesBefore "
+				"INTEGER CHECK (iPersonalitiesBefore >= 0);" },
+		{ 7, "ALTER TABLE Elimination ADD COLUMN iPersonalitiesBefore "
+				"INTEGER CHECK (iPersonalitiesBefore >= 0);" },
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));

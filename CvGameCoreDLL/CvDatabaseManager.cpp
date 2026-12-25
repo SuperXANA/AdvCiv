@@ -1218,10 +1218,8 @@ namespace
 		return szFailure;
 	}
 
-	/*	hashRecord knows one list of tables, ArchiveDatabaseSchema::aRecordHash1.
-		A DLL that writes records with a second list picks the list by the
-		version there, and keeps the first list for the games that have it. */
-	#if SQL_RECORD_HASH_VERSION != 1
+	// v1 stays byte-for-byte unchanged. v2 adds both event boundaries.
+	#if SQL_RECORD_HASH_VERSION != 2
 	#error hashRecord has no list of tables for this record hash version
 	#endif
 
@@ -1235,8 +1233,7 @@ namespace
 	{
 		szHash[0] = '\0';
 		szFailure = NULL;
-		// (one list so far; see above)
-		if (iHashVersion != 1)
+		if (iHashVersion != 1 && iHashVersion != 2)
 		{
 			szFailure = "a record hash version that this DLL does not know";
 			return false;
@@ -1253,6 +1250,16 @@ namespace
 			// The first table is Game, which has the game's one row
 			if (i == 0 && szFailure == NULL && iRows != 1)
 				szFailure = "no such game";
+		}
+		if (iHashVersion == 2)
+		{
+			for (int j = 0; j < ArchiveDatabaseSchema::iNumRecordHash2Extra && szFailure == NULL; j++)
+			{
+				int iRows = 0;
+				szFailure = feedTable(kHash, pArchive,
+						ArchiveDatabaseSchema::aRecordHash2Extra[j],
+						ArchiveDatabaseSchema::iNumRecordHash1 + j, iArchiveID, iRows);
+			}
 		}
 		if (szFailure != NULL)
 			return false;
@@ -1631,9 +1638,9 @@ namespace
 
 	/*	Whose file "main" of pArchive is; for a file that is not empty (a
 		file of 0 bytes is a new archive, and nothing else is).
-		Ours: the application_id is the archive's, the user_version is that
-		of this DLL's tables or higher, and every table of this DLL's
-		archive version is there with every column, as the steps of
+		Ours: the application_id is the archive's and the version is at
+		least 1. Check the prefix for the file's version up to the latest
+		one known to this DLL. Each required table must be there as the steps of
 		ArchiveDatabaseSchema make them on a database of their own (name,
 		type, NOT NULL and key of each column, in their order). What a
 		later version has added does not count: more tables, more columns
@@ -1659,19 +1666,21 @@ namespace
 			sprintf(szWhich, "application_id");
 			return ARCHIVE_IS_NOT_OURS;
 		}
-		// (A later DLL, with more steps, upgrades an older archive here.)
-		if (iVersion < SQL_ARCHIVE_SCHEMA_VERSION)
+		// Reads, including the check on load of an ended game, never migrate.
+		if (iVersion < 1)
 		{
 			sprintf(szWhich, "user_version");
 			return ARCHIVE_IS_NOT_OURS;
 		}
+		int const iExpected = (iVersion < SQL_ARCHIVE_SCHEMA_VERSION ?
+				static_cast<int>(iVersion) : SQL_ARCHIVE_SCHEMA_VERSION);
 		sqlite3* pModel = NULL;
 		std::string szTables;
 		ArchiveIdentity eIdentity = ARCHIVE_IS_UNREADABLE;
 		if (sqlite3_open_v2(":memory:", &pModel,
 			SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) == SQLITE_OK &&
 			runSchemaSteps(pModel, ArchiveDatabaseSchema::aSteps,
-			ArchiveDatabaseSchema::iNumSteps, 0, SQL_ARCHIVE_SCHEMA_VERSION) &&
+			ArchiveDatabaseSchema::iNumSteps, 0, iExpected) &&
 			queryText(pModel, "SELECT name FROM main.sqlite_schema "
 			"WHERE type = 'table' ORDER BY name;", szTables) && !szTables.empty())
 		{
@@ -1757,6 +1766,28 @@ namespace
 			}
 			if (eIdentity != ARCHIVE_IS_OURS)
 				return notArchived(kOutcome, "not ours", SQLITE_OK, szWhich);
+			// Upgrade an identified older archive in the same transaction
+			// as the copy. A failed write or duplicate game rolls it back.
+			sqlite3_int64 iVersion = 0;
+			if (!readInteger(pArchive, "PRAGMA main.user_version;", 0, iVersion))
+			{
+				return notArchived(kOutcome, "unreadable",
+						sqlite3_extended_errcode(pArchive), "archive version");
+			}
+			if (iVersion < SQL_ARCHIVE_SCHEMA_VERSION)
+			{
+				char szVersion[64];
+				sprintf(szVersion, "PRAGMA main.user_version = %d;", SQL_ARCHIVE_SCHEMA_VERSION);
+				if (!runSchemaSteps(pArchive, ArchiveDatabaseSchema::aSteps,
+					ArchiveDatabaseSchema::iNumSteps, static_cast<int>(iVersion),
+					SQL_ARCHIVE_SCHEMA_VERSION) ||
+					sqlite3_exec(pArchive, szVersion, NULL, NULL, NULL) != SQLITE_OK ||
+					identifyArchive(pArchive, szWhich, iError) != ARCHIVE_IS_OURS)
+				{
+					return notArchived(kOutcome, "write failed",
+							sqlite3_extended_errcode(pArchive), "archive upgrade");
+				}
+			}
 		}
 		/*	(The game's connection is at this DLL's schema version: a savegame
 			of an older one was upgraded when it was loaded.) */
@@ -2042,7 +2073,8 @@ bool CvDatabaseManager::computeRecordHash(sqlite3* pArchive, int iArchiveID,
 	see there. */
 namespace
 {
-	bool isStoredRecordIntact(sqlite3* pArchive, int iArchiveID, const char*& szFailure)
+	bool isStoredRecordIntact(sqlite3* pArchive, int iArchiveID, const char*& szFailure,
+		int* piVerifiedVersion = NULL)
 	{
 		szFailure = RECORD_UNREADABLE;
 		char szStored[17];
@@ -2087,6 +2119,8 @@ namespace
 			szFailure = "the record hash does not match";
 			return false;
 		}
+		if (piVerifiedVersion != NULL)
+			*piVerifiedVersion = iHashVersion;
 		szFailure = NULL;
 		return true;
 	}
@@ -2209,7 +2243,9 @@ bool CvDatabaseManager::isWellFormedUTF8(const char* szText, int iLength)
 	a war, the two sides of its evaluation count under the personality rows
 	that the evaluation names, so a row can be without an appearance: a
 	leader that went to war under one personality and ended the game under
-	another.
+	another. Conquest and capitulation credits use each side's recorded
+	personality at the last-city loss or surrender when available (schema
+	7, archive hash 2). Legacy events retain the earlier attribution.
 
 	What is summed is said with each table of schema version 5
 	(CvGameDatabaseSchema.h). The window feeds the leader rows, the pair
@@ -2268,6 +2304,7 @@ namespace
 		int iIdentity; // its place in SeedSums::identities
 		bool bCredited; // the winner, or a living member of the winner's team
 		int iLastPersonality; // -1: no row
+		std::vector<int> aiPersonalityIDs; // ascending, for event-time lookups
 		int iLastElimination; // the turn of its last death; -1: none
 		bool bLastControlHuman;
 	};
@@ -2301,6 +2338,7 @@ namespace
 		int iDeclarerPersonality; // -1: none named
 		int iAgainstPersonality;
 		bool bCapitulation;
+		int iPersonalitiesBefore; // -1: legacy, 0: unresolved
 		int iLoser; // -1: none
 	};
 	struct SeedElimination
@@ -2308,10 +2346,12 @@ namespace
 		int iParticipant;
 		int iTurn;
 		bool bConquered;
+		int iPersonalitiesBefore; // at capture, even if death came later
 		int iTaker; // -1: nobody is named
 	};
 	struct SeedGame
 	{
+		int iHashVersion; // selected by the verified record, not the file version
 		int iStartTurn;
 		int iEndTurn;
 		int iWinner; // -1: none
@@ -2639,6 +2679,18 @@ namespace
 		return true;
 	}
 
+	// An explicit zero is different from a missing (pre-upgrade) marker.
+	// Columns added to a v1 record are outside its hash and never consulted.
+	bool seedPersonalityBoundary(sqlite3_stmt* pStatement, int iColumn,
+		SeedGame const& kGame, int& iBefore)
+	{
+		iBefore = -1;
+		if (kGame.iHashVersion == 1 || sqlite3_column_type(pStatement, iColumn) == SQLITE_NULL)
+			return true;
+		return seedInt(pStatement, iColumn, iBefore) && iBefore >= 0 &&
+				iBefore <= static_cast<int>(kGame.personalities.size());
+	}
+
 	bool takeSeedWar(sqlite3_stmt* pStatement, SeedGame& kGame)
 	{
 		SeedWar kRow;
@@ -2669,6 +2721,12 @@ namespace
 				(szCause == "HIRED" ? SEED_CAUSE_HIRED : SEED_CAUSE_OTHER));
 		kRow.bPlanned = (szPlan == "LIMITED" || szPlan == "TOTAL");
 		kRow.bCapitulation = (szEnd == "CAPITULATION");
+		if (!seedPersonalityBoundary(pStatement, 13, kGame, kRow.iPersonalitiesBefore) ||
+			(kRow.iPersonalitiesBefore >= 0 && (!kRow.bCapitulation ||
+			(kRow.iLoser >= 0 && kRow.iLoser != kRow.iDeclarer && kRow.iLoser != kRow.iTarget))))
+		{
+			return false;
+		}
 		kGame.wars.push_back(kRow);
 		return true;
 	}
@@ -2685,6 +2743,11 @@ namespace
 			return false;
 		}
 		kRow.bConquered = (szCause == "CONQUERED");
+		if (!seedPersonalityBoundary(pStatement, 4, kGame, kRow.iPersonalitiesBefore) ||
+			(kRow.iPersonalitiesBefore >= 0 && (!kRow.bConquered || kRow.iParticipant == kRow.iTaker)))
+		{
+			return false;
+		}
 		kGame.eliminations.push_back(kRow);
 		return true;
 	}
@@ -2717,8 +2780,10 @@ namespace
 			{ ArchiveDatabaseSchema::szSeedPersonalities, MAX_SEED_ROWS, takeSeedPersonality },
 			{ ArchiveDatabaseSchema::szSeedControls, MAX_SEED_ROWS, takeSeedControl },
 			{ ArchiveDatabaseSchema::szSeedContacts, MAX_SEED_CONTACTS, takeSeedContact },
-			{ ArchiveDatabaseSchema::szSeedWars, MAX_SEED_ROWS, takeSeedWar },
-			{ ArchiveDatabaseSchema::szSeedEliminations, MAX_SEED_ROWS, takeSeedElimination }
+			{ kGame.iHashVersion == 1 ? ArchiveDatabaseSchema::szSeedWars :
+					ArchiveDatabaseSchema::szSeedWars2, MAX_SEED_ROWS, takeSeedWar },
+			{ kGame.iHashVersion == 1 ? ArchiveDatabaseSchema::szSeedEliminations :
+					ArchiveDatabaseSchema::szSeedEliminations2, MAX_SEED_ROWS, takeSeedElimination }
 		};
 		for (int i = 0; i < static_cast<int>(sizeof(aReads) / sizeof(aReads[0])); i++)
 		{
@@ -2747,6 +2812,8 @@ namespace
 			if (iParticipant < 0 || iParticipant >= iParticipants)
 				return false;
 			kGame.participants[iParticipant].iLastPersonality = i;
+			if (kGame.iHashVersion == 2)
+				kGame.participants[iParticipant].aiPersonalityIDs.push_back(i);
 		}
 		for (size_t i = 0; i < kGame.eliminations.size(); i++)
 		{
@@ -2894,6 +2961,48 @@ namespace
 	bool isSeedPairsFull(SeedSums const& kSums)
 	{
 		return (kSums.pairs.size() > static_cast<size_t>(2 * Seed::MAX_PAIRS));
+	}
+
+	// Each ID names a row of the append-only personality history. The
+	// last ID below the boundary is the participant at the event, even
+	// if both sides changed again during that turn.
+	int personalityAtDefeat(SeedGame const& kGame, int iParticipant, int iBefore)
+	{
+		std::vector<int> const& ids = kGame.participants[iParticipant].aiPersonalityIDs;
+		std::vector<int>::const_iterator it = std::lower_bound(ids.begin(), ids.end(), iBefore);
+		if (it == ids.begin())
+			return -1;
+		int const iID = *--it;
+		SeedPersonality const& kRow = kGame.personalities[iID];
+		if (kRow.szLeaderKey.empty() || kRow.szPersonalityKey.empty())
+			return -1;
+		return iID;
+	}
+
+	// Credit exactly one ordered pair. Only a legacy NULL may use the
+	// caller's old identities. Never substitute a later identity for a
+	// missing event-time row. False means the seed exceeded its budget.
+	bool creditDefeat(SeedSums& kSums, SeedGame const& kGame, int iBefore,
+		int iWinnerParticipant, int iLoserParticipant, int iWinner, int iLoser,
+		Seed::PairValueTypes eKind)
+	{
+		if (iBefore >= 0)
+		{
+			int const iW = personalityAtDefeat(kGame, iWinnerParticipant, iBefore);
+			int const iL = personalityAtDefeat(kGame, iLoserParticipant, iBefore);
+			if (iW < 0 || iL < 0)
+				return true;
+			iWinner = seedIdentityAtWar(kSums, kGame, iWinnerParticipant, iW);
+			iLoser = seedIdentityAtWar(kSums, kGame, iLoserParticipant, iL);
+			if (iWinner < 0 || iLoser < 0)
+				return false;
+		}
+		if (eKind == Seed::PAIR_CONQUESTS)
+			kSums.leaders[iWinner].aiValue[Seed::LEADER_CONQUESTS]++;
+		SeedPairSums& kPair = seedPair(kSums, iWinner, iLoser);
+		kPair.aiValue[eKind]++;
+		kPair.bLinked = true;
+		return !isSeedPairsFull(kSums);
 	}
 
 	/*	Rounds iSum / iCount to the nearest whole number, a half away from
@@ -3054,10 +3163,11 @@ namespace
 			if (kRow.bConquered && kRow.iTaker >= 0)
 			{
 				int const iTaker = kGame.participants[kRow.iTaker].iIdentity;
-				kSums.leaders[iTaker].aiValue[Seed::LEADER_CONQUESTS]++;
-				SeedPairSums& kPair = seedPair(kSums, iTaker, iWho);
-				kPair.aiValue[Seed::PAIR_CONQUESTS]++;
-				kPair.bLinked = true;
+				if (!creditDefeat(kSums, kGame, kRow.iPersonalitiesBefore, kRow.iTaker,
+					kRow.iParticipant, iTaker, iWho, Seed::PAIR_CONQUESTS))
+				{
+					return false;
+				}
 			}
 		}
 		/*	The votes of this game: for an ordered pair of identities the
@@ -3150,9 +3260,14 @@ namespace
 				kSums.leaders[iWinner].aiValue[Seed::LEADER_WARS_WON]++;
 				if (kRow.bCapitulation)
 				{
-					SeedPairSums& kPair = seedPair(kSums, iWinner, iLoser);
-					kPair.aiValue[Seed::PAIR_CAPITULATIONS]++;
-					kPair.bLinked = true;
+					// The actual target may differ from the evaluated master.
+					// Finish using all leader pointers before adding identities.
+					if (!creditDefeat(kSums, kGame, kRow.iPersonalitiesBefore,
+						bDeclarerLost ? kRow.iTarget : kRow.iDeclarer, kRow.iLoser,
+						iWinner, iLoser, Seed::PAIR_CAPITULATIONS))
+					{
+						return false;
+					}
 				}
 			}
 		}
@@ -3547,7 +3662,7 @@ namespace
 			if (eStep == SEED_STEP_DONE)
 			{
 				const char* szFailure = NULL;
-				if (!isStoredRecordIntact(pArchive, iArchiveID, szFailure))
+				if (!isStoredRecordIntact(pArchive, iArchiveID, szFailure, &kGame.iHashVersion))
 				{
 					/*	The record is not as it was archived, or it could not
 						be read. The second is the file's failure, and the end
