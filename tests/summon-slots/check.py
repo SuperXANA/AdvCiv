@@ -1,7 +1,14 @@
 import subprocess, tempfile, os
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 dll=Path(__file__).resolve().parents[2]/'CvGameCoreDLL'
+
+defines=ET.parse(dll.parent/'Assets/XML/GlobalDefines_advc.xml').getroot()
+values=[node.findtext('{*}iDefineIntVal') for node in defines
+        if node.findtext('{*}DefineName')=='SUMMON_RESERVED_PLAYER_SLOTS']
+assert values==['4'], values
+assert 'MAX_CIV_PLAYERS = 25,' in (dll/'CvEnums.h').read_text()
 
 def body(f,signature):
     s=(dll/f).read_text()
@@ -27,16 +34,16 @@ pre=r'''
 #include <climits>
 #include <cstring>
 #define FAssert assert
-enum PlayerTypes{ NO_PLAYER=-1, P0, P1, P2, P3, MAX_CIV_PLAYERS, BARBARIAN_PLAYER=MAX_CIV_PLAYERS };
-enum CivPlayerTypes{ NO_CIV_PLAYER=-1,NUM_CIV_PLAYER_TYPES=4 };
-enum TeamTypes{ NO_TEAM=-1, T0, T1, T2, T3, MAX_CIV_TEAMS };
+enum PlayerTypes{ NO_PLAYER=-1, P0, P1, P2, P3, MAX_CIV_PLAYERS=SLOT_COUNT, BARBARIAN_PLAYER=MAX_CIV_PLAYERS };
+enum CivPlayerTypes{ NO_CIV_PLAYER=-1,NUM_CIV_PLAYER_TYPES=MAX_CIV_PLAYERS };
+enum TeamTypes{ NO_TEAM=-1, T0, T1, T2, T3, MAX_CIV_TEAMS=MAX_CIV_PLAYERS };
 enum SlotStatus{SS_OPEN,SS_COMPUTER,SS_CLOSED,SS_TAKEN};
 enum {ANY_AGENT_STATUS,MEMBER_OF,MAJOR_CIV,EVER_ALIVE};
 struct CvArea{};
 struct Capital{bool isArea(CvArea const&)const{return true;}};
 typedef int LeaderHeadTypes;
 typedef int CivilizationTypes;
-template<typename T>struct enum_traits {static int length(){return 4;}};
+template<typename T>struct enum_traits {static int length(){return MAX_CIV_PLAYERS;}};
 struct CvPlayer {
     PlayerTypes id;
     PlayerTypes getID()const{return id;}
@@ -56,10 +63,10 @@ struct CvPlayer {
     int getNumCities()const{return cities;}
     TeamTypes getTeam() const{return team;}
     PlayerTypes getParent()const{return parent;}
-} players[5];
+} players[MAX_CIV_PLAYERS+1];
 CvPlayer& GET_PLAYER(PlayerTypes p){assert(p>=P0&&p<=BARBARIAN_PLAYER);return players[p];}
-struct CvTeam{bool alive;int members;bool isAlive()const{return alive;}} teams[4];
-CvTeam& GET_TEAM(TeamTypes t){assert(t>=T0&&t<=T3);return teams[t];}
+struct CvTeam{bool alive;int members;bool isAlive()const{return alive;}} teams[MAX_CIV_TEAMS];
+CvTeam& GET_TEAM(TeamTypes t){assert(t>=T0&&t<MAX_CIV_TEAMS);return teams[t];}
 template<int A=ANY_AGENT_STATUS,int B=0>struct PlayerIter{
     int i;
     PlayerIter():i(0){}
@@ -74,7 +81,7 @@ template<int A=ANY_AGENT_STATUS,int B=0>struct PlayerIter{
 };
 struct CvGame;
 struct Globals{
-    SlotStatus s[5]; Globals& getInitCore(){return *this;}SlotStatus getSlotStatus(PlayerTypes p){return s[p];}
+    SlotStatus s[MAX_CIV_PLAYERS+1]; Globals& getInitCore(){return *this;}SlotStatus getSlotStatus(PlayerTypes p){return s[p];}
     int reserved;
     bool missing;
     CvGame* game;
@@ -186,8 +193,82 @@ int main(){
     std::cout<<"PASS 2048 slot exclusion cases, 14336 city cases, 3 counter transitions and 100 idempotent cache cycles\n";
 }
 '''
-with tempfile.TemporaryDirectory() as d:
-    cpp=Path(d,'test.cpp')
-    cpp.write_text('\n'.join([pre,cached,mac,reserved,slot,split,city,add,check]))
-    subprocess.run(['g++','-std=c++03','-Wall','-Wextra','-Werror','-pedantic','-no-pie','-fsanitize=address,undefined',str(cpp),'-o',d+'/test'],check=True)
-    subprocess.run([d+'/test'],env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1'),check=True)
+# Compile the same production selectors at the real DLL capacity, independently
+# of the four-player exclusion and counter tests above.
+rosters=r'''
+#include <algorithm>
+void setup(int starting){
+    for(int i=0;i<MAX_CIV_PLAYERS;++i){
+        CvPlayer& p=players[i];
+        p.id=static_cast<PlayerTypes>(i);
+        p.parent=NO_PLAYER;
+        p.team=static_cast<TeamTypes>(i);
+        p.alive=p.ever=teams[i].alive=(i<starting);
+        teams[i].members=1;
+        GC.s[i]=(p.alive?SS_COMPUTER:SS_CLOSED);
+    }
+}
+void enter(int i){
+    assert(!players[i].ever && GC.s[i]==SS_CLOSED);
+    players[i].ever=players[i].alive=teams[i].alive=true;
+    GC.s[i]=SS_COMPUTER;
+}
+int main(){
+    CvArea area;
+    CvGame g={0,0};
+    GC.game=&g;
+    CvPlayer& founder=players[0];
+    int cases=0;
+    for(int start=1;start<=25;++start)for(int n=-1;n<=26;++n){
+        const int free=25-start, protectedCount=std::min(free,std::max(0,n));
+        for(int human=0;human<=1;++human){
+            setup(start);
+            founder.human=(human!=0);
+            GC.reserved=n;
+            // Use up the protected slots first. The colony pool must stay fixed.
+            for(int i=25-protectedCount;i<25;++i){
+                assert(g.getBestAvailablePlayerSlot()==i);
+                assert(founder.getSplitEmpirePlayer(area)==(free>protectedCount?start:-1));
+                enter(i);
+            }
+            // Now the two allocators share the same ordinary unused slots.
+            for(int i=start;i<25-protectedCount;++i){
+                assert(founder.getSplitEmpirePlayer(area)==i && g.getBestAvailablePlayerSlot()==i);
+                enter(i);
+            }
+            assert(g.getBestAvailablePlayerSlot()==NO_PLAYER && founder.getSplitEmpirePlayer(area)==NO_PLAYER);
+            ++cases;
+        }
+    }
+    // Colonies go first. Teams 21 and 22 temporarily fail the summon safety checks.
+    setup(18);
+    GC.missing=true;
+    for(int i=18;i<=20;++i){
+        assert(founder.getSplitEmpirePlayer(area)==i && g.getBestAvailablePlayerSlot()==21);
+        enter(i);
+    }
+    assert(founder.getSplitEmpirePlayer(area)==NO_PLAYER);
+    teams[21].members=2;
+    teams[22].alive=true;
+    assert(g.getBestAvailablePlayerSlot()==23);
+    teams[21].members=1;
+    teams[22].alive=false;
+    GC.s[21]=SS_OPEN;
+    GC.s[22]=SS_TAKEN;
+    assert(!g.isReservedSummonSlot(players[21].id) && !g.isReservedSummonSlot(players[22].id));
+    assert(g.getBestAvailablePlayerSlot()==23);
+    GC.s[21]=GC.s[22]=SS_CLOSED;
+    for(int i=21;i<=24;++i){
+        assert(g.getBestAvailablePlayerSlot()==i);
+        enter(i);
+    }
+    assert(g.getBestAvailablePlayerSlot()==NO_PLAYER);
+    std::cout<<"PASS "<<cases<<" 25-slot allocation sequences plus colonies-first and unsafe-team controls\n";
+}
+'''
+for capacity,driver in [(4,check),(25,rosters)]:
+    with tempfile.TemporaryDirectory() as d:
+        cpp=Path(d,'test.cpp')
+        cpp.write_text('\n'.join([pre,cached,mac,reserved,slot,split,city,add,driver]))
+        subprocess.run(['g++','-DSLOT_COUNT='+str(capacity),'-std=c++03','-Wall','-Wextra','-Werror','-pedantic','-no-pie','-fsanitize=address,undefined',str(cpp),'-o',d+'/test'],check=True)
+        subprocess.run([d+'/test'],env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1'),check=True)

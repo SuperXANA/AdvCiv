@@ -9,7 +9,7 @@ The earlier reviews in this directory describe historical snapshots. This integr
 - Eligibility queries validate the city or cities, free slot and viable leader–civilization combinations without consuming selection rolls. Execution chooses once before recording the event or applying costs. It rechecks the slot, identities and cities before acquisition. Ordinary event callbacks can still change the world. There is no rollback of unrelated callback effects.
 - Explicit IDs take priority. Weighted selection filters to compatible, available pairs unless unrestricted leaders are enabled. Positive totals above 65,535 fail before addition. Civilizations must be playable by the AI and enabled for play.
 - A summon needs at least one city effect. Each affected owner needs at least four cities. Capitals, government centers, auto-razed, holy, headquarters, occupied, disordered, coastal and barbarian cities are excluded. The other city search checks eligibility before comparing distances. An own-city trigger can omit the other player.
-- Prefer unused slots. Reuse only eligible inactive AI slots on single-member teams, with counter and cache handling for reinitialization. Each eligible observer gets one announcement and a successful summon produces one replay entry.
+- [Prefer reserved Closed slots](summon-reserved-slots.md), then other unused slots. Reuse only eligible inactive AI slots on single-member teams, with counter and cache handling for reinitialization. Each eligible observer gets one announcement and a successful summon produces one replay entry.
 - Snapshot garrison IDs before displacement, then resolve and recheck each surviving unit by actual owner. Cargo, loaded transports, Heroes, settlers and Golden Age units are protected. Check the replacement city, conscript type and creation result before counting guards. Technology catch-up runs once per summoned player.
 - `CvUnit::isGreatPerson()` reads `CvUnitInfo::isGoldenAge()`, the XML flag. The standard Great General has `bGoldenAge=0` and gets no protection from this test. An optional `bHeroicUnit` on a `SpecialUnitInfo` protects **all** units of that class. This build assigns no existing class that role.
 - The schemas, optional defaults and notification keys are included. The live event records are from 1.14. The sparse branch's standalone gold tests reference MLPCiv leaders absent from 1.14. The [summon fixture](../../tests/fixtures/summoning/README.md) supplies two opt-in choices and a zero-weight trigger using 1.14 identities.
@@ -28,7 +28,7 @@ Run from the assembled checkout with Python 3 and g++ with ASan and UBSan suppor
 
 ```sh
 set -e
-for check in tests/summon-*/check.py tests/fixtures/summoning/check.py tests/fixtures/summoning-mp/prepare.py
+for check in tests/summon-*/check.py tests/fixtures/summoning/check.py tests/fixtures/summoning/prepare.py tests/fixtures/summoning-mp/prepare.py
 do
     python3 "$check"
 done

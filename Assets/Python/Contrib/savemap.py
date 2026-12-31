@@ -61,6 +61,10 @@ def savemap(argsList=None):
 	topLat = map.getTopLatitude()
 	bottomLat = map.getBottomLatitude()
 	numPlayers = game.countCivPlayersEverAlive()
+	# A summoned player can have a higher ID than the player count. Keep
+	# the original export limit but never look up a dormant civilization.
+	playerIDs = [i for i in range(gc.getMAX_CIV_PLAYERS())
+			if gc.getPlayer(i).isEverAlive()][:numPlayers]
 
 	# determine starting locations
 	civs = []
@@ -68,7 +72,7 @@ def savemap(argsList=None):
 	startingPlots = []
 	startingPlotsXY = []
 
-	for i in range(numPlayers):
+	for i in playerIDs:
 		player = gc.getPlayer(i)
 		pIndex = 0
 		civInfo = gc.getCivilizationInfo(player.getCivilizationType()) # advc.savem
@@ -233,7 +237,7 @@ def savemap(argsList=None):
 	settingsStr = settingsStr.replace('\n', '\\n')
 	string += settingsStr + "\\n"
 	string += "Original players:\\n"
-	for playerID in range(numPlayers):
+	for playerID in playerIDs:
 		player = gc.getPlayer(playerID)
 		civInfo = gc.getCivilizationInfo(player.getCivilizationType())
 		leaderInfo = gc.getLeaderHeadInfo(player.getLeaderType())
