@@ -12,7 +12,9 @@ def body(f,signature):
         d+=(s[b]=='{')-(s[b]=='}')
         b+=1
     return s[a:b]
+reserved=body('CvGame.cpp','bool CvGame::isReservedSummonSlot(')
 slot=body('CvGame.cpp','PlayerTypes CvGame::getBestAvailablePlayerSlot()')
+split=body('CvPlayer.cpp','PlayerTypes CvPlayer::getSplitEmpirePlayer(')
 add=body('CvGame.cpp','void CvGame::addPlayerSimplified(')
 city=body('CvCity.cpp','bool CvCity::isEligibleForSummon()')
 cached=body('CvAgents.cpp','void insertIntoVector(')
@@ -22,16 +24,25 @@ pre=r'''
 #include <vector>
 #include <cassert>
 #include <iostream>
+#include <climits>
+#include <cstring>
 #define FAssert assert
-enum PlayerTypes{ NO_PLAYER=-1, P0, P1, P2, P3, BARBARIAN_PLAYER };
+enum PlayerTypes{ NO_PLAYER=-1, P0, P1, P2, P3, MAX_CIV_PLAYERS, BARBARIAN_PLAYER=MAX_CIV_PLAYERS };
 enum CivPlayerTypes{ NO_CIV_PLAYER=-1,NUM_CIV_PLAYER_TYPES=4 };
 enum TeamTypes{ NO_TEAM=-1, T0, T1, T2, T3, MAX_CIV_TEAMS };
 enum SlotStatus{SS_OPEN,SS_COMPUTER,SS_CLOSED,SS_TAKEN};
-enum {ANY_AGENT_STATUS,MEMBER_OF};
+enum {ANY_AGENT_STATUS,MEMBER_OF,MAJOR_CIV,EVER_ALIVE};
+struct CvArea{};
+struct Capital{bool isArea(CvArea const&)const{return true;}};
 typedef int LeaderHeadTypes;
 typedef int CivilizationTypes;
 template<typename T>struct enum_traits {static int length(){return 4;}};
 struct CvPlayer {
+    PlayerTypes id;
+    PlayerTypes getID()const{return id;}
+    PlayerTypes getSplitEmpirePlayer(CvArea const&)const;
+    bool hasCapital()const{return alive;}
+    Capital const* getCapital()const{static Capital city;return &city;}
     bool alive, human, disabled, minor, ever, pending;
     TeamTypes team;
     PlayerTypes parent;
@@ -49,10 +60,36 @@ struct CvPlayer {
 CvPlayer& GET_PLAYER(PlayerTypes p){assert(p>=P0&&p<=BARBARIAN_PLAYER);return players[p];}
 struct CvTeam{bool alive;int members;bool isAlive()const{return alive;}} teams[4];
 CvTeam& GET_TEAM(TeamTypes t){assert(t>=T0&&t<=T3);return teams[t];}
-template<int A,int B>struct PlayerIter{static int count(TeamTypes t){return GET_TEAM(t).members;}};
-struct Globals{SlotStatus s[5]; Globals& getInitCore(){return *this;}SlotStatus getSlotStatus(PlayerTypes p){return s[p];}}GC;
+template<int A=ANY_AGENT_STATUS,int B=0>struct PlayerIter{
+    int i;
+    PlayerIter():i(0){}
+    bool hasNext(){
+        while(i<MAX_CIV_PLAYERS && ((A==MAJOR_CIV && !players[i].alive) ||
+              (A==EVER_ALIVE && !players[i].ever))) ++i;
+        return i<MAX_CIV_PLAYERS;
+    }
+    void operator++(){++i;}
+    CvPlayer* operator->()const{return &players[i];}
+    static int count(TeamTypes t){return GET_TEAM(t).members;}
+};
+struct CvGame;
+struct Globals{
+    SlotStatus s[5]; Globals& getInitCore(){return *this;}SlotStatus getSlotStatus(PlayerTypes p){return s[p];}
+    int reserved;
+    bool missing;
+    CvGame* game;
+    CvGame& getGame(){return *game;}
+    Globals* getDefinesVarSystem(){return this;}
+    bool GetValue(const char* key,int& value){
+        assert(std::strcmp(key,"SUMMON_RESERVED_PLAYER_SLOTS")==0);
+        if(missing)return false;
+        value=reserved;
+        return true;
+    }
+}GC;
 struct CvGame{
     int playerCount,teamCount;
+    bool isReservedSummonSlot(PlayerTypes)const;
     PlayerTypes getBestAvailablePlayerSlot()const;
     void addPlayerSimplified(PlayerTypes,LeaderHeadTypes,CivilizationTypes);
     void addPlayer(PlayerTypes,LeaderHeadTypes,CivilizationTypes){changeCivPlayersEverAlive(1);changeCivTeamsEverAlive(1);}
@@ -74,11 +111,48 @@ typedef Agent AgentType;
 check=r'''
 int main(){
     CvGame g={4,4};
+    GC.game=&g;
     for (int i=0;i<4;++i) {
         GC.s[i]=SS_COMPUTER;teams[i].members=1;
+        players[i].id=(PlayerTypes)i;
         players[i].parent=NO_PLAYER;players[i].team=(TeamTypes)i;
         players[i].ever=true;
     }
+    CvArea area;
+    CvPlayer& founder=players[0];
+    founder.alive=true;
+    for(int i=1;i<4;++i){
+        GC.s[i]=SS_CLOSED;players[i].ever=false;
+    }
+    GC.missing=true;
+    assert(g.isReservedSummonSlot(P1) && !g.isReservedSummonSlot(BARBARIAN_PLAYER));
+    assert(!g.isReservedSummonSlot(NO_PLAYER) && founder.getSplitEmpirePlayer(area)==NO_PLAYER);
+    GC.missing=false;
+    GC.reserved=INT_MIN;
+    assert(g.getBestAvailablePlayerSlot()==P1 && founder.getSplitEmpirePlayer(area)==P1);
+    GC.reserved=INT_MAX;
+    assert(g.getBestAvailablePlayerSlot()==P1 && founder.getSplitEmpirePlayer(area)==NO_PLAYER);
+    GC.reserved=2;
+    assert(g.getBestAvailablePlayerSlot()==P2 && founder.getSplitEmpirePlayer(area)==P1);
+    GC.s[2]=SS_COMPUTER;
+    assert(!g.isReservedSummonSlot(P2) && g.getBestAvailablePlayerSlot()==P3);
+    players[2].ever=players[2].alive=true;
+    assert(g.getBestAvailablePlayerSlot()==P3 && founder.getSplitEmpirePlayer(area)==P1);
+    players[3].ever=players[3].alive=true;GC.s[3]=SS_COMPUTER;
+    assert(g.getBestAvailablePlayerSlot()==P1 && founder.getSplitEmpirePlayer(area)==P1);
+    players[1].ever=players[1].alive=true;GC.s[1]=SS_COMPUTER;
+    assert(g.getBestAvailablePlayerSlot()==NO_PLAYER && founder.getSplitEmpirePlayer(area)==NO_PLAYER);
+    players[2].alive=false;GC.s[2]=SS_CLOSED;
+    assert(!g.isReservedSummonSlot(P2) && g.getBestAvailablePlayerSlot()==P2);
+    assert(founder.getSplitEmpirePlayer(area)==NO_PLAYER);
+    founder.human=true;
+    assert(founder.getSplitEmpirePlayer(area)==P2);
+    players[2].pending=true;
+    assert(founder.getSplitEmpirePlayer(area)==NO_PLAYER && g.getBestAvailablePlayerSlot()==NO_PLAYER);
+    players[2].pending=founder.human=false;
+    GC.reserved=0;
+    for(int i=0;i<4;++i){players[i].alive=false;GC.s[i]=SS_COMPUTER;}
+    std::cout<<"PASS summon priority, colony allocation, consumption, reuse, XML bounds and missing define\n";
     assert(g.getBestAvailablePlayerSlot()==P0);
     players[2].ever=false;GC.s[2]=SS_CLOSED;
     assert(g.getBestAvailablePlayerSlot()==P2);
@@ -114,6 +188,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as d:
     cpp=Path(d,'test.cpp')
-    cpp.write_text(pre+cached+'\n'+mac+'\n'+slot+'\n'+city+'\n'+add+'\n'+check)
+    cpp.write_text('\n'.join([pre,cached,mac,reserved,slot,split,city,add,check]))
     subprocess.run(['g++','-std=c++03','-Wall','-Wextra','-Werror','-pedantic','-no-pie','-fsanitize=address,undefined',str(cpp),'-o',d+'/test'],check=True)
     subprocess.run([d+'/test'],env=dict(os.environ,ASAN_OPTIONS='detect_leaks=0',UBSAN_OPTIONS='halt_on_error=1'),check=True)

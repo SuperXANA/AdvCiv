@@ -229,6 +229,7 @@ class AutoLogEvent(AbstractAutoLogEvent):
 		self.WdlAttacker = None
 		self.WdlDefender = None
 		
+		self.snapshotPlayers = []
 		self.CIVAttitude = None
 		self.CIVCivics = None
 		self.CIVReligion = None
@@ -808,6 +809,9 @@ class AutoLogEvent(AbstractAutoLogEvent):
 					Logger.writeLog(message, vColor="DarkRed")
 
 	def onSetPlayerAlive(self, argsList):
+		# A new occupant of this slot must get a new baseline before comparison.
+		if argsList[0] in self.snapshotPlayers:
+			self.snapshotPlayers.remove(argsList[0])
 		if (AutologOpt.isLogWar()):
 			iPlayerID = argsList[0]
 			bNewValue = argsList[1]
@@ -1422,8 +1426,8 @@ class AutoLogEvent(AbstractAutoLogEvent):
 			Logger.writeLog(message, vColor="Red")
 
 	def initStuff(self):
-		#set up variables to hold stuff
-		ziMaxCiv = gc.getGame().countCivPlayersEverAlive()
+		# Use a fixed stride even when a summon or colony changes the roster.
+		ziMaxCiv = gc.getMAX_CIV_PLAYERS()
 
 		self.CIVAttitude = [""] * ziMaxCiv * ziMaxCiv
 		self.CIVCivics = [0] * ziMaxCiv * 5
@@ -1432,17 +1436,20 @@ class AutoLogEvent(AbstractAutoLogEvent):
 		self.CityConscriptCounter = [0] * 1000
 
 	def storeStuff(self):
-		ziMaxCiv = gc.getGame().countCivPlayersEverAlive()
+		ziMaxCiv = gc.getMAX_CIV_PLAYERS()
 		if (not self.CIVReligion):
 			self.initStuff()
 
+		# Summons can occupy a high player ID with closed slots below it.
+		self.snapshotPlayers = [i for i in range(ziMaxCiv) if gc.getPlayer(i).isAlive()]
+
 		# store civ state religion
-		for iCiv in range(0, ziMaxCiv, 1):
+		for iCiv in self.snapshotPlayers:
 			self.CIVReligion[iCiv] = gc.getPlayer(iCiv).getStateReligion()
 
 		# store civ attitudes
-		for iCiv1 in range(0, ziMaxCiv, 1):
-			for iCiv2 in range(0, ziMaxCiv, 1):
+		for iCiv1 in self.snapshotPlayers:
+			for iCiv2 in self.snapshotPlayers:
 				# Don't try to get a civ's attitude with itself
 				if iCiv1 == iCiv2:
 					continue
@@ -1450,11 +1457,10 @@ class AutoLogEvent(AbstractAutoLogEvent):
 				self.CIVAttitude[zKey] = gc.getAttitudeInfo(gc.getPlayer(iCiv1).AI_getAttitude(iCiv2)).getDescription()
 
 		# store the civ's civics
-		for iCiv in range(0, ziMaxCiv, 1):
-			if PyPlayer(iCiv).isAlive():
-				for iCivic in range(0, 5, 1):
-					zKey = 5 * iCiv + iCivic
-					self.CIVCivics[zKey] = gc.getPlayer(iCiv).getCivics(iCivic)
+		for iCiv in self.snapshotPlayers:
+			for iCivic in range(0, 5, 1):
+				zKey = 5 * iCiv + iCivic
+				self.CIVCivics[zKey] = gc.getPlayer(iCiv).getCivics(iCivic)
 
 		return 0
 
@@ -1467,13 +1473,13 @@ class AutoLogEvent(AbstractAutoLogEvent):
 			self.CityConscriptCounter[i] = iCity.getConscriptAngerTimer()
 
 	def checkStuff(self):
-		ziMaxCiv = gc.getGame().countCivPlayersEverAlive()
+		ziMaxCiv = gc.getMAX_CIV_PLAYERS()
 		if (not self.CIVReligion):
 			self.storeStuff()
 
 		# check if civ state religion has changed
 		if (AutologOpt.isLogReligion()):
-			for iCiv in range(0, ziMaxCiv, 1):
+			for iCiv in self.snapshotPlayers:
 				if (gc.getTeam(gc.getPlayer(iCiv).getTeam()).isHasMet(gc.getActivePlayer().getTeam())
 				and self.CIVReligion[iCiv] != gc.getPlayer(iCiv).getStateReligion()
 				and PyPlayer(iCiv).isAlive()):
@@ -1491,8 +1497,8 @@ class AutoLogEvent(AbstractAutoLogEvent):
 
 		# check if the attitude has changed
 		if (AutologOpt.isLogAttitude()):
-			for iCiv1 in range(0, ziMaxCiv, 1):
-				for iCiv2 in range(0, ziMaxCiv, 1):
+			for iCiv1 in self.snapshotPlayers:
+				for iCiv2 in self.snapshotPlayers:
 					# Don't try to get a civ's attitude with itself
 					if iCiv1 == iCiv2:
 						continue
@@ -1512,7 +1518,7 @@ class AutoLogEvent(AbstractAutoLogEvent):
 
 		# check if the civ's civics have changed
 		if (AutologOpt.isLogCivics()):
-			for iCiv in range(0, ziMaxCiv, 1):
+			for iCiv in self.snapshotPlayers:
 				zsCiv = gc.getPlayer(iCiv).getName() + "(" + gc.getPlayer(iCiv).getCivilizationShortDescription(0) + ")"
 				if (PyPlayer(iCiv).isAlive()
 				and gc.getTeam(gc.getPlayer(iCiv).getTeam()).isHasMet(gc.getActivePlayer().getTeam())):
@@ -1526,7 +1532,7 @@ class AutoLogEvent(AbstractAutoLogEvent):
 		return 0
 
 	def dumpStuff(self):
-		ziMaxCiv = gc.getGame().countCivPlayersEverAlive()
+		ziMaxCiv = gc.getMAX_CIV_PLAYERS()
 		if (not self.CIVReligion):
 			self.storeStuff()
 		
@@ -1535,7 +1541,7 @@ class AutoLogEvent(AbstractAutoLogEvent):
 		Logger.writeLog("state religion")
 
 		# dump civ state religion
-		for iCiv in range(0, ziMaxCiv, 1):
+		for iCiv in self.snapshotPlayers:
 			zsCiv = gc.getPlayer(iCiv).getCivilizationShortDescription(0)
 			message = "zsCiv %s, %i, %i" % (zsCiv, self.CIVReligion[iCiv], gc.getPlayer(iCiv).getStateReligion())
 			Logger.writeLog(message)
@@ -1544,8 +1550,8 @@ class AutoLogEvent(AbstractAutoLogEvent):
 		Logger.writeLog("attitude")
 
 		# dump attitude
-		for iCiv1 in range(0, ziMaxCiv, 1):
-			for iCiv2 in range(0, ziMaxCiv, 1):
+		for iCiv1 in self.snapshotPlayers:
+			for iCiv2 in self.snapshotPlayers:
 				# Don't try to get a civ's attitude with itself
 				if iCiv1 == iCiv2:
 					continue
@@ -1560,7 +1566,7 @@ class AutoLogEvent(AbstractAutoLogEvent):
 		Logger.writeLog("civics")
 
 		# dump civ's civics
-		for iCiv in range(0, ziMaxCiv, 1):
+		for iCiv in self.snapshotPlayers:
 			zsCiv = gc.getPlayer(iCiv).getCivilizationShortDescription(0)
 			for iCivic in range(0, 5, 1):
 				zKey = 5 * iCiv + iCivic

@@ -12,6 +12,14 @@
 
 <Civ4Defines xmlns="x-schema:CIV4GlobalDefinesSchema.xml">
 
+	<!-- Reserve the highest N civilization IDs for leader summoning while
+		 they are Closed and have never been alive. Colonies skip these slots.
+		 Set to 0 to disable. This does not reduce the starting player count. -->
+	<Define>
+		<DefineName>SUMMON_RESERVED_PLAYER_SLOTS</DefineName>
+		<iDefineIntVal>4</iDefineIntVal>
+	</Define>
+
 	<!-- advc.002b: The DLL needs to know (well, it's not crucial ...) the
 		 font size of Size2_Normal in Civ4Theme_Common.thm. AdvCiv sets that
 		 to 16. If a mod-mod changes Size2_Normal, then FONT_SIZE_FACTOR should

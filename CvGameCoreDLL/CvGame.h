@@ -865,6 +865,7 @@ public:
 
 	void addPlayer(PlayerTypes eNewPlayer, LeaderHeadTypes eLeader, CivilizationTypes eCiv);			// Exposed to Python
 // XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+	bool isReservedSummonSlot(PlayerTypes ePlayer) const;
 	PlayerTypes getBestAvailablePlayerSlot() const;
 	void addPlayerSimplified(PlayerTypes eNewPlayer, LeaderHeadTypes eLeader, CivilizationTypes eCiv);
 // XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ

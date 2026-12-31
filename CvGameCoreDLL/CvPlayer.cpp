@@ -18502,7 +18502,8 @@ PlayerTypes CvPlayer::getSplitEmpirePlayer(CvArea const& kArea) const // advc: w
 	// Try to find a player who's never been in the game before
 	for (PlayerIter<> itPlayer; itPlayer.hasNext(); ++itPlayer)
 	{
-		if (!itPlayer->isEverAlive())
+		if (!itPlayer->isEverAlive() && !itPlayer->isInitializingSummon() &&
+			!GC.getGame().isReservedSummonSlot(itPlayer->getID()))
 		{
 			eNewPlayer = itPlayer->getID();
 			break;
@@ -18517,7 +18518,7 @@ PlayerTypes CvPlayer::getSplitEmpirePlayer(CvArea const& kArea) const // advc: w
 			return NO_PLAYER; // </kekm.24>
 		for (PlayerIter<EVER_ALIVE> itPlayer; itPlayer.hasNext(); ++itPlayer)
 		{
-			if (!itPlayer->isAlive())
+			if (!itPlayer->isAlive() && !itPlayer->isInitializingSummon())
 			{
 				eNewPlayer = itPlayer->getID();
 				break;

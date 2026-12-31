@@ -28,6 +28,7 @@
 #include "CvHallOfFameInfo.h" // advc.106i
 #include "BBAILog.h" // BBAI
 #include "CvBugOptions.h" // K-Mod
+#include "FVariableSystem.h"
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
 	(Won't matter so long as CvGame is a singleton class.) */
@@ -9694,8 +9695,26 @@ void CvGame::addPlayer(PlayerTypes eNewPlayer, LeaderHeadTypes eLeader, Civiliza
 }
 
 // XANA: 08-22-2026 FfH2-like Summonable Leaders and Civilizations for Advanced Civ
+bool CvGame::isReservedSummonSlot(PlayerTypes ePlayer) const
+{
+	if (ePlayer < 0 || ePlayer >= MAX_CIV_PLAYERS ||
+		GC.getInitCore().getSlotStatus(ePlayer) != SS_CLOSED ||
+		GET_PLAYER(ePlayer).isEverAlive())
+	{
+		return false;
+	}
+	// Keep the same IDs after a summon. Recounting unused slots would
+	// take another slot away from colonies every time a leader arrived.
+	int iReserved = 4;
+	// Older XML may lack this define. Avoid getDefineINT's Debug assertion.
+	GC.getDefinesVarSystem()->GetValue("SUMMON_RESERVED_PLAYER_SLOTS", iReserved);
+	return (iReserved >= MAX_CIV_PLAYERS - ePlayer);
+}
+
+
 PlayerTypes CvGame::getBestAvailablePlayerSlot() const
 {
+	PlayerTypes eUnused = NO_PLAYER;
 	PlayerTypes eDefeated = NO_PLAYER;
 	FOR_EACH_ENUM(CivPlayer) // Don't try to use BARBARIAN_PLAYER slot!
 	{
@@ -9717,11 +9736,16 @@ PlayerTypes CvGame::getBestAvailablePlayerSlot() const
 			continue;
 		}
 		if (!kPlayer.isEverAlive())
-			return ePlayer;
-		if (eDefeated == NO_PLAYER)
+		{
+			if (isReservedSummonSlot(ePlayer))
+				return ePlayer;
+			if (eUnused == NO_PLAYER)
+				eUnused = ePlayer;
+		}
+		else if (eDefeated == NO_PLAYER)
 			eDefeated = ePlayer;
 	}
-	return eDefeated;
+	return (eUnused != NO_PLAYER ? eUnused : eDefeated);
 }
 
 
