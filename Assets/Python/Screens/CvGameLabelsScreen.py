@@ -269,13 +269,12 @@ class CvGameLabelsScreen:
 		for iHint in range(len(HINT_KEYS)):
 			tab.attachLabel(szColumn, szPrefix + "Hint" + str(iHint), texts[HINT_KEYS[iHint]])
 
-		# The status line: an edit box that is switched off, because the text
-		# of a label cannot be changed once the label is made. Under it, only
-		# if there is something to tell: what became of the labels that a
-		# game was last to get.
-		self.attachBox(szColumn, self.statusName(), szStatus, False)
+		# The status line: a label whose text the buttons change (attachLine).
+		# Under it, only if there is something to tell: what became of the
+		# labels that a game was last to get.
+		self.attachLine(szColumn, self.statusName(), szStatus)
 		if self.bOutcomeLine:
-			self.attachBox(szColumn, self.outcomeName(), szOutcome, False)
+			self.attachLine(szColumn, self.outcomeName(), szOutcome)
 
 		# The row of buttons, as on the other tabs. CvOptionsScreen.py
 		# attaches the Exit button to it.
@@ -297,16 +296,39 @@ class CvGameLabelsScreen:
 		self.tab.attachEdit(szParent, szWidgetName, szText, CALLBACK_MODULE, "DummyCallback", szWidgetName)
 		self.tab.setLayoutFlag(szWidgetName, "LAYOUT_SIZE_HPREFERREDEXPANDING")
 		if not bEnabled:
-			self.tab.setEnabled(szWidgetName, False)
+			# (No stock screen switches a widget of a tab control off. A box
+			# that cannot be switched off stays a box that can be typed into,
+			# and nothing reads it: in a running game the tab has no button.)
+			try:
+				self.tab.setEnabled(szWidgetName, False)
+			except:
+				logFailure("attachBox, setEnabled")
+
+	def attachLine(self, szParent, szWidgetName, szText):
+		"""A line of text that the tab changes later: a label over the whole
+		width, whose text setText replaces. (The stock WorldBuilder diplomacy
+		screen does that with a label of its tab control. Only texts of the
+		tab's own text file go here: a label would read markup in typed
+		text.)"""
+		self.tab.attachLabel(szParent, szWidgetName, szText)
+		self.tab.setLayoutFlag(szWidgetName, "LAYOUT_SIZE_HEXPANDING")
+
+	def setLine(self, szWidgetName, szText, szWhere):
+		"""A line says szText. Never raises: a line that cannot be written
+		is no reason to give up what a button has done."""
+		try:
+			self.tab.setText(szWidgetName, szText)
+		except:
+			logFailure(szWhere)
 
 	def setStatus(self, szText):
 		"The status line says szText"
-		self.tab.setText(self.statusName(), szText)
+		self.setLine(self.statusName(), szText, "setStatus")
 
 	def showOutcome(self):
 		"The line that tells what became of the labels, if the tab has one, says what the DLL tells now"
 		if self.bOutcomeLine:
-			self.tab.setText(self.outcomeName(), outcomeText(self.texts))
+			self.setLine(self.outcomeName(), outcomeText(self.texts), "showOutcome")
 
 	def showScope(self, iScope):
 		"""The drop-down shows an entry, and the entry is kept here as the
@@ -354,9 +376,14 @@ class CvGameLabelsScreen:
 		showFailure(self.texts.get(KEY_FAILED, ""))
 
 	def onScope(self, argsList):
-		"The drop-down was changed: the entry that it shows now is kept here"
-		iValue, szName = argsList
-		self.iScope = scopeIndex(iValue)
+		"""The drop-down was changed: the entry that it shows now is kept
+		here. If that fails, the entry that was kept before stays, and
+		PythonDbg.log says why."""
+		try:
+			iValue, szName = argsList
+			self.iScope = scopeIndex(iValue)
+		except:
+			logFailure("onScope")
 
 	def onApply(self):
 		"""Apply: the three boxes and the scope wait for the next new game.

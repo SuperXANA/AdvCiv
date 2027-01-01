@@ -5908,7 +5908,8 @@ CvString CvGame::getGameLabel(int iLabel, int iSource) const
 	applied last; -1 if nothing was applied in this session. Source 3: the
 	scope that this game's seed was asked with, which the game's history has
 	for every request that was made; -1 for a game that made none (its state
-	is empty) and for one whose history was refused. Any other number: -1.
+	is empty), for one whose history was refused and for a game of a kind
+	that has no database (hotseat, PBEM, network). Any other number: -1.
 	(A history that was refused when a savegame was read holds no counts any
 	more, so its scope would read as that of a season, whatever its seed was
 	asked with. keepGameLabels does not rely on the scope of a refused
@@ -5923,8 +5924,16 @@ int CvGame::getGameLabelScope(int iSource) const
 		return seedScope();
 	if (iSource == 2 && SQLGameLabels::getLastUsed(kValues))
 		return kValues.iScope;
-	if (iSource == 3 && !m_szLoopHistoryState.empty() && m_szLoopHistoryState != "REFUSED")
-		return m_kLoopHistory.kCounts.iScope;
+	if (iSource == 3)
+	{
+		/*	(Through the two functions that hand the history out: they hand
+			out none in a game of a kind that has no database, which a
+			single-player savegame can become once it is loaded, and the
+			labels of such a game read as none too.) */
+		std::string const& szState = getLoopHistoryState();
+		if (!szState.empty() && szState != "REFUSED")
+			return getLoopHistory().kCounts.iScope;
+	}
 	return -1;
 }
 

@@ -93,9 +93,12 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   the tab's module, which is written in what Python 2.4 and Python 3 have
   in common, against stand-ins for the game and for the tab control: what
   the tab shows at the main menu and in a running game, Apply, Last used,
-  XML defaults, the drop-down, and what happens when something fails (the
-  real tab control, what the EXE calls and when, and Python 2.4 itself are
-  not tested);
+  XML defaults, the drop-down, and what happens when something fails, also
+  on a tab control that writes no label or switches no widget off; and it
+  runs the three pieces that the stock screen's file has got, which attach
+  the tab only where all of it is installed and log why it is left out
+  (the real tab control, what the EXE calls and when, and Python 2.4 itself
+  are not tested);
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -4480,6 +4483,52 @@ static void labelsAtSetup()
    lines=gDLL->m_log.size();asserts=g_iFailedAsserts;g_game.registerInDatabase();
    assert(saidSince(lines)==plain+"|labels discarded: the game could not be registered"&&g_iFailedAsserts==asserts+1&&!DB.isValid()&&store()=="-;League||Final|0;-;5");(void)shown(true);
    Labels::reset(); }
+ // XANA: 01-01-2027 (Claude) 5. A game that gives up its database before it gets to its settings: the row of one
+ // of its participants cannot be written (the key of that leader is not UTF-8). The line of the problem, and then
+ // that of the labels: what was typed for the game is given up like that of a game that could not be registered, the
+ // outcome says so, and nothing waits. Kept values are taken without a word: the slot is empty afterwards, and what
+ // is typed waits on. With nothing in the store: the problem alone.
+ { std::string const plain="given up: a participant's row could not be written";
+   g_testPlayers.push_back(CvPlayer(7,5,5,true,false,false));
+   labelDatabase(61);Labels::reset();Labels::apply(L"League",L"S 1",L"Final",Seed::SCOPE_ALL,NULL,NULL,NULL);size_t lines=gDLL->m_log.size();int const asserts=g_iFailedAsserts;g_game.registerInDatabase();
+   assert(saidSince(lines)==plain+"|labels discarded: the game could not be registered"&&g_iFailedAsserts==asserts+2&&!DB.isValid()&&DB.m_sqlite==NULL&&store()=="-;League|S 1|Final|2;-;5");
+   assert(Labels::getLastOutcome()==Labels::OUTCOME_DISCARDED_NOT_REGISTERED&&!Labels::isTypedWaiting()&&!g_game.isGameLabelsPending()&&g_game.getGameLabelOutcome()==5&&debugOutput().back()==lastLog());
+   assert(has(shown(true),"SQLite: given up: a participant's row could not be written. Database out of use now (game type 0)."));assert(silent());
+   labelDatabase(62);Labels::reset();Labels::apply(L"Typed",L"",L"",Seed::SCOPE_SEASON,NULL,NULL,NULL);Labels::keep(values("Kept","K","Semi",Seed::SCOPE_ALL));assert(Labels::isKeptArmed());
+   lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)==plain&&!DB.isValid()&&!Labels::isKeptArmed()&&store()=="Typed|||0;Typed|||0;-;0");(void)shown(true);
+   labelDatabase(63);Labels::reset();lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)==plain&&!DB.isValid()&&store()=="-;-;-;0");(void)shown(true);
+   g_testPlayers.pop_back();
+   // (without that participant, the game of the same number is registered, and takes what is still waiting)
+   Labels::apply(L"Typed",L"",L"",Seed::SCOPE_SEASON,NULL,NULL,NULL);assert(labelGame(63)=="labels: typed, 5|0|0 bytes, scope SEASON|"+PLAIN&&store()=="-;Typed|||0;-;1");(void)shown(false);Labels::reset(); }
+ // 6. A scenario is a new single-player game like any other (GAME_SP_SCENARIO; the cases above are all of
+ // GAME_SP_NEW): what was typed is taken exactly as there, once, with the same lines, the same labels and Match on
+ // record, the same scope, as many commands and the same outcome. The row says that it is a scenario.
+ { const GameType kinds[]={GAME_SP_NEW,GAME_SP_SCENARIO};const char* const types[]={", game type 0, ",", game type 1, "};
+   for(int k=0;k<2;k++)
+   { gameType(kinds[k]);Labels::reset();Labels::apply(L"Typed One",L" T2 ",L"Final",Seed::SCOPE_SERIES,"Xml Series","Xml Season",NULL);
+     assert(labelGame(64)=="labels: typed, 9|2|5 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Typed One|T2|1"&&text(MATCH)=="Final"&&scopeText()=="SERIES:0"&&DB.getNumCommandsExecuted()==commands+1);
+     assert(store()=="-;Typed One|T2|Final|1;-;1"&&Labels::getLastOutcome()==Labels::OUTCOME_USED_TYPED&&text("SELECT bScenario FROM GameSettings;")==(k==0?"0":"1")&&has(lastLog(),types[k]));
+     assert(has(shown(false),"SQLite: game registered (labels: typed). Database on: schema "));
+     assert(labelGame(65)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands&&store()=="-;Typed One|T2|Final|1;-;1");
+     assert(has(shown(false),"SQLite: game registered (labels: XML). Database on: schema ")); }
+   gameType(GAME_SP_NEW);Labels::reset(); }
+ // 7. A game that gives up its database AFTER its labels were written. Two teams have met before the setup, and the
+ // row of their contact cannot be written (a trigger stands in for a full database). The line of the labels, which
+ // were written by then, and then that of the problem; the outcome stays "typed labels were used", and the game has
+ // no database. That is pinned here as it is built. The rule of the design note: typed labels count as given up only
+ // if the database is given up BEFORE they are written (a participant's row or the settings: cases 4 and 5 above).
+ { const char* const NO_CONTACT="CREATE TRIGGER NoContact BEFORE INSERT ON Contact BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+   std::vector<CvTeam> const before(g_testTeams,g_testTeams+MAX_TEAMS);teams();met(0,1,3);
+   labelDatabase(66);assert(DB.exec(NO_CONTACT));Labels::reset();Labels::apply(L"League",L"S 1",L"Final",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   size_t const lines=gDLL->m_log.size();int const asserts=g_iFailedAsserts;g_game.registerInDatabase();
+   assert(saidSince(lines)=="labels: typed, 6|3|5 bytes, scope ALL|given up: a contact could not be recorded"&&g_iFailedAsserts==asserts+1&&!DB.isValid()&&DB.m_sqlite==NULL);
+   assert(store()=="-;League|S 1|Final|2;-;1"&&Labels::getLastOutcome()==Labels::OUTCOME_USED_TYPED&&g_game.getGameLabelOutcome()==1&&!Labels::isTypedWaiting());
+   assert(shown(true)=="SQLite: given up: a contact could not be recorded. Database out of use now (game type 0).| SQLite error 1811 (constraint failed). One thread (1).");assert(silent());
+   // (the same game without the trigger: its labels, its contact and its registration)
+   Labels::apply(L"League",L"S 1",L"Final",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   assert(labelGame(66)=="labels: typed, 6|3|5 bytes, scope ALL|contact: slot 0 and 1, turn 3|"+PLAIN&&text(LABELS)=="League|S 1|1"&&text("SELECT count(*) FROM Contact;")=="1"&&store()=="-;League|S 1|Final|2;-;1");(void)shown(false);
+   for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i]=before[i];
+   Labels::reset(); }
 
  // A game that has its row takes nothing: asked again (it is not, but a savegame brings its rows along), it leaves
  // the store as it is, typed values, kept ones and the outcome.
@@ -4505,7 +4554,8 @@ static void labelsAtSetup()
  g_game.m_eGameState=GAMESTATE_ON;g_game.m_iStartTurn=0;g_game.m_iTurn=1;defaultSettings();noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";Labels::reset();
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"typed labels when a game is set up: in place of the XML's and once, empty and NONE, an untouched box, kept values and the mark \"as XML\", the scope of the seed, "
-   "the lines and the screen (the longest line whole), given up without a database, in a game that is not running and in one that cannot be registered, "
+   "the lines and the screen (the longest line whole), given up without a database, in a game that is not running, in one that cannot be registered "
+   "and in one that gives up its database before they are written (its settings, a participant's row) but not after (a contact), taken by a scenario as by a new game, "
    "not taken by a game that has its row or by a savegame; the Match typed, kept, emptied over the XML's, and in the archive file: passed\n";
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
@@ -4657,6 +4707,23 @@ static void labelsAtRegeneration()
    assert(handedOn()=="|||0");
    assert(regenerated(3)=="labels: kept, 0|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="-|-|1"&&text(MATCH_TYPE)=="null"&&scopeText()=="SEASON:0"&&imageOf(raw())==bare&&DB.getNumCommandsExecuted()==commands-1);
    assert(has(shown(false),"SQLite: game registered (labels: kept). Database on: schema ")); }
+ // XANA: 01-01-2027 (Claude) The same under the XML as it is shipped, whose two labels are the word NONE. The game has
+ // no label on record, and the game that is registered in its place has none either: the same ID, the same rows and
+ // the same image after as many commands, and "kept" in the log and on the screen. One thing is not the same, the
+ // digest of its commands (a savegame has it, and so has every line of the log): the first registration handed the
+ // XML's word NONE to the command of the labels, and this one hands it the empty text that the row gives for no
+ // label. Both are stored as no label, and the digest covers what a command is handed. (It is the digest of the
+ // game that an XML without the two entries gives.)
+ { defineText("SQL_ARCHIVE_SERIES","NONE");defineText("SQL_ARCHIVE_SEASON","NONE");undefine("SQL_ARCHIVE_MATCH");undefine("SQL_ARCHIVE_SEED_SCOPE");
+   assert(labelGame(12)==PLAIN&&text(LABELS)=="-|-|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands-1&&store()=="-;-;-;2");(void)shown(false);
+   Bytes const noneImage=imageOf(raw());unsigned const noneDigest=DB.getCommandDigest();std::string const noneRow=text(SETTINGS),noneID=game.queryGameID().c_str();
+   assert(handedOn()=="|||0");
+   assert(regenerated(12)=="labels: kept, 0|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="-|-|1"&&text(SETTINGS)==noneRow&&imageOf(raw())==noneImage&&DB.getNumCommandsExecuted()==commands-1);
+   assert(game.queryGameID()==noneID.c_str()&&store()=="-;-;-;2"&&scopeText()=="SEASON:0");
+   unsigned const keptDigest=DB.getCommandDigest();assert(keptDigest!=noneDigest);
+   assert(shown(false)=="SQLite: game registered (labels: kept). Database on: schema "+ver()+", game "+noneID+", 4 participants, "+num(commands-1)+" commands."+nowSaid());assert(silent());
+   undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");
+   assert(labelGame(12)==PLAIN&&imageOf(raw())==noneImage&&DB.getCommandDigest()==keptDigest&&DB.getNumCommandsExecuted()==commands-1);(void)shown(false); }
  // The labels are kept as they are stored: those of an XML text keep their blanks and the '?' of a byte that is not
  // ASCII, and a label that is the word NONE with a blank is that label.
  { defineText("SQL_ARCHIVE_SERIES","Liga ");defineText("SQL_ARCHIVE_SEASON","  Fr\xFChjahr 1");defineText("SQL_ARCHIVE_MATCH","NONE ");undefine("SQL_ARCHIVE_SEED_SCOPE");
@@ -4844,6 +4911,7 @@ static void labelsAtRegeneration()
  g_game.m_eGameState=GAMESTATE_ON;g_game.m_iStartTurn=0;g_game.m_iTurn=1;defaultSettings();noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";Labels::reset();
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"the labels of a game whose map is regenerated: its own labels, Match and scope kept while the XML changes and after a load, typed labels that wait on, "
+   "a game under the XML's word NONE (the same rows, another digest), "
    "the scope by the state of the history, the mark \"as XML\" without a settings row or a database, a game that has ended, the automated regeneration alone and inside the player's, the drop: passed\n";
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
@@ -5043,6 +5111,31 @@ static void labelsForTheScreen()
    g_game.registerInDatabase();assert(logged("labels discarded: this game has no database"));
    assert(!g_game.isGameLabelsPending()&&g_game.getGameLabelOutcome()==3&&Labels::OUTCOME_DISCARDED_NO_DATABASE==3&&answered(1)=="Xml|Xml|Xml|2"&&answered(2)=="A|||0"&&answered(3)=="|||-1");
    gameType(GAME_SP_NEW); }
+ // XANA: 01-01-2027 (Claude) A single-player savegame that goes on as a game of another kind. The EXE sets the kind
+ // of the session after the savegame has been read, and the database and the history, which were read while the kind
+ // was the savegame's own, are still in memory. Such a game has no database (CvDatabaseManager::isGameModeSupported
+ // asks the kind again), so it has no label on record; and it has no scope on record either, because the scope is
+ // read through the two functions that hand the history out, which hand out none then. (Read from the history's
+ // members, it was the scope of the single-player game under three empty labels.) The other sources are as ever.
+ // Back under a single-player kind, the record is answered again: nothing of it was lost.
+ { Labels::reset();for(int k=0;k<3;k++) { defineText(DEFINES[k],"Xml"); } defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+   g_game.applyGameLabels(L"League",L"S 1",L"Final",Seed::SCOPE_ALL);assert(labelGame(112)=="labels: typed, 6|3|5 bytes, scope ALL|"+PLAIN);(void)shown(false);
+   Bytes const save=historySection();gameType(GAME_SP_LOAD);restoreHistory(save);g_game.completeDatabase();(void)shown(false);
+   assert(answered(3)=="League|S 1|Final|2"&&g_game.getLoopHistoryState()=="NO_FILE"&&answered(2)=="|||-1");
+   const GameType others[]={GAME_MP_LOAD,GAME_HOTSEAT_LOAD,GAME_PBEM_LOAD,GAME_MP_NEW,GAME_HOTSEAT_SCENARIO,GAME_NONE,GAME_REPLAY};
+   for(size_t i=0;i<sizeof(others)/sizeof(others[0]);i++)
+   { gameType(others[i]);
+     assert(!DB.isValid()&&DB.m_sqlite!=NULL&&g_game.m_szLoopHistoryState=="NO_FILE"&&g_game.m_kLoopHistory.kCounts.iScope==Seed::SCOPE_ALL);
+     assert(g_game.getGameLabelScope(3)==-1&&answered(3)=="|||-1"&&g_game.getLoopHistoryState().empty());
+     assert(answered(0)=="Xml|Xml|Xml|1"&&answered(1)=="Xml|Xml|Xml|1"&&answered(2)=="|||-1");
+     // (whatever the history's members hold: every state, with every scope)
+     { std::string const state=g_game.m_szLoopHistoryState;const char* const states[]={"SEEDED","WINS_ONLY","OFF","EMPTY","FAILED","REFUSED",""};
+       for(int k=0;k<7;k++) for(int scope=0;scope<Seed::NUM_SCOPE_TYPES;scope++)
+       { g_game.m_szLoopHistoryState=states[k];g_game.m_kLoopHistory.kCounts.iScope=scope;assert(g_game.getGameLabelScope(3)==-1); }
+       g_game.m_szLoopHistoryState=state;g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_ALL; }
+     gameType(GAME_SP_LOAD);assert(DB.isValid()&&g_game.getGameLabelScope(3)==Seed::SCOPE_ALL&&answered(3)=="League|S 1|Final|2"); }
+   gameType(GAME_SP_SCENARIO);assert(answered(3)=="League|S 1|Final|2");
+   gameType(GAME_SP_NEW);assert(answered(3)=="League|S 1|Final|2");defineText("SQL_ARCHIVE_SEED_SCOPE","ALL"); }
  // The two other ways in which typed labels are given up: a game that is not running (4), and one that cannot be
  // registered (5). A game for which nothing was typed leaves the outcome as it was.
  { g_game.m_eGameState=GAMESTATE_OVER;labelDatabase(109);g_game.applyGameLabels(L"B",L"",L"",Seed::SCOPE_SEASON);g_game.registerInDatabase();
@@ -5061,6 +5154,7 @@ static void labelsForTheScreen()
  (void)DB.uninit();gDLL->m_log.clear();screen().clear();
  std::cout<<"what the screen of the typed labels asks the game: the XML's labels as a game would store them (missing, a number, empty, NONE, blanks, not ASCII, 200 bytes) and its scope, "
    "what is waiting or else the XML, what was applied last, this game's record with and without a database, a settings row and a history, numbers that name nothing, "
+   "a single-player savegame that goes on as a game of another kind (no label and no scope), "
    "Apply with the XML's texts (an untouched screen gives the XML's game), Clear, the outcome of every kind: passed\n";
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
@@ -5280,7 +5374,7 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  """The Game Labels tab of the Options screen: a new module (Assets/Python/Screens/CvGameLabelsScreen.py), a text file,
  and additions to two files of the stock screen. The game runs them with Python 2.4, and nothing here can: what is
  checked is their text, and the new module, which is written in what Python 2.4 and Python 3 have in common, is also
- run against stand-ins for the game."""
+ run against stand-ins for the game, and so are the pieces that CvOptionsScreen.py has got."""
  import ast, io, sys, tokenize, types, xml.etree.ElementTree
  TAG='# XANA: 01-01-2027 Game labels typed in the game (Claude)\n'
  path=ROOT/'Assets/Python/Screens/CvGameLabelsScreen.py';raw=path.read_bytes()
@@ -5408,6 +5502,45 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and ast.dump(n.func.value) in (ast.dump(ast.parse('tab',mode='eval').body),ast.dump(ast.parse('self.tab',mode='eval').body)):
    used.setdefault(n.func.attr,set()).add(len(n.args))
  assert used=={name:{count} for name,count in stock.items()},(used,stock)
+ # XANA: 01-01-2027 (Claude) Which widget a call is made on. The stock Options screen calls setText on edit boxes only
+ # (the two lines of PRECEDENT), and the module also calls it on two labels: the status line and the line about the
+ # last outcome. The precedent for that is another stock screen of Beyond the Sword,
+ # Assets/Python/Screens/CvWorldBuilderDiplomacyScreen.py, which attaches a label (attachLabel, then setLayoutFlag
+ # with "LAYOUT_SIZE_HEXPANDING") and replaces its text with setText whenever its slider is moved. The fork does not
+ # ship that file - the game takes it from the BtS installation - so nothing here can read it, and the precedent is
+ # named here and in the module, not checked. What is checked is that the module keeps to it, function by function:
+ # - a line (attachLine) is a label with that one layout flag; the draw makes two, the status line and the line about
+ #   the last outcome, and makes its other labels itself;
+ # - setText is called in two functions: show, for the three edit boxes, and setLine, for a line. setLine lets
+ #   nothing out: a line that cannot be written is logged, and undoes nothing that a button has done. The status
+ #   line and the outcome line are written through setLine and nowhere else;
+ # - getText is asked of the edit boxes only, by Apply;
+ # - setEnabled, whose one precedent is BUG's tab (above), is called in one place, for a box that is to be switched
+ #   off, inside a try of its own: a box that cannot be switched off stays a box, and the draw goes on. The draw asks
+ #   for a switched-off box only in a running game: for the scope, in the branch that has no drop-down, and for the
+ #   three labels with the flag that says whether the tab takes input. (The run further down shows that no call of
+ #   setEnabled is made at the main menu.)
+ # - the drop-down's callback lets nothing out either: if it fails, the entry that was kept stays and a line is logged.
+ method=dict((n.name,n) for n in nodes if isinstance(n,ast.FunctionDef));assert len(method)==len([n for n in nodes if isinstance(n,ast.FunctionDef)])
+ def tab_call(n): return isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and ast.dump(n.func.value) in (ast.dump(ast.parse('tab',mode='eval').body),ast.dump(ast.parse('self.tab',mode='eval').body))
+ def callers(attr): return sorted(name for name,f in method.items() if [c for c in ast.walk(f) if tab_call(c) and c.func.attr==attr])
+ def body(name): return ast.dump(ast.Module(body=[s for s in method[name].body if not (isinstance(s,ast.Expr) and isinstance(s.value,ast.Constant))],type_ignores=[]))   # (without what the function says about itself)
+ def same(name,text): return body(name)==ast.dump(ast.parse(text))
+ def calls_of(name,inside=None): return [c for f in ([method[inside]] if inside else method.values()) for c in ast.walk(f) if isinstance(c,ast.Call) and isinstance(c.func,ast.Attribute) and c.func.attr==name and ast.dump(c.func.value)==ast.dump(ast.parse('self',mode='eval').body)]
+ assert callers('setText')==['setLine','show'] and callers('getText')==['onApply'] and callers('setEnabled')==['attachBox'] and callers('attachEdit')==['attachBox'] and callers('attachLabel')==['attachLine','draw'],'which function asks the tab control for what'
+ assert same('attachLine','self.tab.attachLabel(szParent, szWidgetName, szText)\nself.tab.setLayoutFlag(szWidgetName, "LAYOUT_SIZE_HEXPANDING")\n'),'a line of the tab is a label over the whole width'
+ assert same('setLine','try:\n\tself.tab.setText(szWidgetName, szText)\nexcept:\n\tlogFailure(szWhere)\n'),'a line that cannot be written is logged, and nothing is raised'
+ assert same('setStatus','self.setLine(self.statusName(), szText, "setStatus")\n') and same('showOutcome','if self.bOutcomeLine:\n\tself.setLine(self.outcomeName(), outcomeText(self.texts), "showOutcome")\n'),'the status line and the outcome line are written through setLine'
+ assert len(calls_of('setLine'))==2 and len(calls_of('setLine','setStatus'))==1==len(calls_of('setLine','showOutcome')) and source.count('statusName()')==2 and source.count('outcomeName()')==2,'setLine is called for the two lines, and their names are used for nothing else'
+ assert [ast.dump(c.args[1]) for c in calls_of('attachLine')]==[ast.dump(ast.parse(text,mode='eval').body) for text in ('self.statusName()','self.outcomeName()')] and len(calls_of('attachLine','draw'))==2,'the two lines of the tab'
+ assert [ast.dump(c.args[0]) for c in ast.walk(method['show']) if tab_call(c) and c.func.attr=='setText']==[ast.dump(ast.parse('self.editName(iLabel)',mode='eval').body)],'show writes the three edit boxes'
+ assert [ast.dump(c.args[0]) for c in ast.walk(method['onApply']) if tab_call(c) and c.func.attr=='getText']==[ast.dump(ast.parse('self.editName(iLabel)',mode='eval').body)],'Apply reads the three edit boxes'
+ assert same('attachBox','self.tab.attachEdit(szParent, szWidgetName, szText, CALLBACK_MODULE, "DummyCallback", szWidgetName)\nself.tab.setLayoutFlag(szWidgetName, "LAYOUT_SIZE_HPREFERREDEXPANDING")\n'
+  'if not bEnabled:\n\ttry:\n\t\tself.tab.setEnabled(szWidgetName, False)\n\texcept:\n\t\tlogFailure("attachBox, setEnabled")\n'),'a box that cannot be switched off stays a box'
+ boxes=calls_of('attachBox');assert len(boxes)==2==len(calls_of('attachBox','draw')) and [ast.dump(c.args[3]) for c in boxes]==[ast.dump(ast.parse(text,mode='eval').body) for text in ('bEditable','False')]
+ branch=[n for n in ast.walk(method['draw']) if isinstance(n,ast.If) and ast.dump(n.test)==ast.dump(ast.parse('bEditable',mode='eval').body) and [c for s in n.body for c in ast.walk(s) if tab_call(c) and c.func.attr=='attachDropDown']]
+ assert len(branch)==1 and [c for s in branch[0].orelse for c in ast.walk(s) if c is boxes[1]] and not [c for s in branch[0].body for c in ast.walk(s) if c is boxes[1]],'the box of the scope is made where the tab takes no input'
+ assert same('onScope','try:\n\tiValue, szName = argsList\n\tself.iScope = scopeIndex(iValue)\nexcept:\n\tlogFailure("onScope")\n'),'the callback of the drop-down lets nothing out'
  # A drop-down cannot be asked which entry it shows. So every function that sets it (the draw, which makes it, and
  # the one function that changes it afterwards) also keeps the entry in the screen's object, and besides those only
  # the drop-down's callback and the object's start write that number.
@@ -5541,6 +5674,13 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  # been imported and the DLL has said that it has the labels; its draw, after the four stock draws and inside a try
  # of its own; and the function that draws it, which attaches an Exit button only if the module says that the
  # whole tab is there. The new pieces are in what the two Pythons have in common, too.
+ # XANA: 01-01-2027 (Claude) The tab item has a third condition: the file of the callbacks is the one that has the
+ # tab's callbacks (the three Python files are installed by hand, and a tab whose widgets name functions that the
+ # callback file lacks would be drawn with buttons that do nothing known). And a tab that is left out leaves a line
+ # for PythonDbg.log that says why: one line if the DLL or the callback file lacks its functions, and the exception
+ # with its traceback if something was raised, at the tab item or at the draw (logGameLabelsFailure, which imports
+ # traceback inside its own try, writes through CvUtil.pyPrint and lets nothing out: the screen's file imports
+ # CvUtil at its head and traceback nowhere else). The three pieces are run against stand-ins further down.
  assert b'\r' not in options_raw and all(b in (9,10) or 32<=b<127 for b in options_raw),'CvOptionsScreen.py is plain ASCII with Unix line endings'
  LOOP='\t\tfor iTab in range(self.iExitButton): # XANA: 01-01-2027 (Claude) Was range(4). Every Exit button that attachExitButton has made: the Game Labels tab has one too.\n'
  assert options.count(LOOP)==1 and options.count('iExitButton')==4 and 'range(4)' not in options.replace(LOOP,'')
@@ -5551,12 +5691,21 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  assert hashlib.sha256(was.encode('ascii')).hexdigest()=='8d0460f0b10a3b4245e9163a022169f2789f15f6297adc2367a42821451e0576','CvOptionsScreen.py without the Game Labels tab is the file as it was'
  code=lambda piece:'\n'.join(line for line in piece.split('\n') if not line.strip().startswith('#'))   # (a piece without its comment lines)
  assert [indent for indent,piece in pieces]==['\t\t','\t\t','\t']
- assert code(pieces[0][1])==('\t\tself.bGameLabelsTab = False\n\t\ttry:\n\t\t\timport CvGameLabelsScreen\n\t\t\tif hasattr(CyGame(), "getGameLabel"):\n'
-  '\t\t\t\tself.pTabControl.attachTabItem("GameLabelsForm", localText.getText("TXT_KEY_GAME_LABELS_TAB", ()))\n\t\t\t\tself.bGameLabelsTab = True\n\t\texcept:\n\t\t\tself.bGameLabelsTab = False\n'),'the fifth tab item of the Options screen'
- assert code(pieces[1][1])=='\t\tif self.bGameLabelsTab:\n\t\t\ttry:\n\t\t\t\tself.drawGameLabelsTab()\n\t\t\texcept:\n\t\t\t\tpass\n','the draw of the fifth tab'
+ assert code(pieces[0][1])==('\t\tself.bGameLabelsTab = False\n\t\ttry:\n\t\t\timport CvGameLabelsScreen\n\t\t\timport CvOptionsScreenCallbackInterface\n'
+  '\t\t\tif hasattr(CyGame(), "getGameLabel") and hasattr(CvOptionsScreenCallbackInterface, "handleGameLabelsApplyButtonInput"):\n'
+  '\t\t\t\tself.pTabControl.attachTabItem("GameLabelsForm", localText.getText("TXT_KEY_GAME_LABELS_TAB", ()))\n\t\t\t\tself.bGameLabelsTab = True\n'
+  '\t\t\telse:\n\t\t\t\tCvUtil.pyPrint("CvOptionsScreen, Game Labels tab, left out: the DLL or CvOptionsScreenCallbackInterface.py does not have the tab\'s functions")\n'
+  '\t\texcept:\n\t\t\tself.bGameLabelsTab = False\n\t\t\tself.logGameLabelsFailure("the tab item")\n'),'the fifth tab item of the Options screen'
+ assert code(pieces[1][1])=='\t\tif self.bGameLabelsTab:\n\t\t\ttry:\n\t\t\t\tself.drawGameLabelsTab()\n\t\t\texcept:\n\t\t\t\tself.logGameLabelsFailure("the draw")\n','the draw of the fifth tab'
  assert code(pieces[2][1])==('\tdef drawGameLabelsTab(self):\n\t\t\n\t\ttab = self.pTabControl\n\t\t\n\t\timport CvGameLabelsScreen\n'
-  '\t\tif CvGameLabelsScreen.drawTab(tab, "GameLabelsForm", "GameLabels"):\n\t\t\tself.attachExitButton(tab)\n'),'CvOptionsScreen.drawGameLabelsTab'
+  '\t\tif CvGameLabelsScreen.drawTab(tab, "GameLabelsForm", "GameLabels"):\n\t\t\tself.attachExitButton(tab)\n'
+  '\t\n\tdef logGameLabelsFailure(self, szWhere):\n\t\t\n\t\ttry:\n\t\t\timport traceback\n'
+  '\t\t\tCvUtil.pyPrint("CvOptionsScreen, Game Labels tab, " + szWhere + ": " + traceback.format_exc())\n\t\texcept:\n\t\t\tpass\n'),'CvOptionsScreen.drawGameLabelsTab and logGameLabelsFailure'
  for indent,piece in pieces: ast.parse(re.sub(r'(?m)^'+indent,'',piece))
+ # (the callback that the tab item asks for is one of the tab's own, which the callback file defines: further up;
+ # every mention of traceback and of the function that logs is in the pieces above; CvUtil is the file's own import)
+ assert 'handleGameLabelsApplyButtonInput' in OWN and options.count('handleGameLabels')==1 and re.findall(r'(?m)^import (\w+)$',options)==['CvUtil'] and 'traceback' not in was
+ assert code(options).count('traceback')==2==code(pieces[2][1]).count('traceback') and options.count('logGameLabelsFailure')==3 and options.count('CvOptionsScreenCallbackInterface')==5 and was.count('CvOptionsScreenCallbackInterface')==2,'what the pieces of the Game Labels tab name'   # (5: the two of the file as it was - its head and the name that the stock tabs use - and the import, the test and the line of the tab item)
  tabs='\t\t# Set Tabs\n'+''.join('\t\tself.pTabControl.attachTabItem("%sForm", self.sz%sOptionsTabName)\n'%names for names in [('Game','Game'),('Graphics','Graphics'),('Audio','Audio'),('Other','Other')])+'\t\t'+TAG
  draws=''.join('\t\tself.draw%sTab()\n'%name for name in ('GameOptions','GraphicOptions','AudioOptions','Other'))+'\t\t'+TAG
  assert (options.count(tabs)==1 and options.count(draws)==1 and options.index(tabs)<options.index('\t\tself.iExitButton = 0 # for attachExitButton\n')<options.index(draws)
@@ -5566,13 +5715,15 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  # The module, run against stand-ins: a game whose six functions do in short what CvGame's do (those are compiled
  # and tested further down), the main menu, a translator that gives a key's own name, a message box, and a tab
  # control that refuses what the real one could not do: a parent that is no box, a name that is taken, a text where
- # there is no edit box, an entry that a drop-down does not have. A refusal is remembered (the module catches what
- # is raised). Python 3 runs it here and Python 2.4 in the game: the run shows what the module does, not that the
- # game's Python and the EXE's tab control take it.
+ # there is neither an edit box nor a label, an entry that a drop-down does not have. A refusal is remembered (the
+ # module catches what is raised). Python 3 runs it here and Python 2.4 in the game: the run shows what the module
+ # does, not that the game's Python and the EXE's tab control take it.
+ # XANA: 01-01-2027 (Claude) The text of an edit box and of a label can be replaced (setText), and only an edit box
+ # can be asked for its text (getText). Every call of setEnabled is remembered, also one that fails.
  broken=[]
  def refuse(why): broken.append(why);raise AssertionError(why)
  class Tab:
-  def __init__(self): self.widgets={};self.order=[];self.fail=None
+  def __init__(self): self.widgets={};self.order=[];self.fail=None;self.enabling=[]
   def add(self,kind,parent,name,**more):
    if not (type(parent) is str and type(name) is str and name): refuse('a name that is no text')
    if not (parent=='GameLabelsForm' or self.widgets.get(parent,{}).get('kind') in ('vbox','hbox','panel','scroll')): refuse('%s is attached to %s, which is no box'%(name,parent))
@@ -5599,9 +5750,10 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   def setStyle(self,name,style): self.widget(name,('panel',))['style']=style
   def setLayoutFlag(self,name,flag): self.widget(name,('vbox','hbox','panel','scroll','edit','dropdown','label','button','separator'))['flags'].append(flag)
   def setEnabled(self,name,enabled):
+   self.enabling.append((name,enabled))
    if enabled is not False and enabled is not True: refuse('%r is no truth value'%(enabled,))
    self.widget(name,('edit','dropdown','button'))['enabled']=enabled
-  def setText(self,name,text): self.widget(name,('edit',))['text']=self.text(text)
+  def setText(self,name,text): self.widget(name,('edit','label'))['text']=self.text(text)
   def getText(self,name): return self.widget(name,('edit',))['text']
   def setValue(self,name,value):
    widget=self.widget(name,('dropdown',))
@@ -5611,6 +5763,19 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   def texts(self,kind): return [self.widgets[name]['text'] for name in self.order if self.widgets[name]['kind']==kind]
   def boxes(self): return [self.widgets['GameLabelsEdit%d'%i]['text'] for i in range(3)]
   def status(self): return self.widgets['GameLabelsStatus']['text']
+  def kinds(self,kind): return [name for name in self.order if self.widgets[name]['kind']==kind]
+ # (tab controls that cannot do what no stock screen of the fork asks for. The first raises when the text of a label
+ # is to be replaced, and the second ignores that without a word: whether the EXE's replaces the text, raises or
+ # ignores the call, only the game can tell. The third raises when a widget is to be switched off.)
+ class NoLabelText(Tab):
+  def setText(self,name,text):
+   if self.widgets.get(name,{}).get('kind')=='label': raise RuntimeError('the tab control writes no label')
+   Tab.setText(self,name,text)
+ class DeafLabelText(Tab):
+  def setText(self,name,text):
+   if self.widgets.get(name,{}).get('kind')!='label': Tab.setText(self,name,text)
+ class NoSwitch(Tab):
+  def setEnabled(self,name,enabled): self.enabling.append((name,enabled));raise RuntimeError('the tab control switches nothing off')
  class Game:
   def __init__(self): self.xml=['NONE','S1',' Cup '];self.xml_scope=0;self.typed=None;self.last=None;self.outcome=0;self.record=None;self.calls=[];self.fail=None;self.deaf=None
   def called(self,name,*arguments):
@@ -5658,8 +5823,8 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   exec(compile(source,str(path),'exec'),screen.__dict__)
   entry={};exec(compile(own,'the callbacks of the Game Labels tab','exec'),entry)
   K=lambda name:'<TXT_KEY_GAME_LABELS_%s>'%name
-  def draw(menu=True):
-   state['menu']=menu;tab=Tab();state['game'].calls=[]
+  def draw(menu=True,make=Tab):
+   state['menu']=menu;tab=make();state['game'].calls=[]
    return tab,screen.drawTab(tab,'GameLabelsForm','GameLabels')
   def press(tab,name):
    widget=tab.widgets[name];assert widget['kind']=='button' and widget['enabled'] and widget['module']=='CvOptionsScreenCallbackInterface' and widget['argument']==name
@@ -5681,9 +5846,13 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
    'GameLabelsScopeLabel','GameLabelsScope','GameLabelsHint0','GameLabelsHint1','GameLabelsHint2','GameLabelsStatus','GameLabelsExitSeparator','LowerHBox','GameLabelsApplyButton','GameLabelsLastUsedButton','GameLabelsDefaultsButton'],tab.order
   assert [tab.widgets[name]['parent'] for name in tab.order]==['GameLabelsForm','GameLabelsVBox','GameLabelsPanel','GameLabelsScrollPanel']+['GameLabelsColumn']*12+['GameLabelsVBox']*2+['LowerHBox']*3
   assert [tab.widgets[name]['kind'] for name in tab.order[:4]+tab.order[-5:-3]]==['vbox','panel','scroll','vbox','separator','hbox'] and tab.widgets['LowerHBox']['flags']==['LAYOUT_HCENTER']
-  assert tab.texts('label')==[K('SERIES'),K('SEASON'),K('MATCH'),K('SCOPE'),K('HINT_NONE'),K('HINT_LETTERS'),K('HINT_ASCII')] and tab.texts('button')==[K('APPLY'),K('LAST_USED'),K('XML_DEFAULTS')]
-  assert tab.boxes()==['','S1',' Cup '] and tab.status()==K('STATUS_NONE') and tab.texts('edit')==tab.boxes()+[tab.status()]
-  assert [tab.widgets[name]['enabled'] for name in tab.order if tab.widgets[name]['kind']=='edit']==[True,True,True,False]
+  # (XANA: 01-01-2027 (Claude) The status line is a label, the last of them, over the whole width. The edit boxes are
+  # the three of the labels, and nothing is switched off at the main menu: no call of setEnabled is made.)
+  assert tab.texts('label')==[K('SERIES'),K('SEASON'),K('MATCH'),K('SCOPE'),K('HINT_NONE'),K('HINT_LETTERS'),K('HINT_ASCII'),K('STATUS_NONE')] and tab.texts('button')==[K('APPLY'),K('LAST_USED'),K('XML_DEFAULTS')]
+  assert tab.boxes()==['','S1',' Cup '] and tab.status()==K('STATUS_NONE') and tab.texts('edit')==tab.boxes() and tab.kinds('edit')==['GameLabelsEdit%d'%i for i in range(3)]
+  assert tab.widgets['GameLabelsStatus']['kind']=='label' and tab.widgets['GameLabelsStatus']['flags']==['LAYOUT_SIZE_HEXPANDING'] and tab.kinds('label')[-1]=='GameLabelsStatus'
+  assert [tab.widgets[name]['enabled'] for name in tab.kinds('edit')]==[True,True,True] and tab.enabling==[]
+  assert [tab.widgets[name]['flags'] for name in tab.kinds('edit')]==[['LAYOUT_SIZE_HPREFERREDEXPANDING']]*3 and [tab.widgets[name]['flags'] for name in tab.kinds('label')[:-1]]==[[]]*7
   assert all(tab.widgets[name]['function']=='DummyCallback' and tab.widgets[name]['module']=='CvOptionsScreenCallbackInterface' and tab.widgets[name]['argument']==name for name in tab.order if tab.widgets[name]['kind']=='edit')
   scope=tab.widgets['GameLabelsScope'];assert scope['kind']=='dropdown' and scope['choices']==(K('SCOPE_SEASON'),K('SCOPE_SERIES'),K('SCOPE_ALL')) and scope['value']==1 and scope['enabled'] and screen.getScreen().iScope==1
   assert [tab.widgets[name]['function'] for name in tab.order[-3:]]==OWN[1:] and scope['function']==OWN[0]
@@ -5715,8 +5884,9 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   for outcome,key in enumerate(['','USED_TYPED','USED_KEPT','NO_DATABASE','NOT_RUNNING','NOT_REGISTERED','',''],0):
    game.typed=None;game.outcome=outcome if outcome<7 else -1;tab,drawn=draw()
    assert drawn and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==1 and tab.status()==K('STATUS_NONE')
-   if key: assert tab.order[15:17]==['GameLabelsStatus','GameLabelsOutcome'] and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_'+key) and tab.widgets['GameLabelsOutcome']['enabled'] is False and tab.widgets['GameLabelsOutcome']['kind']=='edit'
+   if key: assert tab.order[15:17]==['GameLabelsStatus','GameLabelsOutcome'] and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_'+key) and tab.widgets['GameLabelsOutcome']['kind']=='label' and tab.widgets['GameLabelsOutcome']['flags']==['LAYOUT_SIZE_HEXPANDING'] and len(tab.order)==22
    else: assert 'GameLabelsOutcome' not in tab.widgets and len(tab.order)==21
+   assert tab.kinds('edit')==['GameLabelsEdit%d'%i for i in range(3)] and tab.enabling==[]   # (XANA: 01-01-2027 (Claude) a label, like the status line: nothing is switched off)
   # Last used, with nothing waiting: the boxes and the drop-down show what was applied last, nothing is handed to
   # the DLL, and the line says that nothing waits until Apply is pressed. Apply then uses the entry that Last used
   # has set (no callback has told it), and the line about the last game is emptied: an Apply leaves nothing to tell.
@@ -5742,13 +5912,18 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   # Last used before anything was applied in the session: nothing changes, and the line says why.
   state['game']=game=Game();tab,drawn=draw();type_in(tab,'typed','so','far');choose(tab,2)
   assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['typed','so','far'] and tab.widgets['GameLabelsScope']['value']==2 and screen.getScreen().iScope==2 and tab.status()==K('STATUS_NO_LAST') and game.calls==[('getGameLabelScope',2)]
+  RUNNING=['GameLabelsVBox','GameLabelsPanel','GameLabelsScrollPanel','GameLabelsColumn','GameLabelsLabel0','GameLabelsEdit0','GameLabelsLabel1','GameLabelsEdit1','GameLabelsLabel2','GameLabelsEdit2',
+   'GameLabelsScopeLabel','GameLabelsScope','GameLabelsHint0','GameLabelsHint1','GameLabelsHint2','GameLabelsStatus','GameLabelsExitSeparator','LowerHBox']   # (the widgets of the tab in a running game)
   # In a running game: what the game is recorded with, in boxes that are switched off, the scope among them; no
   # drop-down and no button but a row for the Exit button; and the line says that nothing can be typed. Only
   # source 3 is asked, and nothing about what waits.
   for record,shown in [((['R','',' M '],2),K('SCOPE_ALL')),((['R','',' M '],0),K('SCOPE_SEASON')),((['R','',' M '],-1),''),((['R','',' M '],3),'')]:
    game.record=record;game.typed=(['W','W','W'],1);game.outcome=1;tab,drawn=draw(menu=False)
    assert drawn and tab.order[-1]=='LowerHBox' and len(tab.order)==18 and not [name for name in tab.order if tab.widgets[name]['kind'] in ('button','dropdown')] and 'GameLabelsOutcome' not in tab.widgets
-   assert tab.texts('edit')==['R','',' M ',shown,K('STATUS_READ_ONLY')] and not [name for name in tab.order if tab.widgets[name]['kind']=='edit' and tab.widgets[name]['enabled']]
+   assert tab.order==RUNNING
+   # (XANA: 01-01-2027 (Claude) Four boxes, each switched off with one call, and the status line, a label.)
+   assert tab.texts('edit')==['R','',' M ',shown] and not [name for name in tab.kinds('edit') if tab.widgets[name]['enabled']] and tab.enabling==[(name,False) for name in tab.kinds('edit')]
+   assert tab.kinds('edit')==['GameLabelsEdit0','GameLabelsEdit1','GameLabelsEdit2','GameLabelsScope'] and tab.texts('label')[-1]==K('STATUS_READ_ONLY')==tab.status() and tab.kinds('label')[-1]=='GameLabelsStatus' and len(tab.kinds('label'))==8
    assert game.calls==[('getGameLabel',0,3),('getGameLabel',1,3),('getGameLabel',2,3),('getGameLabelScope',3)] and screen.getScreen().bEditable is False
   # (a callback that arrives all the same changes nothing)
   for name in OWN[1:]:
@@ -5783,17 +5958,80 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   # (Clear itself fails: the line still says "failed", two lines go to the log, and what waits is out of reach)
   game=state['game']=Game();game.typed=(['W','W','W'],1);tab,drawn=draw();game.fail='clearGameLabels';state['popups']=[];state['printed']=[]
   assert press(tab,'GameLabelsDefaultsButton')==1 and tab.status()==K('STATUS_FAILED') and len(state['popups'])==1 and len(state['printed'])==2 and state['printed'][1].startswith('CvGameLabelsScreen, onDefaults, clearGameLabels: ')
-  # (the status line itself cannot be written: nothing is applied, because the line is written before anything is done)
-  game=state['game']=Game();tab,drawn=draw();tab.fail='GameLabelsStatus';state['popups']=[];state['printed']=[]
-  assert press(tab,'GameLabelsApplyButton')==1 and names(game.calls)==['clearGameLabels'] and game.typed is None and tab.widgets['GameLabelsStatus']['text']==K('STATUS_NONE') and len(state['popups'])==1 and len(state['printed'])==2
+  # XANA: 01-01-2027 (Claude) A line that cannot be written is no failure of a button's work. The status line and the
+  # line about the last outcome are labels, and whether the EXE's tab control replaces the text of a label of this
+  # tab is for the game to show. If it raises: each button still does all of its work, as the callback that the EXE
+  # calls gives it - Apply hands the boxes and the kept entry to the DLL and rewrites the boxes and the drop-down
+  # from what is stored, and the labels wait; Last used shows what was applied last; XML defaults clears what waits
+  # and shows the XML - no message box comes up, nothing is cleared that the button was not to clear, and each line
+  # that could not be written is a line of the log. If it ignores the call without a word: the same, and nothing is
+  # logged. The two lines then keep the text that they were drawn with. (Before that day the status line was an edit
+  # box that was switched off, and a tab control that could not write it made every button fail: Apply could not work.)
+  for make,said in [(NoLabelText,True),(DeafLabelText,False)]:
+   where=lambda *lines:['CvGameLabelsScreen, '+line for line in lines] if said else []
+   logged=lambda:[line[:line.index(': ')] for line in state['printed']]
+   game=state['game']=Game();game.outcome=3;tab,drawn=draw(make=make);state['popups']=[];state['printed']=[]
+   assert drawn and len(tab.order)==22 and tab.status()==K('STATUS_NONE') and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_NO_DATABASE') and tab.enabling==[]
+   type_in(tab,'  League ','S\xe9ason 2','Final');assert choose(tab,2)==1
+   assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','  League ','S\xe9ason 2','Final',2) and 'clearGameLabels' not in names(game.calls)
+   assert game.typed==(['League','S?ason 2','Final'],2) and game.isGameLabelsPending() and tab.boxes()==['League','S?ason 2','Final'] and tab.widgets['GameLabelsScope']['value']==2 and screen.getScreen().iScope==2
+   assert not state['popups'] and logged()==where('setStatus','showOutcome','setStatus') and all('Traceback' in line and 'the tab control writes no label' in line for line in state['printed'])
+   assert tab.status()==K('STATUS_NONE') and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_NO_DATABASE')
+   # (Last used, after something else was typed and chosen: back to what was applied, which still waits)
+   state['printed']=[];type_in(tab,'x','y','z');assert choose(tab,0)==1 and screen.getScreen().iScope==0
+   assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['League','S?ason 2','Final'] and tab.widgets['GameLabelsScope']['value']==2 and screen.getScreen().iScope==2
+   assert game.typed==(['League','S?ason 2','Final'],2) and not [name for name in names(game.calls) if name in ('clearGameLabels','applyGameLabels')] and not state['popups'] and logged()==where('setStatus','setStatus')
+   # (XML defaults: what waits is cleared, which is that button's work, and the boxes and the drop-down show the XML)
+   state['printed']=[]
+   assert press(tab,'GameLabelsDefaultsButton')==1 and game.typed is None and game.last==(['League','S?ason 2','Final'],2) and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0
+   assert names(game.calls).count('clearGameLabels')==1 and not state['popups'] and logged()==where('setStatus','setStatus')
+   # (and Apply once more, with what XML defaults has set)
+   assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','','S1',' Cup ',0) and game.typed==(['','S1',' Cup '],0) and 'clearGameLabels' not in names(game.calls) and not state['popups']
+   # (Last used before anything was applied: the boxes stay as they are, and nothing else happens)
+   game=state['game']=Game();tab,drawn=draw(make=make);type_in(tab,'typed','so','far');state['printed']=[]
+   assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['typed','so','far'] and game.typed is None and game.calls==[('getGameLabelScope',2)] and not state['popups'] and logged()==where('setStatus','setStatus')
+   # (a button whose work does fail under such a tab control: nothing is left waiting, and the message box says so,
+   # where the status line cannot)
+   game=state['game']=Game();game.typed=(['W','W','W'],1);tab,drawn=draw(make=make);game.fail='applyGameLabels';state['popups']=[];state['printed']=[]
+   assert press(tab,'GameLabelsApplyButton')==1 and game.typed is None and game.calls[-1]==('clearGameLabels',) and state['popups']==[[('header',''),('body',K('STATUS_FAILED')),'launch']]
+   assert logged()==(['CvGameLabelsScreen, setStatus','CvGameLabelsScreen, onApply','CvGameLabelsScreen, setStatus'] if said else ['CvGameLabelsScreen, onApply']) and tab.status()==K('STATUS_WAITING')
+   # (a callback that arrives in a game for a tab that was drawn at the main menu: nothing is done, as ever)
+   game=state['game']=Game();tab,drawn=draw(make=make);state['menu']=False;type_in(tab,'A','B','C');state['popups']=[];state['printed']=[]
+   for name in OWN[1:]:
+    game.calls=[];assert entry[name](name)==1 and game.calls==[] and game.typed is None and tab.boxes()==['A','B','C']
+   assert not state['popups'] and logged()==where('setStatus','setStatus','setStatus') and not broken;state['menu']=True
+  # A tab control that switches nothing off (setEnabled raises; BUG's tabs are the only precedent for that call). In
+  # a running game the draw goes on all the same: the whole tab is there, every widget of it, with the row for the
+  # Exit button last; the four boxes stay boxes that can be typed into, which nothing reads (the tab has no button);
+  # and each box that could not be switched off is a line of the log.
+  game=state['game']=Game();game.record=(['R','',' M '],2);state['popups']=[];state['printed']=[];tab,drawn=draw(menu=False,make=NoSwitch)
+  assert drawn is True and tab.order==RUNNING and tab.order[-1]=='LowerHBox' and tab.widgets['LowerHBox']['kind']=='hbox' and tab.texts('edit')==['R','',' M ',K('SCOPE_ALL')] and tab.status()==K('STATUS_READ_ONLY')
+  assert [tab.widgets[name]['enabled'] for name in tab.kinds('edit')]==[True]*4 and tab.enabling==[(name,False) for name in tab.kinds('edit')] and not state['popups']
+  assert len(state['printed'])==4 and all(line.startswith('CvGameLabelsScreen, attachBox, setEnabled: Traceback') and 'the tab control switches nothing off' in line for line in state['printed'])
+  for name in OWN[1:]:
+   game.calls=[];assert entry[name](name)==1 and game.calls==[] and tab.texts('edit')==['R','',' M ',K('SCOPE_ALL')]
+  # At the main menu nothing is switched off: the draw and all three buttons make no call of setEnabled, on a tab
+  # control that could not take one and on one that could, also when the tab has its second line.
+  for make in (NoSwitch,Tab):
+   game=state['game']=Game();game.outcome=3;state['popups']=[];state['printed']=[];tab,drawn=draw(make=make);assert drawn and len(tab.order)==22 and tab.enabling==[]
+   type_in(tab,'A','B','C');assert press(tab,'GameLabelsApplyButton')==1 and game.typed==(['A','B','C'],0) and tab.status()==K('STATUS_APPLIED') and tab.widgets['GameLabelsOutcome']['text']==''
+   assert press(tab,'GameLabelsLastUsedButton')==1 and tab.status()==K('STATUS_WAITING') and press(tab,'GameLabelsDefaultsButton')==1 and tab.status()==K('STATUS_NONE') and game.typed is None
+   assert tab.enabling==[] and not state['printed'] and not state['popups'] and not broken
   # (no message box can be made: the rest is as before)
   game=state['game']=Game();tab,drawn=draw();game.fail='applyGameLabels';del fakes['Popup'].PyPopup;state['printed']=[]
   assert press(tab,'GameLabelsApplyButton')==1 and tab.status()==K('STATUS_FAILED') and len(state['printed'])==2 and state['printed'][1].startswith('CvGameLabelsScreen, showFailure: ');fakes['Popup'].PyPopup=PyPopup
-  # The drop-down's callback with what is no entry: the first entry, as the DLL counts it; with what is no number
-  # or no pair: the callback gives 0, nothing is raised, and the entry that is kept stays.
+  # The drop-down's callback with what is no entry: the first entry, as the DLL counts it; with what it cannot take
+  # (nothing at all, one value or three, a value that is no number): XANA: 01-01-2027 (Claude) the callback gives 1
+  # as ever and nothing is raised, the entry that is kept stays, and a line goes to the log (before that day such a
+  # call left no trace). Apply then hands over the entry that was kept.
   game=state['game']=Game();tab,drawn=draw();assert choose(tab,2)==1 and screen.getScreen().iScope==2
   assert entry[OWN[0]]((7,'GameLabelsScope'))==1 and screen.getScreen().iScope==0 and entry[OWN[0]]((2,'GameLabelsScope'))==1 and screen.getScreen().iScope==2
-  for garbage in [('two','GameLabelsScope'),None,(1,),'ab1']: assert entry[OWN[0]](garbage)==0 and screen.getScreen().iScope==2
+  state['popups']=[];state['printed']=[];game.calls=[]
+  for count,garbage in enumerate([None,(1,'GameLabelsScope','more'),('two','GameLabelsScope'),(1,),'ab1',('0x1','GameLabelsScope'),(None,'GameLabelsScope'),7],1):
+   assert entry[OWN[0]](garbage)==1 and screen.getScreen().iScope==2 and tab.widgets['GameLabelsScope']['value']==2,garbage
+   assert len(state['printed'])==count and state['printed'][-1].startswith('CvGameLabelsScreen, onScope: Traceback') and not game.calls,garbage
+  assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','','S1',' Cup ',2) and game.typed==(['','S1',' Cup '],2) and tab.status()==K('STATUS_APPLIED') and not state['popups'] and not broken
+  game.typed=None
   # (a scope of the DLL that is no entry, when the tab is drawn: the first entry is shown and kept)
   game.xml_scope=7;tab,drawn=draw();assert drawn and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0 and not broken
   game.xml_scope=-1;tab,drawn=draw();assert drawn and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0 and not broken;game.xml_scope=0
@@ -5823,7 +6061,94 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   for name,module in saved.items():
    if module is None: sys.modules.pop(name,None)
    else: sys.modules[name]=module
- print('the Game Labels tab: its text, its callbacks and text keys, and a run against stand-ins for the game')
+ # XANA: 01-01-2027 (Claude) The three pieces of CvOptionsScreen.py, run likewise: as functions of a class of the
+ # test's, against stand-ins for the tab control, the DLL, the text system, CvUtil and the two modules that the tab
+ # item asks for. The tab item is attached if the new module can be imported, the DLL has the labels and the callback
+ # file has the tab's callbacks; the draw then asks the module, and attaches an Exit button if the module says that
+ # the whole tab is there. A tab that is left out leaves one line that says why: that the DLL or the callback file
+ # lacks its functions, or what was raised, with its traceback. And nothing gets out of the two pieces that
+ # interfaceScreen runs, also when the line cannot be written or the traceback module cannot be imported: the four
+ # stock tabs are drawn after the first piece and before the second.
+ piece_source='class Screen:\n\tdef tabItem(self):\n'+pieces[0][1]+'\tdef draws(self):\n'+pieces[1][1]+pieces[2][1]+'\tdef attachExitButton(self, tab):\n\t\tself.exits.append(tab)\n'
+ class TabItems:
+  def __init__(self): self.items=[];self.fail=False
+  def attachTabItem(self,form,title):
+   if self.fail: raise RuntimeError('the tab control attaches no item')
+   self.items.append((form,title))
+ class NewDLL:
+  def getGameLabel(self,iLabel,iSource): return ''
+ class OldDLL: pass
+ class Text:
+  def getText(self,key,arguments): assert arguments==();return '<%s>'%key
+ world=dict(dll=NewDLL,printed=[],drawn=[],whole=True,mute=False)
+ def the_dll(): return world['dll']()
+ def print_line(text):
+  assert type(text) is str
+  if world['mute']: raise RuntimeError('nothing can be printed')
+  world['printed'].append(text)
+ def draw_tab(tab,form,prefix):
+  world['drawn'].append((tab,form,prefix))
+  if world['whole'] is None: raise RuntimeError('the module fails')
+  return world['whole']
+ util=types.ModuleType('CvUtil');util.pyPrint=print_line
+ labels_module=types.ModuleType('CvGameLabelsScreen');labels_module.drawTab=draw_tab
+ new_callbacks=types.ModuleType('CvOptionsScreenCallbackInterface');old_callbacks=types.ModuleType('CvOptionsScreenCallbackInterface');old_callbacks.DummyCallback=lambda argsList:1
+ for name in OWN+['DummyCallback']: setattr(new_callbacks,name,lambda argsList:1)
+ # (a callback file that has the tab's other three callbacks and not the one that is asked for is none that exists:
+ # the four stand together at the end of the file; it counts as the old file)
+ part_callbacks=types.ModuleType('CvOptionsScreenCallbackInterface')
+ for name in OWN[:1]+OWN[2:]: setattr(part_callbacks,name,lambda argsList:1)
+ space={'CyGame':the_dll,'localText':Text(),'CvUtil':util};exec(compile(piece_source,'the pieces of CvOptionsScreen.py','exec'),space)
+ def options_screen(labels=labels_module,callbacks=new_callbacks,dll=NewDLL):
+  sys.modules['CvGameLabelsScreen']=labels;sys.modules['CvOptionsScreenCallbackInterface']=callbacks;world.update(dll=dll,printed=[],drawn=[])
+  made=space['Screen']();made.pTabControl=TabItems();made.exits=[];return made
+ LEFT_OUT="CvOptionsScreen, Game Labels tab, left out: the DLL or CvOptionsScreenCallbackInterface.py does not have the tab's functions"
+ kept_modules=dict((name,sys.modules.get(name)) for name in ('CvGameLabelsScreen','CvOptionsScreenCallbackInterface','traceback'))
+ try:
+  # Everything is there: the tab item, then the draw with the tab control, the form and the prefix, and the Exit button.
+  made=options_screen();made.tabItem();assert made.bGameLabelsTab is True and made.pTabControl.items==[('GameLabelsForm','<TXT_KEY_GAME_LABELS_TAB>')] and not world['printed']
+  made.draws();assert world['drawn']==[(made.pTabControl,'GameLabelsForm','GameLabels')] and made.exits==[made.pTabControl] and not world['printed']
+  # (the module says that the tab is not whole: no Exit button, and no line - the module has logged why)
+  world['whole']=False;made=options_screen();made.tabItem();made.draws();assert len(world['drawn'])==1 and made.exits==[] and not world['printed'];world['whole']=True
+  # An older DLL, or the callback file as it was before the tab (or without the callback that is asked for): no tab
+  # item, no draw, and one line that says so.
+  for dll,callbacks in [(OldDLL,new_callbacks),(NewDLL,old_callbacks),(NewDLL,part_callbacks),(OldDLL,old_callbacks)]:
+   made=options_screen(callbacks=callbacks,dll=dll);made.tabItem();assert made.bGameLabelsTab is False and made.pTabControl.items==[] and world['printed']==[LEFT_OUT],(dll,callbacks)
+   made.draws();assert world['drawn']==[] and made.exits==[] and world['printed']==[LEFT_OUT]
+  # Something is raised at the tab item: one of the two modules cannot be imported (a file that is missing, or one
+  # that Python 2.4 cannot read), the DLL fails, the tab control attaches no item. No tab, no draw, and one line
+  # with the traceback.
+  def raised(made,where,what):
+   assert made.bGameLabelsTab is False and made.pTabControl.items==[] and len(world['printed'])==1 and what in world['printed'][0],world['printed']
+   assert world['printed'][0].startswith('CvOptionsScreen, Game Labels tab, %s: Traceback (most recent call last):'%where),world['printed']
+   made.draws();assert world['drawn']==[] and made.exits==[] and len(world['printed'])==1
+  made=options_screen(labels=None);made.tabItem();raised(made,'the tab item','CvGameLabelsScreen')
+  made=options_screen(callbacks=None);made.tabItem();raised(made,'the tab item','CvOptionsScreenCallbackInterface')
+  def no_dll(): raise RuntimeError('the DLL fails')
+  space['CyGame']=no_dll;made=options_screen();made.tabItem();raised(made,'the tab item','the DLL fails');space['CyGame']=the_dll
+  made=options_screen();made.pTabControl.fail=True;made.tabItem();raised(made,'the tab item','the tab control attaches no item')
+  # Something is raised at the draw (the module's function itself, or the Exit button): the tab item stays, nothing
+  # gets out, and one line with the traceback.
+  world['whole']=None;made=options_screen();made.tabItem();assert made.bGameLabelsTab is True;made.draws();world['whole']=True
+  assert len(world['drawn'])==1 and made.exits==[] and len(world['printed'])==1 and world['printed'][0].startswith('CvOptionsScreen, Game Labels tab, the draw: Traceback') and 'the module fails' in world['printed'][0]
+  made=options_screen();made.tabItem();made.exits=None;made.draws();assert len(world['drawn'])==1 and len(world['printed'])==1 and world['printed'][0].startswith('CvOptionsScreen, Game Labels tab, the draw: Traceback')
+  made=options_screen(labels=None);made.bGameLabelsTab=True;made.draws();assert len(world['printed'])==1 and 'CvGameLabelsScreen' in world['printed'][0]   # (the module is gone between the two pieces)
+  # The line itself cannot be written, or the traceback module cannot be imported: nothing gets out all the same,
+  # and the tab is left out as before.
+  for mute,no_traceback in [(True,False),(False,True),(True,True)]:
+   world['mute']=mute
+   if no_traceback: sys.modules['traceback']=None
+   made=options_screen(callbacks=old_callbacks);made.tabItem();assert made.bGameLabelsTab is False and made.pTabControl.items==[] and world['printed']==([] if mute else [LEFT_OUT])
+   made=options_screen(labels=None);made.tabItem();assert made.bGameLabelsTab is False and made.pTabControl.items==[] and world['printed']==[]
+   made=options_screen();made.pTabControl.fail=True;made.tabItem();assert made.bGameLabelsTab is False and world['printed']==[]
+   world['whole']=None;made=options_screen();made.tabItem();made.draws();assert made.bGameLabelsTab is True and made.exits==[] and world['printed']==[];world['whole']=True
+   made.logGameLabelsFailure('asked by the test')
+   world['mute']=False;sys.modules['traceback']=kept_modules['traceback']
+ finally:
+  for name,module in kept_modules.items():
+   if module is None: sys.modules.pop(name,None)
+   else: sys.modules[name]=module
+ print('the Game Labels tab: its text, its callbacks and text keys, and a run of its module and of the pieces of the Options screen against stand-ins for the game')
 # XANA: 01-01-2027 Game labels typed in the game (Claude)
 def static_checks():
  schema=(DLL/'CvGameDatabaseSchema.h').read_text()
@@ -6613,7 +6938,13 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   and len(re.findall(r'\bCvSQLCommand\s*::\s*asciiFromNarrow\(',nocomment(label_fn)))==2),'the XML\'s label in CvGame::getGameLabel'   # (the other one: every other label that is handed out)
  assert ('int CvGame::getGameLabelScope(int iSource) const\n{\n\tSQLGameLabelValues kValues;\n\tif (iSource == 1 && SQLGameLabels::getTyped(kValues))\n\t\treturn kValues.iScope;\n'
   '\tif (iSource == 0 || iSource == 1)\n\t\treturn seedScope();\n\tif (iSource == 2 && SQLGameLabels::getLastUsed(kValues))\n\t\treturn kValues.iScope;\n'
-  '\tif (iSource == 3 && !m_szLoopHistoryState.empty() && m_szLoopHistoryState != "REFUSED")\n\t\treturn m_kLoopHistory.kCounts.iScope;\n\treturn -1;\n}\n' in api),'CvGame::getGameLabelScope'
+  '\tif (iSource == 3)\n\t{\n\t\t\n\t\tstd::string const& szState = getLoopHistoryState();\n\t\tif (!szState.empty() && szState != "REFUSED")\n\t\t\treturn getLoopHistory().kCounts.iScope;\n\t}\n\treturn -1;\n}\n' in api_code),'CvGame::getGameLabelScope'   # (the empty line: a comment)
+ # XANA: 01-01-2027 (Claude) The scope of the record is read through the two functions that hand the history out, which
+ # hand out none once the kind of the game has no database (the EXE can set another kind after a load): the six
+ # functions name the history's two members nowhere, and those two functions are the ones that ask the kind.
+ assert not re.search(r'\bm_szLoopHistoryState\b|\bm_kLoopHistory\b',api_code) and re.findall(r'\bgetLoopHistory\w*\(\)',api_code)==['getLoopHistoryState()','getLoopHistory()'],'the six functions of the screen read the history through its two guarded functions'
+ assert ('Seed::Stage const& CvGame::getLoopHistory() const\n{\n\tstatic Seed::Stage const kNone;\n\treturn CvDatabaseManager::isGameModeSupported() ? m_kLoopHistory : kNone;\n}\n' in block
+  and 'std::string const& CvGame::getLoopHistoryState() const\n{\n\tstatic std::string const szNone;\n\treturn CvDatabaseManager::isGameModeSupported() ? m_szLoopHistoryState : szNone;\n}\n' in block),'the two functions that hand the history out'
  # The six read and fill the store and read the XML and the game's records. None takes from the store, arms or drops
  # the kept slot or notes an outcome, and none asks the manager for anything, runs a command or writes a line.
  assert re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',api_code)==['apply','clearTyped','isTypedWaiting','getTyped','getLastUsed','getTyped','getLastUsed','getLastOutcome'],'what the six functions of the screen ask the store'

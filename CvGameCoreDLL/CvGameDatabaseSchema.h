@@ -687,6 +687,9 @@ namespace GameDatabaseSchema
 			XML define SQL_ARCHIVE_MATCH or what was typed in the game
 			(SQLCOMMAND_SETTINGS_SET_MATCH). NULL for a game without a
 			Match, and for every game that was set up before this version.
+			(A savegame from before version 3 has no settings at all: it
+			gets them when it is loaded, as the XML is then, with the XML's
+			Match if there is one.)
 			The DLL decides nothing by it: the window of a seed goes by the
 			series and the season alone. In the cross-save file it is
 			outside the record hash, like the other two labels. */

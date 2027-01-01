@@ -255,16 +255,22 @@ class CvOptionsScreen:
 		# XANA: 01-01-2027 Game labels typed in the game (Claude)
 		# A fifth tab, on which Series, Season, Match and the scope of the
 		# seed are typed for the next new game (CvGameLabelsScreen.py). Only
-		# if that module can be imported and the DLL has the labels. Whatever
-		# fails here leaves the tab out and the four tabs above as they are.
+		# if that module can be imported, the DLL has the labels and the
+		# callbacks of the tab are installed. Whatever is missing or fails
+		# here leaves the tab out and the four tabs above as they are, and
+		# PythonDbg.log says why.
 		self.bGameLabelsTab = False
 		try:
 			import CvGameLabelsScreen
-			if hasattr(CyGame(), "getGameLabel"):
+			import CvOptionsScreenCallbackInterface
+			if hasattr(CyGame(), "getGameLabel") and hasattr(CvOptionsScreenCallbackInterface, "handleGameLabelsApplyButtonInput"):
 				self.pTabControl.attachTabItem("GameLabelsForm", localText.getText("TXT_KEY_GAME_LABELS_TAB", ()))
 				self.bGameLabelsTab = True
+			else:
+				CvUtil.pyPrint("CvOptionsScreen, Game Labels tab, left out: the DLL or CvOptionsScreenCallbackInterface.py does not have the tab's functions")
 		except:
 			self.bGameLabelsTab = False
+			self.logGameLabelsFailure("the tab item")
 		# XANA: 01-01-2027 Game labels typed in the game (Claude)
 		
 		# <advc.076> Initialize some data for the draw...Tab functions
@@ -288,7 +294,7 @@ class CvOptionsScreen:
 			try:
 				self.drawGameLabelsTab()
 			except:
-				pass
+				self.logGameLabelsFailure("the draw")
 		# XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 		
@@ -1190,6 +1196,16 @@ class CvOptionsScreen:
 		import CvGameLabelsScreen
 		if CvGameLabelsScreen.drawTab(tab, "GameLabelsForm", "GameLabels"):
 			self.attachExitButton(tab)
+	
+	def logGameLabelsFailure(self, szWhere):
+		
+		# A line for PythonDbg.log about the exception that was caught last,
+		# with its traceback. Never raises.
+		try:
+			import traceback
+			CvUtil.pyPrint("CvOptionsScreen, Game Labels tab, " + szWhere + ": " + traceback.format_exc())
+		except:
+			pass
 	# XANA: 01-01-2027 Game labels typed in the game (Claude)
 	
 	# advc.076: Moved here to reduce code duplication
