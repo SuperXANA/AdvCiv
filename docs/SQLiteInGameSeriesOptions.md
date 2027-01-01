@@ -180,7 +180,7 @@ label (0 Series, 1 Season, 2 Match) and a source:
 | 0 | What the XML says, as a game would store it (`NONE` is empty) | The XML's |
 | 1 | What waits for the next new game, or else source 0 | The same |
 | 2 | What was applied last in this session | -1 if nothing was applied |
-| 3 | What the running game is recorded with | What its seed was asked with; -1 if it asked for none, its history was refused or the game has no database |
+| 3 | What the running game is recorded with | What its seed was asked with; -1 if it asked for none, its history was refused or the game is of a kind that has no database (hotseat, PBEM, network) |
 
 `getGameLabelOutcome()` is 0 for nothing to tell, 1 typed labels used,
 2 kept labels used, 3 to 5 discarded (no database, not running, not
@@ -318,7 +318,10 @@ stand-ins. None of it is MSVC or the game.
 - **The tab** is run under Python 3 against stand-ins for the game, the
   interface, the translator, the popup and a strict tab control, through
   the real callback block: the draw at the menu and in a game, Apply, Last
-  used, XML defaults, each outcome and twelve failure paths.
+  used, XML defaults, each outcome, twelve failure paths, and tab controls
+  that refuse or ignore a label's new text or refuse to switch a box off.
+  The three new pieces of `CvOptionsScreen.py` run against stand-ins too:
+  an old DLL, an old callback file, failing imports and a failing draw.
 - **Text checks** for what nothing compiles: the Python is ASCII, has no
   syntax or builtin from after Python 2.4 and reads no name but those of
   the game and seven builtins; every tab-control call has a precedent in
@@ -336,6 +339,24 @@ stand-ins. None of it is MSVC or the game.
   `CvInitCore.cpp` called two functions that are not const through the
   const `GC` and would not have compiled. It is repaired, and the text
   check named above now guards it.
+- **The review before the pin** read the whole branch through five lenses,
+  each with a second reader who tried to refute the first: the MSVC 7.1
+  compile of what no host test compiles, the Python tab, the behaviour of
+  every path, savegames and the archive across DLL versions, and the trace.
+  It used the stock Beyond the Sword Python and the Boost 1.32 and Python
+  2.4 headers that XANA supplied. No finding would have stopped the build,
+  crashed the game or changed what a game without typed labels records.
+  One finding was major: every button of the tab relied on `setText` on an
+  edit box that is switched off, which no stock screen does. The status
+  lines are labels since then, and a line that cannot be written no longer
+  undoes what a button has done. The other findings were sentences of this
+  note, missing test cases and missing log lines; all are repaired, and the
+  repairs were checked by a further reader with ten deliberate breakages.
+  The `std::wstring` bindings are declared by the Boost headers for the way
+  to Python; the way from Python is decided inside the compiled library,
+  which the headers do not show.
+- **With `SQLITE_TEST_SANITIZE=1`** (ASan and UBSan) the ten drivers that
+  support it pass.
 
 ## What to check in the game
 
@@ -353,8 +374,10 @@ mean that no game is set up.
    before.
 2. Type an accented letter, 200 characters, blanks at both ends and the
    word NONE; Apply; read the boxes and the status line. Try Last used and
-   XML defaults. **If the boxes change on Apply but the status line does
-   not,** the EXE does not write to that label; Apply has worked, go on.
+   XML defaults. Read the status line and the line under it to their end:
+   a label does not wrap, and the longest texts have about 110 characters.
+   **If the boxes change on Apply but the status line does not,** the EXE
+   does not write to that label; Apply has worked, go on.
    A message box that says "Failed" means something else went wrong, and
    `PythonDbg.log` says what.
 3. On every setup screen (the pages of Play Now, Custom Game, a scenario):
