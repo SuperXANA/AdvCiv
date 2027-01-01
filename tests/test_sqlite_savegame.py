@@ -4332,6 +4332,17 @@ static void labelsAtSetup()
    assert(labelGame(41)=="seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope ALL)|game registered"&&scopeText()=="ALL:0"&&text(LABELS)=="League|-|1");(void)shown(false);
    undefine("SQL_ARCHIVE_SEED_SCOPE");
    assert(labelGame(42)=="seed: 0 games, 4 leaders, 0 pairs (1 seen, 1 in the victory history, 1 under other labels)|game registered"&&scopeText()=="SEASON:1");(void)shown(false);
+   // A number that is no scope is not a scope of the caller's: the seed then goes as far as the XML says, as for the
+   // -1 of a call without one. (The registration hands over what the store has checked; this is the function alone.)
+   { defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");(void)labelGame(45);(void)silent();
+     const int none[]={Seed::NUM_SCOPE_TYPES,99,-2,-1};
+     for(int i=0;i<4;i++)
+     { g_game.clearLoopHistory();assert(g_game.getLoopHistoryState().empty());(void)g_game.seedFromArchive(none[i]);
+       assert(g_game.getLoopHistoryState()=="SEEDED"&&g_game.getLoopHistory().kCounts.iScope==Seed::SCOPE_ALL&&scopeText()=="ALL:0");(void)silent(); }
+     // (a scope of the caller's is the one that counts, whatever the XML says)
+     g_game.clearLoopHistory();(void)g_game.seedFromArchive(Seed::SCOPE_SERIES);assert(g_game.getLoopHistory().kCounts.iScope==Seed::SCOPE_SERIES&&scopeText()=="SERIES:1");(void)silent();
+     g_game.clearLoopHistory();(void)g_game.seedFromArchive(Seed::SCOPE_SEASON);assert(g_game.getLoopHistory().kCounts.iScope==Seed::SCOPE_SEASON&&scopeText()=="SEASON:1");(void)silent();
+     undefine("SQL_ARCHIVE_SEED_SCOPE"); }
    // Kept values bring their scope too.
    undefine("SQL_ARCHIVE_SERIES");Labels::keep(values("League","Season 1","",Seed::SCOPE_ALL));
    assert(labelGame(43)=="labels: kept, 6|8|0 bytes, scope ALL|seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope ALL)|game registered"&&scopeText()=="ALL:0"&&text(LABELS)=="League|Season 1|1");
@@ -4416,12 +4427,30 @@ static void labelsAtSetup()
    labelDatabase(56);Labels::keepAsXML();g_game.m_iStartTurn=-1;
    lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)==plain&&store()=="Typed|||0;Typed|||0;-;0");(void)shown(true);
    g_game.m_iStartTurn=5; }
- // A game that has its row when it has taken its labels has used them, whatever becomes of it: here its settings
- // cannot be written, and the game gives up its database (a trigger stands in for a full database).
- { labelDatabase(57);assert(DB.exec("CREATE TRIGGER NoLabels BEFORE UPDATE OF bUWAI ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;"));
-   Labels::apply(L"League",L"",L"",Seed::SCOPE_SEASON,NULL,NULL,NULL);size_t const lines=gDLL->m_log.size();int const asserts=g_iFailedAsserts;g_game.registerInDatabase();
-   assert(saidSince(lines)=="given up: the game's settings could not be written|labels: typed, 6|0|0 bytes, scope SEASON"&&g_iFailedAsserts==asserts+1&&!DB.isValid()&&store()=="-;League|||0;-;1");
-   assert(has(shown(true),"SQLite: given up: the game's settings could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); }
+ // 4. A game that gives up its database after it has got its row has not used the labels that it took: here its
+ // settings cannot be written (a trigger stands in for a full database). What was typed for it is given up like that
+ // of a game that could not be registered, after the line of the problem and without a word on the screen.
+ { const char* const NO_LABELS="CREATE TRIGGER NoLabels BEFORE UPDATE OF bUWAI ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+   std::string const plain="given up: the game's settings could not be written";
+   labelDatabase(57);assert(DB.exec(NO_LABELS));
+   Labels::apply(L"League",L"",L"",Seed::SCOPE_SEASON,NULL,NULL,NULL);size_t lines=gDLL->m_log.size();int asserts=g_iFailedAsserts;g_game.registerInDatabase();
+   assert(saidSince(lines)==plain+"|labels discarded: the game could not be registered"&&g_iFailedAsserts==asserts+1&&!DB.isValid()&&store()=="-;League|||0;-;5");
+   assert(Labels::getLastOutcome()==Labels::OUTCOME_DISCARDED_NOT_REGISTERED);
+   assert(has(shown(true),"SQLite: given up: the game's settings could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));assert(silent());
+   // (kept values: taken without a word, and what is typed keeps waiting; nothing in the store: the problem alone)
+   labelDatabase(58);assert(DB.exec(NO_LABELS));Labels::reset();Labels::apply(L"Typed",L"",L"",Seed::SCOPE_SEASON,NULL,NULL,NULL);Labels::keep(values("Kept","","",Seed::SCOPE_ALL));
+   lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)==plain&&!DB.isValid()&&store()=="Typed|||0;Typed|||0;-;0");(void)shown(true);
+   labelDatabase(59);assert(DB.exec(NO_LABELS));Labels::reset();
+   lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)==plain&&!DB.isValid()&&store()=="-;-;-;0");(void)shown(true);
+   // A Match does not make up for labels that were refused: its command is not sent after a command that has failed,
+   // and the game gives up its database as it does without a Match (the XML's, and a typed one).
+   labelDatabase(59);assert(DB.exec(NO_LABELS));defineText("SQL_ARCHIVE_MATCH","Final");
+   lines=gDLL->m_log.size();asserts=g_iFailedAsserts;g_game.registerInDatabase();assert(saidSince(lines)==plain&&g_iFailedAsserts==asserts+1&&!DB.isValid()&&store()=="-;-;-;0");(void)shown(true);
+   undefine("SQL_ARCHIVE_MATCH");
+   labelDatabase(59);assert(DB.exec(NO_LABELS));Labels::apply(L"League",L"",L"Final",Seed::SCOPE_SEASON,NULL,NULL,NULL);
+   lines=gDLL->m_log.size();asserts=g_iFailedAsserts;g_game.registerInDatabase();
+   assert(saidSince(lines)==plain+"|labels discarded: the game could not be registered"&&g_iFailedAsserts==asserts+1&&!DB.isValid()&&store()=="-;League||Final|0;-;5");(void)shown(true);
+   Labels::reset(); }
 
  // A game that has its row takes nothing: asked again (it is not, but a savegame brings its rows along), it leaves
  // the store as it is, typed values, kept ones and the outcome.
@@ -4688,6 +4717,11 @@ static void labelsAtRegeneration()
    undefine("SQL_ARCHIVE_SEED_MIN_TURNS");defineInt("SQL_ARCHIVE_SEED_GAMES",0);undefine("SQL_ARCHIVE_SEED_SCOPE");Labels::apply(L"League",L"",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);
    assert(labelGame(25)=="labels: typed, 6|0|0 bytes, scope ALL|seed: off|game registered"&&g_game.getLoopHistoryState()=="OFF"&&scopeText()=="ALL:0");(void)shown(false);
    defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");assert(handedOn()=="League|||2");
+   // (so do the two other states that a history can have which is neither empty nor refused)
+   { std::string const state=g_game.m_szLoopHistoryState;
+     g_game.m_szLoopHistoryState="WINS_ONLY";assert(handedOn()=="League|||2");g_game.m_szLoopHistoryState="FAILED";assert(handedOn()=="League|||2");
+     g_game.m_szLoopHistoryState="REFUSED";assert(handedOn()=="League|||1");g_game.m_szLoopHistoryState="";assert(handedOn()=="League|||1");
+     g_game.m_szLoopHistoryState=state;assert(handedOn()=="League|||2"); }
    assert(regenerated(25)=="labels: kept, 6|0|0 bytes, scope ALL|seed: off|game registered"&&g_game.getLoopHistoryState()=="OFF"&&scopeText()=="ALL:0");(void)shown(false);
    undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_SCOPE"); }
  // A history that was refused has no scope that can be relied on: the game hands on the scope of the XML, with its own
@@ -5231,7 +5265,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  TAG_G='\t// XANA: 01-01-2027 Game labels typed in the game (Claude)\n'
  assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings(pLabels); // XANA: 01-01-2027 (Claude) pLabels\n'
   +TAG_G in game_cpp[start:end] and
-  '\t\tDB.logState(szLabels, CvDatabaseManager::STATUS_LOG_ONLY);\n\t\tSQLGameLabels::noteOutcome(bTyped ? SQLGameLabels::OUTCOME_USED_TYPED :\n\t\t\t\tSQLGameLabels::OUTCOME_USED_KEPT);\n\t}\n'+TAG_G+
+  '\t\tDB.logState(szLabels, CvDatabaseManager::STATUS_LOG_ONLY);\n\t\tSQLGameLabels::noteOutcome(bTyped ? SQLGameLabels::OUTCOME_USED_TYPED :\n\t\t\t\tSQLGameLabels::OUTCOME_USED_KEPT);\n\t}\n'
+  # (a game that has given up its database since it took its labels has not used them: what was typed is given up)
+  '\telse if (eLabels == SQLGameLabels::SOURCE_TYPED)\n\t{\n\t\tDB.logState("labels discarded: the game could not be registered",\n\t\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n'
+  '\t\tSQLGameLabels::noteOutcome(SQLGameLabels::OUTCOME_DISCARDED_NOT_REGISTERED);\n\t}\n'+TAG_G+
   '\t// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario\'s too)\n\trecordContacts();\n'   # XANA: 12-21-2026 (Claude) this line: first contacts
   '\t// XANA: 12-23-2026 The seed of a new game (Claude)\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==1   # (completeDatabase)
   and len(re.findall(r'\brecordSettings\(',code_of(game_cpp)))==3)   # (defined, called by the registration with the labels, called by completeDatabase without)
@@ -5240,10 +5277,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  registration=game_cpp[start:game_cpp.index('\n}\n',start)]
  # XANA: 01-01-2027 (Claude) With the scope that came with the game's labels, or -1 for the XML's; and the screen's text names where the labels are from.
  assert registration.count('seedFromArchive(')==1 and registration.index('recordContacts();')<registration.index('CvString const szSeedNews = seedFromArchive(pLabels != NULL ? pLabels->iScope : -1);')<registration.index('DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);')
+ assert '\tif (pLabels != NULL && DB.isValid())\n\t{\n\t\tbool const bTyped = (eLabels == SQLGameLabels::SOURCE_TYPED);\n' in registration,'labels count as used only while the game has its database'
  assert ('\t\tchar szScreen[100];\n\t\tsprintf(szScreen, "game registered (labels: %s)%s%.43s",\n\t\t\t\teLabels == SQLGameLabels::SOURCE_TYPED ? "typed" :\n'
   '\t\t\t\t(eLabels == SQLGameLabels::SOURCE_KEPT ? "kept" : "XML"),\n\t\t\t\tszSeedNews.empty() ? "" : "; ", szSeedNews.c_str());\n' in registration),'what the screen is told of a registration'
  DEBUG_CALL='\texportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game\'s database (Claude)\n'
- assert registration.endswith('\t// XANA: 12-23-2026 The seed of a new game (Claude)\n'+DEBUG_CALL.rstrip('\n')) and registration.count('DB.logState(')==6   # (the others: a game that is not running, and XANA: 01-01-2027 (Claude) the labels: discarded in three places, typed or kept)
+ assert registration.endswith('\t// XANA: 12-23-2026 The seed of a new game (Claude)\n'+DEBUG_CALL.rstrip('\n')) and registration.count('DB.logState(')==7   # (the others: a game that is not running, and XANA: 01-01-2027 (Claude) the labels: discarded in four places, typed or kept)
  # XANA: 12-23-2026 The debug copy of the game's database (Claude): CvGame checks the XML switch before asking
  # the manager, which looks for the path; it is asked for when a game has been set up (the last statement of the
  # registration, above), when the ending has been recorded (the last statement there, above too) and when a savegame
@@ -5576,7 +5614,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\t\tif (SQLGameLabels::take(kLabels) == SQLGameLabels::SOURCE_TYPED)\n'+GIVEN_UP('\t\t','this game has no database','NO_DATABASE')+'\t\treturn;\n\t}\n\t\n'
   '\tSQLGameData kGameData;\n\tif (kGameData.isRegistered())\n\t\treturn;\n\tclearLoopHistory();\n\t\n'),'the start of CvGame::registerInDatabase'
  assert ('\tif (getGameState() != GAMESTATE_ON)\n\t{\n\t\tDB.logState("not registered: the game is not running",\n\t\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n'
-  '\t\t'+TAG_G.lstrip('\t')+'\t\tif (SQLGameLabels::take(kLabels) == SQLGameLabels::SOURCE_TYPED)\n'+GIVEN_UP('\t\t','the game is not running','NOT_RUNNING')+'\t\t'+TAG_G.lstrip('\t')+'\t\treturn;\n\t}\n'
+  '\t\t'+TAG_G.lstrip('\t')+'\t\t/*\t(A safeguard: the player\'s Regenerate Map arms the kept slot\n\t\t\tfirst (keepGameLabels), so its take finds that and leaves\n'
+  '\t\t\twhat is typed waiting. Only a caller that has kept nothing\n\t\t\tgets here with typed labels, and the DLL has none so far.) */\n'
+  '\t\tif (SQLGameLabels::take(kLabels) == SQLGameLabels::SOURCE_TYPED)\n'+GIVEN_UP('\t\t','the game is not running','NOT_RUNNING')+'\t\t'+TAG_G.lstrip('\t')+'\t\treturn;\n\t}\n'
   +TAG_R+TAG_G in reg and reg.count(TAG_R)==2 and reg.count('getGameState()')==1),'the game\'s state in CvGame::registerInDatabase'
  assert ('\tSQLGameLabels::SourceTypes const eLabels = SQLGameLabels::take(kLabels);\n\tSQLGameLabelValues const* const pLabels =\n\t\t\t(eLabels == SQLGameLabels::SOURCE_XML ? NULL : &kLabels);\n'
   +TAG_G+'\tFILETIME kNow;\n' in reg and
@@ -5584,7 +5624,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # (Three takes, each on a way of its own, and none before the database has been asked. Nothing else in the DLL takes
  # from the store: not a load, not the completion of a savegame, no other function of the game.)
  taking=nocomment(reg)
- assert (taking.count('SQLGameLabels::take(')==3 and taking.count('SQLGameLabels::noteOutcome(')==4 and taking.count('return;')==4
+ assert (taking.count('SQLGameLabels::take(')==3 and taking.count('SQLGameLabels::noteOutcome(')==5 and taking.count('return;')==4
   and taking.index('if (!DB.isValid())')<taking.index('SQLGameLabels::take(')<taking.index('\tif (kGameData.isRegistered())\n\t\treturn;\n')<taking.index('not registered: the game is not running')
   <taking.index('SQLGameLabels::SourceTypes const eLabels')<taking.index('GetSystemTimeAsFileTime(&kNow);')),'where the store of typed labels is asked'
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):

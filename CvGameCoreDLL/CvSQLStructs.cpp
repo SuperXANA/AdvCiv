@@ -1497,18 +1497,64 @@ namespace
 {
 	/*	The one store of SQLGameLabels. It lives as long as the process and
 		belongs to no game: a game that is set up takes from it. */
+	/*	One set of values as the store keeps it: in buffers of its own, so
+		that the store owns no memory of the heap. It is an object of this
+		file that lives until the DLL is unloaded; a text that it owned
+		would be allocated in a game, through the EXE in the Debug build
+		(CvMemoryManager.cpp), and freed when nothing of the game is left.
+		A label has at most as many bytes as a command takes. */
+	struct GameLabelSlot
+	{
+		char szSeries[MAX_SQLCOMMAND_TEXT_LENGTH + 1];
+		char szSeason[MAX_SQLCOMMAND_TEXT_LENGTH + 1];
+		char szMatch[MAX_SQLCOMMAND_TEXT_LENGTH + 1];
+		int iScope;
+	};
+
+	// szFrom as a label of a slot: what fits, and the NUL
+	void setSlotText(char* szTo, CvString const& szFrom)
+	{
+		size_t uiBytes = szFrom.length();
+		if (uiBytes > static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH))
+			uiBytes = static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH);
+		memcpy(szTo, szFrom.c_str(), uiBytes);
+		szTo[uiBytes] = 0;
+	}
+
+	void setSlot(GameLabelSlot& kSlot, SQLGameLabelValues const& kValues)
+	{
+		setSlotText(kSlot.szSeries, kValues.szSeries);
+		setSlotText(kSlot.szSeason, kValues.szSeason);
+		setSlotText(kSlot.szMatch, kValues.szMatch);
+		kSlot.iScope = kValues.iScope;
+	}
+
+	void getSlot(GameLabelSlot const& kSlot, SQLGameLabelValues& kValues)
+	{
+		kValues.szSeries = kSlot.szSeries;
+		kValues.szSeason = kSlot.szSeason;
+		kValues.szMatch = kSlot.szMatch;
+		kValues.iScope = kSlot.iScope;
+	}
+
 	struct GameLabelStore
 	{
 		GameLabelStore() : bTyped(false), bLastUsed(false), bKept(false),
-				bKeptAsXML(false), eOutcome(SQLGameLabels::OUTCOME_NONE) {}
+				bKeptAsXML(false), eOutcome(SQLGameLabels::OUTCOME_NONE)
+		{
+			SQLGameLabelValues const kNone;
+			setSlot(kTyped, kNone);
+			setSlot(kLastUsed, kNone);
+			setSlot(kKept, kNone);
+		}
 		bool bTyped; // kTyped waits for the next new game
 		bool bLastUsed; // kLastUsed is what was applied last
 		bool bKept; // The kept slot is armed ...
 		bool bKeptAsXML; // ... with the mark "as XML"; otherwise with kKept
 		SQLGameLabels::OutcomeTypes eOutcome;
-		SQLGameLabelValues kTyped;
-		SQLGameLabelValues kLastUsed;
-		SQLGameLabelValues kKept;
+		GameLabelSlot kTyped;
+		GameLabelSlot kLastUsed;
+		GameLabelSlot kKept;
 	};
 	GameLabelStore g_gameLabels;
 
@@ -1560,9 +1606,9 @@ void SQLGameLabels::apply(const wchar_t* szSeries, const wchar_t* szSeason,
 	kValues.szSeason = normalize(szSeason, szXMLSeason);
 	kValues.szMatch = normalize(szMatch, szXMLMatch);
 	kValues.iScope = labelScope(iScope);
-	g_gameLabels.kTyped = kValues;
+	setSlot(g_gameLabels.kTyped, kValues);
 	g_gameLabels.bTyped = true;
-	g_gameLabels.kLastUsed = kValues;
+	setSlot(g_gameLabels.kLastUsed, kValues);
 	g_gameLabels.bLastUsed = true;
 	g_gameLabels.eOutcome = OUTCOME_NONE;
 }
@@ -1570,7 +1616,7 @@ void SQLGameLabels::apply(const wchar_t* szSeries, const wchar_t* szSeason,
 void SQLGameLabels::clearTyped()
 {
 	g_gameLabels.bTyped = false;
-	g_gameLabels.kTyped = SQLGameLabelValues();
+	setSlot(g_gameLabels.kTyped, SQLGameLabelValues());
 }
 
 bool SQLGameLabels::isTypedWaiting()
@@ -1582,7 +1628,7 @@ bool SQLGameLabels::getTyped(SQLGameLabelValues& kValues)
 {
 	if (!g_gameLabels.bTyped)
 		return false;
-	kValues = g_gameLabels.kTyped;
+	getSlot(g_gameLabels.kTyped, kValues);
 	return true;
 }
 
@@ -1590,7 +1636,7 @@ bool SQLGameLabels::getLastUsed(SQLGameLabelValues& kValues)
 {
 	if (!g_gameLabels.bLastUsed)
 		return false;
-	kValues = g_gameLabels.kLastUsed;
+	getSlot(g_gameLabels.kLastUsed, kValues);
 	return true;
 }
 
@@ -1600,10 +1646,12 @@ void SQLGameLabels::keep(SQLGameLabelValues const& kValues)
 		return; // The first one stays until it is taken or dropped
 	/*	(The labels that a game has on record are such texts already. This
 		keeps the store's word for any other caller.) */
-	g_gameLabels.kKept.szSeries = CvSQLCommand::asciiFromNarrow(kValues.szSeries.c_str());
-	g_gameLabels.kKept.szSeason = CvSQLCommand::asciiFromNarrow(kValues.szSeason.c_str());
-	g_gameLabels.kKept.szMatch = CvSQLCommand::asciiFromNarrow(kValues.szMatch.c_str());
-	g_gameLabels.kKept.iScope = labelScope(kValues.iScope);
+	SQLGameLabelValues kKept;
+	kKept.szSeries = CvSQLCommand::asciiFromNarrow(kValues.szSeries.c_str());
+	kKept.szSeason = CvSQLCommand::asciiFromNarrow(kValues.szSeason.c_str());
+	kKept.szMatch = CvSQLCommand::asciiFromNarrow(kValues.szMatch.c_str());
+	kKept.iScope = labelScope(kValues.iScope);
+	setSlot(g_gameLabels.kKept, kKept);
 	g_gameLabels.bKept = true;
 	g_gameLabels.bKeptAsXML = false;
 }
@@ -1620,7 +1668,7 @@ void SQLGameLabels::dropKept()
 {
 	g_gameLabels.bKept = false;
 	g_gameLabels.bKeptAsXML = false;
-	g_gameLabels.kKept = SQLGameLabelValues();
+	setSlot(g_gameLabels.kKept, SQLGameLabelValues());
 }
 
 bool SQLGameLabels::isKeptArmed()
@@ -1635,13 +1683,13 @@ SQLGameLabels::SourceTypes SQLGameLabels::take(SQLGameLabelValues& kValues)
 		// Whatever is typed keeps waiting: it is for the next new game
 		bool const bAsXML = g_gameLabels.bKeptAsXML;
 		if (!bAsXML)
-			kValues = g_gameLabels.kKept;
+			getSlot(g_gameLabels.kKept, kValues);
 		dropKept();
 		return (bAsXML ? SOURCE_XML : SOURCE_KEPT);
 	}
 	if (!g_gameLabels.bTyped)
 		return SOURCE_XML;
-	kValues = g_gameLabels.kTyped;
+	getSlot(g_gameLabels.kTyped, kValues);
 	clearTyped();
 	return SOURCE_TYPED;
 }

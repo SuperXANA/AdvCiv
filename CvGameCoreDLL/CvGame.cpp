@@ -5315,11 +5315,12 @@ void CvGame::registerInDatabase()
 		a new game (SQLGameLabels::take), once, whatever becomes of the
 		attempt: what is typed is for the next game that is set up and for
 		no game after it. Labels that were typed for a game which then gets
-		no row are given up: one line for the log says so and why (here,
-		the first of three places, also in a game without a database), and
-		the store keeps the outcome for the screen on which labels are
-		typed. Nothing is said where nothing typed was taken. A game that
-		has its row already takes nothing.
+		no row, or gives up its database before it has written them, are
+		given up: one line for the log says so and why (here, the first of
+		four places, also in a game without a database), and the store
+		keeps the outcome for the screen on which labels are typed. Nothing
+		is said where nothing typed was taken. A game that has its row
+		already takes nothing.
 		A game that regenerateMap sets up anew is not such a next game: its
 		take finds what that function has kept for it (keepGameLabels: the
 		labels of the game that it replaces, or the mark "as XML"), and
@@ -5359,6 +5360,10 @@ void CvGame::registerInDatabase()
 		DB.logState("not registered: the game is not running",
 				CvDatabaseManager::STATUS_LOG_ONLY);
 		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+		/*	(A safeguard: the player's Regenerate Map arms the kept slot
+			first (keepGameLabels), so its take finds that and leaves
+			what is typed waiting. Only a caller that has kept nothing
+			gets here with typed labels, and the DLL has none so far.) */
 		if (SQLGameLabels::take(kLabels) == SQLGameLabels::SOURCE_TYPED)
 		{
 			DB.logState("labels discarded: the game is not running",
@@ -5410,8 +5415,12 @@ void CvGame::registerInDatabase()
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	/*	A game that has its labels from the store says so in one line for
 		the log: from which slot, how many bytes each label has (Series,
-		Season, Match), and the scope. Never the text: no line has a name. */
-	if (pLabels != NULL)
+		Season, Match), and the scope. Never the text: no line has a name.
+		Not a game that has given up its database since it took them (its
+		settings or a participant could not be written): it has no labels,
+		and what was typed for it is given up like that of a game that
+		could not be registered. */
+	if (pLabels != NULL && DB.isValid())
 	{
 		bool const bTyped = (eLabels == SQLGameLabels::SOURCE_TYPED);
 		char szLabels[96]; // (at most 70 characters, whatever the three numbers are)
@@ -5424,6 +5433,12 @@ void CvGame::registerInDatabase()
 		DB.logState(szLabels, CvDatabaseManager::STATUS_LOG_ONLY);
 		SQLGameLabels::noteOutcome(bTyped ? SQLGameLabels::OUTCOME_USED_TYPED :
 				SQLGameLabels::OUTCOME_USED_KEPT);
+	}
+	else if (eLabels == SQLGameLabels::SOURCE_TYPED)
+	{
+		DB.logState("labels discarded: the game could not be registered",
+				CvDatabaseManager::STATUS_LOG_ONLY);
+		SQLGameLabels::noteOutcome(SQLGameLabels::OUTCOME_DISCARDED_NOT_REGISTERED);
 	}
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)

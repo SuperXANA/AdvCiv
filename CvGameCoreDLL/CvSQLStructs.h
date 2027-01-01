@@ -424,8 +424,11 @@ struct SQLGameLabels
 		OUTCOME_USED_KEPT,
 		// Given up, because the game ...
 		OUTCOME_DISCARDED_NO_DATABASE,	// has no database (hotseat, PBEM, network)
-		OUTCOME_DISCARDED_NOT_RUNNING,	// is not running (it has ended)
-		OUTCOME_DISCARDED_NOT_REGISTERED	// could not be given its row
+		/*	is not running (it has ended; a safeguard that Regenerate Map,
+			which keeps the game's own values first, does not reach) */
+		OUTCOME_DISCARDED_NOT_RUNNING,
+		// could not be given its row, or gave up its database before its labels were written
+		OUTCOME_DISCARDED_NOT_REGISTERED
 	};
 	/*	One box as it is stored. szTyped: what the box holds, up to its
 		first NUL; NULL is an empty box. Each character from 32 to 126 is

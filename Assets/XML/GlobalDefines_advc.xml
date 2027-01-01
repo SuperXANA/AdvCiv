@@ -1422,7 +1422,9 @@
 		 The entries here are what every other game gets, but for a game
 		 whose map is regenerated (Regenerate Map): it keeps its labels
 		 and the scope of its seed (SQL_ARCHIVE_SEED_SCOPE below),
-		 whatever is set here or typed by then. -->
+		 whatever is set here or typed by then (a game that has no
+		 record of its own, and the scope of a game whose seed was
+		 refused or never asked for, go by the entries here). -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_SERIES</DefineName>
 		<DefineTextVal>NONE</DefineTextVal>
