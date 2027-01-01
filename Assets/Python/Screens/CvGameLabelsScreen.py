@@ -72,7 +72,10 @@ KEY_READ_ONLY = "TXT_KEY_GAME_LABELS_STATUS_READ_ONLY"
 KEY_FAILED = "TXT_KEY_GAME_LABELS_STATUS_FAILED"
 # What became of the labels that a game was last to get, by the number that
 # CyGame.getGameLabelOutcome gives (SQLGameLabels::OutcomeTypes in
-# CvSQLStructs.h). For 0 there is nothing to tell.
+# CvSQLStructs.h). For 0 there is nothing to tell. The DLL keeps the number
+# until the next Apply, or until a game takes or loses labels again; a game
+# that takes the XML values in between leaves it as it is. So the texts tell
+# what became of the labels, and none of them speaks of "the last game".
 OUTCOME_KEYS = (
 	"",
 	"TXT_KEY_GAME_LABELS_OUTCOME_USED_TYPED",
@@ -174,7 +177,7 @@ class CvGameLabelsScreen:
 		self.szPrefix = ""		# what the names of that tab's widgets begin with
 		self.bEditable = False	# whether that tab takes input
 		self.iScope = 0			# the entry that its drop-down shows: a drop-down cannot be asked
-		self.bOutcomeLine = False	# whether it has a line about the last game
+		self.bOutcomeLine = False	# whether it has a line about what became of the labels
 		self.texts = {}			# its texts in the player's language, by their keys
 
 	def editName(self, iLabel):
@@ -190,7 +193,7 @@ class CvGameLabelsScreen:
 		return self.szPrefix + "Status"
 
 	def outcomeName(self):
-		"The name of the line about the last game"
+		"The name of the line that tells what became of the labels"
 		return self.szPrefix + "Outcome"
 
 	def draw(self, tab, szForm, szPrefix):
@@ -301,7 +304,7 @@ class CvGameLabelsScreen:
 		self.tab.setText(self.statusName(), szText)
 
 	def showOutcome(self):
-		"The line about the last game, if the tab has one, says what the DLL tells now"
+		"The line that tells what became of the labels, if the tab has one, says what the DLL tells now"
 		if self.bOutcomeLine:
 			self.tab.setText(self.outcomeName(), outcomeText(self.texts))
 
@@ -372,7 +375,7 @@ class CvGameLabelsScreen:
 				return
 			stored = self.show(SOURCE_WAITING)
 			# (What was applied has not been to a game yet: the DLL has
-			# nothing to tell of a last game any more)
+			# nothing to tell any more)
 			self.showOutcome()
 			szKey = KEY_APPLIED
 			for iLabel in range(NUM_LABELS):

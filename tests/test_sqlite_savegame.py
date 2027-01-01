@@ -5299,6 +5299,10 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  # import; a class with keywords or a decorator)
  found+=['try/except/finally' for n in nodes if isinstance(n,ast.Try) and n.handlers and n.finalbody]
  found+=['except ... as' for n in nodes if isinstance(n,ast.ExceptHandler) and n.name]
+ # (a handler that names what it catches: every handler of the module catches everything, so that no name of an
+ # exception has to exist in both Pythons - BaseException is Python 2.5's; and "raise ... from")
+ found+=['except with a type' for n in nodes if isinstance(n,ast.ExceptHandler) and n.type is not None]
+ found+=['raise ... from' for n in nodes if isinstance(n,ast.Raise) and n.cause]
  found+=['the literal %r'%(n.value,) for n in nodes if isinstance(n,ast.Constant) and not (type(n.value) in (str,int,bool) or n.value is None)]
  found+=['arguments of Python 3' for n in nodes if isinstance(n,ast.FunctionDef) and (n.args.kwonlyargs or n.args.posonlyargs or n.returns or any(a.annotation for a in n.args.args))]
  found+=['relative import' for n in nodes if isinstance(n,ast.ImportFrom) and n.level]
@@ -5307,7 +5311,7 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  # those that mean something else in the other: what gives a list in one and not in the other, and every question
  # about the type of a text (Python 2's str is bytes).
  NAMES=set('unicode basestring long xrange raw_input unichr reduce cmp apply execfile file reload intern coerce buffer '
-  'print exec any all next bytes bytearray memoryview format bin ascii '
+  'print exec any all next bytes bytearray memoryview format bin ascii BaseException GeneratorExit '
   'input map filter zip round isinstance type'.split())
  found+=[n.id for n in nodes if isinstance(n,ast.Name) and n.id in NAMES]
  found+=[n.attr for n in nodes if isinstance(n,ast.Attribute) and n.attr in set('has_key iteritems iterkeys itervalues keys values items format partition rpartition encode decode'.split())]
@@ -5316,6 +5320,14 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  found+=[t.string for t in tokens if t.type==tokenize.NUMBER and not re.match(r'^(0|[1-9][0-9]*)$',t.string)]
  found+=[t.string[:20] for t in tokens if t.type==tokenize.STRING and t.string[0] not in '"\'']
  assert not found,'CvGameLabelsScreen.py uses what Python 2.4 and Python 3 do not have in common: %s'%found
+ # The list above cannot know every name that one of the two Pythons lacks. So the other way round as well: a name
+ # that the module reads and does not make itself (by an assignment, a def, a class, an argument or an import) is
+ # one of the three classes of the game that it asks, or one of four builtins that Python 2.4 has as Python 3 has
+ # them. Any other name - that of an exception that came later, or a slip of the pen - would only be missed in the
+ # game, when its line is run, and in a handler that is when something has failed already.
+ made=(set(n.id for n in nodes if isinstance(n,ast.Name) and not isinstance(n.ctx,ast.Load))|set(n.name for n in nodes if isinstance(n,(ast.FunctionDef,ast.ClassDef)))
+  |set(a.arg for n in nodes if isinstance(n,ast.FunctionDef) for a in n.args.args)|set(a.asname or a.name for n in nodes if isinstance(n,ast.Import) for a in n.names))
+ assert sorted(set(n.id for n in nodes if isinstance(n,ast.Name))-made)==['CyGame','CyInterface','CyTranslator','int','len','range','str'],'the names that CvGameLabelsScreen.py reads and does not make'
  # Importing it asks nothing of the game: outside of its functions the module calls nothing (a default value and a
  # decorator would be evaluated when the module is read: it has none), and it imports the game's own module and
  # CvUtil, as every screen does. Inside functions it imports two modules more, when something has failed. None of
@@ -5470,6 +5482,45 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  # (the words of the XML stay as they are in every language: the three scopes at the head of their entries, and NONE)
  for word in ['SEASON','SERIES','ALL']: assert all(text.startswith(word+':') or text.startswith(word+' :') for text in entries['TXT_KEY_GAME_LABELS_SCOPE_'+word].values()),word
  assert all(' NONE' in text for text in entries['TXT_KEY_GAME_LABELS_HINT_NONE'].values()) and all('127' in text and 'ASCII' in text for text in entries['TXT_KEY_GAME_LABELS_HINT_ASCII'].values())
+ # What a text says belongs to its key: two texts under each other's key would name the wrong reason for a discard,
+ # or tell of a success where something has failed. The eight texts of the status line and the five outcomes are
+ # told apart in every language by telling words: each word stands in the texts of exactly the keys that are named
+ # beside it (capitals count: "Applied" begins the two texts of a success, "applied" stands inside two others), and
+ # no two keys have the same words.
+ TOLD=('STATUS_NONE STATUS_WAITING STATUS_APPLIED STATUS_ADJUSTED STATUS_LAST_USED STATUS_NO_LAST STATUS_READ_ONLY STATUS_FAILED '
+  'OUTCOME_USED_TYPED OUTCOME_USED_KEPT OUTCOME_NO_DATABASE OUTCOME_NOT_RUNNING OUTCOME_NOT_REGISTERED').split()
+ TELLS=[('STATUS_NONE STATUS_LAST_USED STATUS_FAILED',['Nothing is waiting',"Rien n'est en attente",'Nichts wartet','Niente in attesa','Nada en espera']),
+  ('STATUS_WAITING STATUS_APPLIED',['wait for the next new','attendent la prochaine nouvelle','warten auf das n\xe4chste neue','attendono la prossima nuova','esperan la pr\xf3xima partida nueva']),
+  ('STATUS_APPLIED STATUS_ADJUSTED',['Applied','Appliqu\xe9','Angewendet','Applicato','Aplicado']),
+  ('STATUS_ADJUSTED',['text was adjusted','texte a \xe9t\xe9 ajust\xe9','Text wurde angepasst','testo \xe8 stato adattato','texto se ha ajustado']),
+  ('STATUS_LAST_USED',['until Apply',"avant d'appuyer sur",'bis Anwenden','si preme','se pulse']),
+  ('STATUS_NO_LAST',['Nothing has been applied',"Rien n'a encore",'noch nichts angewendet','non \xe8 ancora stato applicato','no se ha aplicado']),
+  ('STATUS_READ_ONLY',['Read-only','Lecture seule','nur lesbar','Sola lettura','Solo lectura']),
+  ('STATUS_FAILED',['Failed','\xc9chec','Fehlgeschlagen','Non riuscito','Error']),
+  ('OUTCOME_USED_TYPED',['took the typed','a pris les','\xfcbernommen','ha preso le','tom\xf3 las']),
+  ('OUTCOME_USED_KEPT',['kept its own','a gard\xe9 ses propres','seine eigenen Etiketten behalten','ha mantenuto le proprie','conserv\xf3 sus propias']),
+  ('OUTCOME_NO_DATABASE OUTCOME_NOT_RUNNING OUTCOME_NOT_REGISTERED',['were discarded','abandonn\xe9es','verworfen','scartate','descartadas']),
+  ('OUTCOME_NO_DATABASE',['had no database',"n'avait pas de base de donn\xe9es",'hatte keine Datenbank','non aveva un database','no ten\xeda base de datos']),
+  ('OUTCOME_NOT_RUNNING',['was not running',"n'\xe9tait pas en cours",'lief nicht','non era in corso','no estaba en curso']),
+  ('OUTCOME_NOT_REGISTERED',['could not be registered',"n'a pas pu \xeatre enregistr\xe9e",'konnte nicht registriert werden','non ha potuto essere registrata','no se pudo registrar'])]
+ for index,language in enumerate(LANGUAGES):
+  for keys,words in TELLS: assert [key for key in TOLD if words[index] in entries['TXT_KEY_GAME_LABELS_'+key][language]]==keys.split(),(language,words[index])
+ assert len(set(tuple(key in keys.split() for keys,words in TELLS) for key in TOLD))==len(TOLD)==13 and all(len(words)==len(LANGUAGES) for keys,words in TELLS)
+ # (An outcome is told as what became of the labels. No text of an outcome speaks of "the last game": the DLL keeps
+ # an outcome until the next Apply or until a game takes or loses labels again, and a game that takes the XML values
+ # in between leaves it as it is - of that game the text would be false.)
+ for key in TOLD[8:]: assert not [text for text in entries['TXT_KEY_GAME_LABELS_'+key].values() if re.search('last|derni|letzt|ultim|\xfaltim',text.lower())],key
+ # (the short texts - the title of the tab, the three boxes, the three buttons - are these, and the status line
+ # names the Apply button by its own text)
+ EXACT={'TAB':['Game Labels','\xc9tiquettes de partie','Spiel-Etiketten','Etichette partita','Etiquetas de partida'],'SERIES':['Series:','S\xe9rie :','Serie:','Serie:','Serie:'],
+  'SEASON':['Season:','Saison :','Saison:','Stagione:','Temporada:'],'MATCH':['Match:','Match :','Partie:','Incontro:','Encuentro:'],'APPLY':['Apply','Appliquer','Anwenden','Applica','Aplicar'],
+  'LAST_USED':['Last used','Derni\xe8res utilis\xe9es','Zuletzt benutzt','Ultime usate','\xdaltimas usadas'],'XML_DEFAULTS':['XML defaults','Valeurs XML','XML-Vorgaben','Valori XML','Valores XML']}
+ for key,words in EXACT.items(): assert [entries['TXT_KEY_GAME_LABELS_'+key][language] for language in LANGUAGES]==words,key
+ assert all(entries['TXT_KEY_GAME_LABELS_APPLY'][language] in entries['TXT_KEY_GAME_LABELS_STATUS_LAST_USED'][language] for language in LANGUAGES)
+ assert all('League' in text and 'league' in text for text in entries['TXT_KEY_GAME_LABELS_HINT_LETTERS'].values())
+ # (with the scopes and the hints above, that is every key of the file but one, the line over the drop-down: a text
+ # that changes places with that line is then not under its own key, which one of the rules sees)
+ assert sorted(entries)==sorted('TXT_KEY_GAME_LABELS_'+key for key in TOLD+list(EXACT)+'SCOPE SCOPE_SEASON SCOPE_SERIES SCOPE_ALL HINT_NONE HINT_LETTERS HINT_ASCII'.split())
  # The lists of keys in the module: the scopes in the order of Seed::ScopeTypes, which is the order of the drop-down's
  # entries and of the numbers that the DLL takes and gives, and the outcomes in the order of SQLGameLabels::OutcomeTypes.
  value=lambda name:ast.literal_eval(constants[name])
@@ -5644,6 +5695,10 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   assert game.typed==(['League','S?ason 2','x'*127],2) and tab.boxes()==['League','S?ason 2','x'*127] and tab.status()==K('STATUS_ADJUSTED') and tab.widgets['GameLabelsScope']['value']==2
   # (a tab control that gives Python 2's str: read as Latin-1, as CvUtil reads it)
   type_in(tab,b'Caf\xe9',b'',b'M1');assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','Caf\xe9','','M1',2) and tab.boxes()==['Caf?','','M1'] and tab.status()==K('STATUS_ADJUSTED')
+  # (the Season alone, and the Match alone, is stored differently from what was typed: the line says so for every box)
+  type_in(tab,'A',' B','C');assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','A',' B','C',2) and tab.boxes()==['A','B','C'] and tab.status()==K('STATUS_ADJUSTED')
+  type_in(tab,'A','B','C\xe9');assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','A','B','C\xe9',2) and tab.boxes()==['A','B','C?'] and tab.status()==K('STATUS_ADJUSTED')
+  type_in(tab,'A','B','C?');assert press(tab,'GameLabelsApplyButton')==1 and tab.boxes()==['A','B','C?'] and tab.status()==K('STATUS_APPLIED')
   # (the word NONE and an empty box are stored as they are typed: nothing was adjusted)
   type_in(tab,'NONE','','M1');assert press(tab,'GameLabelsApplyButton')==1 and tab.boxes()==['NONE','','M1'] and tab.status()==K('STATUS_APPLIED') and not broken
   # The screen is opened again while the labels wait: a new tab control shows them, and the callbacks talk to it.
@@ -5672,6 +5727,14 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   assert press(tab,'GameLabelsDefaultsButton')==1 and game.typed is None and game.last==(['A','B','C'],2) and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0
   assert tab.status()==K('STATUS_NONE') and names(game.calls)==['clearGameLabels','isGameLabelsPending','getGameLabel','getGameLabel','getGameLabel','getGameLabelScope'] and all(call[-1]==0 for call in game.calls[2:])
   assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','','S1',' Cup ',0) and not broken and not state['popups']
+  # Last used when the scope that was applied last is SEASON, the first entry, whose number is 0: something was
+  # applied (only -1 says that nothing was), so the boxes and the drop-down go back to it; while it waits, and when
+  # a game has taken it.
+  assert game.last==(['','S1',' Cup '],0);type_in(tab,'x','y','z');assert choose(tab,2)==1 and screen.getScreen().iScope==2
+  assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0 and tab.status()==K('STATUS_WAITING')
+  game.typed=None;type_in(tab,'x','y','z');assert choose(tab,1)==1 and screen.getScreen().iScope==1
+  assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0 and tab.status()==K('STATUS_LAST_USED')
+  assert game.typed is None and game.last==(['','S1',' Cup '],0) and not broken and not state['popups']
   # Last used before anything was applied in the session: nothing changes, and the line says why.
   state['game']=game=Game();tab,drawn=draw();type_in(tab,'typed','so','far');choose(tab,2)
   assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['typed','so','far'] and tab.widgets['GameLabelsScope']['value']==2 and screen.getScreen().iScope==2 and tab.status()==K('STATUS_NO_LAST') and game.calls==[('getGameLabelScope',2)]

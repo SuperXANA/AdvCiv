@@ -4,7 +4,12 @@
 	 (Assets/Python/Screens/CvGameLabelsScreen.py). Plain ASCII: a letter
 	 that ASCII does not have is written as a numeric character reference.
 	 SEASON, SERIES, ALL and NONE are the words of GlobalDefines_advc.xml
-	 and stay as they are in every language. -->
+	 and stay as they are in every language.
+	 The five texts TXT_KEY_GAME_LABELS_OUTCOME_... tell what became of
+	 labels that were typed or kept, and none of them speaks of "the last
+	 game": the DLL keeps an outcome until the next Apply or until a game
+	 takes or loses labels again, and a game that takes the XML values in
+	 between leaves it as it is. -->
 <Civ4GameText>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_TAB</Tag>
@@ -184,42 +189,42 @@
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_USED_TYPED</Tag>
-		<English>The last new game took the typed labels.</English>
-		<French>La derni&#232;re nouvelle partie a pris les &#233;tiquettes saisies.</French>
-		<German>Das letzte neue Spiel hat die eingegebenen Etiketten &#252;bernommen.</German>
-		<Italian>L'ultima nuova partita ha preso le etichette digitate.</Italian>
-		<Spanish>La &#250;ltima partida nueva tom&#243; las etiquetas escritas.</Spanish>
+		<English>A new game took the typed labels.</English>
+		<French>Une nouvelle partie a pris les &#233;tiquettes saisies.</French>
+		<German>Ein neues Spiel hat die eingegebenen Etiketten &#252;bernommen.</German>
+		<Italian>Una nuova partita ha preso le etichette digitate.</Italian>
+		<Spanish>Una partida nueva tom&#243; las etiquetas escritas.</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_USED_KEPT</Tag>
-		<English>The last game kept its own labels (its map was regenerated).</English>
-		<French>La derni&#232;re partie a gard&#233; ses propres &#233;tiquettes (carte r&#233;g&#233;n&#233;r&#233;e).</French>
-		<German>Das letzte Spiel hat seine eigenen Etiketten behalten (Karte neu erstellt).</German>
-		<Italian>L'ultima partita ha mantenuto le proprie etichette (mappa rigenerata).</Italian>
-		<Spanish>La &#250;ltima partida conserv&#243; sus propias etiquetas (mapa regenerado).</Spanish>
+		<English>A game whose map was regenerated kept its own labels.</English>
+		<French>Une partie dont la carte a &#233;t&#233; r&#233;g&#233;n&#233;r&#233;e a gard&#233; ses propres &#233;tiquettes.</French>
+		<German>Ein Spiel, dessen Karte neu erstellt wurde, hat seine eigenen Etiketten behalten.</German>
+		<Italian>Una partita con la mappa rigenerata ha mantenuto le proprie etichette.</Italian>
+		<Spanish>Una partida con el mapa regenerado conserv&#243; sus propias etiquetas.</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_NO_DATABASE</Tag>
-		<English>Typed labels were discarded: the last game had no database.</English>
-		<French>&#201;tiquettes saisies abandonn&#233;es : la derni&#232;re partie n'avait pas de base de donn&#233;es.</French>
-		<German>Eingegebene Etiketten verworfen: Das letzte Spiel hatte keine Datenbank.</German>
-		<Italian>Etichette digitate scartate: l'ultima partita non aveva un database.</Italian>
-		<Spanish>Etiquetas escritas descartadas: la &#250;ltima partida no ten&#237;a base de datos.</Spanish>
+		<English>Typed labels were discarded: the game that was to take them had no database.</English>
+		<French>&#201;tiquettes saisies abandonn&#233;es : la partie qui devait les prendre n'avait pas de base de donn&#233;es.</French>
+		<German>Eingegebene Etiketten verworfen: Das daf&#252;r vorgesehene Spiel hatte keine Datenbank.</German>
+		<Italian>Etichette digitate scartate: la partita che doveva prenderle non aveva un database.</Italian>
+		<Spanish>Etiquetas escritas descartadas: la partida que deb&#237;a tomarlas no ten&#237;a base de datos.</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_NOT_RUNNING</Tag>
-		<English>Typed labels were discarded: the last game was not running.</English>
-		<French>&#201;tiquettes saisies abandonn&#233;es : la derni&#232;re partie n'&#233;tait pas en cours.</French>
-		<German>Eingegebene Etiketten verworfen: Das letzte Spiel lief nicht.</German>
-		<Italian>Etichette digitate scartate: l'ultima partita non era in corso.</Italian>
-		<Spanish>Etiquetas escritas descartadas: la &#250;ltima partida no estaba en curso.</Spanish>
+		<English>Typed labels were discarded: the game that was to take them was not running.</English>
+		<French>&#201;tiquettes saisies abandonn&#233;es : la partie qui devait les prendre n'&#233;tait pas en cours.</French>
+		<German>Eingegebene Etiketten verworfen: Das daf&#252;r vorgesehene Spiel lief nicht.</German>
+		<Italian>Etichette digitate scartate: la partita che doveva prenderle non era in corso.</Italian>
+		<Spanish>Etiquetas escritas descartadas: la partida que deb&#237;a tomarlas no estaba en curso.</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_NOT_REGISTERED</Tag>
-		<English>Typed labels were discarded: the last game could not be registered.</English>
-		<French>&#201;tiquettes saisies abandonn&#233;es : la derni&#232;re partie n'a pas pu &#234;tre enregistr&#233;e.</French>
-		<German>Eingegebene Etiketten verworfen: Das letzte Spiel konnte nicht registriert werden.</German>
-		<Italian>Etichette digitate scartate: l'ultima partita non ha potuto essere registrata.</Italian>
-		<Spanish>Etiquetas escritas descartadas: la &#250;ltima partida no se pudo registrar.</Spanish>
+		<English>Typed labels were discarded: the game that was to take them could not be registered.</English>
+		<French>&#201;tiquettes saisies abandonn&#233;es : la partie qui devait les prendre n'a pas pu &#234;tre enregistr&#233;e.</French>
+		<German>Eingegebene Etiketten verworfen: Das daf&#252;r vorgesehene Spiel konnte nicht registriert werden.</German>
+		<Italian>Etichette digitate scartate: la partita che doveva prenderle non ha potuto essere registrata.</Italian>
+		<Spanish>Etiquetas escritas descartadas: la partida que deb&#237;a tomarlas no se pudo registrar.</Spanish>
 	</TEXT>
 </Civ4GameText>
