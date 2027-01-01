@@ -55,7 +55,7 @@ Season and the scope, never by the Match.
 | Regenerate Map in a game without a database or without its settings row | The XML values, and typed values keep waiting |
 | Regenerate Map in a game whose seed was refused or never asked for | Its own labels and Match, the scope of the XML |
 | The map that the game regenerates by itself during setup | Not a regeneration in this sense: the new game takes the typed values |
-| A game that gives up its database while it is registered | Typed labels are reported as discarded, not as used |
+| A game that gives up its database before its labels are written (a participant's row or the settings fail) | Typed labels are reported as discarded, not as used |
 | Savegame from before the labels existed | The XML values at the time of the load, as before |
 | Civ4 is quit | Nothing is remembered: the store lives in memory only |
 
@@ -77,13 +77,18 @@ some of each.
    into it: `Game` gets the column `szMatch`.
 
 Nothing else changes: the command count, digest and rows of such a game are
-those of the DLL before this branch, apart from the schema version.
+those of the DLL before this branch, apart from the schema version. A
+regenerated game differs in three more ways: its screen line says
+`(labels: kept)`, `sqlite.log` has one line `labels: kept, ...`, and if its
+labels read `NONE` in the XML its digest is another one (the labels command
+gets an empty text where it got the word `NONE`). Its command count and
+rows are the same.
 
 ## Older and newer DLLs
 
 | | |
 | --- | --- |
-| Savegame of an earlier DLL, loaded by this one | Upgraded by step 8: `szMatch` is NULL |
+| Savegame of an earlier DLL, loaded by this one | Upgraded by step 8: `szMatch` is NULL. (A savegame from before schema version 3 has no settings: it gets them at that load, with the XML's Match if one is set) |
 | Savegame of this DLL, loaded by an earlier one | The database is refused (`refused: version`), as with every earlier step; the game itself loads |
 | Archive file of version 2, written to by this DLL | Upgraded to 3 inside the write's transaction |
 | Archive file of version 3, used by the DLL of the pin before | Accepted: that DLL names its columns and ignores what a later version added. Its games have no Match |
@@ -175,7 +180,7 @@ label (0 Series, 1 Season, 2 Match) and a source:
 | 0 | What the XML says, as a game would store it (`NONE` is empty) | The XML's |
 | 1 | What waits for the next new game, or else source 0 | The same |
 | 2 | What was applied last in this session | -1 if nothing was applied |
-| 3 | What the running game is recorded with | What its seed was asked with; -1 if it asked for none or its history was refused |
+| 3 | What the running game is recorded with | What its seed was asked with; -1 if it asked for none, its history was refused or the game has no database |
 
 `getGameLabelOutcome()` is 0 for nothing to tell, 1 typed labels used,
 2 kept labels used, 3 to 5 discarded (no database, not running, not
@@ -188,13 +193,23 @@ running`, `the game could not be registered`). The lines have the source
 and the lengths, never the text. A game on the XML values logs nothing new.
 
 **The tab** is the fifth of the stock Options screen. It is attached only
-if its module can be imported and the DLL has the functions, and it is
-drawn last; a fault leaves it out and the four stock tabs as they are. It
-can be edited exactly when `CyInterface().isInMainMenu()`. A button whose
-work fails clears what is waiting, so that the status line ("Failed.
+if its module can be imported, the DLL has the functions and the callback
+file has the tab's callbacks, and it is drawn last; a fault leaves it out
+and the four stock tabs as they are, with the reason in `PythonDbg.log`.
+It can be edited exactly when `CyInterface().isInMainMenu()`. A button
+whose work fails clears what is waiting, so that the status line ("Failed.
 Nothing is waiting") is true, and shows a message box. A second line under
 the status tells what became of the labels that a game was last to take,
 until the next Apply.
+
+The status line and the line under it are labels whose text is replaced
+(`setText`), as the stock WorldBuilder diplomacy screen does with a label
+of its tab control. A line that cannot be written is logged and changes
+nothing else: Apply still stores the labels. At the main menu the tab makes
+no call that the stock screens do not make. In a running game the recorded
+values stand in edit boxes that are switched off (`setEnabled`, which only
+BUG's options tab calls); a box that cannot be switched off stays a box,
+and nothing reads it.
 
 ## The trace switch
 
@@ -206,9 +221,12 @@ these calls, each as the call begins:
 setup trace: <call> <d1> <d2> <d3> <d4>, type <t>, active <p>, final <f>
 ```
 
-`t` is the game type of the init core, `p` the active player (-1: none),
-`f` whether the game is final-initialized. A number that a call does not
-use is 0.
+`t` is the game type and `p` the active player (-1: none) of the game's own
+init core (number 0 below), whichever init core the call is on. `f` says
+whether the game is final-initialized. That flag belongs to the last game
+until `CvGame::reset` runs for the next one: on the setup screens after a
+first game it still says 1. Only before the first game of a session does 0
+mean that no game has been set up. A number that a call does not use is 0.
 
 | Call | d1 | d2 | d3 | d4 |
 | --- | --- | --- | --- | --- |
@@ -244,9 +262,9 @@ No game option, no new enumerator and no change to `CvInitCore`.
 
 - **Route A, before the game.** If the trace shows the EXE asking the DLL
   for the "Your Details" popup on a single-player setup screen (a
-  `launchButtonPopup` line with popup type 21 before the new game's
-  `CvGame::setInitialItems` line), that popup gets the three boxes and
-  feeds the same store.
+  `launchButtonPopup` line with popup type 21 that says `final 0`, in a
+  session in which no game has been launched or loaded yet), that popup
+  gets the three boxes and feeds the same store.
 - **Route B, in the running game.** Otherwise "Game Details" (Esc menu)
   gets the boxes. They can be changed until the first turn ends or the
   first two teams meet, in a game that was not loaded; the DLL then writes
@@ -276,6 +294,7 @@ No build ships Python or XML. Copy from the branch into the mod:
   and `SQL_DEBUG_SETUP_TRACE`
 
 The new Python on an older DLL leaves the tab out and changes nothing else.
+So does a set of Python files that is not complete: the tab needs all three.
 The new DLL without the two XML entries has no Match and no trace.
 
 ## Verified on the host
@@ -321,28 +340,42 @@ stand-ins. None of it is MSVC or the game.
 ## What to check in the game
 
 With the Debug DLL of the pin, `LoggingEnabled = 1`,
-`SQL_DEBUG_SETUP_TRACE` 1 and `SQL_DEBUG_EXPORT` 1.
+`SQL_DEBUG_SETUP_TRACE` 1 and `SQL_DEBUG_EXPORT` 1. Afterwards send
+`sqlite.log`, `PythonDbg.log` and `PythonErr.log`, all three whole: if the
+tab is missing, empty or a button fails, the reason is in `PythonDbg.log`.
+
+**Do step 3's setup-screen part first, right after starting Civ4,** before
+any game is launched or loaded: only then does `final 0` in a trace line
+mean that no game is set up.
 
 1. Main menu, Options: the fifth tab is there with the XML values, and all
    three boxes take keys. The four stock tabs and their Exit buttons are as
    before.
 2. Type an accented letter, 200 characters, blanks at both ends and the
    word NONE; Apply; read the boxes and the status line. Try Last used and
-   XML defaults. **If every button ends in "Failed" with a message box,**
-   the EXE refuses `setText` on an edit box that is switched off (the
-   status line is one): say so, and nothing else on the tab can be tested.
+   XML defaults. **If the boxes change on Apply but the status line does
+   not,** the EXE does not write to that label; Apply has worked, go on.
+   A message box that says "Failed" means something else went wrong, and
+   `PythonDbg.log` says what.
 3. On every setup screen (the pages of Play Now, Custom Game, a scenario):
    click anything named Details and press Alt+D and Alt+Shift+D. Then tick
-   a stock option twice, leave, come back and launch. **A line of
-   `launchButtonPopup` with popup type 21 before the game's
-   `CvGame::setInitialItems` line opens route A; none means route B.** In
-   the game, open Game Details and Your Details once from the Esc menu, so
-   that the trace has the known path too. Send the whole `sqlite.log`.
+   a stock option twice, leave, come back and launch. **A
+   `launchButtonPopup` line with popup type 21 that says `final 0` opens
+   route A; none means route B.** (Lines with popup type 21 that say
+   `final 1` come from a running game. A scenario has no
+   `CvGame::setInitialItems` line, and Regenerate Map adds one in a running
+   game, so that line is no marker.) If an assertion (`CvDLLButtonPopup.cpp`,
+   `getActivePlayer() != NO_PLAYER`) or a crash follows a click or a key on
+   a setup screen, that is the existing popup code, which needs an active
+   player, and it answers route A: copy `sqlite.log` while the assertion's
+   dialog is still open. In the game, open Game Details and Your Details
+   once from the Esc menu, so that the trace has the known path too.
 4. `game registered (labels: typed)` on screen; the three labels in
    `GameSettings` of `CvGameDebug.sqlite`; `labels: typed, ... scope ...`
    in `sqlite.log`.
 5. In that game, Options: the tab shows the same values, read-only, with
-   no button but Exit.
+   no button but Exit. The `launchButtonPopup` line of the Esc menu that
+   led there shows the same number for `thread` and `database opened by`.
 6. Back at the main menu the tab can be edited again and shows the XML
    values; the line under the status says that a new game took the typed
    labels. Apply works for a second game.
@@ -359,8 +392,8 @@ With the Debug DLL of the pin, `LoggingEnabled = 1`,
 
 1. **Nothing here has run in the game.** The tab at the main menu,
    `CyInterface().isInMainMenu()` as the test for "no game is running",
-   `setText` and `setEnabled` on edit boxes that are switched off, and the
-   text file's characters are the EXE's business.
+   `setText` on a label of this tab control, `setEnabled` on an edit box,
+   and the text file's characters are the EXE's business.
 2. **The Python, the XML, `CvInitCore.cpp`, `CvDLLButtonPopup.cpp`,
    `CvGameInterface.cpp` and the Cy files are compiled by no host test.**
    Text checks, and for the tab a run under Python 3 against stand-ins;
