@@ -3918,6 +3918,14 @@ static void gameLabels()
  // An empty box is a value (no label), not a wish for the XML text: it waits, and a game takes it.
  Labels::apply(L"",L"   ",NULL,Seed::SCOPE_ALL,"Liga","Liga","Liga");
  assert(Labels::isTypedWaiting()&&typedSlot()=="|||2"&&taken()=="TYPED:|||2"&&!Labels::isTypedWaiting()&&taken()=="XML"&&lastUsed()=="|||2");
+ // (So are three empty boxes with the scope of a game that names none, which is what values of their own are: the first
+ // Apply of all, one that takes the place of another, and one after which the slot is cleared.)
+ Labels::reset();Labels::noteOutcome(Labels::OUTCOME_USED_TYPED);Labels::apply(L"",NULL,L" ",Seed::SCOPE_SEASON,"Liga","Liga","Liga");
+ assert(Labels::isTypedWaiting()&&typedSlot()=="|||0"&&lastUsed()=="|||0"&&Labels::getLastOutcome()==Labels::OUTCOME_NONE);
+ assert(taken()=="TYPED:|||0"&&!Labels::isTypedWaiting()&&taken()=="XML"&&lastUsed()=="|||0");
+ Labels::apply(L"T",L"",L"",Seed::SCOPE_ALL,"NONE","NONE","NONE");Labels::apply(NULL,NULL,NULL,Seed::SCOPE_SEASON,NULL,NULL,NULL);
+ assert(Labels::isTypedWaiting()&&typedSlot()=="|||0"&&lastUsed()=="|||0"&&taken()=="TYPED:|||0"&&taken()=="XML");
+ Labels::apply(L"",L"",L"",Seed::SCOPE_SEASON,"","","");Labels::clearTyped();assert(!Labels::isTypedWaiting()&&typedSlot()=="-"&&lastUsed()=="|||0"&&taken()=="XML");
 
  // Clear: the typed slot alone. Last used, what is kept and the outcome stay.
  Labels::reset();Labels::apply(L"A",L"B",L"C",1,"NONE","NONE","NONE");Labels::keep(values("K","L","M",2));Labels::noteOutcome(Labels::OUTCOME_USED_KEPT);
@@ -3925,6 +3933,11 @@ static void gameLabels()
  Labels::clearTyped();assert(typedSlot()=="-"&&lastUsed()=="A|B|C|1"&&Labels::isKeptArmed());   // (again: there is nothing to clear)
  assert(taken()=="KEPT:K|L|M|2"&&taken()=="XML"&&lastUsed()=="A|B|C|1");
  Labels::apply(L"D",NULL,NULL,0,NULL,NULL,NULL);assert(typedSlot()=="D|||0"&&lastUsed()=="D|||0");   // (and typed anew)
+ // (The mark "as XML" stays as kept values do, whether there is anything to clear or not, and so do kept values that are no labels.)
+ Labels::reset();Labels::apply(L"A",L"B",L"C",1,"NONE","NONE","NONE");Labels::keepAsXML();Labels::clearTyped();
+ assert(typedSlot()=="-"&&lastUsed()=="A|B|C|1"&&Labels::isKeptArmed());Labels::clearTyped();assert(Labels::isKeptArmed()&&taken()=="XML"&&!Labels::isKeptArmed()&&taken()=="XML");
+ Labels::apply(L"A",L"B",L"C",1,"NONE","NONE","NONE");Labels::keep(Values());Labels::clearTyped();assert(Labels::isKeptArmed());Labels::clearTyped();
+ assert(Labels::isKeptArmed()&&taken()=="KEPT:|||0"&&!Labels::isKeptArmed()&&taken()=="XML");
  // Last used is of Apply alone: before the first one there is none, whatever is kept or taken.
  Labels::reset();assert(lastUsed()=="-");Labels::keep(values("K","L","M",2));assert(lastUsed()=="-"&&taken()=="KEPT:K|L|M|2"&&lastUsed()=="-"&&typedSlot()=="-");
 
@@ -3939,6 +3952,13 @@ static void gameLabels()
  Labels::keep(values("K3","L3","M3",0));assert(taken()=="KEPT:K3|L3|M3|0");
  Labels::keepAsXML();assert(Labels::isKeptArmed()&&taken()=="XML"&&!Labels::isKeptArmed());
  Labels::keep(values("K4","","",2));assert(Labels::isKeptArmed()&&taken()=="KEPT:K4|||2"&&!Labels::isKeptArmed());
+ // (Kept values without a label are values and not the mark: those of a game that was recorded without labels, with
+ // another scope or with the scope of a game that names none. They come before typed ones and stay first like any others.)
+ Labels::keep(values("","","",Seed::SCOPE_SERIES));assert(Labels::isKeptArmed()&&taken()=="KEPT:|||1"&&!Labels::isKeptArmed()&&taken()=="XML");
+ Labels::keep(Values());assert(Labels::isKeptArmed()&&taken()=="KEPT:|||0"&&!Labels::isKeptArmed()&&taken()=="XML");
+ Labels::apply(L"T",L"",L"",Seed::SCOPE_ALL,"NONE","NONE","NONE");Labels::keep(Values());assert(taken()=="KEPT:|||0"&&taken()=="TYPED:T|||2"&&taken()=="XML");
+ Labels::keep(Values());Labels::keepAsXML();Labels::keep(values("K2","L2","M2",2));assert(taken()=="KEPT:|||0"&&!Labels::isKeptArmed()&&taken()=="XML");
+ Labels::keepAsXML();Labels::keep(Values());assert(Labels::isKeptArmed()&&taken()=="XML"&&!Labels::isKeptArmed()&&taken()=="XML");
  // Dropped: nothing is kept, and the slot is free.
  Labels::keep(values("K5","L5","M5",1));Labels::dropKept();assert(!Labels::isKeptArmed()&&taken()=="XML");
  Labels::keepAsXML();Labels::dropKept();assert(!Labels::isKeptArmed());Labels::keep(values("K6","L6","M6",1));assert(taken()=="KEPT:K6|L6|M6|1");
@@ -3965,6 +3985,15 @@ static void gameLabels()
  // (Which of the two came first makes no difference, and Apply leaves what is kept.)
  Labels::keep(values("K","L","M",1));Labels::apply(L"W",L"",L"",0,"NONE","NONE","NONE");
  assert(Labels::isKeptArmed()&&taken()=="KEPT:K|L|M|1"&&taken()=="TYPED:W|||0"&&taken()=="XML");
+ // (That holds for the mark "as XML" and for kept values that are no labels. Nothing but a take or a drop disarms the
+ // slot: not Apply, not the outcome that is noted, and no question to the store.)
+ Labels::keepAsXML();Labels::apply(L"T",L"",L"",Seed::SCOPE_ALL,"NONE","NONE","NONE");Labels::noteOutcome(Labels::OUTCOME_USED_TYPED);
+ assert(Labels::isKeptArmed()&&typedSlot()=="T|||2"&&lastUsed()=="T|||2"&&Labels::isKeptArmed()&&taken()=="XML"&&taken()=="TYPED:T|||2"&&taken()=="XML");
+ Labels::keep(Values());Labels::apply(L"",L"",L"",Seed::SCOPE_SEASON,"NONE","NONE","NONE");Labels::noteOutcome(Labels::OUTCOME_USED_KEPT);
+ assert(Labels::isKeptArmed()&&typedSlot()=="|||0"&&lastUsed()=="|||0"&&Labels::isKeptArmed()&&taken()=="KEPT:|||0"&&taken()=="TYPED:|||0"&&taken()=="XML");
+ // (And the mark leaves typed values that are no labels waiting for the next game, like any others.)
+ Labels::apply(NULL,NULL,NULL,Seed::SCOPE_SEASON,NULL,NULL,NULL);Labels::keepAsXML();
+ assert(taken()=="XML"&&Labels::isTypedWaiting()&&typedSlot()=="|||0"&&!Labels::isKeptArmed()&&taken()=="TYPED:|||0"&&taken()=="XML");
 
  // The outcome: what the caller of take tells the store, remembered until it tells another, or until the next Apply.
  { const Labels::OutcomeTypes all[]={Labels::OUTCOME_USED_TYPED,Labels::OUTCOME_USED_KEPT,Labels::OUTCOME_DISCARDED_NO_DATABASE,
