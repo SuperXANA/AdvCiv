@@ -8,6 +8,21 @@ The [capacity note](docs/SQLiteSeedCapacity.md) describes the overflow-only WINS
 
 # AdvCiv SQLite NetMessage
 
+## Multiplayer message size
+
+Use **4,078 bytes** as the verified limit for the entire body written by
+`CvMessageData::PutInBuffer` on the tested Beyond the Sword LAN path. Count
+all DLL fields, including headers and lengths. For new SQLite transfers,
+aim for 4,000 bytes per message and split larger transfers into chunks.
+In [two LAN sessions](docs/SQLiteNetMessage.md#lan-message-capacity), each
+PC hosted once and player 0 initiated every send.
+
+Measure bytes consumed with the change in `GetPosition()`. Both PCs reported
+`GetSizeLeft() == 4078` even for a 320-byte body. Use this only as an outer
+bound and validate explicit lengths before allocation or reads.
+Keep the existing `MAX_SQLCOMMAND_*` limits and network command checks in
+force. The LAN test used a diagnostic message and ran no SQL.
+
 ## December 22, 2026 · SQLiteSerialize-ChatGPT
 
 (Merged into `SQLiteSerialize-ClaudeAI` on December 23, 2026, as step B1 of

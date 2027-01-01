@@ -4,6 +4,10 @@ XANA: 2026-12-14. A code draft that shows how a SQLite write can be sent
 through `CvMessageData` / `CvMessageControl` so that every player's database
 receives the same write.
 
+For new multiplayer work, see the [two-PC LAN measurements](#lan-message-capacity).
+The largest verified DLL message body was **4,078 bytes**, including all
+fields written by the DLL.
+
 <!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 Update of 2026-12-16: single-player games now have a database, in memory and
 in the savegame ([SQLiteGameDatabase.md](SQLiteGameDatabase.md)). Its three
@@ -130,10 +134,20 @@ several rows needs an `ORDER BY`.
    `tests/fixtures/sqlite/net_command_example.sql`;
    `tests/test_sqlite_net_command.py` checks that the two agree.)
 
-Values are integers and text. Text is limited to 127 bytes per value and 255
-per command (`MAX_SQLCOMMAND_*`); the size of the EXE's message buffer is not
-documented, so the limits are deliberately small. The largest message is
-331 bytes: 327 for the command and 4 for the sending player.
+Values are integers and text. The [current limits](../CvGameCoreDLL/CvSQLCommand.h)
+allow up to eight parameters, 127 bytes per text value and 255 text bytes per
+command. [`CvNetSQLCommand::PutInBuffer`](../CvGameCoreDLL/CvMessageData.cpp)
+writes the sending player. [`CvSQLCommand::write`](../CvGameCoreDLL/CvSQLCommand.cpp)
+adds the opcode, parameter count and values. Each parameter costs four bytes
+for its type and four for its integer value or text length, plus the text itself.
+
+```text
+DLL body bytes = 12 + 8 × parameter count + total UTF-8 text bytes
+Declared upper bound = 12 + 8 × 8 + 255 = 331 bytes
+```
+
+The [LAN measurements](#lan-message-capacity) leave these command limits
+and the set of commands allowed over the network unchanged.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Text is well-formed UTF-8 without a NUL since December 21, 2026; until then
@@ -177,8 +191,9 @@ empty database in memory instead of a file with a past, the database is in
 the savegame, and two game instances on one PC no longer share a file.
 What remains before network games can have a database:
 
-- **Delivery in a real game.** That the EXE hands a `CvNetSQLCommand` to all
-  machines, in the same order, and how large it may be, is untested.
+- **Delivery of SQL commands.** The [LAN test](#lan-message-capacity)
+  verified a diagnostic message. Delivery order and database effects of
+  actual `CvNetSQLCommand` messages still need testing in a network game.
 - **Game identity.** The game ID is made on the local machine today. In a
   network game the host has to make it and send it.
 - **History from earlier games.** Rows from the cross-save file differ
@@ -282,6 +297,50 @@ games save an image (Round 3 of [SQLiteGameDatabase.md](SQLiteGameDatabase.md)).
 
 ## Verification
 
+### LAN message capacity
+
+**The largest verified DLL message body was 4,078 bytes.**
+For new SQLite transfers, aim for **4,000 bytes per body** including all
+metadata. This leaves 78 bytes of headroom. Split larger transfers into
+bounded chunks and verify the complete transfer before applying it.
+
+Two PCs ran Beyond the Sword over a LAN using the `CvNetExeBufferTest`
+diagnostic from [Buildkite #74](https://buildkite.com/xana/advciv/builds/74)
+([test source at `3f70a63`](https://github.com/SuperXANA/AdvCiv/blob/3f70a638b5a21521a158c52e2ce054f470d912f1/CvGameCoreDLL/CvMessageData.cpp#L1361-L1457)).
+Each PC hosted one session. Player 0 sent every message from the host.
+
+| Session | Host and sender | Remote client | Body sizes verified on both PCs in order (bytes) |
+| --- | --- | --- | --- |
+| 1 | CIV4-TEST-SYS | CIV4-TEST-SYS2 | 320, 330, 340, 680, 690, 700, 1400, 2800, 2810, 2820, 2830, 2840, 2850, 4078 |
+| 2 | CIV4-TEST-SYS2 | CIV4-TEST-SYS | 320, 640, 1280, 2560, 4078 |
+
+Both PCs checked every payload byte on all 19 sends, giving 38 successful
+executions across 17 distinct sizes. Both logs in each session showed the
+same final `EXECUTE` entry.
+
+```text
+EXECUTE OK player=0 bytes=4078 payload=4066 next=0
+```
+
+| Observation | Meaning for the DLL |
+| --- | --- |
+| `GetPosition() == 18` on entry | The stream cursor was already 18 bytes into the stream before the DLL processed its body. |
+| `GetSizeLeft() == 4078` on entry | Both reads and writes reported the same space for every size, including 320 bytes. The value cannot identify the incoming body length. |
+| `WROTE bytes=4078` and matching reads | The cursor advanced by 4,078 bytes to position 4,096. This supports a 4 KiB stream boundary. |
+| `payload=4066` | The diagnostic used 12 bytes for three 32-bit fields (sender, body size and limit). Other message formats must account for their own fields. |
+
+The sender derived `limit` from its stream's `left` and included it in the
+message. The receiver measured its own `left` independently. In both sessions
+the values agreed. The diagnostic sampled `GetSizeLeft()` only at entry.
+Use the change in `GetPosition()` to check how many bytes a read or write
+consumed. Validate declared lengths against the message format and available
+space before allocating or reading.
+
+The diagnostic capped the final doubling at 4,078 bytes. On the next click,
+`STOP limit reached` came from the DLL before it called the EXE. The runs
+leave behavior above 4,078 bytes and client-initiated sends untested.
+They exercised no SQL commands or multiplayer database writes.
+
 ### SQLite 3.55.0 · December 15, 2026
 
 [Buildkite #33](SQLite-3.55.0-Buildkite-33.md) passed in Debug and Release on MSVC 7.1.
@@ -296,7 +355,7 @@ the Civ4 executable. The [persistence tests](../tests/test_sqlite_persistence.py
 use a fixture. The DLL has been loaded in Civ4 since
 ([four runs](SQLiteGameDatabase.md#fourth-run-in-the-game-reported-december-22-2026)), in
 single-player games, which send no such message. Checking actual delivery
-between two game clients remains open.
+of `CvNetSQLCommand` between two game clients remains open.
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Since December 21, 2026 the net-command test also covers UTF-8 text in
