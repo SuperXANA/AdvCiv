@@ -6886,6 +6886,12 @@ void CvGame::exportDebugCopy()
 	missing entry counts as 0, and so does any other number. The switch is
 	asked on every call, before anything else. Nothing in the DLL depends on
 	the trace, and the trace writes nothing but its line.
+	One thing a line takes with it, as every line of that log does: the
+	SQLite error that the database manager has noted for its next event
+	(CvDatabaseManager::noteError, logEvent). The line reports that number,
+	and the event that would have reported it says 0, in the log and on
+	screen. While the switch is 1, SQLite's error numbers are therefore to
+	be read from sqlite.log, and not from the screen.
 	The line: "setup trace: <call> <d1> <d2> <d3> <d4>, type <t>, active <p>,
 	final <f>", and after it what every line of that log says (the thread,
 	the image and the rows of the game's database, if there is one). t is

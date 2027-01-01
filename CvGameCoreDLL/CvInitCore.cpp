@@ -23,16 +23,21 @@ namespace
 	};
 	/*	Which init core pCore is: 0 the one of the game that is set up or
 		played (GC.getInitCore), 1 the one that a savegame is read into
-		(GC.getLoadedInitCore), 2 the one of the .ini file
-		(GC.getIniInitCore), 3 any other. Only to be asked once GC has its
-		three init cores, which it has when GC.isCachingDone. */
+		(CvGlobals::getLoadedInitCore), 2 the one of the .ini file
+		(CvGlobals::getIniInitCore), 3 any other. Only to be asked once GC
+		has its three init cores, which it has when GC.isCachingDone. */
 	int setupCoreNumber(CvInitCore const* pCore)
 	{
 		if (pCore == &GC.getInitCore())
 			return 0;
-		if (pCore == &GC.getLoadedInitCore())
+		/*	GC is const in this DLL (CvGlobals.h), and the two functions that
+			follow are not: they are exported to the EXE as they are, without
+			a const twin. Hence the globals as they are when not const; the
+			two functions only return a reference and change nothing. */
+		CvGlobals& kGlobals = CvGlobals::getInstance();
+		if (pCore == &kGlobals.getLoadedInitCore())
 			return 1;
-		if (pCore == &GC.getIniInitCore())
+		if (pCore == &kGlobals.getIniInitCore())
 			return 2;
 		return 3;
 	}
