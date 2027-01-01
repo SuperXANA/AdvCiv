@@ -791,6 +791,19 @@ void CvDLLButtonPopup::OnFocus(CvPopup* pPopup, CvPopupInfo &info)
 // returns false if popup is not launched
 bool CvDLLButtonPopup::launchButtonPopup(CvPopup* pPopup, CvPopupInfo &info)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	For the setup trace (CvGame::traceSetup): which popup the DLL is asked
+		for, also by a screen of the game's setup, where no player may be
+		active. Hence the leader as the init core has it, and no CvPlayer. */
+	if (GC.isCachingDone())
+	{
+		PlayerTypes const eTracePlayer = GC.getInitCore().getActivePlayer();
+		GC.getGame().traceSetup("CvDLLButtonPopup::launchButtonPopup",
+				info.getButtonPopupType(), info.getOption1(),
+				(eTracePlayer >= 0 && eTracePlayer < MAX_PLAYERS) ?
+				static_cast<int>(GC.getInitCore().getLeader(eTracePlayer)) : -1);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	ButtonPopupTypes const eType = info.getButtonPopupType();
 	// <advc.706>
 	CvGame& kGame = GC.getGame();

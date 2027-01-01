@@ -594,6 +594,13 @@ public:
 	int getGameLabelOutcome() const;													// Exposed to Python
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	The setup trace: one line for the log about a call that sets a game
+		up, if SQL_DEBUG_SETUP_TRACE is 1. szCall names the call, and the
+		numbers are what the caller has to tell. (See CvGame.cpp.) */
+	void traceSetup(const char* szCall, int iData1 = 0, int iData2 = 0,
+			int iData3 = 0, int iData4 = 0) const;
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>

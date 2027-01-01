@@ -1491,5 +1491,18 @@
 		<DefineName>SQL_DEBUG_EXPORT</DefineName>
 		<iDefineIntVal>0</iDefineIntVal>
 	</Define>
+	<!-- XANA: 01-01-2027 (Claude) For finding out how the game sets a
+		 game up. With 1, the DLL writes a line into sqlite.log each time
+		 the game changes a game option, its game type, its game mode
+		 or the active player, resets its setup data, sets a game up or
+		 asks for one of the DLL's popups, and when the Details screens
+		 are asked for (Alt+D, Alt+Shift+D). The lines start with
+		 "setup trace:". Nothing else changes, and nothing is written
+		 anywhere else. 0 (recommended for playing): no such lines. A
+		 missing entry, or any number other than 1, counts as 0. -->
+	<Define>
+		<DefineName>SQL_DEBUG_SETUP_TRACE</DefineName>
+		<iDefineIntVal>0</iDefineIntVal>
+	</Define>
 
 </Civ4Defines>

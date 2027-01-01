@@ -295,6 +295,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void applyGameLabels(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope); void clearGameLabels();
  bool isGameLabelsPending() const; CvString getGameLabel(int iLabel, int iSource) const; int getGameLabelScope(int iSource) const; int getGameLabelOutcome() const;
  void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
+ // XANA: 01-01-2027 (Claude) The setup trace: declared as in CvGame.h (tests/test_sqlite_savegame.py runs it)
+ void traceSetup(const char* szCall, int iData1 = 0, int iData2 = 0, int iData3 = 0, int iData4 = 0) const;
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;

@@ -69,6 +69,10 @@ CvGame::~CvGame()
 
 void CvGame::init(HandicapTypes eHandicap)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+		traceSetup("CvGame::init", eHandicap);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	CvInitCore& ic = GC.getInitCore();
 
 	reset(eHandicap); // Reset serialized data
@@ -193,6 +197,10 @@ void CvGame::init(HandicapTypes eHandicap)
 // Set initial items (units, techs, etc...)
 void CvGame::setInitialItems()
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+		traceSetup("CvGame::setInitialItems");
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	PROFILE_FUNC();
 
 	initFreeState();
@@ -561,6 +569,11 @@ void CvGame::setStartTurnYear(int iTurn)
 	loading a savegame, but it seems safer to do so.) */
 void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	// (Not for the constructor's call: GC is still being set up then, and the XML is not loaded)
+	if (GC.isCachingDone())
+		traceSetup("CvGame::reset", eHandicap, bConstructorCall);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	uninit();
 
 	m_bAllGameDataRead = false; // advc;
@@ -5273,6 +5286,10 @@ bool CvGame::isSimultaneousTeamTurns() const
 	Not set to false upon returning to the main menu. */
 void CvGame::setFinalInitialized(bool bNewValue)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+		traceSetup("CvGame::setFinalInitialized", bNewValue);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	PROFILE_FUNC();
 
 	if (isFinalInitialized() == bNewValue)
@@ -6859,6 +6876,65 @@ void CvGame::exportDebugCopy()
 }
 // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 // XANA: 12-20-2026 War history in the game's database (Claude)
+
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+/*	The setup trace, for the first runs in the game: one line in sqlite.log
+	for a call that takes part in setting a game up, so that the log shows in
+	which order, with which game type and on which init core the EXE goes
+	through a setup, and whether a setup screen asks the DLL for one of its
+	popups. Only if SQL_DEBUG_SETUP_TRACE in GlobalDefines_advc.xml is 1; a
+	missing entry counts as 0, and so does any other number. The switch is
+	asked on every call, before anything else. Nothing in the DLL depends on
+	the trace, and the trace writes nothing but its line.
+	The line: "setup trace: <call> <d1> <d2> <d3> <d4>, type <t>, active <p>,
+	final <f>", and after it what every line of that log says (the thread,
+	the image and the rows of the game's database, if there is one). t is
+	the game type of GC.getInitCore, p the active player (-1: none) and f
+	whether the game is final-initialized (isFinalInitialized), each as it
+	is when the call begins. No name and no label is in the line.
+	The calls and their numbers; a number that a call does not use is 0:
+	-	CvInitCore (CvInitCore.cpp). d1: which init core is called (0 the
+		one of GC.getInitCore, 1 that of getLoadedInitCore, 2 that of
+		getIniInitCore, 3 any other). d4: how many copies from another init
+		core are under way (resetGame with a source); if greater than 0, the
+		call comes from inside such a copy, and not from the EXE. (With 0
+		it can still come from the DLL's own code: CvGame sets options, the
+		game type and the active player too.)
+		setOption: d2 the option, d3 its new value.
+		resetGame: d2 bBeforeRead.
+		resetGame(pSource): d2 the init core of the source, numbered as
+		d1 is (-1: none), d3 bClear.
+		setType: d2 the new game type. setMode: d2 the new game mode.
+		setActivePlayer: d2 the new active player.
+	-	CvGame. init: d1 the handicap. reset: d1 the handicap,
+		d2 bConstructorCall. setInitialItems: no number.
+		setFinalInitialized: d1 the new value. doControl, for the two
+		Details screens only (CvGameInterface.cpp): d1 the control.
+	-	CvDLLButtonPopup::launchButtonPopup: d1 the type of the popup, d2 its
+		option 1, d3 the leader of the active player as the init core has it
+		(-1: none).
+	Each of these calls the trace as its first statement, and asks
+	GC.isCachingDone before that: the init cores are reset several times
+	before the XML is loaded, and no define is to be asked until then.
+	Works without a database and without an active player (the log's line
+	is written in any kind of game and at the main menu). Like every line
+	of that log, it is written on the thread of the call, and it asks the
+	game's database, if there is one, for the numbers of its rows.
+	A line has at most 148 characters (szCall is cut to 40, a number has at
+	most 11), which szLine holds and which the log keeps of an event (160). */
+void CvGame::traceSetup(const char* szCall, int iData1, int iData2, int iData3,
+	int iData4) const
+{
+	if (defineInt("SQL_DEBUG_SETUP_TRACE", 0) != 1)
+		return;
+	char szLine[160];
+	sprintf(szLine, "setup trace: %.40s %d %d %d %d, type %d, active %d, final %d",
+			szCall != NULL ? szCall : "?", iData1, iData2, iData3, iData4,
+			static_cast<int>(GC.getInitCore().getType()),
+			static_cast<int>(getActivePlayer()), isFinalInitialized() ? 1 : 0);
+	DB.logState(szLine, CvDatabaseManager::STATUS_LOG_ONLY);
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 /*	A row in table Contact for two teams that have met, named by the
