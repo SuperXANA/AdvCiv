@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- XANA: 01-01-2027 Game labels typed in the game (Claude)
+	 The texts of the Game Labels tab of the Options screen
+	 (Assets/Python/Screens/CvGameLabelsScreen.py). Plain ASCII: a letter
+	 that ASCII does not have is written as a numeric character reference.
+	 SEASON, SERIES, ALL and NONE are the words of GlobalDefines_advc.xml
+	 and stay as they are in every language. -->
+<Civ4GameText>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_TAB</Tag>
+		<English>Game Labels</English>
+		<French>&#201;tiquettes de partie</French>
+		<German>Spiel-Etiketten</German>
+		<Italian>Etichette partita</Italian>
+		<Spanish>Etiquetas de partida</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_SERIES</Tag>
+		<English>Series:</English>
+		<French>S&#233;rie :</French>
+		<German>Serie:</German>
+		<Italian>Serie:</Italian>
+		<Spanish>Serie:</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_SEASON</Tag>
+		<English>Season:</English>
+		<French>Saison :</French>
+		<German>Saison:</German>
+		<Italian>Stagione:</Italian>
+		<Spanish>Temporada:</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_MATCH</Tag>
+		<English>Match:</English>
+		<French>Match :</French>
+		<German>Partie:</German>
+		<Italian>Incontro:</Italian>
+		<Spanish>Encuentro:</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_SCOPE</Tag>
+		<English>Past games that the next new game learns from (seed scope):</English>
+		<French>Parties pass&#233;es dont la prochaine nouvelle partie tire ses le&#231;ons (port&#233;e) :</French>
+		<German>Fr&#252;here Spiele, aus denen das n&#228;chste neue Spiel lernt (Bereich):</German>
+		<Italian>Partite passate da cui impara la prossima nuova partita (ambito):</Italian>
+		<Spanish>Partidas pasadas de las que aprende la pr&#243;xima partida nueva (&#225;mbito):</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_SCOPE_SEASON</Tag>
+		<English>SEASON: games with the same series and season</English>
+		<French>SEASON : parties de la m&#234;me s&#233;rie et de la m&#234;me saison</French>
+		<German>SEASON: Spiele derselben Serie und Saison</German>
+		<Italian>SEASON: partite della stessa serie e stagione</Italian>
+		<Spanish>SEASON: partidas de la misma serie y temporada</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_SCOPE_SERIES</Tag>
+		<English>SERIES: games with the same series, of any season</English>
+		<French>SERIES : parties de la m&#234;me s&#233;rie, toutes saisons</French>
+		<German>SERIES: Spiele derselben Serie, jede Saison</German>
+		<Italian>SERIES: partite della stessa serie, di ogni stagione</Italian>
+		<Spanish>SERIES: partidas de la misma serie, de cualquier temporada</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_SCOPE_ALL</Tag>
+		<English>ALL: every game of this mod</English>
+		<French>ALL : toutes les parties de ce mod</French>
+		<German>ALL: alle Spiele dieser Mod</German>
+		<Italian>ALL: tutte le partite di questo mod</Italian>
+		<Spanish>ALL: todas las partidas de este mod</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_HINT_NONE</Tag>
+		<English>An empty box, or the word NONE, means no label.</English>
+		<French>Une case vide, ou le mot NONE, signifie : pas d'&#233;tiquette.</French>
+		<German>Ein leeres Feld oder das Wort NONE bedeutet: kein Etikett.</German>
+		<Italian>Una casella vuota, o la parola NONE, significa: nessuna etichetta.</Italian>
+		<Spanish>Una casilla vac&#237;a, o la palabra NONE, significa: sin etiqueta.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_HINT_LETTERS</Tag>
+		<English>Labels are compared letter for letter: League and league are two series.</English>
+		<French>Les &#233;tiquettes sont compar&#233;es lettre par lettre : League et league sont deux s&#233;ries.</French>
+		<German>Etiketten werden Buchstabe f&#252;r Buchstabe verglichen: League und league sind zwei Serien.</German>
+		<Italian>Le etichette si confrontano lettera per lettera: League e league sono due serie.</Italian>
+		<Spanish>Las etiquetas se comparan letra por letra: League y league son dos series.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_HINT_ASCII</Tag>
+		<English>At most 127 plain ASCII characters. Any other character is stored as a question mark.</English>
+		<French>Au plus 127 caract&#232;res ASCII simples. Tout autre caract&#232;re devient un point d'interrogation.</French>
+		<German>H&#246;chstens 127 einfache ASCII-Zeichen. Jedes andere Zeichen wird als Fragezeichen gespeichert.</German>
+		<Italian>Al massimo 127 caratteri ASCII semplici. Ogni altro carattere diventa un punto interrogativo.</Italian>
+		<Spanish>Como m&#225;ximo 127 caracteres ASCII simples. Cualquier otro se guarda como signo de interrogaci&#243;n.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_APPLY</Tag>
+		<English>Apply</English>
+		<French>Appliquer</French>
+		<German>Anwenden</German>
+		<Italian>Applica</Italian>
+		<Spanish>Aplicar</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_LAST_USED</Tag>
+		<English>Last used</English>
+		<French>Derni&#232;res utilis&#233;es</French>
+		<German>Zuletzt benutzt</German>
+		<Italian>Ultime usate</Italian>
+		<Spanish>&#218;ltimas usadas</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_XML_DEFAULTS</Tag>
+		<English>XML defaults</English>
+		<French>Valeurs XML</French>
+		<German>XML-Vorgaben</German>
+		<Italian>Valori XML</Italian>
+		<Spanish>Valores XML</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_NONE</Tag>
+		<English>Nothing is waiting: the next new game takes the XML values.</English>
+		<French>Rien n'est en attente : la prochaine nouvelle partie prend les valeurs XML.</French>
+		<German>Nichts wartet: Das n&#228;chste neue Spiel nimmt die XML-Werte.</German>
+		<Italian>Niente in attesa: la prossima nuova partita prende i valori XML.</Italian>
+		<Spanish>Nada en espera: la pr&#243;xima partida nueva toma los valores XML.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_WAITING</Tag>
+		<English>These labels wait for the next new single-player game.</English>
+		<French>Ces &#233;tiquettes attendent la prochaine nouvelle partie solo.</French>
+		<German>Diese Etiketten warten auf das n&#228;chste neue Einzelspieler-Spiel.</German>
+		<Italian>Queste etichette attendono la prossima nuova partita a giocatore singolo.</Italian>
+		<Spanish>Estas etiquetas esperan la pr&#243;xima partida nueva de un jugador.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_APPLIED</Tag>
+		<English>Applied: these labels wait for the next new single-player game.</English>
+		<French>Appliqu&#233; : ces &#233;tiquettes attendent la prochaine nouvelle partie solo.</French>
+		<German>Angewendet: Diese Etiketten warten auf das n&#228;chste neue Einzelspieler-Spiel.</German>
+		<Italian>Applicato: queste etichette attendono la prossima nuova partita a giocatore singolo.</Italian>
+		<Spanish>Aplicado: estas etiquetas esperan la pr&#243;xima partida nueva de un jugador.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_ADJUSTED</Tag>
+		<English>Applied, and the text was adjusted: the boxes show what will be stored.</English>
+		<French>Appliqu&#233;, et le texte a &#233;t&#233; ajust&#233; : les cases montrent ce qui sera enregistr&#233;.</French>
+		<German>Angewendet, und der Text wurde angepasst: Die Felder zeigen, was gespeichert wird.</German>
+		<Italian>Applicato, e il testo &#232; stato adattato: le caselle mostrano ci&#242; che sar&#224; salvato.</Italian>
+		<Spanish>Aplicado, y el texto se ha ajustado: las casillas muestran lo que se guardar&#225;.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_LAST_USED</Tag>
+		<English>These were applied last. Nothing is waiting until Apply is pressed.</English>
+		<French>Derni&#232;res valeurs appliqu&#233;es. Rien n'est en attente avant d'appuyer sur Appliquer.</French>
+		<German>Dies wurde zuletzt angewendet. Nichts wartet, bis Anwenden gedr&#252;ckt wird.</German>
+		<Italian>Ultimi valori applicati. Niente in attesa finch&#233; non si preme Applica.</Italian>
+		<Spanish>&#218;ltimos valores aplicados. Nada en espera hasta que se pulse Aplicar.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_NO_LAST</Tag>
+		<English>Nothing has been applied yet in this session.</English>
+		<French>Rien n'a encore &#233;t&#233; appliqu&#233; dans cette session.</French>
+		<German>In dieser Sitzung wurde noch nichts angewendet.</German>
+		<Italian>In questa sessione non &#232; ancora stato applicato nulla.</Italian>
+		<Spanish>En esta sesi&#243;n a&#250;n no se ha aplicado nada.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_READ_ONLY</Tag>
+		<English>Read-only in a running game: these are the labels of this game.</English>
+		<French>Lecture seule en cours de partie : voici les &#233;tiquettes de cette partie.</French>
+		<German>Im laufenden Spiel nur lesbar: Dies sind die Etiketten dieses Spiels.</German>
+		<Italian>Sola lettura a partita in corso: queste sono le etichette di questa partita.</Italian>
+		<Spanish>Solo lectura con la partida en curso: estas son las etiquetas de esta partida.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_STATUS_FAILED</Tag>
+		<English>Failed. Nothing is waiting: the next new game takes the XML values.</English>
+		<French>&#201;chec. Rien n'est en attente : la prochaine nouvelle partie prend les valeurs XML.</French>
+		<German>Fehlgeschlagen. Nichts wartet: Das n&#228;chste neue Spiel nimmt die XML-Werte.</German>
+		<Italian>Non riuscito. Niente in attesa: la prossima nuova partita prende i valori XML.</Italian>
+		<Spanish>Error. Nada en espera: la pr&#243;xima partida nueva toma los valores XML.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_USED_TYPED</Tag>
+		<English>The last new game took the typed labels.</English>
+		<French>La derni&#232;re nouvelle partie a pris les &#233;tiquettes saisies.</French>
+		<German>Das letzte neue Spiel hat die eingegebenen Etiketten &#252;bernommen.</German>
+		<Italian>L'ultima nuova partita ha preso le etichette digitate.</Italian>
+		<Spanish>La &#250;ltima partida nueva tom&#243; las etiquetas escritas.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_USED_KEPT</Tag>
+		<English>The last game kept its own labels (its map was regenerated).</English>
+		<French>La derni&#232;re partie a gard&#233; ses propres &#233;tiquettes (carte r&#233;g&#233;n&#233;r&#233;e).</French>
+		<German>Das letzte Spiel hat seine eigenen Etiketten behalten (Karte neu erstellt).</German>
+		<Italian>L'ultima partita ha mantenuto le proprie etichette (mappa rigenerata).</Italian>
+		<Spanish>La &#250;ltima partida conserv&#243; sus propias etiquetas (mapa regenerado).</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_NO_DATABASE</Tag>
+		<English>Typed labels were discarded: the last game had no database.</English>
+		<French>&#201;tiquettes saisies abandonn&#233;es : la derni&#232;re partie n'avait pas de base de donn&#233;es.</French>
+		<German>Eingegebene Etiketten verworfen: Das letzte Spiel hatte keine Datenbank.</German>
+		<Italian>Etichette digitate scartate: l'ultima partita non aveva un database.</Italian>
+		<Spanish>Etiquetas escritas descartadas: la &#250;ltima partida no ten&#237;a base de datos.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_NOT_RUNNING</Tag>
+		<English>Typed labels were discarded: the last game was not running.</English>
+		<French>&#201;tiquettes saisies abandonn&#233;es : la derni&#232;re partie n'&#233;tait pas en cours.</French>
+		<German>Eingegebene Etiketten verworfen: Das letzte Spiel lief nicht.</German>
+		<Italian>Etichette digitate scartate: l'ultima partita non era in corso.</Italian>
+		<Spanish>Etiquetas escritas descartadas: la &#250;ltima partida no estaba en curso.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_OUTCOME_NOT_REGISTERED</Tag>
+		<English>Typed labels were discarded: the last game could not be registered.</English>
+		<French>&#201;tiquettes saisies abandonn&#233;es : la derni&#232;re partie n'a pas pu &#234;tre enregistr&#233;e.</French>
+		<German>Eingegebene Etiketten verworfen: Das letzte Spiel konnte nicht registriert werden.</German>
+		<Italian>Etichette digitate scartate: l'ultima partita non ha potuto essere registrata.</Italian>
+		<Spanish>Etiquetas escritas descartadas: la &#250;ltima partida no se pudo registrar.</Spanish>
+	</TEXT>
+</Civ4GameText>

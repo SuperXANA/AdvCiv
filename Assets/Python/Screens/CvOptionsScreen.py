@@ -230,7 +230,7 @@ class CvOptionsScreen:
 		# <advc.076> Update button tooltips b/c profile name may have changed
 		# Tbd.: A function updateTooltips to get rid of duplicate code and hardcoded widget names
 		szProfileName = UserProfile.getProfileName()
-		for iTab in range(4):
+		for iTab in range(self.iExitButton): # XANA: 01-01-2027 (Claude) Was range(4). Every Exit button that attachExitButton has made: the Game Labels tab has one too.
 			self.getTabControl().setToolTip("OptionsExitButton" + str(iTab), localText.getText("TXT_KEY_OPTIONS_SCREEN_EXIT_HELP", (szProfileName,)))
 		self.getTabControl().setToolTip("GameOptionsResetButton", localText.getText("TXT_KEY_OPTIONS_SCREEN_RESET1_HELP", (szProfileName,)))
 		self.getTabControl().setToolTip("GraphicOptionsResetButton", localText.getText("TXT_KEY_OPTIONS_SCREEN_RESET2_HELP", (szProfileName,)))
@@ -252,6 +252,20 @@ class CvOptionsScreen:
 		self.pTabControl.attachTabItem("GraphicsForm", self.szGraphicsOptionsTabName)
 		self.pTabControl.attachTabItem("AudioForm", self.szAudioOptionsTabName)
 		self.pTabControl.attachTabItem("OtherForm", self.szOtherOptionsTabName)
+		# XANA: 01-01-2027 Game labels typed in the game (Claude)
+		# A fifth tab, on which Series, Season, Match and the scope of the
+		# seed are typed for the next new game (CvGameLabelsScreen.py). Only
+		# if that module can be imported and the DLL has the labels. Whatever
+		# fails here leaves the tab out and the four tabs above as they are.
+		self.bGameLabelsTab = False
+		try:
+			import CvGameLabelsScreen
+			if hasattr(CyGame(), "getGameLabel"):
+				self.pTabControl.attachTabItem("GameLabelsForm", localText.getText("TXT_KEY_GAME_LABELS_TAB", ()))
+				self.bGameLabelsTab = True
+		except:
+			self.bGameLabelsTab = False
+		# XANA: 01-01-2027 Game labels typed in the game (Claude)
 		
 		# <advc.076> Initialize some data for the draw...Tab functions
 		self.graphicOptionsDone = set()
@@ -267,6 +281,15 @@ class CvOptionsScreen:
 		self.drawGraphicOptionsTab()
 		self.drawAudioOptionsTab()
 		self.drawOtherTab()
+		# XANA: 01-01-2027 Game labels typed in the game (Claude)
+		# Last, when the four tabs above are complete: whatever fails here
+		# leaves them as they are.
+		if self.bGameLabelsTab:
+			try:
+				self.drawGameLabelsTab()
+			except:
+				pass
+		# XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 		
 	def drawGameOptionsTab(self):
@@ -1152,6 +1175,22 @@ class CvOptionsScreen:
 
 		# advc.076: Moved into subroutine
 		self.attachExitButton(tab)
+	
+	# XANA: 01-01-2027 Game labels typed in the game (Claude)
+	def drawGameLabelsTab(self):
+		
+		tab = self.pTabControl
+		
+		# The module draws the whole tab. The last box that it makes is a
+		# "LowerHBox", as every other tab has one: attachExitButton attaches
+		# the Exit button to the box of that name that was made last. If the
+		# module says that it could not draw the tab, there is no such box of
+		# this tab, and the tab gets no Exit button (another tab would get a
+		# second one).
+		import CvGameLabelsScreen
+		if CvGameLabelsScreen.drawTab(tab, "GameLabelsForm", "GameLabels"):
+			self.attachExitButton(tab)
+	# XANA: 01-01-2027 Game labels typed in the game (Claude)
 	
 	# advc.076: Moved here to reduce code duplication
 	def attachExitButton(self, tab):

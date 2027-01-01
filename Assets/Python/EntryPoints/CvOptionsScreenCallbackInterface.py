@@ -553,3 +553,46 @@ def handleRestart(iImmediate):
 	if iImmediate < 1:
 		restartPopup(iImmediate < 0)
 # </advc.076>
+
+# XANA: 01-01-2027 Game labels typed in the game (Claude)
+######################################## GAME LABELS ########################################
+# The Game Labels tab (Screens/CvGameLabelsScreen.py). Each callback hands its
+# call on to that module, which is imported only here, when a callback runs.
+# Whatever goes wrong there stays here: nothing is raised into the EXE.
+
+def handleGameLabelsScopeDropdownInput ( argsList ):
+	"Handles the seed scope Dropdown Box input of the Game Labels tab"
+	try:
+		import CvGameLabelsScreen
+		CvGameLabelsScreen.handleScopeDropdownInput(argsList)
+	except:
+		return 0
+	return 1
+
+def handleGameLabelsApplyButtonInput ( argsList ):
+	"Handles Apply Button clicked input of the Game Labels tab"
+	try:
+		import CvGameLabelsScreen
+		CvGameLabelsScreen.handleApplyButtonInput(argsList)
+	except:
+		return 0
+	return 1
+
+def handleGameLabelsLastUsedButtonInput ( argsList ):
+	"Handles Last Used Button clicked input of the Game Labels tab"
+	try:
+		import CvGameLabelsScreen
+		CvGameLabelsScreen.handleLastUsedButtonInput(argsList)
+	except:
+		return 0
+	return 1
+
+def handleGameLabelsDefaultsButtonInput ( argsList ):
+	"Handles XML Defaults Button clicked input of the Game Labels tab"
+	try:
+		import CvGameLabelsScreen
+		CvGameLabelsScreen.handleDefaultsButtonInput(argsList)
+	except:
+		return 0
+	return 1
+# XANA: 01-01-2027 Game labels typed in the game (Claude)

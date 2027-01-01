@@ -82,6 +82,18 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   that a line changes nothing else (the calls of the trace are in code that
   is not compiled here: the driver checks that each is the first statement
   of its function, under a test of GC.isCachingDone);
+- the tab of the Options screen on which labels are typed (XANA: 01-01-2027
+  (Claude)): Python and a text file, which nothing here compiles and only
+  the game can run. The driver checks their text (plain ASCII, nothing that
+  Python 2.4 lacks, nothing of BUG, every callback, text key and function
+  of CyGame that the tab names exists, and the two files of the stock
+  screen are the files as they were but for what was added), and it runs
+  the tab's module, which is written in what Python 2.4 and Python 3 have
+  in common, against stand-ins for the game and for the tab control: what
+  the tab shows at the main menu and in a running game, Apply, Last used,
+  XML defaults, the drop-down, and what happens when something fails (the
+  real tab control, what the EXE calls and when, and Python 2.4 itself are
+  not tested);
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -5245,6 +5257,493 @@ def quoted(text):
   else: i+=1
  return pieces
 # XANA: 12-21-2026 A comment mark inside a quoted piece (Claude)
+# XANA: 01-01-2027 Game labels typed in the game (Claude)
+def game_labels_tab_checks(API,CY_DECLS,cy_def):
+ """The Game Labels tab of the Options screen: a new module (Assets/Python/Screens/CvGameLabelsScreen.py), a text file,
+ and additions to two files of the stock screen. The game runs them with Python 2.4, and nothing here can: what is
+ checked is their text, and the new module, which is written in what Python 2.4 and Python 3 have in common, is also
+ run against stand-ins for the game."""
+ import ast, io, sys, tokenize, types, xml.etree.ElementTree
+ TAG='# XANA: 01-01-2027 Game labels typed in the game (Claude)\n'
+ path=ROOT/'Assets/Python/Screens/CvGameLabelsScreen.py';raw=path.read_bytes()
+ # Plain ASCII with Unix line endings, indented with tabs only, and Python 3 can read it.
+ assert all(b in (9,10) or 32<=b<127 for b in raw) and raw.endswith(b'\n'),'CvGameLabelsScreen.py is plain ASCII with Unix line endings'
+ source=raw.decode('ascii');tree=ast.parse(source)
+ assert not re.search(r'(?m)^\t* ',source) and not re.search(r'(?m)[ \t]+$',source),'CvGameLabelsScreen.py is indented with tabs, and no line ends in a blank'
+ assert source.split('\n')[1]==TAG.rstrip('\n'),'the tag of the new module'
+ nodes=list(ast.walk(tree))
+ # What Python 2.4 does not have, or reads differently from Python 3. (What only Python 2 has - a print statement,
+ # backticks, "except X, e", "raise X, y", <>, 0777, 10L, ur'' - Python 3 has refused above.) First the constructs:
+ # a conditional expression, with, a generator that is sent to, a set or a dictionary written as a comprehension,
+ # everything that Python 3 added, and the division of whole numbers, whose result differs. (A starred name is
+ # Python 3's in an assignment and old in a call: it is left out of both.)
+ BANNED=[ast.IfExp,ast.With,ast.AsyncWith,ast.AsyncFor,ast.AsyncFunctionDef,ast.Await,ast.Yield,ast.YieldFrom,ast.Nonlocal,ast.DictComp,ast.SetComp,ast.Set,ast.Starred,
+  ast.JoinedStr,ast.NamedExpr,ast.AnnAssign,ast.MatMult,ast.Div]+[getattr(ast,name) for name in ('Match','TryStar','TypeAlias') if hasattr(ast,name)]
+ found=[type(n).__name__ for n in nodes if isinstance(n,tuple(BANNED))]
+ # (a try with handlers and a finally in one; "except X as e"; a literal that is neither plain text nor a whole
+ # number, a bytes literal among them; keyword-only and positional-only arguments and annotations; a relative
+ # import; a class with keywords or a decorator)
+ found+=['try/except/finally' for n in nodes if isinstance(n,ast.Try) and n.handlers and n.finalbody]
+ found+=['except ... as' for n in nodes if isinstance(n,ast.ExceptHandler) and n.name]
+ found+=['the literal %r'%(n.value,) for n in nodes if isinstance(n,ast.Constant) and not (type(n.value) in (str,int,bool) or n.value is None)]
+ found+=['arguments of Python 3' for n in nodes if isinstance(n,ast.FunctionDef) and (n.args.kwonlyargs or n.args.posonlyargs or n.returns or any(a.annotation for a in n.args.args))]
+ found+=['relative import' for n in nodes if isinstance(n,ast.ImportFrom) and n.level]
+ found+=['class with keywords or a decorator' for n in nodes if isinstance(n,ast.ClassDef) and (n.keywords or n.decorator_list)]
+ # Then the names that only one of the two has (the first line: Python 2's, the second: what came after 2.4), and
+ # those that mean something else in the other: what gives a list in one and not in the other, and every question
+ # about the type of a text (Python 2's str is bytes).
+ NAMES=set('unicode basestring long xrange raw_input unichr reduce cmp apply execfile file reload intern coerce buffer '
+  'print exec any all next bytes bytearray memoryview format bin ascii '
+  'input map filter zip round isinstance type'.split())
+ found+=[n.id for n in nodes if isinstance(n,ast.Name) and n.id in NAMES]
+ found+=[n.attr for n in nodes if isinstance(n,ast.Attribute) and n.attr in set('has_key iteritems iterkeys itervalues keys values items format partition rpartition encode decode'.split())]
+ # A number is a whole decimal number, and a quoted piece has no prefix (u, b, r, f)
+ tokens=list(tokenize.generate_tokens(io.StringIO(source).readline))
+ found+=[t.string for t in tokens if t.type==tokenize.NUMBER and not re.match(r'^(0|[1-9][0-9]*)$',t.string)]
+ found+=[t.string[:20] for t in tokens if t.type==tokenize.STRING and t.string[0] not in '"\'']
+ assert not found,'CvGameLabelsScreen.py uses what Python 2.4 and Python 3 do not have in common: %s'%found
+ # Importing it asks nothing of the game: outside of its functions the module calls nothing (a default value and a
+ # decorator would be evaluated when the module is read: it has none), and it imports the game's own module and
+ # CvUtil, as every screen does. Inside functions it imports two modules more, when something has failed. None of
+ # the four is a file of BUG, and no name of BUG occurs anywhere in it.
+ def outside(node):
+  calls=[]
+  for child in ast.iter_child_nodes(node):
+   if isinstance(child,ast.FunctionDef): continue
+   calls+=[child] if isinstance(child,ast.Call) else [];calls+=outside(child)
+  return calls
+ assert not outside(tree) and not [n.name for n in nodes if isinstance(n,ast.FunctionDef) and (n.decorator_list or n.args.defaults or n.args.kw_defaults)],'CvGameLabelsScreen.py calls something when it is imported'
+ assert [type(n).__name__ for n in tree.body if not isinstance(n,(ast.Assign,ast.FunctionDef,ast.ClassDef))]==['ImportFrom','Import'],'the statements of the module'
+ imports=sorted([a.name for n in nodes if isinstance(n,ast.Import) for a in n.names]+[n.module+' '+','.join(a.name for a in n.names) for n in nodes if isinstance(n,ast.ImportFrom)])
+ assert imports==['CvPythonExtensions *','CvUtil','Popup','traceback'] and [a.name for n in tree.body if isinstance(n,ast.Import) for a in n.names]==['CvUtil'],imports
+ bug=sorted(p.stem for p in (ROOT/'Assets/Python/BUG').rglob('*.py'));assert len(bug)>50 and 'BugUtil' in bug
+ assert not set(bug)&{'CvPythonExtensions','CvUtil','Popup','traceback'} and (ROOT/'Assets/Python/CvUtil.py').is_file() and (ROOT/'Assets/Python/pyHelper/Popup.py').is_file()
+ assert not re.search(r'\b(%s)\b'%'|'.join(re.escape(name) for name in bug),source) and not re.search(r'(?i)bug',source),'CvGameLabelsScreen.py names nothing of BUG'
+ # What it uses of CvUtil and of Popup is there (CvUtil imports traceback itself, so that module exists in the game).
+ util=(ROOT/'Assets/Python/CvUtil.py').read_text(errors='replace').replace('\r\n','\n');popup=(ROOT/'Assets/Python/pyHelper/Popup.py').read_text(errors='replace').replace('\r\n','\n')
+ assert ('\nimport traceback\n' in util and '\ndef convertToUnicode(s):\n\t"if the string is non unicode, convert it to unicode by decoding it using 8859-1, latin_1"\n\tif (isinstance(s, str)):\n\t\treturn s.decode("latin_1")\n\treturn s\n' in util
+  and "\ndef pyPrint(stuff):\n\tstuff = 'PY:' + stuff + \"\\n\"\n" in util and sorted(set(n.attr for n in nodes if isinstance(n,ast.Attribute) and isinstance(n.value,ast.Name) and n.value.id=='CvUtil'))==['convertToUnicode','pyPrint']),'what the module uses of CvUtil'
+ assert ('\nclass PyPopup:\n' in popup and '\tdef\tsetHeaderString( self, strText, uiFlags = CvUtil.FONT_CENTER_JUSTIFY ):\n' in popup and '\tdef\tsetBodyString( self, strText, uiFlags = CvUtil.FONT_LEFT_JUSTIFY ):\n' in popup
+  and '\tdef launch(self, bCreateOkButton = True, eState = PopupStates.POPUPSTATE_IMMEDIATE):\n' in popup
+  and sorted(set(n.attr for n in nodes if isinstance(n,ast.Attribute) and isinstance(n.value,ast.Name) and n.value.id in ('Popup','popup')))==['PyPopup','launch','setBodyString','setHeaderString']),'what the module uses of Popup'
+ # Of the game it asks CyGame, CyInterface and CyTranslator, each made anew for one call. CyGame: the six functions
+ # of the labels, which CyGameInterface.cpp lists for Python (further up), each with as many arguments as CyGame.h
+ # declares. CyInterface: whether the main menu is up, and that is the one test for whether labels can be typed;
+ # whether the game is set up is asked nowhere. CyTranslator: a text by its key, without arguments.
+ parent={}
+ for n in nodes:
+  for child in ast.iter_child_nodes(n): parent[child]=n
+ asked={}
+ for n in nodes:
+  if isinstance(n,ast.Name) and n.id[:2]=='Cy' and n.id[2:3].isupper():
+   made=parent[n];attr=parent[made];call=parent[attr]
+   assert isinstance(made,ast.Call) and made.func is n and not made.args and isinstance(attr,ast.Attribute) and attr.value is made and isinstance(call,ast.Call) and call.func is attr,'line %d: %s is made for one call'%(n.lineno,n.id)
+   asked.setdefault(n.id,{}).setdefault(attr.attr,set()).add(len(call.args))
+ defs=re.findall(r'^\t\t\.def\("(\w+)", ',cy_def,re.M);assert len(defs)>200
+ declared=dict((re.match(r'[\w:]+ (\w+)\(',decl).group(1),0 if decl.endswith('();') else decl.count(',')+1) for decl in CY_DECLS)
+ assert sorted(asked)==['CyGame','CyInterface','CyTranslator'] and sorted(asked['CyGame'])==sorted(API) and all(name in defs for name in asked['CyGame']),asked
+ assert all(asked['CyGame'][name]=={declared[name]} for name in API) and declared=={'applyGameLabels':4,'clearGameLabels':0,'isGameLabelsPending':0,'getGameLabel':2,'getGameLabelScope':1,'getGameLabelOutcome':0},(asked,declared)
+ assert asked['CyInterface']=={'isInMainMenu':{0}} and asked['CyTranslator']=={'getText':{2}},asked
+ editable=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='isEditable'];assert len(editable)==1
+ assert ast.dump(ast.Module(body=editable[0].body[1:],type_ignores=[]))==ast.dump(ast.parse('if CyInterface().isInMainMenu():\n\treturn True\nreturn False\n')),'the test for whether labels can be typed'
+ assert source.count('isInMainMenu')==1 and 'isFinalInitialized' not in source and 'FinalInit' not in source
+ callbacks_py=(ROOT/'Assets/Python/EntryPoints/CvOptionsScreenCallbackInterface.py').read_bytes()
+ assert b'\tif (CyInterface().isInMainMenu() == False or bForceShowing == True):\r\n' in callbacks_py,'the stock test for the main menu'
+ # The tab control is asked as the stock tabs ask it: only functions that CvOptionsScreen.py calls, each with as many
+ # arguments as there (the one exception is setEnabled, which BUG's tabs call on an edit box and on a drop-down),
+ # and no layout flag or style that the stock tabs do not use.
+ options_raw=(ROOT/'Assets/Python/Screens/CvOptionsScreen.py').read_bytes();options=options_raw.decode('ascii')
+ def arguments(call):
+  depth=0;count=1;text=call[call.index('(')+1:call.rindex(')')]
+  for i,c in enumerate(text):
+   depth+=c in '([';depth-=c in ')]';count+=(c==',' and depth==0)
+  return count
+ PRECEDENT=['tab.attachVBox("GameForm", "GameVBox")','tab.attachHBox("GameVBox", "LowerHBox")','tab.attachPanel("GameVBox", "GamePanelCenter")','tab.attachScrollPanel("GamePanelCenter", "GamePanel")',
+  'tab.attachVBox("AudioPanel", "AudioPanelVBox")','tab.attachHSeparator("GameVBox", "GameExitSeparator")','tab.attachLabel("ProfilePanelVBox","ProfilesName",localText.getText("TXT_KEY_OPTIONS_SCREEN_EDIT_PROFILE", ()))',
+  'tab.attachEdit("ProfilePanelVBox", szWidgetName, szWideEditBoxDesc, self.callbackIFace, szCallbackFunction, szWidgetName)',
+  'tab.attachDropDown("ProfilePanelVBox",szWidgetName,szDropdownDesc, aszDropdownElements, self.callbackIFace, szCallbackFunction, szWidgetName, iInitialSelection)',
+  'tab.attachButton("LowerHBox", szWidgetName, szOptionDesc, self.callbackIFace, szCallbackFunction, szWidgetName)','tab.setStyle("GamePanelCenter", "Panel_Tan15_Style")',
+  'tab.setLayoutFlag("LowerHBox", "LAYOUT_HCENTER")','self.getTabControl().setText("ProfileNameEditBox", szWideProfName)','self.getTabControl().getText("ProfileNameEditBox")',
+  'self.getTabControl().setValue("LanguagesDropdownBox", CyGame().getCurrentLanguage())']
+ bug_tab=(ROOT/'Assets/Python/BUG/BugOptionsTab.py').read_text(errors='replace').replace('\r\n','\n')
+ assert ('\t\t\tscreen.attachEdit(controlPanel, control, value, self.callbackIFace, "handleBugTextEditChange", name)\n\t\t\tscreen.setToolTip(control, option.getTooltip())\n'
+  '\t\t\tscreen.setLayoutFlag(control, "LAYOUT_SIZE_HPREFERREDEXPANDING")\n\t\t\tif not option.isEnabled():\n\t\t\t\tscreen.setEnabled(control, False)\n' in bug_tab
+  and '\t\t\tif not dropOption.isEnabled():\n\t\t\t\tscreen.setEnabled(dropControl, False)\n' in bug_tab),'BUG switches an edit box and a drop-down of a tab control off'
+ stock={'setEnabled':2}
+ for call in PRECEDENT:
+  assert re.search(r'[\t ]'+re.escape(call)+r'\n',options),call
+  stock[re.search(r'\.(\w+)\(',call.replace('getTabControl()','')).group(1)]=arguments(call.replace('getTabControl()',''))
+ used={}
+ for n in nodes:
+  if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and ast.dump(n.func.value) in (ast.dump(ast.parse('tab',mode='eval').body),ast.dump(ast.parse('self.tab',mode='eval').body)):
+   used.setdefault(n.func.attr,set()).add(len(n.args))
+ assert used=={name:{count} for name,count in stock.items()},(used,stock)
+ # A drop-down cannot be asked which entry it shows. So every function that sets it (the draw, which makes it, and
+ # the one function that changes it afterwards) also keeps the entry in the screen's object, and besides those only
+ # the drop-down's callback and the object's start write that number.
+ keeps=lambda f:[a for a in ast.walk(f) if isinstance(a,ast.Assign) and len(a.targets)==1 and isinstance(a.targets[0],ast.Attribute) and a.targets[0].attr=='iScope' and ast.dump(a.targets[0].value)==ast.dump(ast.parse('self',mode='eval').body)]
+ sets=lambda f:[c for c in ast.walk(f) if isinstance(c,ast.Call) and isinstance(c.func,ast.Attribute) and c.func.attr in ('setValue','attachDropDown')]
+ functions=[n for n in nodes if isinstance(n,ast.FunctionDef)]
+ assert sorted(f.name for f in functions if sets(f))==['draw','showScope'] and sorted(f.name for f in functions if keeps(f))==['__init__','draw','onScope','showScope'] and all(len(sets(f))==1==len(keeps(f)) for f in functions if sets(f)),'the entry of the drop-down is kept wherever the drop-down is set'
+ assert len(re.findall(r'\btab\s*\.\s*\w+\s*\(',re.sub(r'(?m)#.*$','',source)))==sum(1 for n in nodes if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and ast.dump(n.func.value) in
+  (ast.dump(ast.parse('tab',mode='eval').body),ast.dump(ast.parse('self.tab',mode='eval').body))),'every call of the tab control is one that is counted above'
+ # (texts: every quoted piece of the module's code; what a function or a class says about itself is none of them)
+ said=set(id(n.body[0].value) for n in nodes if isinstance(n,(ast.Module,ast.ClassDef,ast.FunctionDef)) and isinstance(n.body[0],ast.Expr) and isinstance(n.body[0].value,ast.Constant))
+ texts=[n.value for n in nodes if isinstance(n,ast.Constant) and type(n.value) is str and id(n) not in said]
+ for text in texts:
+  if re.match(r'LAYOUT_|CF_',text) or text.endswith('_Style'): assert '"%s"'%text in options,text
+ assert sorted(set(t for t in texts if re.match(r'LAYOUT_|CF_',t) or t.endswith('_Style')))==['LAYOUT_HCENTER','LAYOUT_SIZE_HEXPANDING','LAYOUT_SIZE_HPREFERREDEXPANDING','LAYOUT_SIZE_VEXPANDING','Panel_Tan15_Style']
+ # Every widget that calls back names the module of the stock callbacks and a function that is defined there: the
+ # stock function that does nothing for the edit boxes, and four of the tab's own. Those four stand after everything
+ # that the file had before (its text without them is the file as it was: the hash), each is nothing but a call of
+ # the new module's function under a try that lets nothing out, the new module is imported nowhere else in that
+ # file, and each of the functions that they call exists in the new module and takes the one argument.
+ constants=dict((n.targets[0].id,n.value) for n in tree.body if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name))
+ assert ast.literal_eval(constants['CALLBACK_MODULE'])=='CvOptionsScreenCallbackInterface' and ast.literal_eval(constants['LOWER_BOX'])=='LowerHBox'
+ assert '\t\tself.callbackIFace = "CvOptionsScreenCallbackInterface"\n' in options and '\t\tbox = "LowerHBox" # That widget name is used by all tabs\n' in options
+ called=[]
+ for n in nodes:
+  if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr in ('attachEdit','attachButton','attachDropDown'):
+   module,function=n.args[{'attachEdit':3,'attachButton':3,'attachDropDown':4}[n.func.attr]:][:2]
+   assert isinstance(module,ast.Name) and module.id=='CALLBACK_MODULE' and isinstance(function,ast.Constant) and type(function.value) is str,'line %d: the callback of a widget'%n.lineno
+   called.append((n.func.attr,function.value))
+ OWN=['handleGameLabelsScopeDropdownInput','handleGameLabelsApplyButtonInput','handleGameLabelsLastUsedButtonInput','handleGameLabelsDefaultsButtonInput']
+ HANDED={'handleGameLabelsScopeDropdownInput':'handleScopeDropdownInput','handleGameLabelsApplyButtonInput':'handleApplyButtonInput','handleGameLabelsLastUsedButtonInput':'handleLastUsedButtonInput',
+  'handleGameLabelsDefaultsButtonInput':'handleDefaultsButtonInput'}
+ assert sorted(called)==sorted([('attachDropDown',OWN[0])]+[('attachButton',name) for name in OWN[1:]]+[('attachEdit','DummyCallback')]),called
+ assert sorted(t for t in texts if t.startswith('handle') or 'Callback' in t)==sorted(OWN+['DummyCallback','CvOptionsScreenCallbackInterface']),'the names of callbacks in the module'
+ assert b'\n' not in callbacks_py.replace(b'\r\n',b'') and all(b in (9,10,13) or 32<=b<127 for b in callbacks_py),'CvOptionsScreenCallbackInterface.py is plain ASCII with Windows line endings'
+ callbacks_text=callbacks_py.decode('ascii').replace('\r\n','\n')
+ assert callbacks_text.count(TAG)==2 and callbacks_text.endswith(TAG) and callbacks_text.count('\n'+TAG)==2
+ before,own=callbacks_text[:callbacks_text.index('\n'+TAG)],callbacks_text[callbacks_text.index('\n'+TAG)+1:]
+ assert hashlib.sha256(before.replace('\n','\r\n').encode('ascii')).hexdigest()=='f2919e3b4b3c26402f2871ac20e1ce43b72203a814d76fe5b1dfb8a106151c65','CvOptionsScreenCallbackInterface.py before the callbacks of the Game Labels tab is the file as it was'
+ assert before.endswith('# </advc.076>\n') and len(re.findall(r'(?m)^def DummyCallback\( argsList \):$',before))==1 and 'GameLabels' not in before
+ own_tree=ast.parse(own)
+ assert [n.name for n in own_tree.body]==OWN and all(isinstance(n,ast.FunctionDef) for n in own_tree.body) and re.findall(r'(?m)^def (\w+) \( argsList \):$',own)==OWN
+ for n in own_tree.body:
+  want=ast.parse('def %s(argsList):\n\t"text"\n\ttry:\n\t\timport CvGameLabelsScreen\n\t\tCvGameLabelsScreen.%s(argsList)\n\texcept:\n\t\treturn 0\n\treturn 1\n'%(n.name,HANDED[n.name])).body[0]
+  assert isinstance(n.body[0],ast.Expr) and isinstance(n.body[0].value,ast.Constant) and type(n.body[0].value.value) is str;n.body[0].value.value='text'
+  assert ast.dump(n)==ast.dump(want),'the callback %s'%n.name
+ handed=dict((n.name,len(n.args.args)) for n in tree.body if isinstance(n,ast.FunctionDef) and n.name.startswith('handle'))
+ assert handed==dict((name,1) for name in HANDED.values()) and own.count('CvGameLabelsScreen')==len(OWN)*2+1,handed   # (+1: the comment that names the module's file)
+ # The texts. Every key that the module names is in the text file and the other way round (the module names each as
+ # a whole, in one piece: it builds none), the title of the tab is the one key that CvOptionsScreen.py asks for, and
+ # the file has no key that another text file has. The file is plain ASCII with Unix line endings and well-formed:
+ # one entry for a key, with the five languages in the order of CIV4GameText_LoopRecall.xml, none of them empty. A
+ # letter that ASCII does not have is a numeric character reference to a letter of Latin-1, which is all that the
+ # game's text has; no text holds a character that the game's text system reads as a command (% [ ] { }); the English
+ # text is ASCII; and no text is longer than a line of the tab (a label and a box that is switched off do not wrap).
+ text_path=ROOT/'Assets/XML/Text/CIV4GameText_GameLabels.xml';text_raw=text_path.read_bytes()
+ assert all(b in (9,10) or 32<=b<127 for b in text_raw) and text_raw.endswith(b'</Civ4GameText>\n'),'CIV4GameText_GameLabels.xml is plain ASCII with Unix line endings'
+ model=(ROOT/'Assets/XML/Text/CIV4GameText_LoopRecall.xml').read_text(encoding='utf-8')
+ assert text_raw.startswith(model.split('\n')[0].encode('ascii')+b'\n<!-- XANA: 01-01-2027 Game labels typed in the game (Claude)\n') and model.split('\n')[1]=='<Civ4GameText>'
+ LANGUAGES=re.findall(r'^\t\t<(\w+)>',model.split('</TEXT>')[0],re.M)[1:];assert LANGUAGES==['English','French','German','Italian','Spanish']
+ root=xml.etree.ElementTree.fromstring(text_raw);entries={}
+ assert root.tag=='Civ4GameText' and all(entry.tag=='TEXT' for entry in root) and text_raw.count(b'<!--')==1 and text_raw.index(b'-->')<text_raw.index(b'<Civ4GameText>')
+ for entry in root:
+  assert [child.tag for child in entry]==['Tag']+LANGUAGES and not entry.attrib and all(not child.attrib and len(child)==0 and child.text and child.text==child.text.strip() for child in entry),entry[0].text
+  assert entry[0].text not in entries;entries[entry[0].text]=dict((child.tag,child.text) for child in entry[1:])
+ keys=sorted(set(t for t in texts if 'TXT_KEY' in t))
+ assert all(re.match(r'^TXT_KEY_GAME_LABELS_[A-Z_]+$',key) for key in keys) and len(keys)==len([t for t in texts if 'TXT_KEY' in t])==26 and source.count('TXT_KEY')==26,keys
+ assert sorted(entries)==sorted(keys+['TXT_KEY_GAME_LABELS_TAB']) and re.findall(r'TXT_KEY_GAME_LABELS\w*',options)==['TXT_KEY_GAME_LABELS_TAB'],'the keys of the text file are the keys that the tab asks for'
+ for other in sorted((ROOT/'Assets/XML/Text').glob('*.xml')):
+  if other!=text_path: assert b'TXT_KEY_GAME_LABELS' not in other.read_bytes(),other.name
+ for key,entry in entries.items():
+  for language,text in entry.items():
+   assert all(32<=ord(c)<256 and not 127<=ord(c)<160 for c in text) and not re.search(r'[%\[\]{}<>&\\]|  ',text) and len(text)<=100,(key,language,text)
+  assert all(ord(c)<127 for c in entry['English']),key
+ assert text_raw.count(b'&')==len(re.findall(rb'&#(?:19[2-9]|2[0-4][0-9]|25[0-5]);',text_raw))>50,'a letter that ASCII does not have is a numeric character reference'
+ # (the words of the XML stay as they are in every language: the three scopes at the head of their entries, and NONE)
+ for word in ['SEASON','SERIES','ALL']: assert all(text.startswith(word+':') or text.startswith(word+' :') for text in entries['TXT_KEY_GAME_LABELS_SCOPE_'+word].values()),word
+ assert all(' NONE' in text for text in entries['TXT_KEY_GAME_LABELS_HINT_NONE'].values()) and all('127' in text and 'ASCII' in text for text in entries['TXT_KEY_GAME_LABELS_HINT_ASCII'].values())
+ # The lists of keys in the module: the scopes in the order of Seed::ScopeTypes, which is the order of the drop-down's
+ # entries and of the numbers that the DLL takes and gives, and the outcomes in the order of SQLGameLabels::OutcomeTypes.
+ value=lambda name:ast.literal_eval(constants[name])
+ seed_h=(DLL/'CvSeedData.h').read_text();structs_h=(DLL/'CvSQLStructs.h').read_text()
+ assert re.findall(r'^\t\t(\w+),?',seed_h[seed_h.index('\tenum ScopeTypes\n\t{\n'):seed_h.index('\t\tNUM_SCOPE_TYPES\n')],re.M)[-3:]==['SCOPE_SEASON','SCOPE_SERIES','SCOPE_ALL']
+ assert value('SCOPE_KEYS')==tuple('TXT_KEY_GAME_LABELS_SCOPE_'+word for word in ('SEASON','SERIES','ALL')) and value('NUM_SCOPES')==3==value('NUM_LABELS')
+ outcomes=re.findall(r'^\t\tOUTCOME_(\w+?),?(?:\t|\n)',structs_h[structs_h.index('\tenum OutcomeTypes\n\t{\n'):structs_h.index('\tstatic CvString normalize(')],re.M)
+ assert outcomes==['NONE','USED_TYPED','USED_KEPT','DISCARDED_NO_DATABASE','DISCARDED_NOT_RUNNING','DISCARDED_NOT_REGISTERED']
+ assert value('OUTCOME_KEYS')==('',)+tuple('TXT_KEY_GAME_LABELS_OUTCOME_'+name.replace('DISCARDED_','') for name in outcomes[1:])
+ assert value('LABEL_KEYS')==tuple('TXT_KEY_GAME_LABELS_'+name for name in ('SERIES','SEASON','MATCH')) and [value('SOURCE_'+name) for name in ('XML','WAITING','LAST_USED','RECORD')]==[0,1,2,3]
+ # CvOptionsScreen.py. Without what stands between the tag lines, and with its old loop over four Exit buttons, it
+ # is the file as it was (the hash): the four stock tabs are attached and drawn as before. What is new: the loop
+ # runs over the Exit buttons that were made; a fifth tab item, attached only inside a try, after the new module has
+ # been imported and the DLL has said that it has the labels; its draw, after the four stock draws and inside a try
+ # of its own; and the function that draws it, which attaches an Exit button only if the module says that the
+ # whole tab is there. The new pieces are in what the two Pythons have in common, too.
+ assert b'\r' not in options_raw and all(b in (9,10) or 32<=b<127 for b in options_raw),'CvOptionsScreen.py is plain ASCII with Unix line endings'
+ LOOP='\t\tfor iTab in range(self.iExitButton): # XANA: 01-01-2027 (Claude) Was range(4). Every Exit button that attachExitButton has made: the Game Labels tab has one too.\n'
+ assert options.count(LOOP)==1 and options.count('iExitButton')==4 and 'range(4)' not in options.replace(LOOP,'')
+ pieces=re.findall(r'(?ms)^(\t+)'+re.escape(TAG)+r'(.*?)^\1'+re.escape(TAG),options);assert len(pieces)==3 and options.count(TAG)==6,len(pieces)
+ was=re.sub(r'(?ms)^(\t+)'+re.escape(TAG)+r'.*?^\1'+re.escape(TAG),'',options.replace(LOOP,'\t\tfor iTab in range(4):\n'))
+ FUNCTION_END='\t\n\t# advc.076: Moved here to reduce code duplication\n\tdef attachExitButton(self, tab):\n'
+ assert was.count('\t\n'+FUNCTION_END)==1;was=was.replace('\t\n'+FUNCTION_END,FUNCTION_END)   # (the empty line that the new function has after it)
+ assert hashlib.sha256(was.encode('ascii')).hexdigest()=='8d0460f0b10a3b4245e9163a022169f2789f15f6297adc2367a42821451e0576','CvOptionsScreen.py without the Game Labels tab is the file as it was'
+ code=lambda piece:'\n'.join(line for line in piece.split('\n') if not line.strip().startswith('#'))   # (a piece without its comment lines)
+ assert [indent for indent,piece in pieces]==['\t\t','\t\t','\t']
+ assert code(pieces[0][1])==('\t\tself.bGameLabelsTab = False\n\t\ttry:\n\t\t\timport CvGameLabelsScreen\n\t\t\tif hasattr(CyGame(), "getGameLabel"):\n'
+  '\t\t\t\tself.pTabControl.attachTabItem("GameLabelsForm", localText.getText("TXT_KEY_GAME_LABELS_TAB", ()))\n\t\t\t\tself.bGameLabelsTab = True\n\t\texcept:\n\t\t\tself.bGameLabelsTab = False\n'),'the fifth tab item of the Options screen'
+ assert code(pieces[1][1])=='\t\tif self.bGameLabelsTab:\n\t\t\ttry:\n\t\t\t\tself.drawGameLabelsTab()\n\t\t\texcept:\n\t\t\t\tpass\n','the draw of the fifth tab'
+ assert code(pieces[2][1])==('\tdef drawGameLabelsTab(self):\n\t\t\n\t\ttab = self.pTabControl\n\t\t\n\t\timport CvGameLabelsScreen\n'
+  '\t\tif CvGameLabelsScreen.drawTab(tab, "GameLabelsForm", "GameLabels"):\n\t\t\tself.attachExitButton(tab)\n'),'CvOptionsScreen.drawGameLabelsTab'
+ for indent,piece in pieces: ast.parse(re.sub(r'(?m)^'+indent,'',piece))
+ tabs='\t\t# Set Tabs\n'+''.join('\t\tself.pTabControl.attachTabItem("%sForm", self.sz%sOptionsTabName)\n'%names for names in [('Game','Game'),('Graphics','Graphics'),('Audio','Audio'),('Other','Other')])+'\t\t'+TAG
+ draws=''.join('\t\tself.draw%sTab()\n'%name for name in ('GameOptions','GraphicOptions','AudioOptions','Other'))+'\t\t'+TAG
+ assert (options.count(tabs)==1 and options.count(draws)==1 and options.index(tabs)<options.index('\t\tself.iExitButton = 0 # for attachExitButton\n')<options.index(draws)
+  and options.count('attachTabItem(')==5 and options.count('drawGameLabelsTab')==2 and options.count('bGameLabelsTab')==4 and options.count('CvGameLabelsScreen')==4),'the four stock tabs first, and the fifth after them'   # (4: two imports, the call, the comment that names the file)
+ assert ('def drawTab(tab, szForm, szPrefix):\n' in source and '\ttry:\n\t\tgetScreen().draw(tab, szForm, szPrefix)\n\texcept:\n\t\tlogFailure("drawTab")\n\t\treturn False\n\treturn True\n' in source
+  and 'getGameLabel' in defs),'what the Options screen asks of the module and of the DLL'
+ # The module, run against stand-ins: a game whose six functions do in short what CvGame's do (those are compiled
+ # and tested further down), the main menu, a translator that gives a key's own name, a message box, and a tab
+ # control that refuses what the real one could not do: a parent that is no box, a name that is taken, a text where
+ # there is no edit box, an entry that a drop-down does not have. A refusal is remembered (the module catches what
+ # is raised). Python 3 runs it here and Python 2.4 in the game: the run shows what the module does, not that the
+ # game's Python and the EXE's tab control take it.
+ broken=[]
+ def refuse(why): broken.append(why);raise AssertionError(why)
+ class Tab:
+  def __init__(self): self.widgets={};self.order=[];self.fail=None
+  def add(self,kind,parent,name,**more):
+   if not (type(parent) is str and type(name) is str and name): refuse('a name that is no text')
+   if not (parent=='GameLabelsForm' or self.widgets.get(parent,{}).get('kind') in ('vbox','hbox','panel','scroll')): refuse('%s is attached to %s, which is no box'%(name,parent))
+   if name in self.widgets: refuse('the name %s is taken'%name)
+   self.widgets[name]=dict(kind=kind,parent=parent,enabled=True,flags=[],**more);self.order.append(name)
+  def widget(self,name,kinds):
+   if self.widgets.get(name,{}).get('kind') not in kinds: refuse('%s is no %s'%(name,' or '.join(kinds)))
+   if self.fail==name: raise RuntimeError('the tab control fails')
+   return self.widgets[name]
+  def text(self,text):
+   if type(text) is not str: refuse('%r is no text'%(text,))
+   return text
+  def attachVBox(self,parent,name): self.add('vbox',parent,name)
+  def attachHBox(self,parent,name): self.add('hbox',parent,name)
+  def attachPanel(self,parent,name): self.add('panel',parent,name)
+  def attachScrollPanel(self,parent,name): self.add('scroll',parent,name)
+  def attachHSeparator(self,parent,name): self.add('separator',parent,name)
+  def attachLabel(self,parent,name,text): self.add('label',parent,name,text=self.text(text))
+  def attachEdit(self,parent,name,text,module,function,argument): self.add('edit',parent,name,text=self.text(text),module=module,function=function,argument=argument)
+  def attachButton(self,parent,name,text,module,function,argument): self.add('button',parent,name,text=self.text(text),module=module,function=function,argument=argument)
+  def attachDropDown(self,parent,name,description,choices,module,function,argument,initial):
+   if not (type(choices) is tuple and all(type(c) is str for c in choices) and type(initial) is int and 0<=initial<len(choices)): refuse('a drop-down with entry %r of %r'%(initial,choices))
+   self.add('dropdown',parent,name,text=self.text(description),choices=choices,value=initial,module=module,function=function,argument=argument)
+  def setStyle(self,name,style): self.widget(name,('panel',))['style']=style
+  def setLayoutFlag(self,name,flag): self.widget(name,('vbox','hbox','panel','scroll','edit','dropdown','label','button','separator'))['flags'].append(flag)
+  def setEnabled(self,name,enabled):
+   if enabled is not False and enabled is not True: refuse('%r is no truth value'%(enabled,))
+   self.widget(name,('edit','dropdown','button'))['enabled']=enabled
+  def setText(self,name,text): self.widget(name,('edit',))['text']=self.text(text)
+  def getText(self,name): return self.widget(name,('edit',))['text']
+  def setValue(self,name,value):
+   widget=self.widget(name,('dropdown',))
+   if not (type(value) is int and 0<=value<len(widget['choices'])): refuse('%s has no entry %r'%(name,value))
+   widget['value']=value
+  # (for the test)
+  def texts(self,kind): return [self.widgets[name]['text'] for name in self.order if self.widgets[name]['kind']==kind]
+  def boxes(self): return [self.widgets['GameLabelsEdit%d'%i]['text'] for i in range(3)]
+  def status(self): return self.widgets['GameLabelsStatus']['text']
+ class Game:
+  def __init__(self): self.xml=['NONE','S1',' Cup '];self.xml_scope=0;self.typed=None;self.last=None;self.outcome=0;self.record=None;self.calls=[];self.fail=None;self.deaf=None
+  def called(self,name,*arguments):
+   self.calls.append((name,)+arguments)
+   if self.fail==name: raise RuntimeError('the DLL fails')
+   return self.deaf!=name
+  def stored(self,text,xml):
+   if type(text) is not str: raise TypeError('no text')   # (as Boost.Python refuses what is no text)
+   text=''.join(c if 32<=ord(c)<127 else '?' for c in text)[:127]
+   return text if text==xml else text.strip(' ')[:127].rstrip(' ')
+  def source(self,iSource): return {0:(self.xml,self.xml_scope),1:self.typed or (self.xml,self.xml_scope),2:self.last or (['','',''],-1),3:self.record or (['','',''],-1)}[iSource]
+  def applyGameLabels(self,szSeries,szSeason,szMatch,iScope):
+   if self.called('applyGameLabels',szSeries,szSeason,szMatch,iScope):
+    if type(iScope) is not int: raise TypeError('no number')
+    self.typed=self.last=([self.stored(text,xml) for text,xml in zip((szSeries,szSeason,szMatch),self.xml)],iScope if 0<=iScope<3 else 0);self.outcome=0
+  def clearGameLabels(self):
+   if self.called('clearGameLabels'): self.typed=None
+  def isGameLabelsPending(self): self.called('isGameLabelsPending');return self.typed is not None
+  def getGameLabel(self,iLabel,iSource):
+   self.called('getGameLabel',iLabel,iSource)
+   if iSource==1 and self.typed is None: iSource=0   # (nothing waits: what the XML says)
+   text=self.source(iSource)[0][iLabel]
+   return '' if iSource==0 and text=='NONE' else text   # (the XML's NONE is no label)
+  def getGameLabelScope(self,iSource): self.called('getGameLabelScope',iSource);return self.source(iSource)[1]
+  def getGameLabelOutcome(self): self.called('getGameLabelOutcome');return self.outcome
+ class Interface:
+  def isInMainMenu(self): state['asked']+=1;return state['menu']
+ class Translator:
+  def getText(self,key,arguments):
+   assert type(key) is str and arguments==();state['asked']+=1;return '<%s>'%key
+ class PyPopup:
+  def __init__(self): state['popups'].append([])
+  def setHeaderString(self,text): state['popups'][-1].append(('header',text))
+  def setBodyString(self,text): state['popups'][-1].append(('body',text))
+  def launch(self): state['popups'][-1].append('launch')
+ state=dict(menu=True,asked=0,popups=[],printed=[],game=Game())
+ def CyGame(): state['asked']+=1;return state['game']
+ def printed(text): assert type(text) is str;state['printed'].append(text)
+ fakes={'CvPythonExtensions':types.ModuleType('CvPythonExtensions'),'CvUtil':types.ModuleType('CvUtil'),'Popup':types.ModuleType('Popup'),'CvGameLabelsScreen':types.ModuleType('CvGameLabelsScreen')}
+ fakes['CvPythonExtensions'].CyGame=CyGame;fakes['CvPythonExtensions'].CyInterface=Interface;fakes['CvPythonExtensions'].CyTranslator=Translator;fakes['Popup'].PyPopup=PyPopup
+ fakes['CvUtil'].convertToUnicode=lambda s:s.decode('latin_1') if type(s) is bytes else s;fakes['CvUtil'].pyPrint=printed   # (Python 2's str is Python 3's bytes here: what a tab control might give)
+ saved=dict((name,sys.modules.get(name)) for name in fakes)
+ try:
+  sys.modules.update(fakes);screen=fakes['CvGameLabelsScreen']
+  exec(compile(source,str(path),'exec'),screen.__dict__)
+  entry={};exec(compile(own,'the callbacks of the Game Labels tab','exec'),entry)
+  K=lambda name:'<TXT_KEY_GAME_LABELS_%s>'%name
+  def draw(menu=True):
+   state['menu']=menu;tab=Tab();state['game'].calls=[]
+   return tab,screen.drawTab(tab,'GameLabelsForm','GameLabels')
+  def press(tab,name):
+   widget=tab.widgets[name];assert widget['kind']=='button' and widget['enabled'] and widget['module']=='CvOptionsScreenCallbackInterface' and widget['argument']==name
+   state['game'].calls=[];return entry[widget['function']](name)
+  def choose(tab,value):
+   widget=tab.widgets['GameLabelsScope'];assert widget['kind']=='dropdown' and widget['enabled'] and widget['module']=='CvOptionsScreenCallbackInterface' and widget['argument']=='GameLabelsScope'
+   widget['value']=value;return entry[widget['function']]((value,'GameLabelsScope'))
+  def type_in(tab,*typed):
+   for i,text in enumerate(typed):
+    widget=tab.widgets['GameLabelsEdit%d'%i];assert widget['kind']=='edit' and widget['enabled'];widget['text']=text
+  names=lambda calls:[call[0] for call in calls]
+  # Importing the module has asked nothing, and has made no object of the screen.
+  assert state['asked']==0 and screen.g_screen is None and not state['game'].calls
+  # At the main menu, nothing waiting: the boxes show what the XML says (NONE is no label, and blanks stay), the
+  # drop-down the XML's scope, and the line says that nothing waits. Everything is asked from source 1.
+  game=state['game'];game.xml_scope=1;tab,drawn=draw()
+  assert drawn is True and not broken and screen.g_screen is screen.getScreen() and screen.getScreen().tab is tab
+  assert tab.order==['GameLabelsVBox','GameLabelsPanel','GameLabelsScrollPanel','GameLabelsColumn','GameLabelsLabel0','GameLabelsEdit0','GameLabelsLabel1','GameLabelsEdit1','GameLabelsLabel2','GameLabelsEdit2',
+   'GameLabelsScopeLabel','GameLabelsScope','GameLabelsHint0','GameLabelsHint1','GameLabelsHint2','GameLabelsStatus','GameLabelsExitSeparator','LowerHBox','GameLabelsApplyButton','GameLabelsLastUsedButton','GameLabelsDefaultsButton'],tab.order
+  assert [tab.widgets[name]['parent'] for name in tab.order]==['GameLabelsForm','GameLabelsVBox','GameLabelsPanel','GameLabelsScrollPanel']+['GameLabelsColumn']*12+['GameLabelsVBox']*2+['LowerHBox']*3
+  assert [tab.widgets[name]['kind'] for name in tab.order[:4]+tab.order[-5:-3]]==['vbox','panel','scroll','vbox','separator','hbox'] and tab.widgets['LowerHBox']['flags']==['LAYOUT_HCENTER']
+  assert tab.texts('label')==[K('SERIES'),K('SEASON'),K('MATCH'),K('SCOPE'),K('HINT_NONE'),K('HINT_LETTERS'),K('HINT_ASCII')] and tab.texts('button')==[K('APPLY'),K('LAST_USED'),K('XML_DEFAULTS')]
+  assert tab.boxes()==['','S1',' Cup '] and tab.status()==K('STATUS_NONE') and tab.texts('edit')==tab.boxes()+[tab.status()]
+  assert [tab.widgets[name]['enabled'] for name in tab.order if tab.widgets[name]['kind']=='edit']==[True,True,True,False]
+  assert all(tab.widgets[name]['function']=='DummyCallback' and tab.widgets[name]['module']=='CvOptionsScreenCallbackInterface' and tab.widgets[name]['argument']==name for name in tab.order if tab.widgets[name]['kind']=='edit')
+  scope=tab.widgets['GameLabelsScope'];assert scope['kind']=='dropdown' and scope['choices']==(K('SCOPE_SEASON'),K('SCOPE_SERIES'),K('SCOPE_ALL')) and scope['value']==1 and scope['enabled'] and screen.getScreen().iScope==1
+  assert [tab.widgets[name]['function'] for name in tab.order[-3:]]==OWN[1:] and scope['function']==OWN[0]
+  assert game.calls==[('getGameLabel',0,1),('getGameLabel',1,1),('getGameLabel',2,1),('getGameLabelScope',1),('isGameLabelsPending',),('getGameLabelOutcome',)],game.calls
+  # Apply, nothing touched: the boxes go to the DLL as they are, with the entry that the drop-down was drawn with
+  # (no callback has told it), and come back as they are stored: the line says "applied".
+  assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','','S1',' Cup ',1) and game.typed==(['','S1',' Cup '],1) and tab.status()==K('STATUS_APPLIED') and tab.boxes()==['','S1',' Cup ']
+  assert names(game.calls)==['applyGameLabels','isGameLabelsPending','getGameLabel','getGameLabel','getGameLabel','getGameLabelScope'] and all(call[-1]==1 for call in game.calls[2:]) and not state['popups']
+  # Typed: blanks at the ends, a letter that ASCII does not have, 200 characters, another entry of the drop-down.
+  # The DLL stores them its way, the boxes and the drop-down show what it has stored, and the line says so.
+  type_in(tab,'  League ','S\xe9ason 2','x'*200);assert choose(tab,2)==1 and screen.getScreen().iScope==2
+  assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','  League ','S\xe9ason 2','x'*200,2)
+  assert game.typed==(['League','S?ason 2','x'*127],2) and tab.boxes()==['League','S?ason 2','x'*127] and tab.status()==K('STATUS_ADJUSTED') and tab.widgets['GameLabelsScope']['value']==2
+  # (a tab control that gives Python 2's str: read as Latin-1, as CvUtil reads it)
+  type_in(tab,b'Caf\xe9',b'',b'M1');assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','Caf\xe9','','M1',2) and tab.boxes()==['Caf?','','M1'] and tab.status()==K('STATUS_ADJUSTED')
+  # (the word NONE and an empty box are stored as they are typed: nothing was adjusted)
+  type_in(tab,'NONE','','M1');assert press(tab,'GameLabelsApplyButton')==1 and tab.boxes()==['NONE','','M1'] and tab.status()==K('STATUS_APPLIED') and not broken
+  # The screen is opened again while the labels wait: a new tab control shows them, and the callbacks talk to it.
+  old=tab;kept=dict((name,dict(widget)) for name,widget in old.widgets.items());tab,drawn=draw()
+  assert drawn and tab.boxes()==['NONE','','M1'] and tab.widgets['GameLabelsScope']['value']==2 and tab.status()==K('STATUS_WAITING') and 'GameLabelsOutcome' not in tab.widgets and screen.getScreen().tab is tab
+  type_in(tab,'A','B','C');assert press(tab,'GameLabelsApplyButton')==1 and game.typed==(['A','B','C'],2) and old.widgets==kept and screen.g_screen is screen.getScreen()
+  # A game has taken them (or given them up): nothing waits, the boxes show the XML again, and a line under the
+  # status line tells what became of them, for each outcome that the DLL has. No such line for 0 and for a number
+  # that is no outcome.
+  for outcome,key in enumerate(['','USED_TYPED','USED_KEPT','NO_DATABASE','NOT_RUNNING','NOT_REGISTERED','',''],0):
+   game.typed=None;game.outcome=outcome if outcome<7 else -1;tab,drawn=draw()
+   assert drawn and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==1 and tab.status()==K('STATUS_NONE')
+   if key: assert tab.order[15:17]==['GameLabelsStatus','GameLabelsOutcome'] and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_'+key) and tab.widgets['GameLabelsOutcome']['enabled'] is False and tab.widgets['GameLabelsOutcome']['kind']=='edit'
+   else: assert 'GameLabelsOutcome' not in tab.widgets and len(tab.order)==21
+  # Last used, with nothing waiting: the boxes and the drop-down show what was applied last, nothing is handed to
+  # the DLL, and the line says that nothing waits until Apply is pressed. Apply then uses the entry that Last used
+  # has set (no callback has told it), and the line about the last game is emptied: an Apply leaves nothing to tell.
+  game.outcome=3;game.xml_scope=0;tab,drawn=draw();assert drawn and screen.getScreen().iScope==0 and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_NO_DATABASE')
+  type_in(tab,'typed','and','lost');assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['A','B','C'] and tab.widgets['GameLabelsScope']['value']==2 and screen.getScreen().iScope==2
+  assert tab.status()==K('STATUS_LAST_USED') and game.typed is None and names(game.calls)==['getGameLabelScope','getGameLabel','getGameLabel','getGameLabel','getGameLabelScope','isGameLabelsPending'] and tab.widgets['GameLabelsOutcome']['text']==K('OUTCOME_NO_DATABASE')
+  assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','A','B','C',2) and tab.status()==K('STATUS_APPLIED') and tab.widgets['GameLabelsOutcome']['text']==''
+  # (Last used while they wait: they are what waits, and the line says that)
+  type_in(tab,'x','y','z');assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['A','B','C'] and tab.status()==K('STATUS_WAITING') and game.typed==(['A','B','C'],2)
+  # XML defaults: nothing waits any more, the boxes and the drop-down show what the XML says, what was applied last
+  # is still there, and Apply uses the entry that XML defaults has set.
+  assert press(tab,'GameLabelsDefaultsButton')==1 and game.typed is None and game.last==(['A','B','C'],2) and tab.boxes()==['','S1',' Cup '] and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0
+  assert tab.status()==K('STATUS_NONE') and names(game.calls)==['clearGameLabels','isGameLabelsPending','getGameLabel','getGameLabel','getGameLabel','getGameLabelScope'] and all(call[-1]==0 for call in game.calls[2:])
+  assert press(tab,'GameLabelsApplyButton')==1 and game.calls[0]==('applyGameLabels','','S1',' Cup ',0) and not broken and not state['popups']
+  # Last used before anything was applied in the session: nothing changes, and the line says why.
+  state['game']=game=Game();tab,drawn=draw();type_in(tab,'typed','so','far');choose(tab,2)
+  assert press(tab,'GameLabelsLastUsedButton')==1 and tab.boxes()==['typed','so','far'] and tab.widgets['GameLabelsScope']['value']==2 and screen.getScreen().iScope==2 and tab.status()==K('STATUS_NO_LAST') and game.calls==[('getGameLabelScope',2)]
+  # In a running game: what the game is recorded with, in boxes that are switched off, the scope among them; no
+  # drop-down and no button but a row for the Exit button; and the line says that nothing can be typed. Only
+  # source 3 is asked, and nothing about what waits.
+  for record,shown in [((['R','',' M '],2),K('SCOPE_ALL')),((['R','',' M '],0),K('SCOPE_SEASON')),((['R','',' M '],-1),''),((['R','',' M '],3),'')]:
+   game.record=record;game.typed=(['W','W','W'],1);game.outcome=1;tab,drawn=draw(menu=False)
+   assert drawn and tab.order[-1]=='LowerHBox' and len(tab.order)==18 and not [name for name in tab.order if tab.widgets[name]['kind'] in ('button','dropdown')] and 'GameLabelsOutcome' not in tab.widgets
+   assert tab.texts('edit')==['R','',' M ',shown,K('STATUS_READ_ONLY')] and not [name for name in tab.order if tab.widgets[name]['kind']=='edit' and tab.widgets[name]['enabled']]
+   assert game.calls==[('getGameLabel',0,3),('getGameLabel',1,3),('getGameLabel',2,3),('getGameLabelScope',3)] and screen.getScreen().bEditable is False
+  # (a callback that arrives all the same changes nothing)
+  for name in OWN[1:]:
+   game.calls=[];assert entry[name]('a button that is not there')==1 and game.calls==[] and game.typed==(['W','W','W'],1) and tab.status()==K('STATUS_READ_ONLY')
+  # (and so does one that arrives in a game for a tab that was drawn at the main menu)
+  game.typed=None;tab,drawn=draw();state['menu']=False;type_in(tab,'A','B','C')
+  for name in OWN[1:]:
+   game.calls=[];assert entry[name](name)==1 and game.calls==[] and game.typed is None and tab.status()==K('STATUS_READ_ONLY') and tab.boxes()==['A','B','C']
+  assert not broken and not state['popups'] and not state['printed']
+  # What fails. The DLL refuses Apply, a box gives what is no text, the tab control refuses a text, the DLL ignores
+  # Apply or Clear: the line says "failed" and not "applied", nothing is left waiting (the line says that too), a
+  # message box says the same, and a line goes to the log. Nothing is raised.
+  def failing(button,after,fail=None,deaf=None,refuse_box=None,typed=('A','B','C'),waiting=(['W','W','W'],1),last=(['L','L','L'],2)):
+   game=state['game']=Game();game.typed=waiting;game.last=(['L','L','L'],2);tab,drawn=draw();assert drawn
+   type_in(tab,*typed);game.fail=fail;game.deaf=deaf;tab.fail=refuse_box;state['popups']=[];state['printed']=[]
+   assert press(tab,button)==1 and tab.status()==K('STATUS_FAILED') and game.typed is None and game.calls[-1]==('clearGameLabels',),(button,fail,deaf,refuse_box,tab.status(),game.calls)
+   assert state['popups']==[[('header',''),('body',K('STATUS_FAILED')),'launch']] and len(state['printed'])==1 and state['printed'][0].startswith('CvGameLabelsScreen, '+after),state['printed']
+   assert game.last==last and not broken
+   return tab
+  failing('GameLabelsApplyButton','onApply: ',fail='applyGameLabels')
+  failing('GameLabelsApplyButton','onApply: nothing waits after applyGameLabels: ',deaf='applyGameLabels',waiting=None)
+  failing('GameLabelsApplyButton','onApply: ',typed=('A',None,'C'))
+  failing('GameLabelsApplyButton','onApply: ',typed=('A','B',7))
+  failing('GameLabelsApplyButton','onApply: ',refuse_box='GameLabelsEdit0')   # (the box cannot be read)
+  failing('GameLabelsApplyButton','onApply: ',fail='getGameLabelScope',last=(['A','B','C'],1))   # (applied, and then what is stored cannot be shown: given up again)
+  failing('GameLabelsLastUsedButton','onLastUsed: ',refuse_box='GameLabelsEdit2')
+  failing('GameLabelsLastUsedButton','onLastUsed: ',fail='getGameLabel')
+  failing('GameLabelsDefaultsButton','onDefaults: ',refuse_box='GameLabelsScope')
+  # (the DLL ignores Clear: the line says "failed", not that nothing waits)
+  game=state['game']=Game();game.typed=(['W','W','W'],1);tab,drawn=draw();game.deaf='clearGameLabels';state['popups']=[];state['printed']=[]
+  assert press(tab,'GameLabelsDefaultsButton')==1 and tab.status()==K('STATUS_FAILED') and tab.boxes()==['W','W','W'] and len(state['popups'])==1 and state['printed'][0].startswith('CvGameLabelsScreen, onDefaults: labels wait after clearGameLabels: ')
+  # (Clear itself fails: the line still says "failed", two lines go to the log, and what waits is out of reach)
+  game=state['game']=Game();game.typed=(['W','W','W'],1);tab,drawn=draw();game.fail='clearGameLabels';state['popups']=[];state['printed']=[]
+  assert press(tab,'GameLabelsDefaultsButton')==1 and tab.status()==K('STATUS_FAILED') and len(state['popups'])==1 and len(state['printed'])==2 and state['printed'][1].startswith('CvGameLabelsScreen, onDefaults, clearGameLabels: ')
+  # (the status line itself cannot be written: nothing is applied, because the line is written before anything is done)
+  game=state['game']=Game();tab,drawn=draw();tab.fail='GameLabelsStatus';state['popups']=[];state['printed']=[]
+  assert press(tab,'GameLabelsApplyButton')==1 and names(game.calls)==['clearGameLabels'] and game.typed is None and tab.widgets['GameLabelsStatus']['text']==K('STATUS_NONE') and len(state['popups'])==1 and len(state['printed'])==2
+  # (no message box can be made: the rest is as before)
+  game=state['game']=Game();tab,drawn=draw();game.fail='applyGameLabels';del fakes['Popup'].PyPopup;state['printed']=[]
+  assert press(tab,'GameLabelsApplyButton')==1 and tab.status()==K('STATUS_FAILED') and len(state['printed'])==2 and state['printed'][1].startswith('CvGameLabelsScreen, showFailure: ');fakes['Popup'].PyPopup=PyPopup
+  # The drop-down's callback with what is no entry: the first entry, as the DLL counts it; with what is no number
+  # or no pair: the callback gives 0, nothing is raised, and the entry that is kept stays.
+  game=state['game']=Game();tab,drawn=draw();assert choose(tab,2)==1 and screen.getScreen().iScope==2
+  assert entry[OWN[0]]((7,'GameLabelsScope'))==1 and screen.getScreen().iScope==0 and entry[OWN[0]]((2,'GameLabelsScope'))==1 and screen.getScreen().iScope==2
+  for garbage in [('two','GameLabelsScope'),None,(1,),'ab1']: assert entry[OWN[0]](garbage)==0 and screen.getScreen().iScope==2
+  # (a scope of the DLL that is no entry, when the tab is drawn: the first entry is shown and kept)
+  game.xml_scope=7;tab,drawn=draw();assert drawn and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0 and not broken
+  game.xml_scope=-1;tab,drawn=draw();assert drawn and tab.widgets['GameLabelsScope']['value']==0 and screen.getScreen().iScope==0 and not broken;game.xml_scope=0
+  # A draw that fails before anything is attached (the DLL, the text system or the interface refuses): the module
+  # says so, the tab control is untouched, a line goes to the log, and the object still stands for the tab that was
+  # drawn before.
+  before_tab=tab;state['printed']=[]
+  for fail in ['getGameLabel','getGameLabelScope','isGameLabelsPending','getGameLabelOutcome']:
+   game.fail=fail;failed,drawn=draw();assert drawn is False and failed.order==[] and screen.getScreen().tab is before_tab,fail
+  def no_text(self,key,arguments): raise RuntimeError('the text system fails')
+  game.fail=None;real=Translator.getText;Translator.getText=no_text
+  failed,drawn=draw();assert drawn is False and failed.order==[] and len(state['printed'])==5 and all(line.startswith('CvGameLabelsScreen, drawTab: ') for line in state['printed'])
+  Translator.getText=real
+  def no_menu(self): raise RuntimeError('the interface fails')
+  real=Interface.isInMainMenu;Interface.isInMainMenu=no_menu
+  failed,drawn=draw();assert drawn is False and failed.order==[] and len(state['printed'])==6 and screen.getScreen().tab is before_tab
+  Interface.isInMainMenu=real
+  # (a tab control that refuses a widget: the module says that the tab is not whole, and CvOptionsScreen.py then attaches no Exit button)
+  class Refusing(Tab):
+   def attachHBox(self,parent,name): raise RuntimeError('the tab control fails')
+  state['menu']=True;failed=Refusing();assert screen.drawTab(failed,'GameLabelsForm','GameLabels') is False and 'LowerHBox' not in failed.widgets and not broken
+  # A callback when the module cannot be imported, and before any tab was drawn: nothing is raised.
+  screen.g_screen=None;assert [entry[name]('x') for name in OWN[1:]]==[1,1,1] and screen.getScreen().tab is None
+  del sys.modules['CvGameLabelsScreen'];sys.modules['CvGameLabelsScreen']=None
+  assert [entry[name]((1,'x')) for name in OWN]==[0,0,0,0]
+ finally:
+  for name,module in saved.items():
+   if module is None: sys.modules.pop(name,None)
+   else: sys.modules[name]=module
+ print('the Game Labels tab: its text, its callbacks and text keys, and a run against stand-ins for the game')
+# XANA: 01-01-2027 Game labels typed in the game (Claude)
 def static_checks():
  schema=(DLL/'CvGameDatabaseSchema.h').read_text()
  # XANA: 12-21-2026 (Claude) The rules below, the hashes of the released steps among them, remove comments with
@@ -6072,6 +6571,12 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    found=len(re.findall(r'\b%s\s*\('%name,other));want={'CvGame.h':1,'CvGame.cpp':1,'CyGame.h':1,'CyGame.cpp':2}.get(path.name,0)
    assert found==want and (path.name!='CvGame.cpp' or len(re.findall(r'\bCvGame::%s\('%name,api_code))==1),(path.name,name,found)
    assert other.count('"%s"'%name)==(1 if path.name=='CyGameInterface.cpp' else 0) and other.count('&CyGame::%s,'%name)==(1 if path.name=='CyGameInterface.cpp' else 0),(path.name,name)
+ # XANA: 01-01-2027 Game labels typed in the game (Claude)
+ # XANA: 01-01-2027 Game labels typed in the game (Claude)
+ # The tab of the Options screen on which the labels are typed: Python and a text file, which nothing here compiles
+ # and the game alone can run. Their text is checked, and the tab's module is run against stand-ins (the function
+ # further up).
+ game_labels_tab_checks(API,CY_DECLS,cy_def)
  # XANA: 01-01-2027 Game labels typed in the game (Claude)
  # XANA: 01-01-2027 Game labels typed in the game (Claude)
  # The setup trace. CvGame::traceSetup is in the block that is compiled here: it asks the switch first and on every
