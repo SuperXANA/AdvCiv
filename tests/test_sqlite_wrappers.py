@@ -102,7 +102,7 @@ static int countRows() { SQLiteStatement s("count","SELECT count(*) AS n FROM t"
 int main() {
  // XANA: 12-16-2026 Per-game database in the savegame (Claude)
  // A new game gets a database in memory with the schema that is compiled in.
- assert(SQL_SCHEMA_VERSION==7);
+ assert(SQL_SCHEMA_VERSION==8);   // XANA: 01-01-2027 (Claude) 8: the Match (7 until then)
  assert(DB.init());assert(DB.isValid());assert(DB.init());
  { SQLiteStatement s("version","PRAGMA user_version");assert(s.exec());assert(s.getInt(0)==SQL_SCHEMA_VERSION); }
  { SQLiteStatement s("page","PRAGMA page_size");assert(s.exec());assert(s.getInt(0)==1024); }
@@ -110,6 +110,7 @@ int main() {
  { SQLiteStatement s("keys","PRAGMA foreign_keys");assert(s.exec());assert(s.getInt(0)==1); }
  { SQLiteStatement s("objects","SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_schema ORDER BY name)");
    // The same tables as schema 6. Only three nullable columns were added.
+   // (XANA: 01-01-2027 (Claude) And a fourth in schema 8: GameSettings.szMatch.)
    assert(s.exec());assert(s.getText(0)=="Contact,Elimination,Game,GameEnd,GameOption,GameSettings,GameVictory,LastCityLoss,Participant,ParticipantControl,ParticipantEnd,"
      "ParticipantName,ParticipantPersonality,ParticipantSlot,SchemaUpgrade,SeedEnding,SeedInfo,SeedLabel,SeedLeader,SeedLeaderKey,SeedPair,SeedVictory,War,WarEvaluation,sqlite_autoindex_Contact_1"); }
  // It is of the kind that sqlite3_deserialize produces: one buffer, handed out

@@ -487,6 +487,33 @@ bool SQLSettingsData::queryLabels(CvString& szSeries, CvString& szSeason)
 }
 // XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+bool SQLSettingsData::setMatch(const char* szMatch)
+{
+	if (!DB.isValid() || !isRecorded())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_SETTINGS_SET_MATCH);
+	// Free text like the two other labels: what is printable ASCII, cut to what a command takes
+	kCommand.addText(CvSQLCommand::asciiFromNarrow(szMatch)); // :szMatch
+	return kCommand.execute();
+}
+
+/*	The Match as the settings row has it; empty for a game that has none.
+	False if there is no such row. */
+bool SQLSettingsData::queryMatch(CvString& szMatch)
+{
+	szMatch.clear();
+	if (!DB.isValid())
+		return false;
+	SQLiteStatement kStatement("SettingsMatchQuery",
+			"SELECT ifnull(szMatch, '') FROM GameSettings;");
+	if (!kStatement.next())
+		return false;
+	szMatch = kStatement.getText(0);
+	return true;
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 bool SQLSettingsData::setKey(SQLSettingKeyTypes eSetting, const CvString& szKey)
 {
 	/*	(The statement would take any number, change nothing for one that it

@@ -1410,13 +1410,26 @@
 		 was set up with; changing them here affects later games only.
 		 (A savegame from before the labels existed gets the labels that are
 		 set when it is loaded.) Use DefineTextVal: a number in iDefineIntVal
-		 counts as no label. -->
+		 counts as no label.
+		 XANA: 01-01-2027 (Claude) SQL_ARCHIVE_MATCH is a third label of the
+		 same kind, with the same rules: the match within a season, e.g.
+		 "Final" or "Game 3". It is for whoever reads the file, and nothing
+		 more: which past games a new game learns from goes by the series
+		 and the season (SQL_ARCHIVE_SEED_SCOPE below), never by the match.
+		 All three labels can also be typed in the game, before a
+		 single-player game is set up: the game that is set up next then
+		 gets what was typed, all three of them, in place of these entries.
+		 The entries here are what every other game gets. -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_SERIES</DefineName>
 		<DefineTextVal>NONE</DefineTextVal>
 	</Define>
 	<Define>
 		<DefineName>SQL_ARCHIVE_SEASON</DefineName>
+		<DefineTextVal>NONE</DefineTextVal>
+	</Define>
+	<Define>
+		<DefineName>SQL_ARCHIVE_MATCH</DefineName>
 		<DefineTextVal>NONE</DefineTextVal>
 	</Define>
 	<!-- XANA: 12-21-2026 (Claude) Set to 1 (recommended) to have each

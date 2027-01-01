@@ -5959,7 +5959,7 @@ void CvGame::recordSettings(SQLGameLabelValues const* pLabels)
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	/*	Or the two labels that the game has taken from the store, both of
 		them and as they are: an empty one is no label, whatever the XML
-		says. (Its Match has no place in the row yet.) */
+		says. */
 	if (pLabels != NULL)
 	{
 		bWritten = (bWritten && kSettings.setLabels(pLabels->szSeries.c_str(),
@@ -5970,6 +5970,17 @@ void CvGame::recordSettings(SQLGameLabelValues const* pLabels)
 		bWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),
 				defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));
 	}
+	/*	The Match, the third label, from where the two others are from: the
+		values that the game has taken, or the XML (NULL: no such entry).
+		It is written only for a game that has one: a text that is not
+		empty and not the word NONE, which is what the command would store
+		as no Match. So a game without a Match runs the commands that every
+		game ran before there was a Match, and its column stays NULL. A
+		Match that was typed empty is no Match, whatever the XML says. */
+	const char* const szMatch = (pLabels != NULL ? pLabels->szMatch.c_str() :
+			defineText("SQL_ARCHIVE_MATCH"));
+	if (szMatch != NULL && szMatch[0] != '\0' && std::strcmp(szMatch, "NONE") != 0)
+		bWritten = (bWritten && kSettings.setMatch(szMatch));
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	CvString aszKeys[NUM_SQLSETTING_KEYS];
 	aszKeys[SQLSETTING_HANDICAP] = typeKey(getHandicapType());

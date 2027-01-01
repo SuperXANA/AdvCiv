@@ -292,6 +292,17 @@ namespace ArchiveDatabaseSchema
 		{ 2, "ALTER TABLE main.War ADD COLUMN iPersonalitiesBefore INTEGER;" },
 		{ 2, "ALTER TABLE main.Elimination ADD COLUMN iPersonalitiesBefore INTEGER;" },
 
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+		/*	Version 3. szMatch is a third label for people, like szSeries and
+			szSeason: the match inside a season (GameSettings.szMatch of the
+			savegame). NULL for a game without a Match and for every game
+			that an earlier DLL has archived. The record hash does not cover
+			it, as it does not cover the other two labels: no hash list
+			names it, and SQL_RECORD_HASH_VERSION stays what it was. The
+			reader of the seed does not ask for it. */
+		{ 3, "ALTER TABLE main.Game ADD COLUMN szMatch TEXT;" },
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 		// Steps of later archive versions go here.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));
@@ -332,7 +343,9 @@ namespace ArchiveDatabaseSchema
 		ending and none for any other: nothing else of a game may be copied
 		unless this statement has changed one row. A game ID that the file
 		has already is refused by the UNIQUE column. The winner follows
-		below. */
+		below.
+		XANA: 01-01-2027 (Claude) The Match comes last (szMatch of archive
+		version 3, which the file has behind the columns of version 1). */
 	const char* const szCopyGame =
 			"INSERT INTO main.Game (iArchiveID, szGameID, szRulesetKey, iStartTurn, "
 			"iEndTurn, szEndKey, szVictoryKey, bExtended, iSessions, "
@@ -340,14 +353,14 @@ namespace ArchiveDatabaseSchema
 			"szAIHandicapKey, szWorldSizeKey, szClimateKey, szSeaLevelKey, "
 			"szStartEraKey, szGameSpeedKey, szCalendarKey, iStartYear, "
 			"szMapScriptName, iMapWidth, iMapHeight, iMaxTurns, bScenario, "
-			"bUWAI, iMajorCivsAtStart, iGameSchemaVersion, szArchivedUTC) "
+			"bUWAI, iMajorCivsAtStart, iGameSchemaVersion, szArchivedUTC, szMatch) "
 			"SELECT ?1, g.szGameID, g.szRulesetKey, g.iStartTurn, "
 			"e.iEndTurn, e.szEndKey, e.szVictoryKey, e.bExtended, e.iSessions, "
 			"s.iModID, s.szModName, s.szSeries, s.szSeason, s.szHandicapKey, "
 			"s.szAIHandicapKey, s.szWorldSizeKey, s.szClimateKey, s.szSeaLevelKey, "
 			"s.szStartEraKey, s.szGameSpeedKey, s.szCalendarKey, s.iStartYear, "
 			"s.szMapScriptName, s.iMapWidth, s.iMapHeight, s.iMaxTurns, s.bScenario, "
-			"s.bUWAI, s.iMajorCivsAtStart, ?2, ?3 "
+			"s.bUWAI, s.iMajorCivsAtStart, ?2, ?3, s.szMatch "
 			"FROM game.Game AS g "
 			"CROSS JOIN game.GameEnd AS e ON e.iSingleton = g.iSingleton "
 			"LEFT JOIN game.GameSettings AS s ON s.iSingleton = g.iSingleton;";

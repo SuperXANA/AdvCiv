@@ -196,6 +196,8 @@ namespace GameDatabaseSchema
 			szSeries and szSeason are the XML defines SQL_ARCHIVE_SERIES and
 			SQL_ARCHIVE_SEASON: two labels for whoever reads the cross-save
 			file, NULL for none. The DLL reads neither.
+			(XANA: 01-01-2027 (Claude) Two of three labels since version 8,
+			which adds szMatch to this table; see there.)
 			The keys are XML type keys; NULL where the game has no such type
 			or its key is not one that a command takes.
 			szMapScriptName: the file name of the map script or scenario.
@@ -678,6 +680,18 @@ namespace GameDatabaseSchema
 				"INTEGER CHECK (iPersonalitiesBefore >= 0);" },
 		{ 7, "ALTER TABLE Elimination ADD COLUMN iPersonalitiesBefore "
 				"INTEGER CHECK (iPersonalitiesBefore >= 0);" },
+
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+		/*	Version 8. szMatch is a third label of the game, for people as
+			szSeries and szSeason are: the match inside a season. It is the
+			XML define SQL_ARCHIVE_MATCH or what was typed in the game
+			(SQLCOMMAND_SETTINGS_SET_MATCH). NULL for a game without a
+			Match, and for every game that was set up before this version.
+			The DLL decides nothing by it: the window of a seed goes by the
+			series and the season alone. In the cross-save file it is
+			outside the record hash, like the other two labels. */
+		{ 8, "ALTER TABLE GameSettings ADD COLUMN szMatch TEXT;" },
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 		// Steps of later versions go here, after the examples.
 	};

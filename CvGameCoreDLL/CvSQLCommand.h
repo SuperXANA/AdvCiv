@@ -123,6 +123,12 @@ enum SQLCommandTypes
 	SQLCOMMAND_SEED_INFO_ADD,
 	SQLCOMMAND_SEED_INFO_SET_LEFT_OUT,
 	// XANA: 12-23-2026 The seed in the game's database (Claude)
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	The Match of the settings row, a third label (GameSettings.szMatch,
+		schema version 8): CvGame::recordSettings, after the two other
+		labels, and only for a game that has a Match. */
+	SQLCOMMAND_SETTINGS_SET_MATCH,
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

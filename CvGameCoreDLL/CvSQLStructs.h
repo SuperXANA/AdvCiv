@@ -191,15 +191,29 @@ struct SQLSettingsData
 		is not registered, has the row already, or a value is refused. */
 	bool add(int iModID, const char* szModName, const wchar_t* szMapScriptName,
 			int iMapWidth, int iMapHeight, int iStartYear, int iMaxTurns, bool bScenario);
-	/*	The two labels of the settings row (the XML defines
-		SQL_ARCHIVE_SERIES and SQL_ARCHIVE_SEASON, as the game's narrow
-		strings; NULL for none) and whether UWAI was in charge. Of a label,
-		printable ASCII is kept, any other byte becomes '?', and it is cut
-		to what a command takes. An empty label and the word NONE are
-		stored as NULL. False unless the settings row exists. */
+	/*	Two labels of the settings row, its series and its season (the XML
+		defines SQL_ARCHIVE_SERIES and SQL_ARCHIVE_SEASON or what was typed
+		in the game, as the game's narrow strings; NULL for none), and
+		whether UWAI was in charge. Of a label, printable ASCII is kept,
+		any other byte becomes '?', and it is cut to what a command takes.
+		An empty label and the word NONE are stored as NULL. False unless
+		the settings row exists.
+		XANA: 01-01-2027 (Claude) The row has a third label, the Match,
+		which setMatch writes: this function leaves it as it is. */
 	bool setLabels(const char* szSeries, const char* szSeason, bool bUWAI);
 	// XANA: 12-23-2026 (Claude) The two labels as they are stored; empty: none
 	bool queryLabels(CvString& szSeries, CvString& szSeason);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	The Match of the settings row, a third label: the match inside a
+		season (the XML define SQL_ARCHIVE_MATCH or what was typed in the
+		game, as a narrow string; NULL for none). It is treated as setLabels
+		treats a label, and an empty Match and the word NONE are stored as
+		NULL. False unless the settings row exists. (A game without a Match
+		needs no call: the column is NULL until this function sets it.) */
+	bool setMatch(const char* szMatch);
+	// The Match as it is stored; empty: none. False if there is no settings row.
+	bool queryMatch(CvString& szMatch);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	/*	One type key of the settings row; an empty key is stored as NULL.
 		False unless the settings row exists and eSetting is one of the
 		eight. */

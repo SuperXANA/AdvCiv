@@ -57,7 +57,12 @@ def archive_steps(version):
 STEPS=archive_steps(1)
 assert len(STEPS)==10 and all(s.startswith('CREATE TABLE main.') for s in STEPS)
 TABLES=[re.match(r'CREATE TABLE main\.(\w+)',s).group(1) for s in STEPS]
-UNCOVERED=('iArchiveID','szArchivedUTC','szSeries','szSeason','szRecordHash','iRecordHashVersion')
+# XANA: 01-01-2027 (Claude) szMatch: the third label, a column of archive version 3. Outside the record hash like the
+# other two (the tables of version 1, which the hash lists are of, do not have it).
+UNCOVERED=('iArchiveID','szArchivedUTC','szSeries','szSeason','szRecordHash','iRecordHashVersion','szMatch')
+# The version of the archive's tables that this DLL makes: the version of the header's last step
+ARCHIVE_VERSION=int(re.search(r'^#define SQL_ARCHIVE_SCHEMA_VERSION \((\d+)\)$',(DLL/'CvDatabaseSchema.h').read_text(),re.M).group(1))
+assert ARCHIVE_VERSION==3 and [len(archive_steps(v)) for v in range(1,ARCHIVE_VERSION+2)]==[10,2,1,0]
 
 def new_archive(path):
  db=sqlite3.connect(str(path),isolation_level=None)
@@ -66,11 +71,17 @@ def new_archive(path):
  db.execute('PRAGMA application_id = %d'%APPLICATION_ID);db.execute('PRAGMA user_version = 1')
  return db
 
-def upgrade_archive(db):
- steps=archive_steps(2)
- assert len(steps)==2 and all(s.startswith('ALTER TABLE main.') for s in steps)
- for s in steps: db.execute(s)
- db.execute('PRAGMA user_version = 2')
+def upgrade_archive(db,version=None):
+ """What the DLL does to a file of archive version 1 in the write of a game: the steps of the later versions, and the
+ file's new version. XANA: 01-01-2027 (Claude) version: up to which one (2: the file as the DLL before the Match left
+ it); without it, up to this DLL's own, which has the column of the Match."""
+ last=ARCHIVE_VERSION if version is None else version
+ assert 2<=last<=ARCHIVE_VERSION
+ for v in range(2,last+1):
+  steps=archive_steps(v)
+  assert steps and all(s.startswith('ALTER TABLE main.') for s in steps)
+  for s in steps: db.execute(s)
+ db.execute('PRAGMA user_version = %d'%last)
 
 def hashed_columns():
  """For each table of archive version 1: the columns that record hash version 1 covers, and the key that orders its rows.
@@ -1029,7 +1040,23 @@ def not_to_be_trusted(d,production):
  for s in STEPS: db.execute(s)
  db.execute('PRAGMA application_id = %d'%APPLICATION_ID);db.execute('PRAGMA user_version = 1');db.close()
  need(ask(d,path)[:2]==('REFUSED','UTF-16'),'a file in UTF-16')
- path=d/'newer.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);upgrade_archive(db);db.execute('ALTER TABLE Game ADD COLUMN iLater INTEGER');db.execute('CREATE TABLE Later (i INTEGER)');db.execute('PRAGMA user_version = 3');db.close()
+ # XANA: 01-01-2027 (Claude) The file in each version that a DLL has made it in: as it is (version 1), with the steps of
+ # version 2, and with the step of version 3 and a Match for two of its games. The reader gives the same rows for all
+ # of them, in every window: what a later version adds is under no hash of these games, and the Match is a label for
+ # people only. No window goes by it, and the reader does not ask for it.
+ db=sqlite3.connect(str(base));labels=sorted(set(db.execute("SELECT ifnull(szSeries, ''), ifnull(szSeason, '') FROM Game").fetchall())|set([('','')]));db.close()
+ windows=[dict(games=-1)]+[dict(games=-1,scope=scope,series=series,season=season) for scope in SCOPES for series,season in labels]
+ expected=[same(d,base,'three games, a window',**window) for window in windows]
+ need(expected[0]==whole and len(set(expected))>1,'the windows of the three games')
+ for version in range(2,ARCHIVE_VERSION+1):
+  path=d/('version%d.sqlite'%version);shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);upgrade_archive(db,version)
+  need(db.execute('PRAGMA user_version').fetchone()==(version,) and ('szMatch' in [r[1] for r in db.execute('PRAGMA table_info(Game)')])==(version>=3),'the file of archive version %d'%version)
+  if version>=3: need(db.execute("UPDATE Game SET szMatch = 'Final' WHERE iArchiveID <> 1").rowcount==2,'the Match of two games')
+  db.close()
+  for window,rows in zip(windows,expected):
+   need(same(d,path,'the file in archive version %d'%version,**window)==rows,'a file of archive version %d, read like the same games in a file of version 1: %r'%(version,window))
+ # (this DLL's version plus one: XANA: 01-01-2027 (Claude) 4, it was 3)
+ path=d/'newer.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);upgrade_archive(db);db.execute('ALTER TABLE Game ADD COLUMN iLater INTEGER');db.execute('CREATE TABLE Later (i INTEGER)');db.execute('PRAGMA user_version = %d'%(ARCHIVE_VERSION+1));db.close()
  need(same(d,path,'a file of a later version, with a column and a table more',games=-1)==whole,'a later version of the archive is read as far as this DLL knows it')
  path=d/'older.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute('PRAGMA user_version = 0');db.close()
  need(ask(d,path)[:2]==('REFUSED','not ours'),'a version below this DLL\'s')

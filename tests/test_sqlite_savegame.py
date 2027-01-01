@@ -56,6 +56,10 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   the XML's, all of them or none, the line in the log and the source on the
   screen, labels given up by a game that gets no row, and that a game with
   its row and a loaded savegame take nothing;
+- the Match, a third label (XANA: 01-01-2027 (Claude)): its command, which
+  only a game with a Match runs, SQLSettingsData::setMatch and queryMatch,
+  the Match of the XML and a typed one, the column that a savegame of an
+  earlier schema version gets, and the Match in the archive file;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -312,7 +316,14 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<reads[k]<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==36);   // XANA: 12-21-2026 (Claude) 8 until then (XANA: 12-23-2026 (Claude) 22 until the fourteen of the seed)
+ assert(NUM_SQLCOMMAND_TYPES==37);   // XANA: 12-21-2026 (Claude) 8 until then (XANA: 12-23-2026 (Claude) 22 until the fourteen of the seed; XANA: 01-01-2027 (Claude) 36 until the Match)
+ // XANA: 01-01-2027 (Claude) The command of the Match is the newest: behind the seed's, so that every older command has
+ // the number that it had. One text, stored as NULL if it is empty or the word NONE; never from the network.
+ { assert(SQLCOMMAND_SETTINGS_SET_MATCH==SQLCOMMAND_SEED_INFO_SET_LEFT_OUT+1&&SQLCOMMAND_SETTINGS_SET_MATCH==NUM_SQLCOMMAND_TYPES-1);
+   const SQLCommandInfo* const info=CvSQLCommand::getInfo(SQLCOMMAND_SETTINGS_SET_MATCH);assert(info!=NULL);
+   assert(std::string(info->szKey)=="SettingsSetMatch"&&std::string(info->szSQL)=="UPDATE GameSettings SET szMatch = nullif(nullif(:szMatch, ''), 'NONE');");
+   assert(!info->bNetwork&&info->iNumParams==1&&std::string(info->aParams[0].szName)==":szMatch"&&info->aParams[0].eType==SQLPARAM_TEXT);
+   for(int i=0;i<NUM_SQLCOMMAND_TYPES-1;i++) assert(std::string(CvSQLCommand::getInfo(static_cast<SQLCommandTypes>(i))->szKey)!="SettingsSetMatch"); }
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -796,7 +807,8 @@ static void fileHasGame()
       "Game AS g JOIN GameEnd USING (iSingleton)","Game AS g" },
     { "ifnull(iModID, '-') || '|' || ifnull(szModName, '-') || '|' || ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-') || '|' || ifnull(szHandicapKey, '-') || '|' || ifnull(szAIHandicapKey, '-') || '|' || ifnull(szWorldSizeKey, '-')"
       " || '|' || ifnull(szClimateKey, '-') || '|' || ifnull(szSeaLevelKey, '-') || '|' || ifnull(szStartEraKey, '-') || '|' || ifnull(szGameSpeedKey, '-') || '|' || ifnull(szCalendarKey, '-') || '|' || ifnull(iStartYear, '-')"
-      " || '|' || ifnull(szMapScriptName, '-') || '|' || ifnull(iMapWidth, '-') || '|' || ifnull(iMapHeight, '-') || '|' || ifnull(iMaxTurns, '-') || '|' || ifnull(bScenario, '-') || '|' || ifnull(bUWAI, '-') || '|' || ifnull(iMajorCivsAtStart, '-')",
+      " || '|' || ifnull(szMapScriptName, '-') || '|' || ifnull(iMapWidth, '-') || '|' || ifnull(iMapHeight, '-') || '|' || ifnull(iMaxTurns, '-') || '|' || ifnull(bScenario, '-') || '|' || ifnull(bUWAI, '-') || '|' || ifnull(iMajorCivsAtStart, '-')"
+      " || '|' || ifnull(szMatch, '-')",   // XANA: 01-01-2027 (Claude) the Match, as the other two labels
       "GameSettings","Game" },
     { "iOptionID || ':' || szOptionKey","GameOption ORDER BY iOptionID","GameOption ORDER BY iOptionID" },
     { "iVictoryID || ':' || szVictoryKey","GameVictory ORDER BY iVictoryID","GameVictory ORDER BY iVictoryID" },
@@ -817,7 +829,7 @@ static void fileHasGame()
     if(got!=had||(i<2&&had.empty())) { std::cerr<<"the archive's rows "<<i<<": "<<got<<"\nthe game's: "<<had<<"\n";assert(false); } }
   assert(archived("SELECT count(*) || ':' || min(iArchiveID) || ':' || min(iGameSchemaVersion) || ':' || min(length(szRecordHash)) || ':' || min(iRecordHashVersion) || ':' || min(length(szArchivedUTC)) FROM Game;")=="1:1:"+ver()+":16:2:19");
   assert(archived("SELECT (SELECT count(*) FROM GameOption WHERE iArchiveID <> 1) + (SELECT count(*) FROM Participant WHERE iArchiveID <> 1) + (SELECT count(*) FROM War WHERE iArchiveID <> 1) + (SELECT count(*) FROM Contact WHERE iArchiveID <> 1);")=="0");
-  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="2");
+  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="3");   // XANA: 01-01-2027 (Claude) 3: the Match (2 until then)
   { sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);const char* failure="";
     bool const intact=CvDatabaseManager::isRecordIntact(db,1,failure);assert(intact);
     std::string hash;bool const read=textOf(db,"SELECT szRecordHash FROM Game;",hash);assert(read&&has(lastLog(),("record hash "+hash+")").c_str()));
@@ -1195,6 +1207,11 @@ static const char* const NAMES="SELECT iParticipantID || ':' || ifnull(szLeaderN
 static const char* const REVISIONS="SELECT iPersonalityID || ':' || iParticipantID || ':' || iTurn || ':' || iWarsBefore || ':' || ifnull(szLeaderKey, '-') || '/' || ifnull(szPersonalityKey, '-') FROM ParticipantPersonality ORDER BY iPersonalityID;";
 static const char* const CONTROLS="SELECT iControlID || ':' || iParticipantID || ':' || iTurn || ':' || iWarsBefore || ':' || szControlKey FROM ParticipantControl ORDER BY iControlID;";
 static const char* const LABELS="SELECT ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-') || '|' || ifnull(bUWAI, '-') FROM GameSettings;";
+// XANA: 01-01-2027 (Claude) The Match, the third label of the settings row: its text, or "-" for none (NULL); and what
+// SQLSettingsData::queryMatch says of it ("!" in front if it answers false; it has then emptied the text it was given).
+static const char* const MATCH="SELECT ifnull(szMatch, '-') FROM GameSettings;";
+static const char* const MATCH_TYPE="SELECT typeof(szMatch) FROM GameSettings;";
+static std::string matchOf() { CvString match("mark");bool const ok=SQLSettingsData().queryMatch(match);return (ok?"":"!")+std::string(match.c_str()); }
 // The XML defines that the game finds. (A number has a text beside it and a
 // text a number: what is not of the type asked for must not be read.)
 static std::map<std::string,std::string> g_defineTexts;
@@ -1211,7 +1228,7 @@ static void defaultSettings()
 { CvGame const fresh;g_game.m_eHandicap=fresh.m_eHandicap;g_game.m_eAIHandicap=fresh.m_eAIHandicap;g_game.m_eStartEra=fresh.m_eStartEra;g_game.m_eGameSpeed=fresh.m_eGameSpeed;
   g_game.m_eCalendar=fresh.m_eCalendar;g_game.m_iStartYear=fresh.m_iStartYear;g_game.m_iMaxTurns=fresh.m_iMaxTurns;g_game.m_bScenario=false;g_game.m_uiOptions=0;g_game.m_uiVictories=0;g_game.m_bRiseFall=false;
   GC.getMap()=TestMap();GC.getInitCore().m_szMapScriptName.clear();getUWAI().m_bEnabled=true;
-  undefine("SAVE_VERSION");undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON"); }
+  undefine("SAVE_VERSION");undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");undefine("SQL_ARCHIVE_MATCH"); }   // XANA: 01-01-2027 (Claude) the Match
 // The game of historyGame once more, with the settings that the test has made: how many commands its registration takes depends on them.
 static void settingsGame() { newGame();g_game.m_iStartTurn=5;g_game.m_iTurn=5;g_game.registerInDatabase();(void)shown(false); }
 static void settings()
@@ -1283,6 +1300,39 @@ static void settings()
    // A define of the other type is as good as none: a number where a text belongs is no label, a text where the mod's ID belongs is 0.
    defineInt("SQL_ARCHIVE_SERIES",3);defineText("SQL_ARCHIVE_SEASON","S3");defineText("SAVE_VERSION","14223");historyGame();
    assert(text(LABELS)=="-|S3|1"&&text("SELECT iModID FROM GameSettings;")=="0"&&g_iFailedAsserts==asserts); }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ // The Match, a third label: the define SQL_ARCHIVE_MATCH, free text like the other two. Only a game that has a
+ // Match runs a command for it. Without one, a registration is the 25 commands that it always was, with the same
+ // digest and the same image, and the column is NULL: with no entry, with an empty one, with the word NONE (which
+ // the mod's XML has) and with a number where the text belongs.
+ { defaultSettings();defineText("SQL_ARCHIVE_SERIES","Cup");historyGame();
+   assert(text(MATCH)=="-"&&text(MATCH_TYPE)=="null"&&matchOf().empty()&&DB.getNumCommandsExecuted()==25);
+   Bytes const plain=imageOf(raw());unsigned const digest=DB.getCommandDigest();std::string const row=text(SETTINGS);
+   for(int i=0;i<3;i++)
+   { if(i==0) defineText("SQL_ARCHIVE_MATCH",""); else if(i==1) defineText("SQL_ARCHIVE_MATCH","NONE"); else defineInt("SQL_ARCHIVE_MATCH",3);
+     int const asserts=g_iFailedAsserts;historyGame();
+     assert(text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==25&&DB.getCommandDigest()==digest&&imageOf(raw())==plain&&g_iFailedAsserts==asserts); }
+   // A Match: one command more, and its text in its column. The rest of the row is what it was.
+   defineText("SQL_ARCHIVE_MATCH","Final");settingsGame();
+   assert(text(MATCH)=="Final"&&matchOf()=="Final"&&text(SETTINGS)==row&&text(LABELS)=="Cup|-|1"&&DB.getNumCommandsExecuted()==26&&DB.getCommandDigest()!=digest&&imageOf(raw())!=plain);
+   // NONE is that word and nothing else, and the blanks of an XML text are part of it, as with the other two labels.
+   defineText("SQL_ARCHIVE_MATCH","none");settingsGame();assert(text(MATCH)=="none"&&DB.getNumCommandsExecuted()==26);
+   defineText("SQL_ARCHIVE_MATCH","NONE ");settingsGame();assert(text(MATCH)=="NONE "&&DB.getNumCommandsExecuted()==26);
+   defineText("SQL_ARCHIVE_MATCH"," ");settingsGame();assert(text(MATCH)==" "&&DB.getNumCommandsExecuted()==26);
+   // Printable ASCII stays, any other byte is a question mark (a text of such bytes alone is a Match of question
+   // marks, not an empty one), and a long text is cut to what a command takes. Never refused.
+   { int const asserts=g_iFailedAsserts;
+     defineText("SQL_ARCHIVE_MATCH","Fin\xE9 n\xC2\xB0\t1");settingsGame();assert(text(MATCH)=="Fin? n???1"&&DB.getNumCommandsExecuted()==26);
+     defineText("SQL_ARCHIVE_MATCH","\xE9\xE9");settingsGame();assert(text(MATCH)=="??"&&DB.getNumCommandsExecuted()==26);
+     defineText("SQL_ARCHIVE_MATCH",std::string(200,'m').c_str());settingsGame();
+     std::string const cut="SELECT length(szMatch) || ':' || (szMatch = '"+std::string(127,'m')+"') FROM GameSettings;";
+     assert(text(cut.c_str())=="127:1"&&matchOf()==std::string(127,'m')&&DB.getNumCommandsExecuted()==26&&g_iFailedAsserts==asserts&&DB.isValid()); }
+   // Three labels, each with its own define and its own column.
+   defineText("SQL_ARCHIVE_SERIES","A");defineText("SQL_ARCHIVE_SEASON","B");defineText("SQL_ARCHIVE_MATCH","C");settingsGame();assert(text(LABELS)=="A|B|1"&&text(MATCH)=="C");
+   undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");settingsGame();assert(text(LABELS)=="-|-|1"&&text(MATCH)=="C"&&DB.getNumCommandsExecuted()==26);
+   // Once, like the rest of the settings: told again, nothing is written, whatever the XML says by then.
+   { Untouched kept;defineText("SQL_ARCHIVE_MATCH","later");g_game.recordSettings();undefine("SQL_ARCHIVE_MATCH");g_game.recordSettings();assert(kept.still()&&text(MATCH)=="C"); } }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
  // The functions by themselves. The row needs a registered game and is written once.
  { defaultSettings();assert(DB.uninit());Untouched none;assert(!set.isRecorded()&&!set.add(1,"m",L"s",1,1,1,1,false)&&!set.setLabels("a","b",true)&&!set.setKey(SQLSETTING_HANDICAP,"H"));assert(none.still()); }
  { newGame();Untouched setup;assert(!set.add(1,"m",L"s",1,1,1,1,false)&&!set.setLabels("a","b",true)&&!set.setKey(SQLSETTING_HANDICAP,"H"));g_game.recordSettings();assert(setup.still());
@@ -1304,6 +1354,30 @@ static void settings()
    // The lists number their rows; an empty key is refused by the table.
    assert(set.addOption("A")&&set.addOption("B")&&set.addVictory("V")&&text(OPTIONS)=="0:A;1:B"&&text(VICTORIES)=="0:V");
    int const asserts=g_iFailedAsserts;assert(!set.addOption("")&&!set.addVictory("")&&g_iFailedAsserts==asserts&&text(OPTIONS)=="0:A;1:B"); }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ // The two functions of the Match by themselves. They need a database and the settings row, like those of the
+ // labels: without either, nothing is written, and the question answers false with an empty text.
+ { defaultSettings();assert(DB.uninit());{ Untouched none;assert(!set.setMatch("M")&&matchOf()=="!");assert(none.still()); }
+   newGame();{ Untouched setup;assert(!set.setMatch("M")&&matchOf()=="!");assert(setup.still()); }
+   assert(SQLGameData().registerGame("0123456789abcdef","m",0));{ Untouched registered;assert(!set.setMatch("M")&&matchOf()=="!");assert(registered.still()); }
+   // The row without a Match: the question answers true, with an empty text.
+   assert(set.add(7,"m",L"s",3,4,-5,6,true)&&set.setLabels("A","B",true)&&matchOf().empty()&&text(MATCH_TYPE)=="null");
+   int const commands=DB.getNumCommandsExecuted();
+   assert(set.setMatch("Final")&&text(MATCH)=="Final"&&matchOf()=="Final"&&DB.getNumCommandsExecuted()==commands+1);
+   // The Match's command writes its column and no other, and the labels' command leaves the Match as it is.
+   assert(text(LABELS)=="A|B|1"&&set.setLabels("C",NULL,false)&&text(LABELS)=="C|-|0"&&text(MATCH)=="Final");
+   assert(set.setMatch("Semi")&&text(MATCH)=="Semi"&&text(LABELS)=="C|-|0"&&text(SETTINGS)=="1|7|m|C|-|-|-|-|-|-|-|-|-|-5|s|3|4|6|1|0|0");
+   // No text, an empty text and the word NONE are no Match: NULL, not an empty text. Any other text is a Match.
+   { const char* const none[]={NULL,"","NONE"};
+     for(int i=0;i<3;i++) assert(set.setMatch("again")&&text(MATCH)=="again"&&set.setMatch(none[i])&&text(MATCH_TYPE)=="null"&&matchOf().empty()); }
+   assert(set.setMatch("none")&&text(MATCH)=="none"&&set.setMatch("NONE ")&&text(MATCH)=="NONE "&&set.setMatch(" NONE")&&matchOf()==" NONE");
+   // Printable ASCII stays, any other byte is a question mark, and a long text is cut to what a command takes.
+   int const asserts=g_iFailedAsserts;
+   assert(set.setMatch("Fin\xE9 n\xC2\xB0\t1")&&text(MATCH)=="Fin? n???1"&&matchOf()=="Fin? n???1");
+   assert(set.setMatch(std::string(200,'m').c_str())&&matchOf()==std::string(127,'m')&&g_iFailedAsserts==asserts);
+   assert(set.setMatch((std::string(127,'n')+"x").c_str())&&matchOf()==std::string(127,'n')&&set.setMatch(std::string(127,'o').c_str())&&matchOf()==std::string(127,'o'));
+   assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty()); }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
  // A folder without a name and a map script without one are NULL, not an empty text.
  { newGame();assert(SQLGameData().registerGame("0123456789abcdef","m",0)&&set.add(1,"",L"",1,1,1,1,false));
    assert(text("SELECT typeof(szModName) || typeof(szMapScriptName) FROM GameSettings;")=="nullnull"); }
@@ -1335,8 +1409,23 @@ static void settings()
    { newGame();assert(DB.exec(triggers[k]));int const asserts=g_iFailedAsserts;g_game.registerInDatabase();assert(g_iFailedAsserts==asserts+1);
      assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: the game's settings could not be written: thread 1"));
      assert(has(shown(true),"SQLite: given up: the game's settings could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed).")); } }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ // The same for the command of the Match, which only a game with a Match runs: without one the trigger has nothing
+ // to refuse, and the game is registered.
+ { const char* const noMatch="CREATE TRIGGER NoMatch BEFORE UPDATE OF szMatch ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+   defaultSettings();newGame();assert(DB.exec(noMatch));int asserts=g_iFailedAsserts;g_game.registerInDatabase();
+   assert(g_iFailedAsserts==asserts&&DB.isValid()&&set.isRecorded()&&text(MATCH_TYPE)=="null");(void)shown(false);
+   defineText("SQL_ARCHIVE_MATCH","Final");newGame();assert(DB.exec(noMatch));asserts=g_iFailedAsserts;g_game.registerInDatabase();assert(g_iFailedAsserts==asserts+1);
+   assert(!DB.isValid()&&DB.m_sqlite==NULL);assert(logged("given up: the game's settings could not be written: thread 1"));
+   assert(has(shown(true),"SQLite: given up: the game's settings could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+   // Where the Match is written: when the two other labels are in the row (with them, bUWAI), and before the first
+   // type key. Written anywhere else, this trigger would refuse it.
+   newGame();assert(DB.exec("CREATE TRIGGER MatchInPlace BEFORE UPDATE OF szMatch ON GameSettings WHEN OLD.bUWAI IS NULL OR OLD.szHandicapKey IS NOT NULL "
+     "BEGIN SELECT RAISE(ABORT, 'out of place'); END;"));
+   asserts=g_iFailedAsserts;g_game.registerInDatabase();assert(g_iFailedAsserts==asserts&&DB.isValid()&&text(MATCH)=="Final"&&text("SELECT szHandicapKey FROM GameSettings;")=="HANDICAP_NOBLE");(void)shown(false); }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
  defaultSettings();assert(DB.uninit());gDLL->m_log.clear();screen().clear();
- std::cout<<"the settings of the game, its options and victories: passed\n";
+ std::cout<<"the settings of the game, its options and victories, and XANA: 01-01-2027 (Claude) the Match of the XML (a command only for a game that has one): passed\n";
 }
 static void names()
 {
@@ -1701,7 +1790,11 @@ static const char* const ENDED_ENDING="1:210:VICTORY:VICTORY_CONQUEST:0:1:2";
 static Bytes endedImageOfVersion(int v)
 { assert(v>=2);
   return withSql(imageOfVersion(v),"INSERT INTO Participant VALUES (4, 2, 'LEADER_E', 'CIVILIZATION_E', 0, 1, 1, 220);"
-    "INSERT INTO War VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, NULL, NULL, NULL),"
+    // XANA: 01-01-2027 (Claude) The wars by their columns, those of version 2: since schema version 8 the loops over the earlier
+    // versions reach version 7, whose table War has a column more (iPersonalitiesBefore, which an old row leaves NULL).
+    "INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, szCauseKey, szWarPlanKey, iSponsorParticipantID, "
+    "iDeclarerUtility, iTargetUtility, iEndTurn, szEndKey, iLoserParticipantID) "
+    "VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, NULL, NULL, NULL),"
     " (2, 225, 4, 0, 2, 0, 'DIRECT', 'TOTAL', NULL, 5, NULL, NULL, NULL, NULL);"
     "INSERT INTO GameEnd VALUES (1, 210, 'VICTORY', 'VICTORY_CONQUEST', 0, 1, 2);"); }
 // XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
@@ -4036,7 +4129,8 @@ static void gameLabels()
 // place of the XML's, all of them or none of them; one line for the log says where they are from and how long they
 // are (never what they are), and the screen's line of the registration names the source for every game. A game that
 // gets no row gives up what was typed for it, and says so. A game that has its row, and a savegame that is loaded,
-// take nothing. (The Match travels with the values and is written nowhere yet.)
+// take nothing. (XANA: 01-01-2027 (Claude) The Match comes with the values and is written like the other two labels,
+// with a command of its own for a game that has one.)
 // The lines that the log has got since it had `lines` of them, each without what follows its event
 static std::string saidSince(size_t lines)
 { std::string said;
@@ -4067,20 +4161,21 @@ static void labelsAtSetup()
  { std::string const id=game.queryGameID().c_str();
    assert(shown(false)=="SQLite: game registered (labels: XML). Database on: schema "+ver()+", game "+id+", 4 participants, "+num(commands)+" commands."+nowSaid()); }
  // Typed labels take the place of the XML's: in the settings row, with one line for the log after the settings
- // (source, the bytes of Series, Season and Match, the scope), and on the screen. No more commands than any game.
+ // (source, the bytes of Series, Season and Match, the scope), and on the screen. One command more than a game
+ // without a Match: the Match's (XANA: 01-01-2027 (Claude); the Match was written nowhere until then).
  // The typed slot is empty afterwards; what was used last stays, and the outcome says that typed labels were used.
  { Labels::apply(L"Typed One",L" T2 ",L"Final",Seed::SCOPE_SEASON,"Xml Series","Xml Season",NULL);assert(store()=="Typed One|T2|Final|0;Typed One|T2|Final|0;-;0");
    size_t const lines=gDLL->m_log.size();
-   assert(labelGame(1)=="labels: typed, 9|2|5 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Typed One|T2|1"&&DB.getNumCommandsExecuted()==commands);
+   assert(labelGame(1)=="labels: typed, 9|2|5 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Typed One|T2|1"&&text(MATCH)=="Final"&&DB.getNumCommandsExecuted()==commands+1);
    assert(store()=="-;Typed One|T2|Final|0;-;1"&&Labels::getLastOutcome()==Labels::OUTCOME_USED_TYPED);
    // (No line has a label's text. The labels' line is one of the log's like any other: it has the image as it is then.)
    for(size_t i=lines;i<gDLL->m_log.size();i++) assert(!has(gDLL->m_log[i],"Typed")&&!has(gDLL->m_log[i],"T2")&&!has(gDLL->m_log[i],"Final"));
    { std::string const& line=gDLL->m_log[gDLL->m_log.size()-3];assert(line.find("sqlite.log: labels: typed, 9|2|5 bytes, scope SEASON: thread 1 (database opened by 1), game type 0, image ")==0);
      assert(!has(line,"image 0 bytes")&&has(line,"rows Game|Participant|War 1|4|0, SQLite error 0")); }
    std::string const id=game.queryGameID().c_str();
-   assert(shown(false)=="SQLite: game registered (labels: typed). Database on: schema "+ver()+", game "+id+", 4 participants, "+num(commands)+" commands."+nowSaid());assert(silent());
+   assert(shown(false)=="SQLite: game registered (labels: typed). Database on: schema "+ver()+", game "+id+", 4 participants, "+num(commands+1)+" commands."+nowSaid());assert(silent());
    // Once: the next game has the XML's labels again and no line, and the store is as that game found it.
-   assert(labelGame(2)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&store()=="-;Typed One|T2|Final|0;-;1");
+   assert(labelGame(2)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands&&store()=="-;Typed One|T2|Final|0;-;1");
    assert(has(shown(false),"SQLite: game registered (labels: XML). Database on: schema ")); }
  // The typed values are used as a whole. An empty box is no label, whatever the XML has for it; so is the word NONE
  // (as in the XML: that word exactly, once the blanks at its ends are gone).
@@ -4090,6 +4185,7 @@ static void labelsAtSetup()
    assert(labelGame(4)=="labels: typed, 3|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Cup|-|1");(void)shown(false);
    Labels::apply(L"NONE",L" NONE ",L"NONE",Seed::SCOPE_SEASON,"Xml Series","Xml Season",NULL);
    assert(labelGame(5)=="labels: typed, 4|4|4 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="-|-|1"&&text("SELECT typeof(szSeries) || typeof(szSeason) FROM GameSettings;")=="nullnull");(void)shown(false);
+   assert(text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands);   // XANA: 01-01-2027 (Claude) (the Match NONE: no Match, and no command for it)
    Labels::apply(L"none",L"NONE 2",NULL,Seed::SCOPE_SEASON,"Xml Series","Xml Season",NULL);
    assert(labelGame(6)=="labels: typed, 4|6|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="none|NONE 2|1");(void)shown(false); }
  // Typed values without any label, with the scope that a game has anyway, are typed values all the same: this game
@@ -4115,10 +4211,10 @@ static void labelsAtSetup()
  // Kept values (what a game that is set up anew hands to its successor; armed by hand here) are used like typed
  // ones, before them, and the line, the screen and the outcome say "kept". What is typed waits for the game after.
  { Labels::apply(L"Next",L"",L"",Seed::SCOPE_SEASON,"Xml Series","Xml Season",NULL);Labels::keep(values("Kept Series","K 2","Semi",Seed::SCOPE_SEASON));
-   assert(labelGame(10)=="labels: kept, 11|3|4 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Kept Series|K 2|1"&&DB.getNumCommandsExecuted()==commands);
+   assert(labelGame(10)=="labels: kept, 11|3|4 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Kept Series|K 2|1"&&text(MATCH)=="Semi"&&DB.getNumCommandsExecuted()==commands+1);   // XANA: 01-01-2027 (Claude) the Match and its command
    assert(store()=="Next|||0;Next|||0;-;2"&&Labels::getLastOutcome()==Labels::OUTCOME_USED_KEPT);
    assert(has(shown(false),"SQLite: game registered (labels: kept). Database on: schema "));
-   assert(labelGame(11)=="labels: typed, 4|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Next|-|1"&&store()=="-;Next|||0;-;1");(void)shown(false);
+   assert(labelGame(11)=="labels: typed, 4|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Next|-|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands&&store()=="-;Next|||0;-;1");(void)shown(false);
    // (Kept values that are no labels are values too.)
    Labels::keep(Values());assert(labelGame(12)=="labels: kept, 0|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="-|-|1"&&store()=="-;Next|||0;-;2");
    assert(has(shown(false),"SQLite: game registered (labels: kept). Database on: schema ")); }
@@ -4128,6 +4224,70 @@ static void labelsAtSetup()
    assert(labelGame(13)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&store()=="Waiting|W||2;Waiting|W||2;-;0"&&scopeText()=="SEASON:0");
    assert(has(shown(false),"SQLite: game registered (labels: XML). Database on: schema "));
    assert(labelGame(14)=="labels: typed, 7|1|0 bytes, scope ALL|"+PLAIN&&text(LABELS)=="Waiting|W|1"&&store()=="-;Waiting|W||2;-;1"&&scopeText()=="ALL:0");(void)shown(false); }
+
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ // The Match is one of the values that a game takes as a whole: the typed ones, the kept ones, or the XML's (the
+ // define SQL_ARCHIVE_MATCH), never the XML's Match under typed labels. And only a game that has a Match runs the
+ // command for it.
+ { defineText("SQL_ARCHIVE_MATCH","Xml Match");
+   // Nothing typed: the XML's Match, one command more than the same game without one, and no line about labels.
+   assert(labelGame(15)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH)=="Xml Match"&&DB.getNumCommandsExecuted()==commands+1&&store()=="-;Waiting|W||2;-;1");(void)shown(false);
+   Bytes const xmlImage=imageOf(raw());unsigned const xmlDigest=DB.getCommandDigest();
+   undefine("SQL_ARCHIVE_MATCH");assert(labelGame(15)==PLAIN&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands);(void)shown(false);
+   Bytes const bareImage=imageOf(raw());unsigned const bareDigest=DB.getCommandDigest();assert(bareImage!=xmlImage&&bareDigest!=xmlDigest);
+   defineText("SQL_ARCHIVE_MATCH","Xml Match");
+   // A Match box that was emptied: no Match, whatever the XML has. No command for it: byte for byte the game that
+   // an XML without a Match gives. Blanks alone are an empty box, and the word NONE is no Match either.
+   const wchar_t* const empties[]={L"",L"   ",NULL,L"NONE",L" NONE "};const char* const bytes[]={"0","0","0","4","4"};
+   for(int i=0;i<5;i++)
+   { Labels::apply(L"Xml Series",L"Xml Season",empties[i],Seed::SCOPE_SEASON,"Xml Series","Xml Season","Xml Match");
+     assert(labelGame(15)==std::string("labels: typed, 10|10|")+bytes[i]+" bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH_TYPE)=="null");
+     assert(DB.getNumCommandsExecuted()==commands&&imageOf(raw())==bareImage&&DB.getCommandDigest()==bareDigest);(void)shown(false); }
+   // A box that nobody has touched shows the XML's Match, and the game is the one that the XML alone gives.
+   Labels::apply(L"Xml Series",L"Xml Season",L"Xml Match",Seed::SCOPE_SEASON,"Xml Series","Xml Season","Xml Match");
+   assert(labelGame(15)=="labels: typed, 10|10|9 bytes, scope SEASON|"+PLAIN&&text(MATCH)=="Xml Match"&&imageOf(raw())==xmlImage&&DB.getCommandDigest()==xmlDigest&&DB.getNumCommandsExecuted()==commands+1);(void)shown(false);
+   // Another Match in the box: that one, without the blanks at its ends.
+   Labels::apply(L"Xml Series",L"Xml Season",L" Semi-final 2 ",Seed::SCOPE_SEASON,"Xml Series","Xml Season","Xml Match");
+   assert(labelGame(15)=="labels: typed, 10|10|12 bytes, scope SEASON|"+PLAIN&&text(MATCH)=="Semi-final 2"&&matchOf()=="Semi-final 2"&&DB.getNumCommandsExecuted()==commands+1&&imageOf(raw())!=xmlImage);(void)shown(false);
+   // What is typed beyond ASCII is a question mark for each character, and 200 characters are cut to 127.
+   { const wchar_t accents[]={L'F',L'i',L'n',0xE9,L' ',0x4E16,L'\t',L'1',0};int const asserts=g_iFailedAsserts;
+     Labels::apply(NULL,NULL,accents,Seed::SCOPE_SEASON,NULL,NULL,"Xml Match");
+     assert(labelGame(15)=="labels: typed, 0|0|8 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="-|-|1"&&text(MATCH)=="Fin? ??1"&&DB.getNumCommandsExecuted()==commands+1);(void)shown(false);
+     Labels::apply(NULL,NULL,std::wstring(200,L'm').c_str(),Seed::SCOPE_SEASON,NULL,NULL,"Xml Match");
+     assert(labelGame(15)=="labels: typed, 0|0|127 bytes, scope SEASON|"+PLAIN&&matchOf()==std::string(127,'m')&&DB.getNumCommandsExecuted()==commands+1&&g_iFailedAsserts==asserts&&DB.isValid());(void)shown(false); }
+   // Kept values bring their Match, and kept values without one are no Match under an XML that has one. The kept
+   // mark "as XML" is the XML's Match with the XML's labels.
+   Labels::reset();Labels::keep(values("K","L","Kept Match",Seed::SCOPE_SEASON));
+   assert(labelGame(15)=="labels: kept, 1|1|10 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="K|L|1"&&text(MATCH)=="Kept Match"&&DB.getNumCommandsExecuted()==commands+1);(void)shown(false);
+   Labels::keep(values("K","L","",Seed::SCOPE_SEASON));
+   assert(labelGame(15)=="labels: kept, 1|1|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="K|L|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands);(void)shown(false);
+   Labels::keep(values("K","L","NONE",Seed::SCOPE_SEASON));
+   assert(labelGame(15)=="labels: kept, 1|1|4 bytes, scope SEASON|"+PLAIN&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands);(void)shown(false);
+   Labels::keepAsXML();
+   assert(labelGame(15)==PLAIN&&text(MATCH)=="Xml Match"&&imageOf(raw())==xmlImage&&DB.getCommandDigest()==xmlDigest&&store()=="-;-;-;2");(void)shown(false);
+   // (the XML has no Match, and one is typed)
+   undefine("SQL_ARCHIVE_MATCH");Labels::apply(L"Xml Series",L"Xml Season",L"Final",Seed::SCOPE_SEASON,"Xml Series","Xml Season",NULL);
+   assert(labelGame(15)=="labels: typed, 10|10|5 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH)=="Final"&&DB.getNumCommandsExecuted()==commands+1);(void)shown(false);
+   Labels::reset(); }
+ // After its ending, a game is in the archive file with its Match, as with its two other labels (fileHasGame
+ // compares the three, column by column), and a game without a Match has none there. The record hash covers no
+ // label: the same game with another Match, and without one, has the same hash.
+ { undefine("SQL_ARCHIVE_WRITE");Facts const retired={ true,"",-1,1,false,true,false,"" };std::string hash;
+   const wchar_t* const typed[]={L"Final",L"Semi",L""};const char* const stored[]={"Final","Semi","-"};
+   const char* const filed[]={"League|Season 1|Final|text","League|Season 1|Semi|text","League|Season 1|-|null"};
+   for(int i=0;i<3;i++)
+   { noArchive();g_game.m_eGameState=GAMESTATE_ON;Labels::apply(L"League",L"Season 1",typed[i],Seed::SCOPE_SEASON,NULL,NULL,NULL);
+     (void)labelGame(16);(void)shown(false);assert(text(LABELS)=="League|Season 1|1"&&text(MATCH)==stored[i]);
+     g_game.m_iTurn=210;finishGame(retired);archiveHasGame();(void)shown(false);
+     assert(archived("SELECT szSeries || '|' || szSeason || '|' || ifnull(szMatch, '-') || '|' || typeof(szMatch) FROM Game;")==filed[i]);
+     std::string const now=archived("SELECT szRecordHash || ':' || iRecordHashVersion FROM Game;");assert(now.size()==18&&(i==0||now==hash));hash=now; }
+   // (the XML's Match, for a game for which nothing was typed)
+   noArchive();g_game.m_eGameState=GAMESTATE_ON;defineText("SQL_ARCHIVE_SERIES","League");defineText("SQL_ARCHIVE_SEASON","Season 1");defineText("SQL_ARCHIVE_MATCH","Xml Match");
+   assert(labelGame(16)==PLAIN);(void)shown(false);g_game.m_iTurn=210;finishGame(retired);archiveHasGame();(void)shown(false);
+   assert(archived("SELECT szSeries || '|' || szSeason || '|' || ifnull(szMatch, '-') || '|' || typeof(szMatch) FROM Game;")=="League|Season 1|Xml Match|text");
+   assert(archived("SELECT szRecordHash || ':' || iRecordHashVersion FROM Game;")==hash);
+   noArchive();g_game.m_eGameState=GAMESTATE_ON;defineInt("SQL_ARCHIVE_WRITE",0);undefine("SQL_ARCHIVE_MATCH");defineText("SQL_ARCHIVE_SERIES","Xml Series");defineText("SQL_ARCHIVE_SEASON","Xml Season"); }
+ // XANA: 01-01-2027 Game labels typed in the game (Claude)
 
  // The scope of the seed comes with the labels. A game without labels is played and archived. The window of a game
  // with the typed series "League" has it only if the typed scope is ALL, whatever the XML says of the scope; and a
@@ -4281,7 +4441,86 @@ static void labelsAtSetup()
  assert(DB.uninit());gDLL->m_log.clear();screen().clear();
  std::cout<<"typed labels when a game is set up: in place of the XML's and once, empty and NONE, an untouched box, kept values and the mark \"as XML\", the scope of the seed, "
    "the lines and the screen (the longest line whole), given up without a database, in a game that is not running and in one that cannot be registered, "
-   "not taken by a game that has its row or by a savegame: passed\n";
+   "not taken by a game that has its row or by a savegame; the Match typed, kept, emptied over the XML's, and in the archive file: passed\n";
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+// The Match and the savegames of earlier schema versions. The step that adds its column is the newest: every
+// earlier image gets the column, empty, when it is loaded, and the note of its upgrade when the game completes its
+// record. A game that has its settings keeps them: no Match is written into it, whatever the XML says by then (a
+// game keeps the labels it was set up with). A savegame from before the settings existed gets its settings at
+// that load, with the labels that the XML has then, the Match among them.
+static const char* const OLD_SETTINGS="INSERT INTO GameSettings (iSingleton, iModID, szModName, szSeries, szSeason, szHandicapKey, szAIHandicapKey, szWorldSizeKey, szClimateKey, "
+  "szSeaLevelKey, szStartEraKey, szGameSpeedKey, szCalendarKey, iStartYear, szMapScriptName, iMapWidth, iMapHeight, iMaxTurns, bScenario, bUWAI, iMajorCivsAtStart) "
+  "VALUES (1, 14223, 'Test Mod', 'Old Series', 'Old Season', 'HANDICAP_NOBLE', 'HANDICAP_DEITY', 'WORLDSIZE_STANDARD', 'CLIMATE_TEMPERATE', 'SEALEVEL_MEDIUM', 'ERA_ANCIENT', "
+  "'GAMESPEED_NORMAL', 'CALENDAR_DEFAULT', -4000, 'Pangaea.py', 84, 52, 500, 0, 1, 3);";
+// What a connection of its own finds in an image
+static std::string inImage(const Bytes& image,const char* sql)
+{ sqlite3* db=NULL;int rc=sqlite3_open(":memory:",&db);assert(rc==SQLITE_OK);
+  unsigned char* p=static_cast<unsigned char*>(sqlite3_malloc64(image.size()));assert(p!=NULL);std::memcpy(p,image.data(),image.size());
+  rc=sqlite3_deserialize(db,"main",p,static_cast<sqlite3_int64>(image.size()),static_cast<sqlite3_int64>(image.size()),SQLITE_DESERIALIZE_FREEONCLOSE);assert(rc==SQLITE_OK);
+  std::string const found=textAt(db,sql);rc=sqlite3_close(db);assert(rc==SQLITE_OK);(void)rc;return found; }
+static const char* const HAS_MATCH="SELECT count(*) FROM pragma_table_info('GameSettings') WHERE name = 'szMatch';";
+static void matchUpgrades()
+{
+ gameType(GAME_SP_NEW);defaultSettings();defineInt("SAVE_VERSION",14223);GC.getInitCore().m_szMapScriptName=L"Pangaea.py";
+ defineText("SQL_ARCHIVE_SERIES","Xml Series");defineText("SQL_ARCHIVE_MATCH","Xml Match");
+ std::string const oldRow="1|14223|Test Mod|Old Series|Old Season|HANDICAP_NOBLE|HANDICAP_DEITY|WORLDSIZE_STANDARD|CLIMATE_TEMPERATE|SEALEVEL_MEDIUM|ERA_ANCIENT|GAMESPEED_NORMAL|CALENDAR_DEFAULT|-4000|Pangaea.py|84|52|500|0|1|3";
+ newGame();std::string const fresh=text(SCHEMA);int withSettings=0;
+ // (In a new game's database the column is the last of its table, as it is after an upgrade: its step is the newest.)
+ assert(text(HAS_MATCH)=="1"&&text("SELECT name FROM pragma_table_info('GameSettings') ORDER BY cid DESC LIMIT 1;")=="szMatch");
+ for(int v=3;v<SQL_SCHEMA_VERSION;v++)
+ { // A savegame of a version that has the settings (3 and later), with its settings row: the image has no such column.
+   Bytes const old=withSql(imageOfVersion(v),OLD_SETTINGS);assert(inImage(old,HAS_MATCH)=="0");
+   // Loaded: upgraded, the column is there and empty, and the row is what it was. Not a command yet.
+   oldPlayers();assert(load(section(old,6,7u)));
+   { std::ostringstream said;said<<"loaded and upgraded from version "<<v<<": thread 1";assert(logged(said.str().c_str())); }
+   assert(text("PRAGMA user_version;")==ver()&&text(SCHEMA)==fresh&&DB.getLoadedVersion()==v&&text(SETTINGS)==oldRow&&text(MATCH_TYPE)=="null"&&matchOf().empty());
+   assert(DB.getNumCommandsExecuted()==6&&DB.getCommandDigest()==7u&&text(UPGRADES).empty()&&text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
+   // The game completes its record: the note of the upgrade, and what this image of the test lacks besides (four
+   // names, and who plays slot 0). Its settings are recorded: no command for them, and none for a Match, although
+   // the XML has one by now.
+   int const asserts=g_iFailedAsserts;g_game.completeDatabase();assert(DB.isValid()&&g_iFailedAsserts==asserts);
+   { std::ostringstream row;row<<v<<">"<<SQL_SCHEMA_VERSION<<":150";assert(text(UPGRADES)==row.str()); }
+   assert(DB.getNumCommandsExecuted()==6+1+4+1&&text(SETTINGS)==oldRow&&text(MATCH_TYPE)=="null"&&matchOf().empty());(void)shown(false,true);
+   // Saved, it is a savegame of this version, with the column and without a Match; loaded, it gets nothing more.
+   { FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());
+     assert(load(out.bytes()));assert(logged("loaded: thread 1")&&DB.getLoadedVersion()==SQL_SCHEMA_VERSION&&imageOf(raw())==image&&text(MATCH_TYPE)=="null");
+     Untouched loaded;g_game.completeDatabase();assert(loaded.still());(void)shown(false,true); }
+   // (The command of the Match runs on an upgraded image as on a new one.)
+   oldPlayers();assert(load(section(old,6,7u)));assert(SQLSettingsData().setMatch("Late")&&text(MATCH)=="Late"&&text(SETTINGS)==oldRow&&DB.getNumCommandsExecuted()==7);(void)shown(false,true);
+   withSettings++; }
+ assert(withSettings==SQL_SCHEMA_VERSION-3);
+ // A savegame from before the settings existed (versions 1 and 2) gets its settings when it has been loaded, with
+ // the labels of the XML as it is then: its Match too, one command more than without one.
+ for(int v=1;v<3;v++)
+ { oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));g_game.completeDatabase();
+   assert(text(LABELS)=="Xml Series|-|1"&&text(MATCH)=="Xml Match"&&DB.getNumCommandsExecuted()==5+1+4+10+1+4+1);(void)shown(false,true);
+   undefine("SQL_ARCHIVE_MATCH");oldPlayers();assert(load(section(imageOfVersion(v),5,7u)));g_game.completeDatabase();
+   assert(text(LABELS)=="Xml Series|-|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==5+1+4+10+4+1);(void)shown(false,true);
+   defineText("SQL_ARCHIVE_MATCH","Xml Match"); }
+ // An ended game of the version before this one, with everything that it recorded, as that DLL saved it: loaded
+ // by this DLL, completed and then archived (the second chance), it is in the file without a Match and with the
+ // note of its upgrade. Made here by this DLL's own functions, and then set back by one version: the column
+ // dropped, the version lowered. (What the steps of the version before make is what is left: the image is accepted.)
+ { testDatabasePath=ARCHIVE;Facts const retired={ true,"",-1,1,false,true,false,"" };
+   undefine("SQL_ARCHIVE_MATCH");historyGame();g_game.m_iTurn=210;finishGame(retired);assert(SQLGameData().isEnded()&&!isFile(ARCHIVE)&&inImage(imageOf(raw()),HAS_MATCH)=="1");
+   defineText("SQL_ARCHIVE_MATCH","Xml Match");undefine("SQL_ARCHIVE_WRITE");
+   std::ostringstream back;back<<"ALTER TABLE GameSettings DROP COLUMN szMatch; PRAGMA user_version = "<<(SQL_SCHEMA_VERSION-1)<<";";
+   Bytes const before=withSql(imageOf(raw()),back.str().c_str());int const commands=DB.getNumCommandsExecuted();unsigned const digest=DB.getCommandDigest();
+   assert(inImage(before,HAS_MATCH)=="0");
+   noArchive();g_game.m_iTurn=300;g_game.m_eGameState=GAMESTATE_OVER;assert(readSavegame(section(before,commands,digest)));
+   assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION-1&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands+1);
+   { std::ostringstream row;row<<(SQL_SCHEMA_VERSION-1)<<">"<<SQL_SCHEMA_VERSION<<":300";assert(text(UPGRADES)==row.str()); }
+   fileHasGame();(void)shown(false);
+   { std::ostringstream row;row<<"Xml Series|-|-|null|"<<SQL_SCHEMA_VERSION<<"|"<<SQL_SCHEMA_VERSION<<">"<<(SQL_SCHEMA_VERSION-1)<<">300";
+     assert(archived("SELECT ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-') || '|' || ifnull(szMatch, '-') || '|' || typeof(szMatch) || '|' || iGameSchemaVersion || '|' || "
+       "(SELECT group_concat(iToVersion || '>' || iFromVersion || '>' || iTurn, ',') FROM SchemaUpgrade) FROM Game;")==row.str()); }
+   noArchive();g_game.m_eGameState=GAMESTATE_ON;defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:"; }
+ g_game.m_iTurn=1;defaultSettings();assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the Match and savegames of earlier schema versions: the column empty after the upgrade, no Match for a game that has its settings, "
+   "the XML's Match for one from before the settings, an ended game of the version before in the archive file: passed\n";
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 
@@ -4312,7 +4551,7 @@ int main(int argc,char** argv)
  seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
  debugCopy();   // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
- gameLabels();labelsAtSetup();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ gameLabels();labelsAtSetup();matchUpgrades();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -4428,7 +4667,8 @@ def static_checks():
           4:(2,'f668ad4b7dfa3403a5f336d1baec79ead9bd3b4a27ffcb251301d7deabd99793'),   # XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
           5:(7,'2cde948f0ddfd48caba523fc40d0f60238806673ce55b239207c8fe227972204'),   # XANA: 12-23-2026 (Claude) the tables of the seed (frozen with step B7 of Build B, which fills them when a game is set up)
           6:(2,'6fdd82c5e690163402a6e6da109067b9c6b164fa367da46f04e8b64bef2a8ad2'),   # XANA: 12-23-2026 (Claude) the scope of a seed and the games outside it (step B10 of Build B)
-          7:(3,'ba68397f61b46e7f10eb40b61604ddc87007bee3993efb4aa7fd3165e99a98d4')}   # Event-time attribution
+          7:(3,'ba68397f61b46e7f10eb40b61604ddc87007bee3993efb4aa7fd3165e99a98d4'),   # Event-time attribution
+          8:(1,'2d5e01d81ec554d23f8c94035a564bee258079e4b13ad3c0d3498ca6b389c032')}   # XANA: 01-01-2027 (Claude) GameSettings.szMatch, the Match of a game
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()
@@ -4788,14 +5028,37 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tif (pLabels != NULL)\n\t{\n\t\tbWritten = (bWritten && kSettings.setLabels(pLabels->szSeries.c_str(),\n\t\t\t\tpLabels->szSeason.c_str(), getUWAI().isEnabled()));\n\t}\n'
   '\telse\n\t{\n\t\tbWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),\n\t\t\t\tdefineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));\n\t}\n' in game_cpp[start:end]
   and len(re.findall(r'\bsetLabels\(',code_of(game_cpp)))==2),'the labels in CvGame::recordSettings'
+ # XANA: 01-01-2027 (Claude) The Match: from where the two other labels are from, after them and before the type keys, and
+ # with a command only if the text is one that the command would store (not empty, not the word NONE). Nothing else in
+ # the DLL writes a Match or reads the define.
+ settings_fn=game_cpp[game_cpp.index('void CvGame::recordSettings(SQLGameLabelValues const* pLabels)\n',start):end];settings_fn=settings_fn[:settings_fn.index('\n}\n')]
+ assert ('\tconst char* const szMatch = (pLabels != NULL ? pLabels->szMatch.c_str() :\n\t\t\tdefineText("SQL_ARCHIVE_MATCH"));\n'
+  '\tif (szMatch != NULL && szMatch[0] != \'\\0\' && std::strcmp(szMatch, "NONE") != 0)\n\t\tbWritten = (bWritten && kSettings.setMatch(szMatch));\n'+TAG_G in settings_fn
+  and settings_fn.index('kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),')<settings_fn.index('kSettings.setMatch(szMatch)')<settings_fn.index('aszKeys[SQLSETTING_HANDICAP]')
+  and code_of(settings_fn).count('setMatch(')==1 and code_of(settings_fn).count('szMatch')==6),'the Match in CvGame::recordSettings'
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  code=code_of(path.read_text(errors='replace'))
+  found=(len(re.findall(r'\bsetMatch\(',code)),code.count('SQL_ARCHIVE_MATCH'),code.count('SQLCOMMAND_SETTINGS_SET_MATCH'))
+  want={'CvGame.cpp':(1,1,0),'CvSQLStructs.h':(1,0,0),'CvSQLStructs.cpp':(1,0,1),'CvSQLCommand.h':(0,0,1)}.get(path.name,(0,0,0))
+  assert found==want,(path.name,found)
+ # Its command is the last of the game's own, in the list and in the table.
+ command_h=(DLL/'CvSQLCommand.h').read_text();command_cpp=(DLL/'CvSQLCommand.cpp').read_text()
+ assert re.search(r'\tSQLCOMMAND_SEED_INFO_SET_LEFT_OUT,\n(?:\t//[^\n]*\n|\t/\*.*?\*/\n)*\tSQLCOMMAND_SETTINGS_SET_MATCH,\n\t//[^\n]*\n#ifdef SQL_EXAMPLE_COMMANDS\n',command_h,re.S),'the place of the Match\'s command in the list'
+ assert ('\t\t,\n\t\t// SQLCOMMAND_SETTINGS_SET_MATCH\n' in command_cpp and
+  '\t\t{\n\t\t\t"SettingsSetMatch",\n\t\t\t"UPDATE GameSettings SET szMatch = nullif(nullif(:szMatch, \'\'), \'NONE\');",\n\t\t\tfalse,\n\t\t\t1,\n\t\t\t{\n\t\t\t\t{ ":szMatch", SQLPARAM_TEXT }\n\t\t\t}\n\t\t}\n'
+  '\t\t// XANA: 01-01-2027 Game labels typed in the game (Claude)\n#ifdef SQL_EXAMPLE_COMMANDS\n' in command_cpp),'the row of the Match\'s command'
  assert ('kSettings.add(defineInt("SAVE_VERSION", 0),' in game_cpp[start:end]
   and '\t\t\tisScenario() || GC.getInitCore().getScenario());\n' in game_cpp[start:end])
  xml=(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_bytes().decode('ascii')
  assert '\n' not in xml.replace('\r\n',''),'GlobalDefines_advc.xml has Windows line endings'
- for label in ['SQL_ARCHIVE_SERIES','SQL_ARCHIVE_SEASON']:
+ for label in ['SQL_ARCHIVE_SERIES','SQL_ARCHIVE_SEASON','SQL_ARCHIVE_MATCH']:   # XANA: 01-01-2027 (Claude) the Match
   assert '\t<Define>\r\n\t\t<DefineName>%s</DefineName>\r\n\t\t<DefineTextVal>NONE</DefineTextVal>\r\n\t</Define>\r\n'%label in xml,label
  assert '\t<Define>\r\n\t\t<DefineName>SQL_ARCHIVE_WRITE</DefineName>\r\n\t\t<iDefineIntVal>1</iDefineIntVal>\r\n\t</Define>\r\n' in xml
- for name in ['SQL_ARCHIVE_SERIES','SQL_ARCHIVE_SEASON','SQL_ARCHIVE_WRITE','SAVE_VERSION']: assert xml.count('<DefineName>%s</DefineName>'%name)==1,name
+ for name in ['SQL_ARCHIVE_SERIES','SQL_ARCHIVE_SEASON','SQL_ARCHIVE_MATCH','SQL_ARCHIVE_WRITE','SAVE_VERSION']: assert xml.count('<DefineName>%s</DefineName>'%name)==1,name
+ # XANA: 01-01-2027 (Claude) The three labels are three entries in a row, under one comment that names the third.
+ assert ('\t</Define>\r\n\t<Define>\r\n\t\t<DefineName>SQL_ARCHIVE_SEASON</DefineName>\r\n\t\t<DefineTextVal>NONE</DefineTextVal>\r\n\t</Define>\r\n'
+  '\t<Define>\r\n\t\t<DefineName>SQL_ARCHIVE_MATCH</DefineName>\r\n' in xml and xml.index('SQL_ARCHIVE_MATCH is a third label')<xml.index('<DefineName>SQL_ARCHIVE_SERIES</DefineName>')
+  and xml.count('SQL_ARCHIVE_MATCH')==2),'the entry of the Match in GlobalDefines_advc.xml'
  # The stand-ins are what the DLL has: the variable's members and the names of its types, UWAI's accessor,
  # the players' accessors, the infos' names, and the accessors of the settings.
  var_h=(DLL/'FVariableSystem.h').read_text()

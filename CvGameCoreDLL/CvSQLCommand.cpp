@@ -252,7 +252,9 @@ namespace
 		/*	The two labels of the settings row, and whether UWAI was in
 			charge. The labels are free text and may have been cut, which a
 			type key never is; hence not SQLCOMMAND_SETTINGS_SET_KEY. An
-			empty label and the word NONE are stored as NULL. */
+			empty label and the word NONE are stored as NULL.
+			XANA: 01-01-2027 (Claude) The two are the series and the season.
+			A third label, the Match, has SQLCOMMAND_SETTINGS_SET_MATCH. */
 		{
 			"SettingsSetLabels",
 			"UPDATE GameSettings SET "
@@ -840,6 +842,24 @@ namespace
 			}
 		}
 		// XANA: 12-23-2026 The seed in the game's database (Claude)
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+		,
+		// SQLCOMMAND_SETTINGS_SET_MATCH
+		/*	The Match of the settings row: a third label, the match inside a
+			season. A command of its own, which only a game with a Match
+			runs: SQLCOMMAND_SETTINGS_SET_LABELS has its two texts, the most
+			that a command takes, and every game runs that one as it always
+			did. An empty Match and the word NONE are stored as NULL. */
+		{
+			"SettingsSetMatch",
+			"UPDATE GameSettings SET szMatch = nullif(nullif(:szMatch, ''), 'NONE');",
+			false,
+			1,
+			{
+				{ ":szMatch", SQLPARAM_TEXT }
+			}
+		}
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET
