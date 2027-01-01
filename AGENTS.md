@@ -1,3 +1,7 @@
+# SQLiteInGameSeriesOptions-ClaudeAI
+
+See [Series, Season and Match typed in the game](docs/SQLiteInGameSeriesOptions.md) for this branch. The next new single-player game takes the labels and the seed scope that are typed on the Game Labels tab of the Options screen at the main menu; the XML entries stay the defaults. A third label, Match (`SQL_ARCHIVE_MATCH`), is recorded and archived. Per-game schema 8 and archive schema 3 each append one step for the column `szMatch`; on this branch the archive gains that step, and every shipped step of both schemas stays unchanged. 37 commands. Save flag 30 and record hash version 2 stay unchanged. `SQL_DEBUG_SETUP_TRACE` 1 logs the EXE's calls during game setup. Keep the store of typed labels (`SQLGameLabels`) free of heap memory. No build ships the three Python files (`CvGameLabelsScreen.py`, `CvOptionsScreen.py`, `CvOptionsScreenCallbackInterface.py`), `CIV4GameText_GameLabels.xml` or the two new XML entries: install them by hand. Run the 18 host drivers that the note lists. Not compiled with MSVC 7.1 yet and not run in the game. The sections below describe earlier builds.
+
 # SQLiteGameHistory-ChatGPT
 
 See [Shared Loop history](docs/SQLiteGameHistory.md) for this branch. Flag 30 appends a frozen CvGame snapshot after the per-game image. Read flag 29 legacy seeds during load. Keep the archive and shipped schema steps unchanged. Run the five history and database drivers in the note. The sections below describe earlier builds.

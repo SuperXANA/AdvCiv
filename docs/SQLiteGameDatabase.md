@@ -288,7 +288,7 @@ with a war of its own).
 |---|---|---|
 | A game is set up or a save is about to be read | `CvGame::reset` → `DB.reset()` | A new, empty database with the schema, if the game is single player (`CvInitCore::getType` is `GAME_SP_NEW`, `GAME_SP_SCENARIO` or `GAME_SP_LOAD`). Page size 1024, UTF-8, foreign keys on, size limit 16 MiB. It is serialized and deserialized once, so that it is of the "loaded" kind from its first statement (rule 3). |
 | Setup of a new game is complete | `CvGame::setFinalInitialized(true)` → `registerInDatabase` | The `Game` row, then a `Participant` row for each major civ alive, in slot order. Not earlier: players are initialized after `CvGame::init`, and True Starts and advc.250c can still change leaders, civilizations and the start turn in `setInitialItems`. Since schema version 3 each participant also gets its names, its first personality row and, unless the AI plays it, its first control row; then come the settings and the contacts that the setup has made ([step A6](#settings-names-personality-and-control-build-a-step-a6), [step A8](#first-contacts-build-a-step-a8)). Only a game that is running is registered (next row). |
-| Regenerate Map | `CvGame::regenerateMap` | The database is reset; the game is registered again at the end, under a new ID. Not in a game that has ended and is played on: `regenerateMap` leaves the game's state as it is, a game that is not running records nothing, and so it is not registered either. The database stays valid and empty for the rest of that game, and the log has one line, `not registered: the game is not running`. |
+| Regenerate Map | `CvGame::regenerateMap` | The database is reset; the game is registered again at the end, under a new ID. (January 1, 2027: with the labels, the Match and the seed scope of the game that it replaces: [labels typed in the game](SQLiteInGameSeriesOptions.md).) Not in a game that has ended and is played on: `regenerateMap` leaves the game's state as it is, a game that is not running records nothing, and so it is not registered either. The database stays valid and empty for the rest of that game, and the log has one line, `not registered: the game is not running`. |
 | A player joins a running game (a colony, or one added by Python) | `CvPlayer::initInGame` → `CvGame::recordParticipant` | A `Participant` row, since schema version 3 with its names and first rows as above. Only while the game is recording: a colony of extended play gets no row ([step A11](#the-standings-at-the-ending-and-the-stop-after-it-build-a-step-a11)). |
 | A colony gets its parent | `CvPlayer::setParent` | The row gets `iParentParticipantID` and `iGeneration`. |
 | Save | `CvGame::write` → `DB.saveImage` | The section below, as the last thing that `CvGame` writes. |
@@ -710,7 +710,8 @@ game ended: VICTORY, turn 210: thread 3376 (...)
 ```
 
 `utility 37|none` is the declarer's and the target's value. The log line
-takes 160 characters of an event's text now (the screen's text keeps 60).
+takes 160 characters of an event's text now (the screen's text keeps 60;
+90 since January 1, 2027: [labels typed in the game](SQLiteInGameSeriesOptions.md)).
 
 Since Build A a war that has a value on either side also says whom the two
 values are about, after the values: ` against slot N`, the slot of the
@@ -2383,7 +2384,8 @@ are the same before and after, whatever the call answers.
 `<szEvent>; archived`, `<szEvent>; archived before` or
 `<szEvent>; NOT archived: <reason>`, with SQLite's result code where SQLite
 was the cause, and with the size and hash of the game's image like any state
-line. The screen keeps 60 characters of an event; the longest ending has 32
+line. The screen keeps 60 characters of an event (90 since January 1, 2027:
+[labels typed in the game](SQLiteInGameSeriesOptions.md)); the longest ending has 32
 (`game ended: RISE_FALL, turn 1500`), `; NOT archived: ` has 16, and no
 reason has more than 12. The line in `sqlite.log` adds in parentheses what
 the screen has no room for (`logEvent` takes the screen's text apart from
@@ -3924,6 +3926,10 @@ game starts with:
 | `seed: left out: file busy` (any reason of the reader or of `validate`, with SQLite's code) | `REFUSED` | The line, as a problem |
 | `seed: left out: not written` | `FAILED` | The line, as a problem |
 
+(January 1, 2027: the screen's line also says where the game's labels are
+from, for example `game registered (labels: XML); seed: 4 games, ...`. The
+line in the log is unchanged: [labels typed in the game](SQLiteInGameSeriesOptions.md).)
+
 The words in brackets name the games that were seen, those in the victory
 history, and each kind that was left out if there is one: `short`, `old`,
 `changed`, `not looked at`.
@@ -4028,6 +4034,8 @@ without labels can be given a series and a season that way.
 
 Left for Round 4: a label for the match inside a season; a goal for each
 series; a scope that belongs to the series and not to the installation.
+(January 1, 2027: the label for the match exists, `szMatch`, and the scope
+can be typed for one game: [labels typed in the game](SQLiteInGameSeriesOptions.md).)
 
 Tested: `tests/test_sqlite_seed.py` has nine games under seven pairs of
 labels and asks for them in 23 ways, by hand and against the reading of
@@ -4074,10 +4082,13 @@ a seed. 22 deliberate breakages of this step each made a test fail.
     in the archive file afterwards.
 13. **The scope belongs to the installation, not to the series:** it is
     one XML entry, asked when a game is set up. Whoever plays two series
-    that want different scopes changes the entry between them.
+    that want different scopes changes the entry between them. (January 1,
+    2027: the scope can be typed for the next new game, and the entry is
+    the default: [labels typed in the game](SQLiteInGameSeriesOptions.md).)
 14. **No label for the match inside a season.** Two games of the same
     series and season are told apart by their game IDs and the order of
-    their arrival only.
+    their arrival only. (Closed on January 1, 2027 by the label Match:
+    [labels typed in the game](SQLiteInGameSeriesOptions.md).)
 
 ### What to check in the game: Build B
 
