@@ -60,6 +60,13 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   only a game with a Match runs, SQLSettingsData::setMatch and queryMatch,
   the Match of the XML and a typed one, the column that a savegame of an
   earlier schema version gets, and the Match in the archive file;
+- what a game keeps when its map is regenerated (XANA: 01-01-2027 (Claude)):
+  CvGame::keepGameLabels, cut out likewise, and the registration that
+  follows it, in the order of CvGame::regenerateMap: the labels, the Match
+  and the scope of the seed of the game that is replaced, whatever the XML
+  says by then and also after a load, typed labels that keep waiting, a game
+  without a settings row or without a database, a game that has ended, and
+  the automated regeneration during a setup;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -4524,6 +4531,260 @@ static void matchUpgrades()
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+// Regenerate Map. A game whose map the player regenerates stays that player's game: the game that is registered in
+// its place has the labels, the Match and the scope of the seed that the old one had on record, whatever the XML says
+// by then, and says "labels: kept"; labels that were typed in the meantime keep waiting for the next new game.
+// CvGame::keepGameLabels, compiled here, hands the values to the kept slot of the store. CvGame::regenerateMap, which
+// calls it, is not compiled here (tests/test_regenerated_sessions.py compiles it against spies, and the driver pins
+// its text), so these cases do with the game's records what that function does, in its order.
+// The start of a regeneration: one by the player keeps the game's labels; then the history is cleared and a valid
+// database is reset (the news of the reset is taken off the screen, where it is a major event under AI Auto Play).
+static void regenerationStarts(bool byPlayer)
+{ if(byPlayer) g_game.keepGameLabels();
+  g_game.clearLoopHistory();
+  if(DB.isValid()) { bool const ok=DB.reset()&&DB.isValid();assert(ok);(void)ok;(void)shown(false,GET_PLAYER(g_game.getActivePlayer()).isHumanDisabled()); } }
+// Its end: final initialization asks for the registration, and a regeneration by the player then drops whatever is
+// still kept. (The automated one returns before that: the EXE ends the setup, which is the registration alone.)
+// Games of the same number have the same ID, as those of labelGame. Returns the lines that the registration has logged.
+static std::string regenerationEnds(int number,bool byPlayer=true)
+{ g_clock.dwLowDateTime=5000u+static_cast<unsigned>(number);g_game.m_iStartTurn=5;g_game.m_iTurn=5;size_t const lines=gDLL->m_log.size();
+  g_game.registerInDatabase();if(byPlayer) Labels::dropKept();return saidSince(lines); }
+static std::string regenerated(int number) { regenerationStarts(true);return regenerationEnds(number); }
+// What the game would hand on now: the kept slot after keepGameLabels, taken by hand ("XML": the mark). Nothing is
+// written for the question, and what is typed, what was used last and the outcome are as they were.
+static std::string handedOn()
+{ std::string const typed=typedSlot(),last=lastUsed();Labels::OutcomeTypes const outcome=Labels::getLastOutcome();assert(!Labels::isKeptArmed());
+  { Untouched none;g_game.keepGameLabels();assert(none.still()); }
+  assert(Labels::isKeptArmed()&&typedSlot()==typed&&lastUsed()==last&&Labels::getLastOutcome()==outcome);
+  Labels::SourceTypes source=Labels::SOURCE_TYPED;Values v=values("mark","mark","mark",77);
+  { Untouched none;source=Labels::take(v);assert(none.still()); }
+  assert(!Labels::isKeptArmed()&&typedSlot()==typed&&lastUsed()==last&&Labels::getLastOutcome()==outcome&&source!=Labels::SOURCE_TYPED);
+  if(source==Labels::SOURCE_XML) { assert(said(v)==MARK);return "XML"; }
+  return said(v); }
+static void labelsAtRegeneration()
+{
+ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");undefine("SQL_ARCHIVE_SEED_SCOPE");
+ testDatabasePath=ARCHIVE;noArchive();SQLGameData game;
+ std::string const PLAIN="seed: none (no archive file)|game registered";   // what a registration logs while there is no archive file
+ (void)seededGame(92);(void)shown(false);                                  // (the players of these games; the store as at the start)
+
+ // A game that was set up with the labels, the Match and the scope of the XML. Then the XML changes, all four.
+ defineText("SQL_ARCHIVE_SERIES","Xml Series");defineText("SQL_ARCHIVE_SEASON","Xml Season");defineText("SQL_ARCHIVE_MATCH","Xml Match");defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+ assert(labelGame(0)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH)=="Xml Match"&&scopeText()=="SERIES:0"&&store()=="-;-;-;0");(void)shown(false);
+ int const commands=DB.getNumCommandsExecuted();unsigned const digest=DB.getCommandDigest();Bytes const image=imageOf(raw());std::string const id=game.queryGameID().c_str(),row=text(SETTINGS);
+ defineText("SQL_ARCHIVE_SERIES","Other Series");defineText("SQL_ARCHIVE_SEASON","Other Season");defineText("SQL_ARCHIVE_MATCH","Other Match");defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+ // What it hands on is what it has on record: its row's labels and Match, and the scope that its seed was asked with.
+ assert(handedOn()=="Xml Series|Xml Season|Xml Match|1"&&store()=="-;-;-;0"&&silent());
+ // The map is regenerated. The new game has what the old one had, says so in the log (source, bytes and scope, never
+ // a text) and on the screen, and the outcome is "kept". Set up at the same moment as the old game, it is that game
+ // byte for byte: the same ID, the same image after the same commands, as if the XML had never changed.
+ assert(regenerated(0)=="labels: kept, 10|10|9 bytes, scope SERIES|"+PLAIN);
+ assert(text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH)=="Xml Match"&&text(SETTINGS)==row&&scopeText()=="SERIES:0"&&g_game.getLoopHistoryState()=="NO_FILE");
+ assert(store()=="-;-;-;2"&&Labels::getLastOutcome()==Labels::OUTCOME_USED_KEPT);
+ assert(game.queryGameID()==id.c_str()&&imageOf(raw())==image&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==commands);
+ assert(shown(false)=="SQLite: game registered (labels: kept). Database on: schema "+ver()+", game "+id+", 4 participants, "+num(commands)+" commands."+nowSaid());assert(silent());
+ for(size_t i=gDLL->m_log.size()-3;i<gDLL->m_log.size();i++) assert(!has(gDLL->m_log[i],"Xml")&&!has(gDLL->m_log[i],"Other"));
+ // Regenerated again, it is another game (another ID) with the same labels: each game hands on what it got.
+ assert(regenerated(1)=="labels: kept, 10|10|9 bytes, scope SERIES|"+PLAIN&&game.queryGameID()!=id.c_str()&&text(SETTINGS)==row&&scopeText()=="SERIES:0"&&store()=="-;-;-;2");(void)shown(false);
+ // The next new game is the XML's, as the XML is by then: what was kept was for the regenerated game alone.
+ assert(labelGame(2)==PLAIN&&text(LABELS)=="Other Series|Other Season|1"&&text(MATCH)=="Other Match"&&scopeText()=="ALL:0"&&store()=="-;-;-;2");
+ assert(has(shown(false),"SQLite: game registered (labels: XML). Database on: schema "));
+ // A game without labels and without a Match stays one, whatever the XML has by then: kept values that are no labels.
+ // (One command fewer than the games above: there is no Match to write.)
+ { undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");undefine("SQL_ARCHIVE_MATCH");undefine("SQL_ARCHIVE_SEED_SCOPE");
+   assert(labelGame(3)==PLAIN&&text(LABELS)=="-|-|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands-1);(void)shown(false);
+   Bytes const bare=imageOf(raw());
+   defineText("SQL_ARCHIVE_SERIES","Other Series");defineText("SQL_ARCHIVE_SEASON","Other Season");defineText("SQL_ARCHIVE_MATCH","Other Match");defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+   assert(handedOn()=="|||0");
+   assert(regenerated(3)=="labels: kept, 0|0|0 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="-|-|1"&&text(MATCH_TYPE)=="null"&&scopeText()=="SEASON:0"&&imageOf(raw())==bare&&DB.getNumCommandsExecuted()==commands-1);
+   assert(has(shown(false),"SQLite: game registered (labels: kept). Database on: schema ")); }
+ // The labels are kept as they are stored: those of an XML text keep their blanks and the '?' of a byte that is not
+ // ASCII, and a label that is the word NONE with a blank is that label.
+ { defineText("SQL_ARCHIVE_SERIES","Liga ");defineText("SQL_ARCHIVE_SEASON","  Fr\xFChjahr 1");defineText("SQL_ARCHIVE_MATCH","NONE ");undefine("SQL_ARCHIVE_SEED_SCOPE");
+   assert(labelGame(4)==PLAIN&&text(LABELS)=="Liga |  Fr?hjahr 1|1"&&text(MATCH)=="NONE ");(void)shown(false);
+   Bytes const blanks=imageOf(raw());unsigned const blanksDigest=DB.getCommandDigest();
+   defineText("SQL_ARCHIVE_SERIES","Xml Series");defineText("SQL_ARCHIVE_SEASON","Xml Season");undefine("SQL_ARCHIVE_MATCH");
+   assert(handedOn()=="Liga |  Fr?hjahr 1|NONE |0");
+   assert(regenerated(4)=="labels: kept, 5|12|5 bytes, scope SEASON|"+PLAIN&&text(LABELS)=="Liga |  Fr?hjahr 1|1"&&text(MATCH)=="NONE "&&imageOf(raw())==blanks&&DB.getCommandDigest()==blanksDigest);(void)shown(false); }
+
+ // Labels, a Match and a scope that were typed for a game are that game's, and stay with it when its map is
+ // regenerated. Other labels that were typed since then are not for it: they wait, through any number of
+ // regenerations, for the next new game. (Apply has put the outcome back to "nothing to tell"; it says "kept" then.)
+ { Labels::apply(L"Typed Series",L"T 2",L"Final",Seed::SCOPE_ALL,"Xml Series","Xml Season",NULL);
+   assert(labelGame(5)=="labels: typed, 12|3|5 bytes, scope ALL|"+PLAIN&&store()=="-;Typed Series|T 2|Final|2;-;1");(void)shown(false);
+   Bytes const typedImage=imageOf(raw());
+   Labels::apply(L"Next",L"N",L"",Seed::SCOPE_SERIES,"Xml Series","Xml Season",NULL);assert(store()=="Next|N||1;Next|N||1;-;0");
+   assert(handedOn()=="Typed Series|T 2|Final|2"&&store()=="Next|N||1;Next|N||1;-;0");
+   assert(regenerated(5)=="labels: kept, 12|3|5 bytes, scope ALL|"+PLAIN&&text(LABELS)=="Typed Series|T 2|1"&&text(MATCH)=="Final"&&scopeText()=="ALL:0"&&imageOf(raw())==typedImage);
+   assert(store()=="Next|N||1;Next|N||1;-;2"&&has(shown(false),"SQLite: game registered (labels: kept). Database on: schema "));
+   assert(regenerated(6)=="labels: kept, 12|3|5 bytes, scope ALL|"+PLAIN&&text(LABELS)=="Typed Series|T 2|1"&&text(MATCH)=="Final"&&scopeText()=="ALL:0"&&store()=="Next|N||1;Next|N||1;-;2");(void)shown(false);
+   assert(labelGame(7)=="labels: typed, 4|1|0 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Next|N|1"&&text(MATCH_TYPE)=="null"&&scopeText()=="SERIES:0"&&store()=="-;Next|N||1;-;1");(void)shown(false); }
+
+ // Also after a load. A savegame has the labels and the Match in its game's settings row and the scope in its
+ // history; the store is as it is when the process starts, and the XML says something else.
+ { Labels::apply(L"Saved Series",L"S 3",L"Semi",Seed::SCOPE_SERIES,NULL,NULL,NULL);
+   assert(labelGame(8)=="labels: typed, 12|3|4 bytes, scope SERIES|"+PLAIN);Bytes const save=historySection();
+   restoreHistory(save);g_game.completeDatabase();(void)shown(false);
+   assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION&&store()=="-;-;-;0"&&text(LABELS)=="Saved Series|S 3|1"&&scopeText()=="SERIES:0");
+   assert(handedOn()=="Saved Series|S 3|Semi|1");
+   assert(regenerated(9)=="labels: kept, 12|3|4 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Saved Series|S 3|1"&&text(MATCH)=="Semi"&&scopeText()=="SERIES:0");
+   assert(DB.getLoadedVersion()==0&&store()=="-;-;-;2"&&has(shown(false),"SQLite: game registered (labels: kept). Database on: schema "));
+   // (Loaded again and regenerated while labels are waiting for a new game: they go on waiting.)
+   restoreHistory(save);(void)shown(false);Labels::apply(L"Next",L"",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   assert(regenerated(10)=="labels: kept, 12|3|4 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Saved Series|S 3|1"&&store()=="Next|||2;Next|||2;-;2");(void)shown(false);Labels::reset(); }
+ // A savegame from before the seed and before the Match (schema version 3) that has its settings row: the labels
+ // of the row and no Match, whatever the XML has; and, as its game never asked for a seed (the state of its
+ // history is empty), the scope that the XML has now, which is what a new game would ask with.
+ { defineText("SQL_ARCHIVE_MATCH","Xml Match");defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+   oldPlayers();restoreHistory(section(withSql(imageOfVersion(3),OLD_SETTINGS),6,7u),29);g_game.completeDatabase();(void)shown(false,true);
+   assert(g_game.getLoopHistoryState().empty()&&scopeText()=="SEASON:0"&&text(LABELS)=="Old Series|Old Season|1"&&text(MATCH_TYPE)=="null");
+   assert(handedOn()=="Old Series|Old Season||2");
+   assert(regenerated(11)=="labels: kept, 10|10|0 bytes, scope ALL|"+PLAIN&&text(LABELS)=="Old Series|Old Season|1"&&text(MATCH_TYPE)=="null"&&scopeText()=="ALL:0");(void)shown(false,true);
+   defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");restoreHistory(section(withSql(imageOfVersion(3),OLD_SETTINGS),6,7u),29);(void)shown(false,true);assert(handedOn()=="Old Series|Old Season||1");
+   undefine("SQL_ARCHIVE_SEED_SCOPE");assert(handedOn()=="Old Series|Old Season||0");
+   // (One from before the settings, as it is before the game has completed its record: its game has a row and no
+   // settings row, so it has no labels on record, and hands on the mark "as XML".)
+   restoreHistory(section(imageOfVersion(2),5,7u),29);(void)shown(false,true);
+   assert(game.isRegistered()&&!SQLSettingsData().isRecorded()&&handedOn()=="XML");
+   undefine("SQL_ARCHIVE_MATCH");(void)seededGame(93);(void)shown(false); }
+
+ // Where the scope is from. A game is played without labels and archived, so that a seed has something to find.
+ { undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");undefine("SQL_ARCHIVE_WRITE");(void)seededGame(94);g_game.m_iTurn=40;declare(0,1);
+   g_game.m_iTurn=90;g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(4),30,-20,g_game.personalityOnRecord(P(1)),g_game.personalityOnRecord(P(4)));
+   Facts const conquest={ true,"VICTORY_CONQUEST",4,1,false,false,false,"" };
+   g_game.m_iTurn=210;finishGame(conquest);assert(has(lastLog(),"; archived (game 1 of the file, record hash "));(void)shown(false);
+   g_game.m_eGameState=GAMESTATE_ON;defineInt("SQL_ARCHIVE_WRITE",0); }
+ Bytes const archive=bytesOf(ARCHIVE);
+ // The history has the scope of every request that was made, and that is the scope which is handed on, whatever the
+ // XML says by then (here always another one). A seed (SEEDED): the regenerated game asks with the kept scope and
+ // gets the same seed. The typed series "League" has the archived game in its window only if the scope is ALL.
+ { struct Window { int scope;const char* xml;const char* name;const char* seed;const char* counts;const char* news; };
+   const Window windows[]={
+     { Seed::SCOPE_ALL,"SEASON","ALL","seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope ALL)","ALL:0","; seed: 1 games, 4 leaders, 4 pairs" },
+     { Seed::SCOPE_SERIES,"ALL","SERIES","seed: 0 games, 4 leaders, 0 pairs (1 seen, 1 in the victory history, 1 under other labels, scope SERIES)","SERIES:1","; seed: 0 games, 4 leaders, 0 pairs" },
+     { Seed::SCOPE_SEASON,"ALL","SEASON","seed: 0 games, 4 leaders, 0 pairs (1 seen, 1 in the victory history, 1 under other labels)","SEASON:1","; seed: 0 games, 4 leaders, 0 pairs" } };
+   for(int w=0;w<3;w++)
+   { undefine("SQL_ARCHIVE_SEED_SCOPE");Labels::apply(L"League",L"",L"",windows[w].scope,NULL,NULL,NULL);
+     assert(labelGame(20+w)==std::string("labels: typed, 6|0|0 bytes, scope ")+windows[w].name+"|"+windows[w].seed+"|game registered"&&g_game.getLoopHistoryState()=="SEEDED");(void)shown(false);
+     std::string const rows=historyRows();defineText("SQL_ARCHIVE_SEED_SCOPE",windows[w].xml);
+     assert(handedOn()==std::string("League|||")+num(windows[w].scope));
+     std::string const said=regenerated(20+w),want=std::string("labels: kept, 6|0|0 bytes, scope ")+windows[w].name+"|"+windows[w].seed+"|game registered";
+     if(said!=want) { std::cerr<<said<<"\n"<<want<<"\n";assert(false); }
+     assert(scopeText()==windows[w].counts&&g_game.getLoopHistory().kCounts.iScope==windows[w].scope&&historyRows()==rows&&text(LABELS)=="League|-|1"&&bytesOf(ARCHIVE)==archive);
+     std::string const id=game.queryGameID().c_str(),event=std::string("game registered (labels: kept)")+windows[w].news;
+     assert(shown(false)=="SQLite: "+event+". Database on: schema "+ver()+", game "+id+", 4 participants, "+num(DB.getNumCommandsExecuted())+" commands."+nowSaid()); }
+   // (and the scope of the XML, for a game for which nothing was typed: it is that game's scope from then on)
+   defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");assert(labelGame(23)=="seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope SERIES)|game registered");(void)shown(false);
+   undefine("SQL_ARCHIVE_SEED_SCOPE");defineText("SQL_ARCHIVE_SERIES","League");assert(handedOn()=="|||1");
+   assert(regenerated(23)=="labels: kept, 0|0|0 bytes, scope SERIES|seed: 1 games, 4 leaders, 4 pairs (1 seen, 1 in the victory history, scope SERIES)|game registered"&&text(LABELS)=="-|-|1"&&scopeText()=="SERIES:0");(void)shown(false);
+   undefine("SQL_ARCHIVE_SERIES"); }
+ // A request that found no game for its history (EMPTY: the archived game is too short for it), and one that was
+ // switched off (OFF): the history has what was asked all the same. (No file at all, NO_FILE: the cases further up.)
+ { defineInt("SQL_ARCHIVE_SEED_MIN_TURNS",205);Labels::apply(L"",L"",L"",Seed::SCOPE_SERIES,NULL,NULL,NULL);
+   assert(labelGame(24)=="labels: typed, 0|0|0 bytes, scope SERIES|seed: none (1 seen, 0 in the victory history, 1 short, scope SERIES)|game registered"&&g_game.getLoopHistoryState()=="EMPTY");(void)shown(false);
+   defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");assert(handedOn()=="|||1");
+   assert(regenerated(24)=="labels: kept, 0|0|0 bytes, scope SERIES|seed: none (1 seen, 0 in the victory history, 1 short, scope SERIES)|game registered"&&g_game.getLoopHistoryState()=="EMPTY"&&scopeText()=="SERIES:0");(void)shown(false);
+   undefine("SQL_ARCHIVE_SEED_MIN_TURNS");defineInt("SQL_ARCHIVE_SEED_GAMES",0);undefine("SQL_ARCHIVE_SEED_SCOPE");Labels::apply(L"League",L"",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   assert(labelGame(25)=="labels: typed, 6|0|0 bytes, scope ALL|seed: off|game registered"&&g_game.getLoopHistoryState()=="OFF"&&scopeText()=="ALL:0");(void)shown(false);
+   defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");assert(handedOn()=="League|||2");
+   assert(regenerated(25)=="labels: kept, 6|0|0 bytes, scope ALL|seed: off|game registered"&&g_game.getLoopHistoryState()=="OFF"&&scopeText()=="ALL:0");(void)shown(false);
+   undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_SCOPE"); }
+ // A history that was refused has no scope that can be relied on: the game hands on the scope of the XML, with its own
+ // labels. A seed that was refused when the game was set up (the file is not a database) ...
+ { writeFile(ARCHIVE,std::string(3000,'x'));Labels::apply(L"League",L"",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   assert(labelGame(26)=="labels: typed, 6|0|0 bytes, scope ALL|seed: left out: not SQLite|game registered"&&g_game.getLoopHistoryState()=="REFUSED");(void)shown(true);
+   defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");assert(handedOn()=="League|||1");
+   undefine("SQL_ARCHIVE_SEED_SCOPE");assert(handedOn()=="League|||0");defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+   assert(regenerated(26)=="labels: kept, 6|0|0 bytes, scope SERIES|seed: left out: not SQLite|game registered"&&text(LABELS)=="League|-|1"&&scopeText()=="SERIES:0");(void)shown(true);
+   undefine("SQL_ARCHIVE_SEED_SCOPE");writeFile(ARCHIVE,archive); }
+ // ... and a savegame whose history section is damaged (one bit): its game has its labels, and the XML's scope,
+ // where the savegame as it was written hands on the scope of its seed.
+ { Labels::apply(L"League",L"",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);(void)labelGame(27);(void)shown(false);assert(g_game.getLoopHistoryState()=="SEEDED");
+   Bytes const saved=historySection();size_t const from=16+imageOf(raw()).size()+4;assert(saved.substr(from,4)=="CvSH");
+   defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+   Bytes bad=saved;bad[from+9]^=1;restoreHistory(bad);assert(g_game.getLoopHistoryState()=="REFUSED"&&logged("seed: refused saved history"));(void)shown(true);
+   assert(handedOn()=="League|||1");
+   restoreHistory(saved);(void)shown(false);assert(g_game.getLoopHistoryState()=="SEEDED"&&handedOn()=="League|||2");
+   undefine("SQL_ARCHIVE_SEED_SCOPE"); }
+ noArchive();defineText("SQL_ARCHIVE_SERIES","Xml Series");defineText("SQL_ARCHIVE_SEASON","Xml Season");
+
+ // A game that has no labels on record hands on the mark "as XML": the game that is registered in its place reads
+ // the XML, as a regenerated game always did, and what is typed is neither taken nor given up. It waits on.
+ // 1. No database (hotseat here). A new game of that kind gives up what was typed for it; a regenerated one does
+ // not take it in the first place, and says nothing.
+ { gameType(GAME_HOTSEAT_NEW);bool const none=!DB.reset();assert(none&&!DB.isValid());(void)none;(void)shown(false);
+   Labels::reset();Labels::apply(L"Typed",L"T",L"M",Seed::SCOPE_ALL,NULL,NULL,NULL);Labels::noteOutcome(Labels::OUTCOME_USED_KEPT);
+   assert(handedOn()=="XML");
+   { Untouched quiet;assert(regenerated(30).empty()&&quiet.still()&&!DB.isValid()&&store()=="Typed|T|M|2;Typed|T|M|2;-;2"); }
+   { Untouched quiet;assert(regenerated(30).empty()&&quiet.still()&&store()=="Typed|T|M|2;Typed|T|M|2;-;2"); }
+   size_t lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)=="labels discarded: this game has no database"&&store()=="-;Typed|T|M|2;-;3");
+   gameType(GAME_SP_NEW);
+   // (A single-player game whose database has been given up is such a game too.)
+   labelDatabase(31);assert(DB.uninit());Labels::apply(L"Typed",L"T",L"M",Seed::SCOPE_ALL,NULL,NULL,NULL);assert(handedOn()=="XML");
+   { Untouched quiet;assert(regenerated(31).empty()&&quiet.still()&&!DB.isValid()&&store()=="Typed|T|M|2;Typed|T|M|2;-;0"); } }
+ // 2. A database without a settings row (its game was never registered): the regenerated game has the labels, the
+ // Match and the scope of the XML, says so on the screen and has no line about labels; the outcome is what it was.
+ // The labels that were waiting are taken by the next new game.
+ { defineText("SQL_ARCHIVE_MATCH","Xml Match");defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+   Labels::reset();Labels::apply(L"Typed",L"T",L"M",Seed::SCOPE_ALL,NULL,NULL,NULL);Labels::noteOutcome(Labels::OUTCOME_DISCARDED_NOT_RUNNING);
+   labelDatabase(32);assert(!game.isRegistered()&&handedOn()=="XML");
+   assert(regenerated(32)==PLAIN&&text(LABELS)=="Xml Series|Xml Season|1"&&text(MATCH)=="Xml Match"&&scopeText()=="SERIES:0"&&store()=="Typed|T|M|2;Typed|T|M|2;-;4");
+   assert(has(shown(false),"SQLite: game registered (labels: XML). Database on: schema "));
+   assert(labelGame(33)=="labels: typed, 5|1|1 bytes, scope ALL|"+PLAIN&&text(LABELS)=="Typed|T|1"&&text(MATCH)=="M"&&scopeText()=="ALL:0"&&store()=="-;Typed|T|M|2;-;1");(void)shown(false);
+   undefine("SQL_ARCHIVE_MATCH");undefine("SQL_ARCHIVE_SEED_SCOPE"); }
+
+ // A game that has ended and is regenerated. It hands on what it has, like any other (nothing asks its state), and
+ // the registration, which gives a game that is not running no row, takes that from the slot without a word: no
+ // line says that labels were given up, and the outcome is what it was. What was typed waits on. The game has no
+ // row from then on: regenerated once more, it hands on the mark, and the result is the same.
+ { const GameStateTypes states[]={GAMESTATE_EXTENDED,GAMESTATE_OVER};Facts const retired={ true,"",-1,1,false,true,false,"" };
+   for(int k=0;k<2;k++)
+   { g_game.m_eGameState=GAMESTATE_ON;Labels::reset();Labels::apply(L"League",L"S 1",L"Final",Seed::SCOPE_ALL,NULL,NULL,NULL);
+     assert(labelGame(40+k)=="labels: typed, 6|3|5 bytes, scope ALL|"+PLAIN);(void)shown(false);
+     g_game.m_iTurn=210;finishGame(retired);assert(game.isEnded()&&silent());g_game.m_eGameState=states[k];
+     Labels::apply(L"Waiting",L"W",L"",Seed::SCOPE_SERIES,NULL,NULL,NULL);Labels::noteOutcome(Labels::OUTCOME_USED_TYPED);
+     assert(handedOn()=="League|S 1|Final|2");
+     regenerationStarts(true);Bytes const empty=imageOf(raw());assert(store()=="Waiting|W||1;Waiting|W||1;kept;1");
+     assert(regenerationEnds(40+k)=="not registered: the game is not running"&&store()=="Waiting|W||1;Waiting|W||1;-;1");
+     assert(DB.isValid()&&!game.isRegistered()&&imageOf(raw())==empty&&DB.getNumCommandsExecuted()==0&&silent());
+     assert(handedOn()=="XML"&&regenerated(42+k)=="not registered: the game is not running"&&store()=="Waiting|W||1;Waiting|W||1;-;1"&&imageOf(raw())==empty&&silent());
+     // (The next new game, which is running, takes what has been waiting.)
+     g_game.m_eGameState=GAMESTATE_ON;
+     assert(labelGame(44+k)=="labels: typed, 7|1|0 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Waiting|W|1"&&scopeText()=="SERIES:0"&&store()=="-;Waiting|W||1;-;1");(void)shown(false); } }
+
+ // The automated regeneration during the setup of a new game (AUTO_REGEN_MAP) keeps nothing: it clears and resets,
+ // any number of times, and the registration at the end of the setup, which the EXE asks for, finds the labels that
+ // were typed for the new game and takes them.
+ { Labels::reset();Labels::apply(L"New",L"N 1",L"Final",Seed::SCOPE_ALL,NULL,NULL,NULL);labelDatabase(50);
+   regenerationStarts(false);regenerationStarts(false);regenerationStarts(false);assert(store()=="New|N 1|Final|2;New|N 1|Final|2;-;0");
+   assert(regenerationEnds(50,false)=="labels: typed, 3|3|5 bytes, scope ALL|"+PLAIN&&text(LABELS)=="New|N 1|1"&&text(MATCH)=="Final"&&scopeText()=="ALL:0"&&store()=="-;New|N 1|Final|2;-;1");
+   assert(has(shown(false),"SQLite: game registered (labels: typed). Database on: schema ")); }
+ // An automated regeneration inside one by the player (the setup that the player's regeneration starts regenerates
+ // again): what the player's regeneration has kept stays kept through the clearing and the resets, and the game that
+ // is registered at the end has it. The labels that were typed meanwhile wait on.
+ { Labels::reset();Labels::apply(L"Mine",L"M 1",L"Semi",Seed::SCOPE_SERIES,NULL,NULL,NULL);
+   assert(labelGame(52)=="labels: typed, 4|3|4 bytes, scope SERIES|"+PLAIN);(void)shown(false);
+   Labels::apply(L"Next",L"",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   regenerationStarts(true);regenerationStarts(false);regenerationStarts(false);assert(store()=="Next|||2;Next|||2;kept;0");
+   assert(regenerationEnds(53)=="labels: kept, 4|3|4 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Mine|M 1|1"&&text(MATCH)=="Semi"&&scopeText()=="SERIES:0"&&store()=="Next|||2;Next|||2;-;2");(void)shown(false);
+   // (The first arming stays. Asked again in between, when the database has been reset and the game has no row,
+   // the game has only the mark to hand on, which the armed slot does not take.)
+   regenerationStarts(true);g_game.keepGameLabels();regenerationStarts(true);assert(store()=="Next|||2;Next|||2;kept;2");
+   assert(regenerationEnds(54)=="labels: kept, 4|3|4 bytes, scope SERIES|"+PLAIN&&text(LABELS)=="Mine|M 1|1"&&text(MATCH)=="Semi"&&store()=="Next|||2;Next|||2;-;2");(void)shown(false);
+   // The drop at the end of a regeneration. Every registration after a reset takes the slot, so there is nothing
+   // left to drop; a registration that takes nothing (that of a game which has its row) would leave the game's
+   // labels for the next new game. Dropped, they are gone, and that game gets what was typed for it.
+   g_game.keepGameLabels();{ Untouched registered;g_game.registerInDatabase();assert(registered.still()&&store()=="Next|||2;Next|||2;kept;2"); }
+   Labels::dropKept();assert(store()=="Next|||2;Next|||2;-;2");
+   assert(labelGame(55)=="labels: typed, 4|0|0 bytes, scope ALL|"+PLAIN&&text(LABELS)=="Next|-|1"&&store()=="-;Next|||2;-;1");(void)shown(false); }
+ g_game.m_eGameState=GAMESTATE_ON;g_game.m_iStartTurn=0;g_game.m_iTurn=1;defaultSettings();noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";Labels::reset();
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the labels of a game whose map is regenerated: its own labels, Match and scope kept while the XML changes and after a load, typed labels that wait on, "
+   "the scope by the state of the history, the mark \"as XML\" without a settings row or a database, a game that has ended, the automated regeneration alone and inside the player's, the drop: passed\n";
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -4551,7 +4812,7 @@ int main(int argc,char** argv)
  seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
  debugCopy();   // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
- gameLabels();labelsAtSetup();matchUpgrades();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ gameLabels();labelsAtSetup();matchUpgrades();labelsAtRegeneration();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -4883,7 +5144,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'personalityOnRecord',   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the line after the next
    'recordLastCityLoss','recordElimination',   # XANA: 12-21-2026 (Claude) eliminations
    'isAwaitingEnding','autoPlayHost','recordFinalStandings',   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the line after the next
-   'archiveRecord','archiveIfEnded']:   # XANA: 12-21-2026 (Claude) the archive file
+   'archiveRecord','archiveIfEnded',   # XANA: 12-21-2026 (Claude) the archive file
+   'keepGameLabels']:   # XANA: 01-01-2027 (Claude) what Regenerate Map keeps of the game's labels
   decl=re.search(r'(?:bool|void|int|PlayerTypes) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
@@ -5011,9 +5273,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ' CvString seedFromArchive(int iScope = -1); ' in norm(part('GAME_H')) and '\tCvString seedFromArchive(int iScope = -1); ' in (DLL/'CvGame.h').read_text()
  # XANA: 12-23-2026 (Claude) The scope: asked once, as a text, and SEASON in the XML
  # XANA: 01-01-2027 (Claude) The request has the caller's scope if that is one, else the XML's: seedScope is still the only
- # reader of the define, and the request its only caller.
+ # reader of the define. It has two callers (three places with the function itself): the request, and, since Regenerate
+ # Map keeps a game's scope, CvGame::keepGameLabels for a game whose history has no scope to hand on (pinned with
+ # that function, further down).
  assert ('\tkRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());\n\tkStage.kCounts.iScope = kRequest.iScope;\n' in game_cpp[start:end]
-  and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==2 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
+  and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==3 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
  assert game_cpp.count('defineText("SQL_ARCHIVE_SEED_SCOPE")')==1 and re.search(r'<DefineName>SQL_ARCHIVE_SEED_SCOPE</DefineName>\s*<DefineTextVal>SEASON</DefineTextVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
  for name in ('SQL_ARCHIVE_SEED_GAMES','SQL_ARCHIVE_SEED_MIN_TURNS'):
   assert game_cpp.count('defineInt("%s", 10)'%name)==1 and re.search(r'<DefineName>%s</DefineName>\s*<iDefineIntVal>10</iDefineIntVal>'%name,(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1')),name
@@ -5336,8 +5600,47 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  regen=game_cpp[game_cpp.index('void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)\n'):];regen=regen[:regen.index('\n}\n')]
  # XANA: 12-22-2026 (ChatGPT) Gap 24 permits one read for session accounting. Still forbid state changes.
  session_guard='if (!isGameMultiPlayer() && getGameState() == GAMESTATE_ON)\n\t\tm_iNumSessions = 1;'
- assert (regen.index('\tsetFinalInitialized(false);\n')<regen.index('\tclearLoopHistory();\n')<regen.index('\tif (DB.isValid())\n\t\tDB.reset();\n')<regen.index(session_guard)<regen.index('\tsetFinalInitialized(true);\n')
+ # XANA: 01-01-2027 Game labels typed in the game (Claude)
+ # A regeneration by the player (bAutomated false) hands the game's labels to the kept slot of the store once the game
+ # is no longer final and before its records go: the history first, then the database. The automated one keeps nothing
+ # and returns before the end, where the registration (setFinalInitialized(true)) takes the slot and the function then
+ # drops whatever is still kept. (KEEP and DROP stand between those statements with nothing but comments around them.)
+ KEEP='\tif (!bAutomated)\n\t\tkeepGameLabels();\n';DROP='\tSQLGameLabels::dropKept();\n';AUTOMATED='\tif (bAutomated)\n\t\treturn; // </advc.tsl>\n'
+ assert (regen.index('\tsetFinalInitialized(false);\n')<regen.index(KEEP)<regen.index('\tclearLoopHistory();\n')<regen.index('\tif (DB.isValid())\n\t\tDB.reset();\n')<regen.index(session_guard)
+  <regen.index('\tsetInitialItems();\n')<regen.index(AUTOMATED)<regen.index('\tsetFinalInitialized(true);\n')<regen.index(DROP)
   and 'GameState' not in regen.replace(session_guard,'',1)),'CvGame::regenerateMap'
+ regen_code=re.sub(r'\n(?:[ \t]*\n)+','\n',nocomment(regen))   # (without its comments and the lines that they leave empty)
+ assert ('\tsetFinalInitialized(false);\n'+KEEP+'\tclearLoopHistory();\n\tif (DB.isValid())\n\t\tDB.reset();\n' in regen_code and
+  '\tsetInitialItems();\n\tif (bAutomated)\n\t\treturn; \n\tinitScoreCalculation();\n\tsetFinalInitialized(true);\n'+DROP+'\tkMap.setupGraphical();\n' in regen_code),'what CvGame::regenerateMap keeps and drops, and where'
+ # The function decides nothing else about labels: one call of keepGameLabels, under that one test of bAutomated, one
+ # call of the store (the drop), one clearing of the history, the two changes of the final flag, and no question to the
+ # game's records. What is kept, and of which game, is CvGame::keepGameLabels' alone (below).
+ assert (len(re.findall(r'\bkeepGameLabels\s*\(',regen_code))==1 and re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',regen_code)==['dropKept'] and regen_code.count('bAutomated')==3
+  and regen_code.count('clearLoopHistory();')==1 and re.findall(r'\bsetFinalInitialized\((\w+)\)',regen_code)==['false','true']
+  and not re.search(r'\bSQL(Settings|Game|Seed)Data\b|\bSQLGameLabelValues\b|\bseedScope\b|\bm_szLoopHistoryState\b|\bm_kLoopHistory\b',regen_code)),'CvGame::regenerateMap and the labels'
+ # CvGame::keepGameLabels, in the block that is compiled here: the mark "as XML" for a game without a database or
+ # without its settings row, else the row's labels and Match with the scope of the game's history, or the XML's scope
+ # for a history that is empty or was refused. It asks the database whether it is valid and nothing more of the
+ # manager, writes nothing (no command, no line, no outcome), does not ask the game's state, and of the store it
+ # calls the two that arm the kept slot: never a take, and nothing of the typed slot.
+ keep=block[block.index('void CvGame::keepGameLabels()\n'):];keep=keep[:keep.index('\n}\n')];keep_code=nocomment(keep)
+ assert block.index('CvString CvGame::seedFromArchive(int iScope)\n')<block.index('void CvGame::keepGameLabels()\n')<block.index('void CvGame::recordParticipant(CvPlayer const& kPlayer)\n')
+ assert keep_code.startswith('void CvGame::keepGameLabels()\n{\n\tSQLSettingsData kSettings;\n\tif (!DB.isValid() || !kSettings.isRecorded())\n\t{\n\t\tSQLGameLabels::keepAsXML();\n\t\treturn;\n\t}\n'),'the start of CvGame::keepGameLabels'
+ assert ('\tkSettings.queryLabels(kLabels.szSeries, kLabels.szSeason);\n\tkSettings.queryMatch(kLabels.szMatch);\n'
+  '\tif (!m_szLoopHistoryState.empty() && m_szLoopHistoryState != "REFUSED")\n\t\tkLabels.iScope = m_kLoopHistory.kCounts.iScope;\n\telse kLabels.iScope = seedScope();\n'
+  '\tSQLGameLabels::keep(kLabels);' in keep_code and keep_code.endswith('\tSQLGameLabels::keep(kLabels);')),'what CvGame::keepGameLabels keeps'
+ assert (re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',keep_code)==['keepAsXML','keep'] and re.findall(r'\bDB\s*\.\s*(\w+)',keep_code)==['isValid'] and 'GameState' not in keep
+  and not re.search(r'\b(set\w*|add\w*|exec\w*|record\w*|log\w*|noteOutcome|take|clearTyped|apply|define\w*)\s*\(',keep_code)),'CvGame::keepGameLabels writes nothing and takes nothing'
+ # Nothing else in the DLL arms or drops the kept slot, and nothing but regenerateMap calls keepGameLabels (declared in
+ # CvGame.h, defined and called in CvGame.cpp).
+ slot=[];keeps=0
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  other=nocomment(path.read_text(errors='replace'));found=len(re.findall(r'\bkeepGameLabels\s*\(',other));keeps+=found
+  assert found==0 or path.name in ('CvGame.h','CvGame.cpp'),path.name
+  if path.name not in ('CvSQLStructs.h','CvSQLStructs.cpp'): slot+=[(path.name,w) for w in re.findall(r'\bSQLGameLabels\s*::\s*(keep\w*|dropKept|isKeptArmed)\b',other)]
+ assert slot==[('CvGame.cpp','dropKept'),('CvGame.cpp','keepAsXML'),('CvGame.cpp','keep')] and keeps==3,(slot,keeps)
+ assert '\tvoid keepGameLabels(); ' in real_game_h and ' void keepGameLabels(); ' in part('GAME_H')
+ # XANA: 01-01-2027 Game labels typed in the game (Claude)
  assert len(re.findall(r'\bregisterInDatabase\(',nocomment(game_cpp)))==2   # (the call in setFinalInitialized, and the function)
  assert '\tm_eGameState = GAMESTATE_ON;\n' in game_cpp and len(re.findall(r'm_eGameState\s*=[^=]',nocomment(game_cpp)))==2   # (CvGame::reset, CvGame::setGameState)
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):

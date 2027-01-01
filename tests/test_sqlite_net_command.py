@@ -290,6 +290,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
 	Seed::Stage const& getLoopHistory() const;
 	std::string const& getLoopHistoryState() const;
  CvString seedFromArchive(int iScope = -1); // XANA: 12-23-2026 The seed of a new game (Claude); XANA: 01-01-2027 (Claude) iScope, as in CvGame.h
+ void keepGameLabels(); // XANA: 01-01-2027 (Claude) What Regenerate Map keeps of the game's labels: declared as in CvGame.h
  void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();

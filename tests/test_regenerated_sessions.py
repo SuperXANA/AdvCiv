@@ -5,6 +5,14 @@ XANA: 12-22-2026 (ChatGPT)
 Run with python3 tests/test_regenerated_sessions.py [--equus path/to/Equus.py].
 The EXE, map generator, Python dispatcher and database are spies. For actual
 GameEnd and archive writes run tests/test_sqlite_savegame.py as well.
+
+XANA: 01-01-2027 (Claude) The kept game labels are spies too. The event trace
+has K where regenerateMap asks the game to keep its labels (keepGameLabels)
+and D where it drops the kept slot of the store (SQLGameLabels::dropKept): a
+regeneration by the player keeps once, before the history and the database
+are cleared, and drops once, after final initialization and before the
+autosave; the automated regeneration during setup does neither. What is kept
+and what a registration does with it: tests/test_sqlite_savegame.py.
 """
 import argparse
 import os
@@ -114,6 +122,8 @@ Engine& Engine::getInstance() { return GC; }
 typedef Engine CvMap;
 typedef Engine CvMapGenerator;
 typedef Engine CvEventReporter;
+// XANA: 01-01-2027 (Claude) The store of the game labels, as far as regenerateMap calls it
+struct SQLGameLabels { static void dropKept() { GC.events += 'D'; } };
 
 struct Stream {
     std::vector<int> words;
@@ -128,12 +138,18 @@ struct CvGame {
     int state, finalized, saved;
     int historyClears;
     void clearLoopHistory() { ++historyClears; }
+    // XANA: 01-01-2027 (Claude) What a regeneration by the player keeps of the game's labels. The spy notes
+    // when it is asked: how often the history and the database had been cleared, and whether the game was final.
+    int isFinal, keptAtClears, keptAtResets, keptWhileFinal;
+    void keepGameLabels() {
+        keptAtClears = historyClears; keptAtResets = DB.resets; keptWhileFinal = isFinal; GC.events += 'K';
+    }
     bool network, otherMP;
     struct { int uiMap, uiSync; } m_initialRandSeed;
     Engine* m_pRiseFall;
     CvGame() { reset(); }
     void reset() {
-        historyClears = 0;
+        historyClears = 0; keptAtClears = keptAtResets = keptWhileFinal = -1; isFinal = 1;
         GC = Engine(); DB.valid = true; DB.resets = 0; m_pRiseFall = &GC;
         network = otherMP = false; state = GAMESTATE_ON; saved = finalized = 0;
         m_initialRandSeed.uiMap = m_initialRandSeed.uiSync = 77;
@@ -153,7 +169,7 @@ struct CvGame {
         assert(data.words.size() == 2 && data.words[0] == m_iNumSessions && data.words[1] == m_iMapRegens);
         return data;
     }
-    void setFinalInitialized(bool final) { if (final) { finalized = m_iNumSessions; GC.events += 'F'; } }
+    void setFinalInitialized(bool final) { isFinal = final; if (final) { finalized = m_iNumSessions; GC.events += 'F'; } }
     void autoSave(bool initial) { assert(initial); saved = save().words[0]; GC.events += 'S'; }
     void setInitialItems() {
         if (!isGameMultiPlayer() && state == GAMESTATE_ON) assert(m_iNumSessions == 1);
@@ -176,16 +192,19 @@ int main() {
     Stream start = g.save();
     assert(g.m_iNumSessions == 1 && g.m_iMapRegens == 0);
     g.regenerateMap();
-    assert(GC.events == "EGFS" && g.saved == 1 && DB.resets == 1 && g.historyClears == 1);
+    assert(GC.events == "KEGFDS" && g.saved == 1 && DB.resets == 1 && g.historyClears == 1);
+    // XANA: 01-01-2027 (Claude) The labels were kept before anything was cleared, in a game no longer final
+    assert(g.keptAtClears == 0 && g.keptAtResets == 0 && g.keptWhileFinal == 0);
     g.regenerateMap();
-    assert(GC.events == "EGFSEGFS" && g.m_iMapRegens == 2 && g.saved == 1);
+    assert(GC.events == "KEGFDSKEGFDS" && g.m_iMapRegens == 2 && g.saved == 1);
+    assert(g.keptAtClears == 1 && g.keptAtResets == 1 && g.keptWhileFinal == 0 && g.historyClears == 2);
 
     g.reset(); g.load(start, 29); assert(g.m_iNumSessions == 2);
     g.regenerateMap();
-    assert(GC.events == "EBGFS" && g.finalized == 1 && g.saved == 1);
+    assert(GC.events == "KEBGFDS" && g.finalized == 1 && g.saved == 1);
     Stream regenerated = g.save();
     g.regenerateMap();
-    assert(GC.events == "EBGFSEBGFS" && GC.calls == 2 && g.saved == 1);
+    assert(GC.events == "KEBGFDSKEBGFDS" && GC.calls == 2 && g.saved == 1);
     assert(g.m_initialRandSeed.uiSync == 77 && g.m_initialRandSeed.uiMap == 42);
 
     g.reset(); g.load(regenerated); assert(g.m_iNumSessions == 2 && g.m_iMapRegens == 1);
@@ -195,31 +214,38 @@ int main() {
     g.reset(); g.load(regenerated); assert(g.m_iNumSessions == 2);
 
     // The EXE finalizes an automated setup. Nested calls must not finalize or save.
+    // XANA: 01-01-2027 (Claude) Nor keep or drop game labels: the trace has no K and no D, here and below.
     g.reset(); GC.autoMaps = 3; g.setInitialItems();
-    assert(GC.events == "EGEGEG" && DB.resets == 3 && g.m_iMapRegens == 3);
+    assert(GC.events == "EGEGEG" && DB.resets == 3 && g.m_iMapRegens == 3 && g.keptAtClears == -1);
     assert(!g.finalized && !g.saved); g.setFinalInitialized(true); assert(g.finalized == 1);
     // Exercise the automated entry point directly with a nontrivial saved count.
     g.reset(); g.load(next); GC.autoMaps = 3; g.regenerateMap(true);
     assert(GC.events == "EBGEBG" && g.m_iNumSessions == 1 && g.m_iMapRegens == 3);
-    assert(!g.finalized && !g.saved && DB.resets == 2);
+    assert(!g.finalized && !g.saved && DB.resets == 2 && g.keptAtClears == -1);
+    // XANA: 01-01-2027 (Claude) The player's regeneration keeps once, before the first clearing; the
+    // automated ones inside it keep nothing; the one drop follows the one final initialization.
     g.reset(); g.load(start); GC.autoMaps = 3; g.regenerateMap();
-    assert(GC.events == "EBGEBGEBGFS" && g.saved == 1 && GC.calls == 3);
-    assert(g.m_iMapRegens == 3 && DB.resets == 3);
+    assert(GC.events == "KEBGEBGEBGFDS" && g.saved == 1 && GC.calls == 3);
+    assert(g.m_iMapRegens == 3 && DB.resets == 3 && g.historyClears == 3);
+    assert(g.keptAtClears == 0 && g.keptAtResets == 0 && g.keptWhileFinal == 0);
     g.regenerateMap(); assert(GC.calls == 4 && g.m_iMapRegens == 4);
 
     g.reset(); g.load(next); GC.wb = true;
     g.regenerateMap(); g.regenerateMap(true);
     assert(GC.events.empty() && !DB.resets && g.m_iNumSessions == 3 && g.m_iMapRegens == 1);
     GC.wb = false; GC.rise = true; g.regenerateMap();
-    assert(GC.events == "EBGF" && !g.saved && g.finalized == 1);
+    assert(GC.events == "KEBGFD" && !g.saved && g.finalized == 1);
 
     g.reset(); g.load(start); GC.hook = false; DB.valid = false;
     g.regenerateMap(); g.regenerateMap();
-    assert(GC.events == "EBGFSEBGFS" && !GC.calls && !DB.resets && g.saved == 1);
+    assert(GC.events == "KEBGFDSKEBGFDS" && !GC.calls && !DB.resets && g.saved == 1);
+    // XANA: 01-01-2027 (Claude) Without a database the game is asked all the same: what it hands on is its affair.
+    assert(g.keptAtClears == 1 && g.keptAtResets == 0);
     std::cout << "Optional hook trace " << GC.events << "\n";
     for (int state = GAMESTATE_OVER; state <= GAMESTATE_EXTENDED; state++) {
         g.reset(); g.load(start); g.state = state; g.regenerateMap();
         assert(g.m_iNumSessions == 2 && g.state == state && GC.calls == 1);
+        assert(GC.events == "KEBGFDS");  // XANA: 01-01-2027 (Claude) A game that has ended is asked to keep too.
     }
     g.reset(); g.network = true; g.load(start); g.regenerateMap();
     assert(g.saved == 1 && !GC.calls);

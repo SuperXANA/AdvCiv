@@ -302,13 +302,31 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 	} // </advc.004j>
 
 	setFinalInitialized(false);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	A map that the player regenerates is still the player's game: the
+		game that is registered in its place gets the labels, the Match and
+		the scope of the seed that this one has on record (keepGameLabels),
+		whatever the XML says by now, and labels that were typed in the
+		meantime keep waiting for the next new game. Here, while the records
+		are still there. Not for the automated regeneration during setup
+		(AUTO_REGEN_MAP): that one is part of the setup of a new game, which
+		takes what was typed for it, or part of a setup that a regeneration
+		by the player has begun (setInitialItems, below), whose kept values
+		stay as they are. */
+	if (!bAutomated)
+		keepGameLabels();
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	/*	The game is set up anew: True Starts may hand out other civilizations
 		and leaders, and the start turn is worked out again. Start the records
 		over; the game is registered again, under a new ID, when final
 		initialization comes: below, or, for the automated regeneration during
 		setup (AUTO_REGEN_MAP), when the EXE ends the setup. (A game that has
-		no database does not get one here.) */
+		no database does not get one here.)
+		XANA: 01-01-2027 (Claude) All of the records start over but three
+		labels and a scope: what the block above has kept is what the new
+		registration writes as the game's labels and Match and asks its
+		seed with. Nothing else of the old game is in the new one's record. */
 	clearLoopHistory();
 	if (DB.isValid())
 		DB.reset();
@@ -399,6 +417,12 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 
 	initScoreCalculation();
 	setFinalInitialized(true);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	The registration, which the line above has asked for, has taken what
+		was kept for this game. Whatever is still kept is dropped, so that
+		nothing of this game is left for a later one. */
+	SQLGameLabels::dropKept();
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 	kMap.setupGraphical();
 	gDLL->getEngineIFace()->SetDirty(GlobeTexture_DIRTY_BIT, true);
@@ -5295,7 +5319,11 @@ void CvGame::registerInDatabase()
 		the first of three places, also in a game without a database), and
 		the store keeps the outcome for the screen on which labels are
 		typed. Nothing is said where nothing typed was taken. A game that
-		has its row already takes nothing. */
+		has its row already takes nothing.
+		A game that regenerateMap sets up anew is not such a next game: its
+		take finds what that function has kept for it (keepGameLabels: the
+		labels of the game that it replaces, or the mark "as XML"), and
+		what is typed stays where it is. */
 	SQLGameLabelValues kLabels;
 	if (!DB.isValid())
 	{
@@ -5696,6 +5724,50 @@ CvString CvGame::seedFromArchive(int iScope)
 	return CvString(szNews);
 }
 // XANA: 12-23-2026 The seed of a new game (Claude)
+
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+/*	What a game that the player sets up anew (Regenerate Map) hands to the
+	game that is registered in its place: its labels, its Match and the scope
+	of its seed, for the kept slot of the store of typed labels
+	(SQLGameLabels::keep). The registration takes them from there before
+	anything that was typed, so the new game is of the series, the season
+	and the match of the game that it replaces, whatever the XML says by
+	then, and typed labels keep waiting for the next new game.
+	regenerateMap calls this while the game still has its records: before
+	clearLoopHistory and before the database is reset.
+	The labels and the Match are those of the settings row, as they are
+	stored. The scope is in no table: it is what the game's seed was asked
+	with, which the game's history has for every request that was made (one
+	that found no file or no game and one that was switched off too). A
+	game that made no request (its state is empty: a savegame from before
+	the seed) and one whose history was refused (REFUSED: its counts may be
+	nobody's) hand on the scope of the XML, which is what a new game would
+	ask with.
+	A game without a database or without its settings row has no labels on
+	record. The slot then gets the mark "as XML" (keepAsXML): the
+	registration reads the XML, as it did before there was a store, and
+	neither takes nor gives up what was typed.
+	Nothing here asks whether the game is running. A game that has ended
+	hands on what it has, and the registration, which gives such a game no
+	row, takes it from the slot without a word.
+	No command and no line for the log, and the typed labels are left alone. */
+void CvGame::keepGameLabels()
+{
+	SQLSettingsData kSettings;
+	if (!DB.isValid() || !kSettings.isRecorded())
+	{
+		SQLGameLabels::keepAsXML();
+		return;
+	}
+	SQLGameLabelValues kLabels;
+	kSettings.queryLabels(kLabels.szSeries, kLabels.szSeason);
+	kSettings.queryMatch(kLabels.szMatch);
+	if (!m_szLoopHistoryState.empty() && m_szLoopHistoryState != "REFUSED")
+		kLabels.iScope = m_kLoopHistory.kCounts.iScope;
+	else kLabels.iScope = seedScope();
+	SQLGameLabels::keep(kLabels);
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 /*	A row for kPlayer in table Participant. For a player that joins a running
 	game (CvPlayer::initInGame: a colony, or a player that Python adds), and

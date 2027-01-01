@@ -577,6 +577,7 @@ public:
 	void archiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)
 	// XANA: 12-23-2026 The seed of a new game (Claude)
 	CvString seedFromArchive(int iScope = -1); // XANA: 01-01-2027 (Claude) iScope: that of typed labels (a Seed::ScopeTypes), in place of the XML's
+	void keepGameLabels(); // XANA: 01-01-2027 (Claude) Regenerate Map: the game's labels, Match and seed scope, kept for the game that is registered in its place
 	void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)

@@ -1419,7 +1419,10 @@
 		 All three labels can also be typed in the game, before a
 		 single-player game is set up: the game that is set up next then
 		 gets what was typed, all three of them, in place of these entries.
-		 The entries here are what every other game gets. -->
+		 The entries here are what every other game gets, but for a game
+		 whose map is regenerated (Regenerate Map): it keeps its labels
+		 and the scope of its seed (SQL_ARCHIVE_SEED_SCOPE below),
+		 whatever is set here or typed by then. -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_SERIES</DefineName>
 		<DefineTextVal>NONE</DefineTextVal>
