@@ -849,8 +849,11 @@ bool CvDatabaseManager::isImageAcceptable(unsigned char* pBuffer, int iSize,
 	an event of a kind other than STATUS_LOG_ONLY is kept for the screen
 	(takeStatus).
 	XANA: 12-21-2026 (Claude) szScreen: what the screen keeps of the event,
-	if that is not to be the first 60 characters of szEvent (the log's line
-	can say more than the screen has room for). */
+	if that is not to be the first 90 characters of szEvent (the log's line
+	can say more than the screen has room for).
+	XANA: 01-01-2027 (Claude) 90 characters, 60 until then: the news of a
+	registration also says where the game's labels are from, and has up to
+	76 (CvGame::registerInDatabase). */
 void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 	unsigned int uiImageHash, StatusKind eKind, const char* szScreen)
 {
@@ -870,7 +873,8 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 	}
 	// XANA: 12-18-2026 (Claude) The prefix is for the debugger's output only
 	/*	XANA: 12-20-2026 (Claude) Up to 160 characters of the event reach
-		the log (a war's line names its row); the screen's text keeps 60. */
+		the log (a war's line names its row); the screen's text keeps 90
+		(XANA: 01-01-2027 (Claude) 60 until then). */
 	char szLine[480];
 	int const iPrefix = sprintf(szLine, "sqlite.log: ");
 	unsigned long const uiThread = static_cast<unsigned long>(GetCurrentThreadId());
@@ -915,7 +919,8 @@ void CvDatabaseManager::logEvent(const char* szEvent, int iImageBytes,
 			szGame[i] = '?';
 	}
 	sprintf(m_szStatusGame, "%.60s", szGame.c_str());
-	sprintf(m_szStatusEvent, "%.60s", szScreen != NULL ? szScreen : szEvent); // XANA: 12-21-2026 (Claude) szScreen
+	// XANA: 01-01-2027 (Claude) 90 characters of the event (60 until then); m_szStatusEvent has 96 bytes
+	sprintf(m_szStatusEvent, "%.90s", szScreen != NULL ? szScreen : szEvent); // XANA: 12-21-2026 (Claude) szScreen
 	m_iStatusImageBytes = iImageBytes;
 	m_uiStatusImageHash = uiImageHash;
 	m_iStatusError = iError;
@@ -986,7 +991,7 @@ bool CvDatabaseManager::takeStatus(CvString& szEvent, CvString& szDetails, bool&
 	m_bStatusPending = false;
 	bProblem = m_bStatusProblem;
 	char szPart[200];
-	sprintf(szPart, "SQLite: %.60s.", m_szStatusEvent);
+	sprintf(szPart, "SQLite: %.90s.", m_szStatusEvent); // XANA: 01-01-2027 (Claude) 90, as logEvent keeps them (60 until then)
 	std::string szLine(szPart);
 	bool const bDatabase = isValid();
 	if (bDatabase)
@@ -2029,9 +2034,11 @@ bool CvDatabaseManager::archiveGame(const char* szEvent, bool bSecondChance,
 	}
 	noteError(kOutcome.iError);
 	/*	What the screen gets, and what the log's line adds to it. The
-		screen keeps 60 characters of an event: the longest ending has 32
-		("game ended: RISE_FALL, turn 1500"), "; NOT archived: " has 16,
-		and a reason has at most 12. */
+		line for the screen has 60 characters at most: the longest ending
+		has 32 ("game ended: RISE_FALL, turn 1500"), "; NOT archived: " has
+		16, and a reason has at most 12. (XANA: 01-01-2027 (Claude) The
+		screen keeps 90 characters of an event since that day; 60 until
+		then.) */
 	char szScreen[96];
 	char szLog[192];
 	if (kOutcome.szReason != NULL)

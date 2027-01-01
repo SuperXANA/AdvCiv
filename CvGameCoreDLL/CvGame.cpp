@@ -5286,8 +5286,28 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	where all machines need the same one; see docs/SQLiteGameDatabase.md. */
 void CvGame::registerInDatabase()
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	Every attempt to register a new game takes the labels that wait for
+		a new game (SQLGameLabels::take), once, whatever becomes of the
+		attempt: what is typed is for the next game that is set up and for
+		no game after it. Labels that were typed for a game which then gets
+		no row are given up: one line for the log says so and why (here,
+		the first of three places, also in a game without a database), and
+		the store keeps the outcome for the screen on which labels are
+		typed. Nothing is said where nothing typed was taken. A game that
+		has its row already takes nothing. */
+	SQLGameLabelValues kLabels;
 	if (!DB.isValid())
+	{
+		if (SQLGameLabels::take(kLabels) == SQLGameLabels::SOURCE_TYPED)
+		{
+			DB.logState("labels discarded: this game has no database",
+					CvDatabaseManager::STATUS_LOG_ONLY);
+			SQLGameLabels::noteOutcome(SQLGameLabels::OUTCOME_DISCARDED_NO_DATABASE);
+		}
 		return;
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	SQLGameData kGameData;
 	if (kGameData.isRegistered())
 		return;
@@ -5310,9 +5330,25 @@ void CvGame::registerInDatabase()
 	{
 		DB.logState("not registered: the game is not running",
 				CvDatabaseManager::STATUS_LOG_ONLY);
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+		if (SQLGameLabels::take(kLabels) == SQLGameLabels::SOURCE_TYPED)
+		{
+			DB.logState("labels discarded: the game is not running",
+					CvDatabaseManager::STATUS_LOG_ONLY);
+			SQLGameLabels::noteOutcome(SQLGameLabels::OUTCOME_DISCARDED_NOT_RUNNING);
+		}
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
 		return;
 	}
 	// XANA: 12-21-2026 A game is registered only while it is running (Claude)
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	The labels of this game and the scope of its seed: what was typed
+		for it or kept for it, all of it (kLabels), or what the XML says,
+		all of it (SOURCE_XML; kLabels is not used then). */
+	SQLGameLabels::SourceTypes const eLabels = SQLGameLabels::take(kLabels);
+	SQLGameLabelValues const* const pLabels =
+			(eLabels == SQLGameLabels::SOURCE_XML ? NULL : &kLabels);
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	FILETIME kNow;
 	GetSystemTimeAsFileTime(&kNow);
 	std::pair<uint,uint> const kSeeds = getInitialRandSeed(); // (map, sync)
@@ -5326,6 +5362,14 @@ void CvGame::registerInDatabase()
 		DB.logEvent("no database: the game could not be registered", 0, 0,
 				CvDatabaseManager::STATUS_PROBLEM);
 		DB.uninit();
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
+		if (eLabels == SQLGameLabels::SOURCE_TYPED)
+		{
+			DB.logState("labels discarded: the game could not be registered",
+					CvDatabaseManager::STATUS_LOG_ONLY);
+			SQLGameLabels::noteOutcome(SQLGameLabels::OUTCOME_DISCARDED_NOT_REGISTERED);
+		}
+		// XANA: 01-01-2027 Game labels typed in the game (Claude)
 		return;
 	}
 	/*	The major civs, in the order of their slots, which is the same on every
@@ -5334,7 +5378,26 @@ void CvGame::registerInDatabase()
 	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
 		recordParticipant(*itPlayer);
 	// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count
-	recordSettings();
+	recordSettings(pLabels); // XANA: 01-01-2027 (Claude) pLabels
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	A game that has its labels from the store says so in one line for
+		the log: from which slot, how many bytes each label has (Series,
+		Season, Match), and the scope. Never the text: no line has a name. */
+	if (pLabels != NULL)
+	{
+		bool const bTyped = (eLabels == SQLGameLabels::SOURCE_TYPED);
+		char szLabels[96]; // (at most 70 characters, whatever the three numbers are)
+		sprintf(szLabels, "labels: %s, %d|%d|%d bytes, scope %s", bTyped ? "typed" : "kept",
+				static_cast<int>(pLabels->szSeries.length()),
+				static_cast<int>(pLabels->szSeason.length()),
+				static_cast<int>(pLabels->szMatch.length()),
+				pLabels->iScope == Seed::SCOPE_ALL ? "ALL" :
+				(pLabels->iScope == Seed::SCOPE_SERIES ? "SERIES" : "SEASON"));
+		DB.logState(szLabels, CvDatabaseManager::STATUS_LOG_ONLY);
+		SQLGameLabels::noteOutcome(bTyped ? SQLGameLabels::OUTCOME_USED_TYPED :
+				SQLGameLabels::OUTCOME_USED_KEPT);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)
 	recordContacts();
 	// XANA: 12-23-2026 The seed of a new game (Claude)
@@ -5342,13 +5405,20 @@ void CvGame::registerInDatabase()
 		the image and the commands that the game starts with. A seed is
 		news that the screen shows with the registration. (A seed that was
 		refused is a problem of its own, and the screen keeps a problem
-		that it has not shown.) */
-	CvString const szSeedNews = seedFromArchive();
+		that it has not shown.)
+		XANA: 01-01-2027 (Claude) The scope of the seed comes with the
+		labels: that of the store's values, or (-1) what the XML says. And
+		the screen always says where the labels are from: at most 31
+		characters, then "; " and 43 of the seed's news, 76 in all, of
+		which the screen keeps every one (CvDatabaseManager::logEvent). */
+	CvString const szSeedNews = seedFromArchive(pLabels != NULL ? pLabels->iScope : -1);
 	if (DB.isValid())
 	{
 		char szScreen[100];
-		sprintf(szScreen, "game registered%s%.43s", szSeedNews.empty() ? "" : "; ",
-				szSeedNews.c_str());
+		sprintf(szScreen, "game registered (labels: %s)%s%.43s",
+				eLabels == SQLGameLabels::SOURCE_TYPED ? "typed" :
+				(eLabels == SQLGameLabels::SOURCE_KEPT ? "kept" : "XML"),
+				szSeedNews.empty() ? "" : "; ", szSeedNews.c_str());
 		DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);
 	}
 	// XANA: 12-23-2026 The seed of a new game (Claude)
@@ -5534,8 +5604,12 @@ void CvGame::readLoopHistory(FDataStreamBase* pStream, uint uiFlag)
 	name or a path.
 	Returns what the screen is to say of a seed that the game has got
 	("seed: 4 games, 38 leaders, 614 pairs", at most 43 characters); empty
-	otherwise. */
-CvString CvGame::seedFromArchive()
+	otherwise.
+	XANA: 01-01-2027 (Claude) iScope: how far the window of the seed goes,
+	for a game that has taken its labels and their scope from the store
+	(a Seed::ScopeTypes). Any other number, and the -1 of a call without
+	it: as far as the XML says. */
+CvString CvGame::seedFromArchive(int iScope)
 {
 	if (!DB.isValid() || !SQLGameData().isRegistered())
 		return CvString();
@@ -5550,8 +5624,10 @@ CvString CvGame::seedFromArchive()
 	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 	/*	The window of the seed is of this game's own labels, as its
 		settings row has them (recordSettings has written it), as far as
-		the XML says. */
-	kRequest.iScope = seedScope();
+		the XML says.
+		XANA: 01-01-2027 (Claude) Or as far as iScope says, if the caller
+		has a scope: the one that came with the game's labels. */
+	kRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());
 	kStage.kCounts.iScope = kRequest.iScope;
 	{
 		CvString szSeries;
@@ -5857,8 +5933,11 @@ namespace
 	table existed has been read. Not history: it says how the game is set
 	up, so it does not ask isRecordingHistory.
 	A type key that a command does not take is stored as NULL or left out
-	of its list; it must not cost the game its database. */
-void CvGame::recordSettings()
+	of its list; it must not cost the game its database.
+	XANA: 01-01-2027 (Claude) pLabels: the labels that a new game has taken
+	from the store of typed labels (registerInDatabase); NULL, as in a call
+	without it, for those of the XML. */
+void CvGame::recordSettings(SQLGameLabelValues const* pLabels)
 {
 	if (!DB.isValid() || !SQLGameData().isRegistered())
 		return;
@@ -5877,8 +5956,21 @@ void CvGame::recordSettings()
 			isScenario() || GC.getInitCore().getScenario());
 	/*	The two labels as the XML has them now, and whether UWAI is in
 		charge. (A second command: the first has its eight values.) */
-	bWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),
-			defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	Or the two labels that the game has taken from the store, both of
+		them and as they are: an empty one is no label, whatever the XML
+		says. (Its Match has no place in the row yet.) */
+	if (pLabels != NULL)
+	{
+		bWritten = (bWritten && kSettings.setLabels(pLabels->szSeries.c_str(),
+				pLabels->szSeason.c_str(), getUWAI().isEnabled()));
+	}
+	else
+	{
+		bWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),
+				defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	CvString aszKeys[NUM_SQLSETTING_KEYS];
 	aszKeys[SQLSETTING_HANDICAP] = typeKey(getHandicapType());
 	aszKeys[SQLSETTING_AI_HANDICAP] = typeKey(getAIHandicap());

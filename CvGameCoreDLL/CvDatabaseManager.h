@@ -94,7 +94,8 @@ private:
 		isStatusDue says that it has waited long enough. */
 	enum StatusKind { STATUS_LOG_ONLY, STATUS_NEWS, STATUS_PROBLEM };
 	/*	XANA: 12-21-2026 (Claude) szScreen: what the screen keeps of the
-		event, if not the first 60 characters of szEvent. */
+		event, if not the first 90 characters of szEvent (XANA: 01-01-2027
+		(Claude) 60 until then). */
 	void logEvent(const char* szEvent, int iImageBytes, unsigned int uiImageHash,
 			StatusKind eKind, const char* szScreen = NULL);
 	/*	For an event that is not about one particular image: logEvent with
@@ -204,7 +205,7 @@ private:
 	// XANA: 12-18-2026 Database status on screen (Claude)
 	/*	The latest event that the player has not been told about yet. Not
 		part of the savegame and not part of the database. */
-	char m_szStatusEvent[64];
+	char m_szStatusEvent[96]; // XANA: 01-01-2027 (Claude) 90 characters of an event (64 bytes for 60 until then)
 	char m_szStatusGame[64]; // the game's ID and its participants when the event happened
 	int m_iStatusImageBytes;
 	unsigned int m_uiStatusImageHash;

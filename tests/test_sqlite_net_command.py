@@ -253,7 +253,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
  void recordCivChange(CvPlayer const& kPlayer); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
  // XANA: 12-21-2026 (Claude) Settings, names, personality and control: declared as in CvGame.h, and what they ask the game
- void recordSettings(); void nameParticipants();
+ // XANA: 01-01-2027 (Claude) recordSettings: with the labels that a new game has taken from the store of typed labels, or with none
+ void recordSettings(SQLGameLabelValues const* pLabels = NULL); void nameParticipants();
  void recordPersonality(CvPlayer const& kPlayer, bool bFirst = false); void recordControl(CvPlayer const& kPlayer, bool bFirst = false);
  void completeDatabase(); GameStateTypes m_eGameState; GameStateTypes getGameState()const{return m_eGameState;} // (for a loaded savegame)
  HandicapTypes m_eHandicap,m_eAIHandicap; EraTypes m_eStartEra; GameSpeedTypes m_eGameSpeed; CalendarTypes m_eCalendar; int m_iStartYear,m_iMaxTurns; bool m_bScenario;
@@ -288,7 +289,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
 	void writeLoopHistory(FDataStreamBase* pStream) const;
 	Seed::Stage const& getLoopHistory() const;
 	std::string const& getLoopHistoryState() const;
- CvString seedFromArchive(); // XANA: 12-23-2026 The seed of a new game (Claude)
+ CvString seedFromArchive(int iScope = -1); // XANA: 12-23-2026 The seed of a new game (Claude); XANA: 01-01-2027 (Claude) iScope, as in CvGame.h
  void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();

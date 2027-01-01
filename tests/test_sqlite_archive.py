@@ -366,8 +366,8 @@ static Result archive(const char* event="game ended: VICTORY, turn 210",bool sec
 	if(DB.takeStatus(e,d,problem))
 	{ r.kind=problem?"problem":"news";std::string const s(e.c_str());assert(s.compare(0,8,"SQLite: ")==0);
 	  size_t const end=s.find(". ");assert(end!=std::string::npos);r.screen=s.substr(8,end-8);r.details=d.c_str();
-	  // The screen has 60 characters for an event: what it shows is where the log's line begins, and whole
-	  assert(r.screen.size()<=60&&r.said.compare(0,r.screen.size(),r.screen)==0);
+	  // The screen has 90 characters for an event (XANA: 01-01-2027 (Claude) 60 until then): what it shows is where the log's line begins, and whole
+	  assert(r.screen.size()<=90&&r.said.compare(0,r.screen.size(),r.screen)==0);
 	  assert(r.said.size()==r.screen.size()||r.said.compare(r.screen.size(),2," (")==0); }
 	else r.kind="log";
 	// In the file: "; archived" or "; archived before". Not in it: a problem, and why.
@@ -850,7 +850,8 @@ static void testRefusals()
 	// Before any file: no database, another thread than the database's, inside a transaction. The path is not even asked for.
 	{ int const lookups=g_iPathLookups;removeFile(file);
 	  g_ulTestThread=2;Result r=archive("game ended: RISE_FALL, turn 1500");g_ulTestThread=1;
-	  // (the longest ending and a reason of 12 characters: the 60 that the screen has)
+	  // (the longest ending and a reason of 12 characters: 60 characters, the longest line that the archive makes for the
+	  // screen; XANA: 01-01-2027 (Claude) the screen keeps 90 of an event since that day)
 	  assert(!r.in&&r.said=="game ended: RISE_FALL, turn 1500; NOT archived: wrong thread"&&r.screen==r.said&&r.screen.size()==60&&r.code==0);
 	  must(raw(),"BEGIN IMMEDIATE;");assert(is(refused(),"transaction|0"));must(raw(),"ROLLBACK;");
 	  must(raw(),"BEGIN; SELECT count(*) FROM Game;");assert(is(refused(),"transaction|0"));must(raw(),"ROLLBACK;");
