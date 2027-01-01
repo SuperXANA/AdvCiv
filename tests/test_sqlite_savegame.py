@@ -4991,10 +4991,14 @@ static void labelsForTheScreen()
    // became of the request. A game that made none (the state of its history is empty) has no scope on record; its
    // labels are those of its row all the same.
    { std::string const state=g_game.m_szLoopHistoryState;assert(state=="NO_FILE");
-     const char* const states[]={"SEEDED","WINS_ONLY","OFF","EMPTY","FAILED","REFUSED"};
-     for(int i=0;i<6;i++) { g_game.m_szLoopHistoryState=states[i];assert(answered(3)=="Typed One||Final|2"); }
+     const char* const states[]={"SEEDED","WINS_ONLY","OFF","EMPTY","FAILED"};
+     for(int i=0;i<5;i++) { g_game.m_szLoopHistoryState=states[i];assert(answered(3)=="Typed One||Final|2"); }
      g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_SERIES;assert(answered(3)=="Typed One||Final|1");
      g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_SEASON;assert(answered(3)=="Typed One||Final|0");
+     // (One whose history was refused has none either, whatever its counts say: keepGameLabels does not rely on such
+     // a scope, and the screen is not to show a scope that a regenerated game would not keep.)
+     for(int i=0;i<Seed::NUM_SCOPE_TYPES;i++) { g_game.m_kLoopHistory.kCounts.iScope=i;g_game.m_szLoopHistoryState="REFUSED";assert(answered(3)=="Typed One||Final|-1");
+       g_game.m_szLoopHistoryState="FAILED";assert(answered(3)==std::string("Typed One||Final|")+(i==0?"0":(i==1?"1":"2"))); }
      g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_ALL;g_game.m_szLoopHistoryState="";assert(answered(3)=="Typed One||Final|-1");
      g_game.m_szLoopHistoryState=state;assert(answered(3)=="Typed One||Final|2"); }
    // The player regenerates the map: the game that is registered in its place has the same record, and the outcome
@@ -5009,10 +5013,10 @@ static void labelsForTheScreen()
    Bytes const save=historySection();restoreHistory(save);g_game.completeDatabase();(void)shown(false);
    assert(answered(3)=="Typed One||Final|2"&&answered(1)=="Other Series|||0"&&answered(2)=="|||-1"&&g_game.getGameLabelOutcome()==0&&!g_game.isGameLabelsPending());
    // (A savegame whose history section is damaged, by one bit: the history is refused, and a refused history holds no
-   // counts any more. Its scope is that of a season, whatever the seed was asked with; the labels are those of the row.)
+   // counts any more. It has no scope on record, whatever the seed was asked with; the labels are those of the row.)
    { size_t const from=16+imageOf(raw()).size()+4;assert(save.substr(from,4)=="CvSH");Bytes bad=save;bad[from+9]^=1;
      restoreHistory(bad);assert(g_game.getLoopHistoryState()=="REFUSED"&&logged("seed: refused saved history"));(void)shown(true);
-     assert(answered(3)=="Typed One||Final|0");
+     assert(answered(3)=="Typed One||Final|-1"&&g_game.m_kLoopHistory.kCounts.iScope==Seed::SCOPE_SEASON);
      restoreHistory(save);(void)shown(false);assert(g_game.getLoopHistoryState()=="NO_FILE"&&answered(3)=="Typed One||Final|2"); } }
  // A savegame from before the seed and before the Match that has its settings row: the labels of the row, no Match,
  // and no scope (its game never asked for a seed). One from before the settings, as it is before the game has
@@ -6609,7 +6613,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   and len(re.findall(r'\bCvSQLCommand\s*::\s*asciiFromNarrow\(',nocomment(label_fn)))==2),'the XML\'s label in CvGame::getGameLabel'   # (the other one: every other label that is handed out)
  assert ('int CvGame::getGameLabelScope(int iSource) const\n{\n\tSQLGameLabelValues kValues;\n\tif (iSource == 1 && SQLGameLabels::getTyped(kValues))\n\t\treturn kValues.iScope;\n'
   '\tif (iSource == 0 || iSource == 1)\n\t\treturn seedScope();\n\tif (iSource == 2 && SQLGameLabels::getLastUsed(kValues))\n\t\treturn kValues.iScope;\n'
-  '\tif (iSource == 3 && !m_szLoopHistoryState.empty())\n\t\treturn m_kLoopHistory.kCounts.iScope;\n\treturn -1;\n}\n' in api),'CvGame::getGameLabelScope'
+  '\tif (iSource == 3 && !m_szLoopHistoryState.empty() && m_szLoopHistoryState != "REFUSED")\n\t\treturn m_kLoopHistory.kCounts.iScope;\n\treturn -1;\n}\n' in api),'CvGame::getGameLabelScope'
  # The six read and fill the store and read the XML and the game's records. None takes from the store, arms or drops
  # the kept slot or notes an outcome, and none asks the manager for anything, runs a command or writes a line.
  assert re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',api_code)==['apply','clearTyped','isTypedWaiting','getTyped','getLastUsed','getTyped','getLastUsed','getLastOutcome'],'what the six functions of the screen ask the store'
