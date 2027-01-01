@@ -367,6 +367,98 @@ struct SQLSeedData
 };
 // XANA: 12-23-2026 The seed in the game's database (Claude)
 
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+/*	The labels of a game and the scope of its seed, as plain values. A text
+	is printable ASCII of at most MAX_SQLCOMMAND_TEXT_LENGTH bytes; an empty
+	text says that the game has no such label. iScope: a Seed::ScopeTypes
+	(CvSeedData.h). */
+struct SQLGameLabelValues
+{
+	SQLGameLabelValues(); // no label, Seed::SCOPE_SEASON
+	CvString szSeries;
+	CvString szSeason;
+	CvString szMatch;
+	int iScope;
+};
+
+/*	Where labels that are typed in the game wait for the game that takes
+	them. One store for the process, in memory only: it is not saved, reads
+	no XML define and touches no database. Its slots:
+	typed - what apply was given last. The next new game takes it, once.
+	kept - what a game that is set up anew hands to its successor: values,
+		or the mark "as XML" (the game had no labels on record). It is taken
+		before anything typed, and whichever comes first stays until it is
+		taken or dropped.
+	last used - a copy of what apply was given last. No game takes it.
+	The last outcome says what became of typed or kept values, for the
+	screen. A game gets all of its values from one slot or all of them from
+	the XML defines (which the caller reads), never some of each. */
+struct SQLGameLabels
+{
+	// Where take found the values of a game
+	enum SourceTypes
+	{
+		SOURCE_XML,	// in no slot: the caller reads the XML defines
+		SOURCE_TYPED,
+		SOURCE_KEPT
+	};
+	// What became of the values that a game was to get
+	enum OutcomeTypes
+	{
+		OUTCOME_NONE,	// nothing to tell: at the start, and after every apply
+		OUTCOME_USED_TYPED,
+		OUTCOME_USED_KEPT,
+		// Given up, because the game ...
+		OUTCOME_DISCARDED_NO_DATABASE,	// has no database (hotseat, PBEM, network)
+		OUTCOME_DISCARDED_NOT_RUNNING,	// is not running (it has ended)
+		OUTCOME_DISCARDED_NOT_REGISTERED	// could not be given its row
+	};
+	/*	One box as it is stored. szTyped: what the box holds, up to its
+		first NUL; NULL is an empty box. Each character from 32 to 126 is
+		that byte, any other is '?'. If that, cut to what a command takes,
+		is what CvSQLCommand::asciiFromNarrow makes of szXML (the define's
+		text; NULL for none), it is the result: a box that nobody has
+		touched never changes a label, so XML text keeps its blanks.
+		Otherwise the text loses the blanks at both ends and is cut then,
+		and loses the blanks that the cut has left at its end. */
+	static CvString normalize(const wchar_t* szTyped, const char* szXML);
+	/*	Puts the three boxes, each through normalize with its XML text, and
+		the scope into the typed slot and into last used; whatever the
+		typed slot held is replaced. A scope that is no Seed::ScopeTypes
+		counts as SCOPE_SEASON. An empty box is a value of its own (no
+		label), not a wish for the XML text. Sets the last outcome to
+		OUTCOME_NONE. */
+	static void apply(const wchar_t* szSeries, const wchar_t* szSeason,
+			const wchar_t* szMatch, int iScope, const char* szXMLSeries,
+			const char* szXMLSeason, const char* szXMLMatch);
+	// Empties the typed slot. Last used and kept stay as they are.
+	static void clearTyped();
+	static bool isTypedWaiting();
+	// False, and kValues as it was, if nothing is waiting or was ever applied
+	static bool getTyped(SQLGameLabelValues& kValues);
+	static bool getLastUsed(SQLGameLabelValues& kValues);
+	/*	Arm the kept slot: with values (their texts as asciiFromNarrow has
+		them, their scope as apply counts it), or with the mark "as XML".
+		Neither does anything while the slot is armed. */
+	static void keep(SQLGameLabelValues const& kValues);
+	static void keepAsXML();
+	static void dropKept();
+	static bool isKeptArmed();
+	/*	The values for a game that is being set up. Kept values come first:
+		SOURCE_KEPT, and the kept slot is disarmed. A kept mark "as XML":
+		SOURCE_XML, and the slot is disarmed; typed values stay waiting.
+		Otherwise typed values, if any wait: SOURCE_TYPED, and the typed
+		slot is emptied. Otherwise SOURCE_XML. kValues is set only when the
+		result is not SOURCE_XML. Last used is never changed. */
+	static SourceTypes take(SQLGameLabelValues& kValues);
+	// What became of the values, as the caller of take tells it
+	static void noteOutcome(OutcomeTypes eOutcome);
+	static OutcomeTypes getLastOutcome();
+	// Everything as it is when the process starts. For the host tests only.
+	static void reset();
+};
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 #ifdef SQL_EXAMPLE_COMMANDS // XANA: 12-16-2026 Host tests only (Claude)
 // XANA: 12-14-2026 SQL command net message (Claude)
 /*	Example of a write that a PLAYER causes (see CvSQLCommand.h).

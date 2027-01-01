@@ -1462,3 +1462,175 @@ bool SQLSeedData::removeLegacy() const
 		DB.logState("seed: could not reclaim unused pages", CvDatabaseManager::STATUS_LOG_ONLY);
 	return true;
 }
+
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+SQLGameLabelValues::SQLGameLabelValues() : iScope(Seed::SCOPE_SEASON) {}
+
+namespace
+{
+	/*	The one store of SQLGameLabels. It lives as long as the process and
+		belongs to no game: a game that is set up takes from it. */
+	struct GameLabelStore
+	{
+		GameLabelStore() : bTyped(false), bLastUsed(false), bKept(false),
+				bKeptAsXML(false), eOutcome(SQLGameLabels::OUTCOME_NONE) {}
+		bool bTyped; // kTyped waits for the next new game
+		bool bLastUsed; // kLastUsed is what was applied last
+		bool bKept; // The kept slot is armed ...
+		bool bKeptAsXML; // ... with the mark "as XML"; otherwise with kKept
+		SQLGameLabels::OutcomeTypes eOutcome;
+		SQLGameLabelValues kTyped;
+		SQLGameLabelValues kLastUsed;
+		SQLGameLabelValues kKept;
+	};
+	GameLabelStore g_gameLabels;
+
+	// A character of a box as a byte of a label
+	char labelByte(wchar_t wcTyped)
+	{
+		return ((wcTyped >= 32 && wcTyped <= 126) ? static_cast<char>(wcTyped) : '?');
+	}
+
+	// iScope if it is a Seed::ScopeTypes; otherwise the scope of a game that names none
+	int labelScope(int iScope)
+	{
+		if (iScope < 0 || iScope >= Seed::NUM_SCOPE_TYPES)
+			return Seed::SCOPE_SEASON;
+		return iScope;
+	}
+}
+
+CvString SQLGameLabels::normalize(const wchar_t* szTyped, const char* szXML)
+{
+	if (szTyped == NULL)
+		szTyped = L"";
+	std::string szBox; // The box as it is, as far as a command takes it
+	for (int i = 0; i < MAX_SQLCOMMAND_TEXT_LENGTH && szTyped[i] != 0; i++)
+		szBox += labelByte(szTyped[i]);
+	// A box that nobody has touched shows the XML text, which stays as it is written
+	if (szBox.compare(CvSQLCommand::asciiFromNarrow(szXML).c_str()) == 0)
+		return CvString(szBox);
+	/*	Typed text: the blanks in front go before the cut and those at the
+		end after it, so that the cut cannot leave a blank at the end. */
+	while (*szTyped == L' ')
+		szTyped++;
+	std::string szLabel;
+	for (int i = 0; i < MAX_SQLCOMMAND_TEXT_LENGTH && szTyped[i] != 0; i++)
+		szLabel += labelByte(szTyped[i]);
+	std::string::size_type const uiLast = szLabel.find_last_not_of(' ');
+	if (uiLast == std::string::npos)
+		szLabel.clear(); // blanks only
+	else szLabel.erase(uiLast + 1);
+	return CvString(szLabel);
+}
+
+void SQLGameLabels::apply(const wchar_t* szSeries, const wchar_t* szSeason,
+	const wchar_t* szMatch, int iScope, const char* szXMLSeries,
+	const char* szXMLSeason, const char* szXMLMatch)
+{
+	SQLGameLabelValues kValues;
+	kValues.szSeries = normalize(szSeries, szXMLSeries);
+	kValues.szSeason = normalize(szSeason, szXMLSeason);
+	kValues.szMatch = normalize(szMatch, szXMLMatch);
+	kValues.iScope = labelScope(iScope);
+	g_gameLabels.kTyped = kValues;
+	g_gameLabels.bTyped = true;
+	g_gameLabels.kLastUsed = kValues;
+	g_gameLabels.bLastUsed = true;
+	g_gameLabels.eOutcome = OUTCOME_NONE;
+}
+
+void SQLGameLabels::clearTyped()
+{
+	g_gameLabels.bTyped = false;
+	g_gameLabels.kTyped = SQLGameLabelValues();
+}
+
+bool SQLGameLabels::isTypedWaiting()
+{
+	return g_gameLabels.bTyped;
+}
+
+bool SQLGameLabels::getTyped(SQLGameLabelValues& kValues)
+{
+	if (!g_gameLabels.bTyped)
+		return false;
+	kValues = g_gameLabels.kTyped;
+	return true;
+}
+
+bool SQLGameLabels::getLastUsed(SQLGameLabelValues& kValues)
+{
+	if (!g_gameLabels.bLastUsed)
+		return false;
+	kValues = g_gameLabels.kLastUsed;
+	return true;
+}
+
+void SQLGameLabels::keep(SQLGameLabelValues const& kValues)
+{
+	if (g_gameLabels.bKept)
+		return; // The first one stays until it is taken or dropped
+	/*	(The labels that a game has on record are such texts already. This
+		keeps the store's word for any other caller.) */
+	g_gameLabels.kKept.szSeries = CvSQLCommand::asciiFromNarrow(kValues.szSeries.c_str());
+	g_gameLabels.kKept.szSeason = CvSQLCommand::asciiFromNarrow(kValues.szSeason.c_str());
+	g_gameLabels.kKept.szMatch = CvSQLCommand::asciiFromNarrow(kValues.szMatch.c_str());
+	g_gameLabels.kKept.iScope = labelScope(kValues.iScope);
+	g_gameLabels.bKept = true;
+	g_gameLabels.bKeptAsXML = false;
+}
+
+void SQLGameLabels::keepAsXML()
+{
+	if (g_gameLabels.bKept)
+		return;
+	g_gameLabels.bKept = true;
+	g_gameLabels.bKeptAsXML = true;
+}
+
+void SQLGameLabels::dropKept()
+{
+	g_gameLabels.bKept = false;
+	g_gameLabels.bKeptAsXML = false;
+	g_gameLabels.kKept = SQLGameLabelValues();
+}
+
+bool SQLGameLabels::isKeptArmed()
+{
+	return g_gameLabels.bKept;
+}
+
+SQLGameLabels::SourceTypes SQLGameLabels::take(SQLGameLabelValues& kValues)
+{
+	if (g_gameLabels.bKept)
+	{
+		// Whatever is typed keeps waiting: it is for the next new game
+		bool const bAsXML = g_gameLabels.bKeptAsXML;
+		if (!bAsXML)
+			kValues = g_gameLabels.kKept;
+		dropKept();
+		return (bAsXML ? SOURCE_XML : SOURCE_KEPT);
+	}
+	if (!g_gameLabels.bTyped)
+		return SOURCE_XML;
+	kValues = g_gameLabels.kTyped;
+	clearTyped();
+	return SOURCE_TYPED;
+}
+
+void SQLGameLabels::noteOutcome(OutcomeTypes eOutcome)
+{
+	g_gameLabels.eOutcome = eOutcome;
+}
+
+SQLGameLabels::OutcomeTypes SQLGameLabels::getLastOutcome()
+{
+	return g_gameLabels.eOutcome;
+}
+
+void SQLGameLabels::reset()
+{
+	g_gameLabels = GameLabelStore();
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)

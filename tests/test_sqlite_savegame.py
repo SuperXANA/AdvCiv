@@ -47,6 +47,10 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - that a game which is not running when it is set up anew gets no row
   (XANA: 12-21-2026 (Claude)): Regenerate Map in a game that has ended and
   is played on;
+- the store of the labels that are typed in the game (XANA: 01-01-2027
+  (Claude)): SQLGameLabels of CvSQLStructs.cpp by itself, which no game
+  calls yet: what a box becomes, the typed, kept and last used slots, the
+  order in which a game takes from them, the outcome kept for the screen;
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -154,7 +158,9 @@ void GetSystemTimeAsFileTime(FILETIME* pTime) { *pTime=g_clock; }
 typedef std::string Bytes;
 static const int SENTINEL=0x5AFE600D;                             // what follows the section in the "savegame"
 static sqlite3* raw() { return DB.m_sqlite->m_database; }
-static void newGame() { g_game.clearLoopHistory();bool ok=DB.reset()&&DB.isValid();assert(ok); }
+// XANA: 01-01-2027 (Claude) The store of typed labels is of the process, not of a game: put back with every game of the
+// tests, so that no case hands labels to the next. (A case that types labels does so after this.)
+static void newGame() { g_game.clearLoopHistory();SQLGameLabels::reset();bool ok=DB.reset()&&DB.isValid();assert(ok); }
 static const std::string& lastLog() { assert(!gDLL->m_log.empty());return gDLL->m_log.back(); }
 static bool logged(const char* what) { return lastLog().find(std::string("sqlite.log: ")+what)==0; }
 // XANA: 12-23-2026 The seed of a new game (Claude) The line before the last: before the line of a registration comes the line of the seed
@@ -3801,6 +3807,194 @@ static void debugCopy()
     "a file that another program holds, a file that is not a copy, no path, a transaction, no database: passed\n"; }
 // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+// The store that holds labels typed in the game until a game takes them (SQLGameLabels, CvSQLStructs.cpp): what a
+// box becomes, the three slots, the order in which a game takes from them, and the outcome that is remembered for
+// the screen. No game calls the store yet. It has no database, no line for the log and no XML define of its own.
+typedef SQLGameLabels Labels;typedef SQLGameLabelValues Values;
+// One box against its XML text. Whatever the box holds, its label is a text that a command takes as it is.
+static std::string box(const wchar_t* typed,const char* xml)
+{ CvString const label=Labels::normalize(typed,xml);std::string const s(label.c_str());
+  assert(s.size()==label.size()&&s.size()<=static_cast<size_t>(MAX_SQLCOMMAND_TEXT_LENGTH)&&MAX_SQLCOMMAND_TEXT_LENGTH==127);
+  assert(s==std::string(CvSQLCommand::asciiFromNarrow(label.c_str()).c_str()));
+  for(size_t i=0;i<s.size();i++) assert(s[i]>=32&&s[i]<=126);
+  return s; }
+static std::string said(const Values& v) { std::ostringstream o;o<<v.szSeries.c_str()<<'|'<<v.szSeason.c_str()<<'|'<<v.szMatch.c_str()<<'|'<<v.iScope;return o.str(); }
+static Values values(const char* series,const char* season,const char* match,int scope) { Values v;v.szSeries=series;v.szSeason=season;v.szMatch=match;v.iScope=scope;return v; }
+// What a slot holds ("-": nothing), and what a game that is set up gets ("XML": nothing from the store). Each is
+// asked with values of the caller's own, which must be as they were when the store has nothing to give.
+static const char* const MARK="mark|mark|mark|77";
+static std::string typedSlot() { Values v=values("mark","mark","mark",77);bool const waiting=Labels::getTyped(v);assert(waiting==Labels::isTypedWaiting());if(waiting) return said(v);assert(said(v)==MARK);return "-"; }
+static std::string lastUsed() { Values v=values("mark","mark","mark",77);if(Labels::getLastUsed(v)) return said(v);assert(said(v)==MARK);return "-"; }
+static std::string taken()
+{ Values v=values("mark","mark","mark",77);Labels::SourceTypes const source=Labels::take(v);
+  if(source==Labels::SOURCE_XML) { assert(said(v)==MARK);return "XML"; }
+  assert(source==Labels::SOURCE_TYPED||source==Labels::SOURCE_KEPT);return (source==Labels::SOURCE_TYPED?"TYPED:":"KEPT:")+said(v); }
+// The store as it is when the process starts (asking changes nothing)
+static bool atStart() { return !Labels::isTypedWaiting()&&typedSlot()=="-"&&lastUsed()=="-"&&!Labels::isKeptArmed()&&Labels::getLastOutcome()==Labels::OUTCOME_NONE; }
+static void gameLabels()
+{
+ gameType(GAME_SP_NEW);defaultSettings();newGame();assert(play(0,1));
+ Untouched none;   // (a game with its row and three participants: nothing below writes to it, or a line to the log)
+ assert(atStart()&&taken()=="XML"&&atStart());
+ // The numbers of the two lists (another step hands them on): as they are written
+ assert(Labels::SOURCE_XML==0&&Labels::SOURCE_TYPED==1&&Labels::SOURCE_KEPT==2);
+ assert(Labels::OUTCOME_NONE==0&&Labels::OUTCOME_USED_TYPED==1&&Labels::OUTCOME_USED_KEPT==2&&Labels::OUTCOME_DISCARDED_NO_DATABASE==3&&
+   Labels::OUTCOME_DISCARDED_NOT_RUNNING==4&&Labels::OUTCOME_DISCARDED_NOT_REGISTERED==5);
+ // Values of their own: no label, and the scope of a game that names none
+ { Values v;assert(v.szSeries.empty()&&v.szSeason.empty()&&v.szMatch.empty()&&v.iScope==Seed::SCOPE_SEASON&&said(v)=="|||0"); }
+
+ // A box. Nothing in it, or no box at all: no label, whatever the XML text is.
+ assert(box(NULL,NULL)==""&&box(NULL,"")==""&&box(L"",NULL)==""&&box(L"","")==""&&box(NULL,"NONE")==""&&box(L"","NONE")=="");
+ // Printable ASCII stays what it is: each character from 33 to 126, and a blank between two of them.
+ { std::wstring all;std::string want;
+   for(int c=33;c<=126;c++) { if(c==80) { all+=L' ';want+=' '; } all+=static_cast<wchar_t>(c);want+=static_cast<char>(c); }
+   assert(all.size()==95&&box(all.c_str(),"NONE")==want&&box(all.c_str(),NULL)==want); }
+ assert(box(L"Champions League","NONE")=="Champions League");
+ // Any other character is one '?': control characters, 127, Latin-1, a letter of Latin Extended whose low byte is
+ // 'A', a Chinese character, each half of a surrogate pair, the last number of 16 bits.
+ { const wchar_t odd[]={1,9,10,13,31,127,128,0xA0,0xE9,0x141,0x4E2D,static_cast<wchar_t>(0xD83C),static_cast<wchar_t>(0xDFB2),static_cast<wchar_t>(0xFFFF)};
+   for(size_t i=0;i<sizeof(odd)/sizeof(odd[0]);i++) { const wchar_t one[]={L'a',odd[i],L'b',0};assert(box(one,"NONE")=="a?b"); }
+   // (a wchar_t of 32 bits, as the host has it: a number beyond 16 bits, and a negative one, whose low bytes are 'A')
+   if(sizeof(wchar_t)>2) { const wchar_t beyond[]={L'a',static_cast<wchar_t>(0x10041),static_cast<wchar_t>(0x1F600),static_cast<wchar_t>(-191),L'b',0};assert(box(beyond,"NONE")=="a???b"); }
+   // (the two ends of what stays)
+   { const wchar_t edge[]={L'a',31,32,33,126,127,L'b',0};assert(box(edge,"NONE")=="a? !~?b"); }
+   // (a tab or a no-break space is no blank: it is a '?', and stays at the end of a label)
+   { const wchar_t tabs[]={9,L'A',0xA0,0};assert(box(tabs,"NONE")=="?A?"); }
+   // (the text ends at its first NUL)
+   { const wchar_t two[]={L'A',L'B',0,L'C',0};assert(box(two,"NONE")=="AB"); } }
+ // A label has at most 127 bytes: 127 characters stay, and of 128 or of 200 the first 127.
+ assert(box(std::wstring(127,L'x').c_str(),"NONE")==std::string(127,'x')&&box(std::wstring(128,L'x').c_str(),"NONE")==std::string(127,'x'));
+ assert(box(std::wstring(200,L'x').c_str(),"NONE")==std::string(127,'x')&&box(std::wstring(200,static_cast<wchar_t>(0xE9)).c_str(),"NONE")==std::string(127,'?'));
+ { std::wstring counted;std::string want;for(int i=0;i<200;i++) counted+=static_cast<wchar_t>(L'0'+i%10);
+   for(int i=0;i<127;i++) want+=static_cast<char>('0'+i%10);
+   assert(box(counted.c_str(),"NONE")==want); }
+ // Typed text loses the blanks at both ends, and none between.
+ assert(box(L"  League  One   ","NONE")=="League  One"&&box(L" A","NONE")=="A"&&box(L"A ","NONE")=="A"&&box(L"   ","NONE")==""&&box(L" ","")==""&&box(L" ",NULL)=="");
+ // The cut comes after the blanks in front (which may be more than a label has bytes) ...
+ assert(box((L"   "+std::wstring(127,L'a')+L"b").c_str(),"NONE")==std::string(127,'a'));
+ assert(box((std::wstring(150,L' ')+L"late"+std::wstring(150,L' ')).c_str(),"NONE")=="late");
+ // ... and leaves no blank at the end: 126 characters, a blank and more text are 126 characters.
+ assert(box((std::wstring(126,L'a')+L" more").c_str(),"NONE")==std::string(126,'a'));
+ assert(box((L"  "+std::wstring(126,L'a')+L" more").c_str(),"NONE")==std::string(126,'a'));
+ assert(box((std::wstring(120,L'a')+std::wstring(7,L' ')+L"more").c_str(),"NONE")==std::string(120,'a'));             // (the cut is after the last of seven blanks)
+ assert(box((std::wstring(120,L'a')+std::wstring(6,L' ')+L"more").c_str(),"NONE")==std::string(120,'a')+"      m");   // (one character later: they are inside the label)
+ assert(box((std::wstring(127,L'a')+L"   ").c_str(),"NONE")==std::string(127,'a'));
+ // A box that nobody has touched shows the XML text as the game stores it, and stays that: the blanks of an XML
+ // text are part of the label, as they were before. The same box against another XML text is typed text.
+ assert(box(L"NONE ","NONE ")=="NONE "&&box(L"NONE ","NONE")=="NONE"&&box(L"NONE ",NULL)=="NONE"&&box(L"NONE ","")=="NONE"&&box(L"NONE "," NONE ")=="NONE");
+ assert(box(L" Spring  "," Spring  ")==" Spring  "&&box(L" Spring  ","Spring")=="Spring"&&box(L"  ","  ")=="  "&&box(L"  "," ")=="");
+ // (It is the whole box that counts: one blank more or less, and it is typed text.)
+ assert(box(L"NONE  ","NONE ")=="NONE"&&box(L"NONE","NONE ")=="NONE"&&box(L" NONE ","NONE ")=="NONE");
+ // (XML text that is not printable ASCII is stored with a '?' for each such byte, and that is what its box shows.)
+ assert(box(L"Saison ?t? ","Saison \xE9t\xE9 ")=="Saison ?t? ");
+ { const wchar_t accents[]={L'S',L'a',L'i',L's',L'o',L'n',L' ',0xE9,L't',0xE9,L' ',0};
+   assert(box(accents,"Saison \xE9t\xE9 ")=="Saison ?t? "&&box(accents,"NONE")=="Saison ?t?"); }
+ // (XML text that is longer than a label, with a blank where it is cut: the box has its first 127 bytes, blank and all.)
+ { std::string const longXML=std::string(126,'k')+" tail";std::wstring const inBox=std::wstring(126,L'k')+L" ";
+   assert(box(inBox.c_str(),longXML.c_str())==std::string(126,'k')+" "&&box((inBox+L"tail").c_str(),longXML.c_str())==std::string(126,'k')+" ");
+   assert(box(inBox.c_str(),"NONE")==std::string(126,'k')&&box((inBox+L"tail").c_str(),"NONE")==std::string(126,'k')); }
+
+ // Apply: the three boxes and the scope wait in the typed slot, and last used has a copy. Asking takes nothing.
+ Labels::apply(L"  Champions League ",L"2027",L" Final",Seed::SCOPE_SERIES,"NONE","NONE","NONE");
+ assert(Labels::isTypedWaiting()&&typedSlot()=="Champions League|2027|Final|1"&&lastUsed()=="Champions League|2027|Final|1"&&!Labels::isKeptArmed());
+ assert(typedSlot()=="Champions League|2027|Final|1"&&lastUsed()=="Champions League|2027|Final|1");
+ // A second Apply takes the place of the first, in both.
+ Labels::apply(L"one",L"two",L"three",Seed::SCOPE_ALL,NULL,NULL,NULL);assert(typedSlot()=="one|two|three|2"&&lastUsed()=="one|two|three|2");
+ // Each box is compared with its own XML text, and with no other.
+ Labels::apply(L"X ",L"X ",L"X ",0,"X ","Y","Z");assert(typedSlot()=="X |X|X|0"&&lastUsed()=="X |X|X|0");
+ Labels::apply(L"X ",L"X ",L"X ",0,"Y","X ","Z");assert(typedSlot()=="X|X |X|0");
+ Labels::apply(L"X ",L"X ",L"X ",0,"Y","Z","X ");assert(typedSlot()=="X|X|X |0");
+ // The XML texts are what the caller hands over: the store reads no define.
+ defineText("SQL_ARCHIVE_SERIES","Liga ");defineText("SQL_ARCHIVE_SEASON","Liga ");defineText("SQL_ARCHIVE_MATCH","Liga ");defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+ Labels::apply(L"Liga ",L"Liga ",L"Liga ",Seed::SCOPE_SEASON,NULL,NULL,NULL);assert(typedSlot()=="Liga|Liga|Liga|0");
+ undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");undefine("SQL_ARCHIVE_MATCH");undefine("SQL_ARCHIVE_SEED_SCOPE");
+ // The scope: one of the three, or else that of a game that names none.
+ { const int scopes[]={Seed::SCOPE_SEASON,Seed::SCOPE_SERIES,Seed::SCOPE_ALL,-1,Seed::NUM_SCOPE_TYPES,99,INT_MIN,INT_MAX};const char* const want[]={"0","1","2","0","0","0","0","0"};
+   assert(Seed::NUM_SCOPE_TYPES==3);
+   for(int i=0;i<8;i++) { Labels::apply(L"s",L"t",L"u",scopes[i],"NONE","NONE","NONE");assert(typedSlot()==std::string("s|t|u|")+want[i]&&lastUsed()==typedSlot()); } }
+ // No box and no XML text at all: three empty labels, which wait like any others.
+ Labels::apply(NULL,NULL,NULL,Seed::SCOPE_SERIES,NULL,NULL,NULL);assert(Labels::isTypedWaiting()&&typedSlot()=="|||1"&&lastUsed()=="|||1");
+ // An empty box is a value (no label), not a wish for the XML text: it waits, and a game takes it.
+ Labels::apply(L"",L"   ",NULL,Seed::SCOPE_ALL,"Liga","Liga","Liga");
+ assert(Labels::isTypedWaiting()&&typedSlot()=="|||2"&&taken()=="TYPED:|||2"&&!Labels::isTypedWaiting()&&taken()=="XML"&&lastUsed()=="|||2");
+
+ // Clear: the typed slot alone. Last used, what is kept and the outcome stay.
+ Labels::reset();Labels::apply(L"A",L"B",L"C",1,"NONE","NONE","NONE");Labels::keep(values("K","L","M",2));Labels::noteOutcome(Labels::OUTCOME_USED_KEPT);
+ Labels::clearTyped();assert(!Labels::isTypedWaiting()&&typedSlot()=="-"&&lastUsed()=="A|B|C|1"&&Labels::isKeptArmed()&&Labels::getLastOutcome()==Labels::OUTCOME_USED_KEPT);
+ Labels::clearTyped();assert(typedSlot()=="-"&&lastUsed()=="A|B|C|1"&&Labels::isKeptArmed());   // (again: there is nothing to clear)
+ assert(taken()=="KEPT:K|L|M|2"&&taken()=="XML"&&lastUsed()=="A|B|C|1");
+ Labels::apply(L"D",NULL,NULL,0,NULL,NULL,NULL);assert(typedSlot()=="D|||0"&&lastUsed()=="D|||0");   // (and typed anew)
+ // Last used is of Apply alone: before the first one there is none, whatever is kept or taken.
+ Labels::reset();assert(lastUsed()=="-");Labels::keep(values("K","L","M",2));assert(lastUsed()=="-"&&taken()=="KEPT:K|L|M|2"&&lastUsed()=="-"&&typedSlot()=="-");
+
+ // Kept: values, or the mark "as XML". The first one stays until it is taken or dropped.
+ Labels::reset();Labels::keep(values("K1","L1","M1",1));assert(Labels::isKeptArmed()&&typedSlot()=="-"&&lastUsed()=="-");
+ Labels::keepAsXML();Labels::keep(values("K2","L2","M2",2));assert(Labels::isKeptArmed());
+ assert(taken()=="KEPT:K1|L1|M1|1"&&!Labels::isKeptArmed()&&taken()=="XML");
+ // (the reverse; the values that came second are not there later either)
+ Labels::keepAsXML();assert(Labels::isKeptArmed());Labels::keep(values("K2","L2","M2",2));Labels::keepAsXML();
+ assert(Labels::isKeptArmed()&&taken()=="XML"&&!Labels::isKeptArmed()&&taken()=="XML");
+ // (taken: the slot is free for the next one, of either kind)
+ Labels::keep(values("K3","L3","M3",0));assert(taken()=="KEPT:K3|L3|M3|0");
+ Labels::keepAsXML();assert(Labels::isKeptArmed()&&taken()=="XML"&&!Labels::isKeptArmed());
+ Labels::keep(values("K4","","",2));assert(Labels::isKeptArmed()&&taken()=="KEPT:K4|||2"&&!Labels::isKeptArmed());
+ // Dropped: nothing is kept, and the slot is free.
+ Labels::keep(values("K5","L5","M5",1));Labels::dropKept();assert(!Labels::isKeptArmed()&&taken()=="XML");
+ Labels::keepAsXML();Labels::dropKept();assert(!Labels::isKeptArmed());Labels::keep(values("K6","L6","M6",1));assert(taken()=="KEPT:K6|L6|M6|1");
+ Labels::keep(values("K7","L7","M7",1));Labels::dropKept();Labels::keepAsXML();assert(Labels::isKeptArmed()&&taken()=="XML"&&!Labels::isKeptArmed());
+ Labels::dropKept();assert(!Labels::isKeptArmed()&&taken()=="XML");   // (there is nothing to drop)
+ // Kept values are the labels that a game has on record: nothing is trimmed (an XML label keeps its blanks). Whoever
+ // hands over anything else gets what the store promises: printable ASCII of 127 bytes, one of the three scopes.
+ Labels::keep(values(" A ","NONE ","",Seed::SCOPE_ALL));assert(taken()=="KEPT: A |NONE ||2");
+ Labels::keep(values("S\xE9rie","B\tC",std::string(200,'m').c_str(),7));assert(taken()=="KEPT:S?rie|B?C|"+std::string(127,'m')+"|0");
+ Labels::keep(values("a","b","c",-1));assert(taken()=="KEPT:a|b|c|0");
+
+ // What a game takes: kept values before typed ones, which go on waiting for the game after it. Then nothing.
+ Labels::reset();Labels::apply(L"T1",L"T2",L"T3",Seed::SCOPE_ALL,"NONE","NONE","NONE");Labels::keep(values("K","L","M",1));
+ assert(taken()=="KEPT:K|L|M|1"&&Labels::isTypedWaiting()&&typedSlot()=="T1|T2|T3|2"&&!Labels::isKeptArmed());
+ assert(taken()=="TYPED:T1|T2|T3|2"&&!Labels::isTypedWaiting()&&typedSlot()=="-");
+ assert(taken()=="XML"&&taken()=="XML");
+ assert(lastUsed()=="T1|T2|T3|2");   // (last used is what was applied, whatever has been taken since)
+ // The mark "as XML": that game gets nothing from the store, and typed values wait for the next one.
+ Labels::apply(L"U1",L"U2",L"U3",Seed::SCOPE_SERIES,"NONE","NONE","NONE");Labels::keepAsXML();
+ assert(taken()=="XML"&&Labels::isTypedWaiting()&&typedSlot()=="U1|U2|U3|1"&&!Labels::isKeptArmed());
+ assert(taken()=="TYPED:U1|U2|U3|1"&&taken()=="XML"&&lastUsed()=="U1|U2|U3|1");
+ // Typed values alone: taken once.
+ Labels::apply(L"V",L"",L"",0,"NONE","NONE","NONE");assert(taken()=="TYPED:V|||0"&&!Labels::isTypedWaiting()&&taken()=="XML"&&lastUsed()=="V|||0");
+ // (Which of the two came first makes no difference, and Apply leaves what is kept.)
+ Labels::keep(values("K","L","M",1));Labels::apply(L"W",L"",L"",0,"NONE","NONE","NONE");
+ assert(Labels::isKeptArmed()&&taken()=="KEPT:K|L|M|1"&&taken()=="TYPED:W|||0"&&taken()=="XML");
+
+ // The outcome: what the caller of take tells the store, remembered until it tells another, or until the next Apply.
+ { const Labels::OutcomeTypes all[]={Labels::OUTCOME_USED_TYPED,Labels::OUTCOME_USED_KEPT,Labels::OUTCOME_DISCARDED_NO_DATABASE,
+     Labels::OUTCOME_DISCARDED_NOT_RUNNING,Labels::OUTCOME_DISCARDED_NOT_REGISTERED,Labels::OUTCOME_NONE};
+   Labels::reset();
+   for(int i=0;i<6;i++)
+   { Labels::noteOutcome(all[i]);assert(Labels::getLastOutcome()==all[i]);
+     // (nothing else changes it: not what is kept, taken, dropped or cleared)
+     Labels::keep(values("K","","",0));assert(taken()=="KEPT:K|||0");Labels::keepAsXML();Labels::dropKept();Labels::clearTyped();
+     assert(taken()=="XML"&&Labels::getLastOutcome()==all[i]);
+     Labels::apply(L"A",NULL,NULL,0,NULL,NULL,NULL);assert(Labels::getLastOutcome()==Labels::OUTCOME_NONE);
+     Labels::noteOutcome(all[i]);assert(taken()=="TYPED:A|||0"&&Labels::getLastOutcome()==all[i]); } }
+
+ // Reset, which is the tests' own: everything as at the start.
+ Labels::apply(L"A",L"B",L"C",2,"NONE","NONE","NONE");Labels::keep(values("K","L","M",1));Labels::noteOutcome(Labels::OUTCOME_DISCARDED_NOT_RUNNING);
+ assert(!atStart());Labels::reset();assert(atStart()&&taken()=="XML"&&atStart());
+ Labels::keepAsXML();assert(!atStart());Labels::reset();assert(atStart());
+ Labels::apply(L"A",L"B",L"C",2,"NONE","NONE","NONE");assert(taken()=="TYPED:A|B|C|2"&&!atStart());Labels::reset();assert(atStart());   // (last used alone)
+ Labels::noteOutcome(Labels::OUTCOME_USED_TYPED);assert(!atStart());Labels::reset();assert(atStart());
+ // None of this has written to the game's database, run a command or written a line.
+ assert(none.still());
+ // The helper that sets up each game of these tests puts the store back, so that no case hands labels to the next.
+ Labels::apply(L"A",L"B",L"C",2,"NONE","NONE","NONE");Labels::keep(values("K","L","M",1));Labels::noteOutcome(Labels::OUTCOME_USED_TYPED);
+ newGame();assert(atStart()&&taken()=="XML");
+ assert(DB.uninit());gDLL->m_log.clear();screen().clear();
+ std::cout<<"the store of labels typed in the game: a box (ASCII, '?', 127 bytes, blanks trimmed, an untouched box as the XML has it), "
+   "typed, kept and last used, what a game takes and in which order, the outcome, reset: passed\n";
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -3828,6 +4022,7 @@ int main(int argc,char** argv)
  seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
  debugCopy();   // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
+ gameLabels();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
