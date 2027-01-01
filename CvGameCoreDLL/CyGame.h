@@ -237,6 +237,15 @@ public:
 
 	void setName(TCHAR* szName);
 	std::wstring getName();
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	// See CvGame.h. iLabel: 0 Series, 1 Season, 2 Match; iSource: 0 XML, 1 waiting or else XML, 2 last applied, 3 this game's record
+	void applyGameLabels(std::wstring szSeries, std::wstring szSeason, std::wstring szMatch, int iScope);
+	void clearGameLabels();
+	bool isGameLabelsPending();
+	std::wstring getGameLabel(int iLabel, int iSource);
+	int getGameLabelScope(int iSource);
+	int getGameLabelOutcome();
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	int getIndexAfterLastDeal();
 	int getNumDeals();
 	CyDeal* getDeal(int iID);

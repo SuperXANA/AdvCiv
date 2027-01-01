@@ -38,6 +38,7 @@
 #include "CvLoopRecall.h"
 #include <sstream>
 #include "CvSeedData.h" // XANA: 12-23-2026 The seed of a new game (Claude)
+#include "CvSQLCommand.h" // XANA: 01-01-2027 (Claude) A label as a command stores it (CvGame::getGameLabel)
 
 /*	<advc.007c> Use this CvGame instance instead of GC.getGame() for RNG calls.
 	(Won't matter so long as CvGame is a singleton class.) */
@@ -5781,6 +5782,139 @@ void CvGame::keepGameLabels()
 		kLabels.iScope = m_kLoopHistory.kCounts.iScope;
 	else kLabels.iScope = seedScope();
 	SQLGameLabels::keep(kLabels);
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+/*	What the screen on which the labels of the next new game are typed asks
+	of the game, and tells it: the six functions below, which Python calls
+	through CyGame. They read and fill the store of typed labels
+	(SQLGameLabels, CvSQLStructs.h) and read the XML and the game's records.
+	None of them writes to the game's database or a line for the log, and
+	none takes from the store: that is the registration's alone.
+	A label is named by a number: 0 the Series, 1 the Season, 2 the Match.
+	So is the source of a value:
+	0 - what the XML says now;
+	1 - what is waiting for the next new game, or else what the XML says:
+		what that game would get;
+	2 - what was applied last in this session, whether a game has taken it
+		or not;
+	3 - what this game is recorded with. */
+namespace
+{
+	/*	The text of the XML define of a label, as the XML has it. NULL if the
+		entry is missing or is not a text, and for a number that names no
+		label. */
+	const char* labelDefine(int iLabel)
+	{
+		if (iLabel == 0)
+			return defineText("SQL_ARCHIVE_SERIES");
+		if (iLabel == 1)
+			return defineText("SQL_ARCHIVE_SEASON");
+		if (iLabel == 2)
+			return defineText("SQL_ARCHIVE_MATCH");
+		return NULL;
+	}
+}
+
+/*	The three boxes of the screen and the scope, for the next new game
+	(SQLGameLabels::apply: they wait in the typed slot, and last used has a
+	copy). Each box goes with the XML text of its label as it is now: a box
+	that still shows that text leaves the label as the XML has it. */
+void CvGame::applyGameLabels(const wchar_t* szSeries, const wchar_t* szSeason,
+	const wchar_t* szMatch, int iScope)
+{
+	SQLGameLabels::apply(szSeries, szSeason, szMatch, iScope,
+			labelDefine(0), labelDefine(1), labelDefine(2));
+}
+
+// Nothing waits for the next new game any more. What was applied last stays.
+void CvGame::clearGameLabels()
+{
+	SQLGameLabels::clearTyped();
+}
+
+// Whether typed labels are waiting for the next new game
+bool CvGame::isGameLabelsPending() const
+{
+	return SQLGameLabels::isTypedWaiting();
+}
+
+/*	One label from one source, as printable ASCII of at most
+	MAX_SQLCOMMAND_TEXT_LENGTH bytes; empty for no label, and for a number
+	that names no label or no source.
+	Source 0: the define's text as a game would store it: every byte that is
+	not printable ASCII as '?', cut to what a command takes, and no label
+	for a missing entry, an entry that is not a text, an empty text and the
+	word NONE (that word exactly: "NONE " is a label).
+	Sources 1 and 2: the text as the store has it, which is the box as
+	SQLGameLabels::normalize has made it. (A box that says NONE comes back
+	as NONE; the game that takes it stores no label.)
+	Source 3: the label of the game's settings row; empty without a
+	database or without that row. */
+CvString CvGame::getGameLabel(int iLabel, int iSource) const
+{
+	if (iLabel < 0 || iLabel > 2)
+		return CvString();
+	SQLGameLabelValues kValues; // (no label)
+	if (iSource == 1 && !SQLGameLabels::getTyped(kValues))
+		iSource = 0; // Nothing is waiting: the next new game gets what the XML says
+	if (iSource == 0)
+	{
+		CvString const szXML = CvSQLCommand::asciiFromNarrow(labelDefine(iLabel));
+		if (szXML.compare("NONE") == 0)
+			return CvString();
+		return szXML;
+	}
+	if (iSource == 2)
+		SQLGameLabels::getLastUsed(kValues); // (kValues stays as it is if nothing was applied)
+	else if (iSource == 3)
+	{
+		// (Both leave their texts empty for a game without a database or without the row)
+		SQLSettingsData kSettings;
+		if (iLabel == 2)
+			kSettings.queryMatch(kValues.szMatch);
+		else kSettings.queryLabels(kValues.szSeries, kValues.szSeason);
+	}
+	else if (iSource != 1)
+		return CvString();
+	/*	(The store's texts and those that a game has written into its row
+		are printable ASCII already. A row that another program has changed
+		need not be, and the caller relies on it.) */
+	return CvSQLCommand::asciiFromNarrow(iLabel == 0 ? kValues.szSeries.c_str() :
+			(iLabel == 1 ? kValues.szSeason.c_str() : kValues.szMatch.c_str()));
+}
+
+/*	The scope of a seed (a Seed::ScopeTypes) from one source; -1 for none.
+	Source 0: the scope of the XML. Source 1: the scope that is waiting with
+	the typed labels, or else that of the XML. Source 2: the scope that was
+	applied last; -1 if nothing was applied in this session. Source 3: the
+	scope that this game's seed was asked with, which the game's history has
+	for every request that was made; -1 for a game that made none (its state
+	is empty). Any other number: -1.
+	(A history that was refused when a savegame was read holds no counts any
+	more: its scope is that of a season, whatever its seed was asked with.
+	keepGameLabels does not rely on the scope of a refused history.) */
+int CvGame::getGameLabelScope(int iSource) const
+{
+	SQLGameLabelValues kValues;
+	if (iSource == 1 && SQLGameLabels::getTyped(kValues))
+		return kValues.iScope;
+	if (iSource == 0 || iSource == 1)
+		return seedScope();
+	if (iSource == 2 && SQLGameLabels::getLastUsed(kValues))
+		return kValues.iScope;
+	if (iSource == 3 && !m_szLoopHistoryState.empty())
+		return m_kLoopHistory.kCounts.iScope;
+	return -1;
+}
+
+/*	What became of the labels that a game was to get, as the registration
+	that took them has told the store: the number of a
+	SQLGameLabels::OutcomeTypes (0: nothing to tell). */
+int CvGame::getGameLabelOutcome() const
+{
+	return static_cast<int>(SQLGameLabels::getLastOutcome());
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 

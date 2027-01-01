@@ -928,6 +928,43 @@ std::wstring CyGame::getName()
 	return m_kGame.getName();
 }
 
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+void CyGame::applyGameLabels(std::wstring szSeries, std::wstring szSeason, std::wstring szMatch, int iScope)
+{
+	m_kGame.applyGameLabels(szSeries.c_str(), szSeason.c_str(), szMatch.c_str(), iScope);
+}
+
+void CyGame::clearGameLabels()
+{
+	m_kGame.clearGameLabels();
+}
+
+bool CyGame::isGameLabelsPending()
+{
+	return m_kGame.isGameLabelsPending();
+}
+
+std::wstring CyGame::getGameLabel(int iLabel, int iSource)
+{
+	// A label is printable ASCII (CvGame::getGameLabel): each byte is its character
+	CvString const szLabel = m_kGame.getGameLabel(iLabel, iSource);
+	std::wstring szWide;
+	for (const char* pChar = szLabel.c_str(); *pChar != '\0'; pChar++)
+		szWide += static_cast<wchar_t>(*pChar);
+	return szWide;
+}
+
+int CyGame::getGameLabelScope(int iSource)
+{
+	return m_kGame.getGameLabelScope(iSource);
+}
+
+int CyGame::getGameLabelOutcome()
+{
+	return m_kGame.getGameLabelOutcome();
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 int CyGame::getIndexAfterLastDeal()
 {
 	return m_kGame.getIndexAfterLastDeal();

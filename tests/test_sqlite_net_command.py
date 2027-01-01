@@ -291,6 +291,9 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
 	std::string const& getLoopHistoryState() const;
  CvString seedFromArchive(int iScope = -1); // XANA: 12-23-2026 The seed of a new game (Claude); XANA: 01-01-2027 (Claude) iScope, as in CvGame.h
  void keepGameLabels(); // XANA: 01-01-2027 (Claude) What Regenerate Map keeps of the game's labels: declared as in CvGame.h
+ // XANA: 01-01-2027 (Claude) What the screen of the typed labels asks and tells the game, through CyGame: declared as in CvGame.h
+ void applyGameLabels(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope); void clearGameLabels();
+ bool isGameLabelsPending() const; CvString getGameLabel(int iLabel, int iSource) const; int getGameLabelScope(int iSource) const; int getGameLabelOutcome() const;
  void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  // XANA: 12-18-2026 (Claude) CvGame::showDatabaseStatus, and what it asks the game
  void showDatabaseStatus();

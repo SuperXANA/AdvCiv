@@ -578,6 +578,21 @@ public:
 	// XANA: 12-23-2026 The seed of a new game (Claude)
 	CvString seedFromArchive(int iScope = -1); // XANA: 01-01-2027 (Claude) iScope: that of typed labels (a Seed::ScopeTypes), in place of the XML's
 	void keepGameLabels(); // XANA: 01-01-2027 (Claude) Regenerate Map: the game's labels, Match and seed scope, kept for the game that is registered in its place
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	For the screen on which the labels of the next new game are typed.
+		iLabel: 0 the Series, 1 the Season, 2 the Match. iSource: 0 what the
+		XML says, 1 what is waiting for the next new game (or else the XML),
+		2 what was applied last, 3 what this game is recorded with. A scope
+		is a Seed::ScopeTypes; -1: none. The outcome is a
+		SQLGameLabels::OutcomeTypes. (See CvGame.cpp.) */
+	void applyGameLabels(const wchar_t* szSeries, const wchar_t* szSeason,
+			const wchar_t* szMatch, int iScope);										// Exposed to Python
+	void clearGameLabels();																// Exposed to Python
+	bool isGameLabelsPending() const;													// Exposed to Python
+	CvString getGameLabel(int iLabel, int iSource) const;								// Exposed to Python
+	int getGameLabelScope(int iSource) const;											// Exposed to Python
+	int getGameLabelOutcome() const;													// Exposed to Python
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)

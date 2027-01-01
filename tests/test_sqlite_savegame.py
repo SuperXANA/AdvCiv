@@ -67,6 +67,15 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   says by then and also after a load, typed labels that keep waiting, a game
   without a settings row or without a database, a game that has ended, and
   the automated regeneration during a setup;
+- what the screen on which labels are typed asks of the game and tells it
+  (XANA: 01-01-2027 (Claude)): CvGame::applyGameLabels, clearGameLabels,
+  isGameLabelsPending, getGameLabel, getGameLabelScope and
+  getGameLabelOutcome, cut out likewise: each label and the scope from each
+  of their four sources (the XML as a game would store it, what is waiting,
+  what was applied last, this game's record), and that the boxes of an
+  untouched screen give the game that the XML alone gives (CyGame's six
+  functions of the same names, through which Python calls them, are not
+  compiled here: the driver checks their text);
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -4819,6 +4828,219 @@ static void labelsAtRegeneration()
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+// What the screen on which labels are typed asks of the game and tells it: CvGame::applyGameLabels, clearGameLabels,
+// isGameLabelsPending, getGameLabel, getGameLabelScope and getGameLabelOutcome, cut out of CvGame.cpp likewise. Python
+// calls them through CyGame, whose six functions hand the calls on and are compiled by no host test (the driver pins
+// their text). A label is named by a number (0 Series, 1 Season, 2 Match), and so is the source of a value: 0 what
+// the XML says, 1 what is waiting for the next new game or else the XML, 2 what was applied last, 3 what this game is
+// recorded with.
+// The three labels and the scope that the game gives for a source: "<Series>|<Season>|<Match>|<scope>". Whatever the
+// source, a label is printable ASCII of at most 127 bytes, and a question changes nothing: not the store, not the
+// game's database, not the log. The two questions without a source are answered as the store answers them.
+static std::string answered(int source)
+{ std::string const before=store();Untouched none;std::string out;
+  for(int label=0;label<3;label++)
+  { std::string const s=g_game.getGameLabel(label,source).c_str();assert(s.size()<=127);
+    for(size_t i=0;i<s.size();i++) assert(s[i]>=32&&s[i]<=126);
+    out+=s+"|"; }
+  out+=num(g_game.getGameLabelScope(source));
+  assert(none.still()&&store()==before&&g_game.isGameLabelsPending()==Labels::isTypedWaiting()&&g_game.getGameLabelOutcome()==static_cast<int>(Labels::getLastOutcome()));
+  return out; }
+static void labelsForTheScreen()
+{
+ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");undefine("SQL_ARCHIVE_SEED_SCOPE");
+ testDatabasePath=ARCHIVE;noArchive();SQLGameData game;
+ std::string const PLAIN="seed: none (no archive file)|game registered";   // what a registration logs while there is no archive file
+ const char* const DEFINES[]={"SQL_ARCHIVE_SERIES","SQL_ARCHIVE_SEASON","SQL_ARCHIVE_MATCH"};
+ std::string const long200=std::string(126,'k')+" "+std::string(73,'z');   // (an XML text of 200 bytes with a blank where a label ends)
+ // A game of an XML without labels, and the store as it is when the process starts: nothing is waiting, nothing was
+ // applied, there is nothing to tell. The XML has no label and the scope of a season, and so has the game's record.
+ (void)seededGame(95);(void)shown(false);
+ assert(!g_game.isGameLabelsPending()&&g_game.getGameLabelOutcome()==0&&answered(0)=="|||0"&&answered(1)=="|||0"&&answered(2)=="|||-1"&&answered(3)=="|||0");
+
+ // Source 0, what the XML says: the define's text as a game would store it. No label for an entry that is missing,
+ // for one that is a number (its bytes are not read as a text), for an empty text and for the word NONE, that word
+ // exactly. Any other text is the label: with its blanks, with a '?' for each byte that is not printable ASCII, and
+ // with its first 127 bytes. Each label has a define of its own. While nothing is waiting, source 1 says the same;
+ // nothing was applied (source 2), and the game's record (source 3) is what it was.
+ { struct Xml { const char* text;bool number;const char* want; };
+   const Xml xmls[]={ {NULL,false,""},{NULL,true,""},{"",false,""},{"NONE",false,""},{"NONE ",false,"NONE "},{" NONE",false," NONE"},{"none",false,"none"},{"NONE\xE9",false,"NONE?"},
+     {" Liga  1 ",false," Liga  1 "},{"  ",false,"  "},{"S\xE9rie\t1\x7F",false,"S?rie?1?"},{long200.c_str(),false,NULL} };
+   for(int label=0;label<3;label++) for(size_t x=0;x<sizeof(xmls)/sizeof(xmls[0]);x++)
+   { std::string want[3]={"Xs","Xn","Xm"};for(int k=0;k<3;k++) { defineText(DEFINES[k],want[k].c_str()); }
+     if(xmls[x].number) defineInt(DEFINES[label],7);else if(xmls[x].text==NULL) undefine(DEFINES[label]);else defineText(DEFINES[label],xmls[x].text);
+     want[label]=(xmls[x].want!=NULL?std::string(xmls[x].want):std::string(126,'k')+" ");
+     std::string const all=want[0]+"|"+want[1]+"|"+want[2]+"|0";
+     assert(answered(0)==all&&answered(1)==all&&answered(2)=="|||-1"&&answered(3)=="|||0"); } }
+ // The scope of the XML: SERIES and ALL, those words exactly, and the scope of a season for anything else.
+ { struct Scope { const char* text;int want; };const Scope scopes[]={{NULL,0},{"SEASON",0},{"SERIES",1},{"ALL",2},{"all",0},{"ALL ",0},{"",0},{"NONE",0},{"2",0}};
+   for(size_t i=0;i<sizeof(scopes)/sizeof(scopes[0]);i++)
+   { if(scopes[i].text==NULL) undefine("SQL_ARCHIVE_SEED_SCOPE");else defineText("SQL_ARCHIVE_SEED_SCOPE",scopes[i].text);
+     assert(g_game.getGameLabelScope(0)==scopes[i].want&&g_game.getGameLabelScope(1)==scopes[i].want&&g_game.getGameLabelScope(2)==-1&&g_game.getGameLabelScope(3)==0); }
+   defineInt("SQL_ARCHIVE_SEED_SCOPE",2);assert(g_game.getGameLabelScope(0)==0&&g_game.getGameLabelScope(1)==0);undefine("SQL_ARCHIVE_SEED_SCOPE"); }
+
+ // Apply. The game hands the three boxes and the scope to the store with the XML's three texts as they are now, each
+ // box with the text of its own label: a box that shows that text leaves the label as the XML has it, blanks and all,
+ // and any other box is typed text, without the blanks at its ends. Then the values are waiting (source 1) and were
+ // applied last (source 2); the XML (source 0) and the game's record (source 3) are what they were. Not a command,
+ // not a line.
+ { const char* const turns[3][3]={{"X ","Y","Z"},{"Y","X ","Z"},{"Y","Z","X "}};const char* const want[]={"X |X|X|1","X|X |X|1","X|X|X |1"};
+   for(int t=0;t<3;t++)
+   { for(int k=0;k<3;k++) { defineText(DEFINES[k],turns[t][k]); }
+     { Untouched none;g_game.applyGameLabels(L"X ",L"X ",L"X ",Seed::SCOPE_SERIES);assert(none.still()); }
+     assert(g_game.isGameLabelsPending()&&answered(1)==want[t]&&answered(2)==want[t]&&answered(3)=="|||0"&&store()==std::string(want[t])+";"+want[t]+";-;0");
+     assert(answered(0)==std::string(turns[t][0])+"|"+turns[t][1]+"|"+turns[t][2]+"|0"); } }
+ // What the screen does with that: it fills its boxes and its scope from source 0, and Apply hands them back as they
+ // are. The game that takes them is the game that the XML alone gives, for every kind of XML text: the same image,
+ // and on record (source 3) what source 0 said. (The same commands too, except that the XML's word NONE is sent as
+ // that word and an empty box as an empty text; both are stored as no label.)
+ { const char* const kinds[]={NULL,"","NONE","NONE "," Liga  1 ","  ","S\xE9rie\t1\x7F",long200.c_str(),"Cup"};const char* const scopes[]={"SEASON","SERIES","ALL"};
+   for(size_t x=0;x<sizeof(kinds)/sizeof(kinds[0]);x++)
+   { for(int k=0;k<3;k++) { if(kinds[x]==NULL) undefine(DEFINES[k]);else defineText(DEFINES[k],kinds[x]); }
+     defineText("SQL_ARCHIVE_SEED_SCOPE",scopes[x%3]);Labels::reset();
+     std::string const xml=answered(0);assert(xml.substr(xml.size()-2)=="|"+num(static_cast<int>(x%3)));
+     assert(labelGame(100)==PLAIN);(void)shown(false);assert(answered(3)==xml&&g_game.getGameLabelOutcome()==0);
+     Bytes const image=imageOf(raw());unsigned const digest=DB.getCommandDigest();int const commands=DB.getNumCommandsExecuted();
+     std::wstring boxes[3];for(int label=0;label<3;label++) { std::string const s=g_game.getGameLabel(label,0).c_str();boxes[label]=std::wstring(s.begin(),s.end()); }
+     g_game.applyGameLabels(boxes[0].c_str(),boxes[1].c_str(),boxes[2].c_str(),g_game.getGameLabelScope(0));
+     assert(g_game.isGameLabelsPending()&&answered(1)==xml&&answered(2)==xml);
+     std::string const said=labelGame(100);assert(said.find("labels: typed, ")==0&&has(said,("|"+PLAIN).c_str()));(void)shown(false);
+     assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==commands&&answered(3)==xml&&g_game.getGameLabelOutcome()==1&&!g_game.isGameLabelsPending());
+     assert((DB.getCommandDigest()==digest)==(kinds[x]==NULL||std::strcmp(kinds[x],"NONE")!=0)); } }
+ // Typed text is what the store makes of a box, through the game as through the store: printable ASCII, a '?' for any
+ // other character, 127 bytes, no blanks at the ends; no box at all is an empty box; a number that is no scope is the
+ // scope of a season.
+ { for(int k=0;k<3;k++) { defineText(DEFINES[k],"NONE"); } undefine("SQL_ARCHIVE_SEED_SCOPE");Labels::reset();
+   const wchar_t accents[]={L' ',L'F',L'i',L'n',0xE9,L' ',0x4E16,L'\t',L'1',L' ',0};
+   g_game.applyGameLabels(accents,std::wstring(200,L'm').c_str(),NULL,99);
+   assert(answered(1)=="Fin? ??1|"+std::string(127,'m')+"||0"&&answered(2)==answered(1)&&answered(0)=="|||0");
+   g_game.applyGameLabels(NULL,NULL,NULL,-1);assert(g_game.isGameLabelsPending()&&answered(1)=="|||0"&&answered(2)=="|||0");
+   // (An empty box is a value, no label, whatever the XML says; and that is what is waiting then.)
+   for(int k=0;k<3;k++) { defineText(DEFINES[k],"Xml"); } defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+   g_game.applyGameLabels(L"",L"  ",NULL,Seed::SCOPE_SEASON);assert(answered(1)=="|||0"&&answered(2)=="|||0"&&answered(0)=="Xml|Xml|Xml|2");
+   // (The word NONE in a box comes back as it was typed. The game that takes it stores no label, and has none on record.)
+   g_game.applyGameLabels(L"NONE",L" NONE ",L"NONE",Seed::SCOPE_SERIES);assert(answered(1)=="NONE|NONE|NONE|1"&&answered(2)=="NONE|NONE|NONE|1");
+   assert(labelGame(101)=="labels: typed, 4|4|4 bytes, scope SERIES|"+PLAIN);(void)shown(false);
+   assert(answered(3)=="|||1"&&answered(2)=="NONE|NONE|NONE|1"&&answered(1)=="Xml|Xml|Xml|2"); }
+
+ // Clear: nothing is waiting any more, and source 1 is the XML again. What was applied last stays (source 2), and so
+ // do the outcome and whatever is kept. Not a command, not a line.
+ { Labels::reset();for(int k=0;k<3;k++) { defineText(DEFINES[k],k==0?"Xs":(k==1?"Xn":"Xm")); } undefine("SQL_ARCHIVE_SEED_SCOPE");
+   g_game.applyGameLabels(L"A",L"B",L"C",Seed::SCOPE_ALL);Labels::keep(values("K","L","M",1));Labels::noteOutcome(Labels::OUTCOME_DISCARDED_NO_DATABASE);
+   assert(g_game.isGameLabelsPending()&&answered(1)=="A|B|C|2"&&answered(2)=="A|B|C|2"&&g_game.getGameLabelOutcome()==3);
+   { Untouched none;g_game.clearGameLabels();assert(none.still()); }
+   assert(!g_game.isGameLabelsPending()&&answered(1)=="Xs|Xn|Xm|0"&&answered(2)=="A|B|C|2"&&store()=="-;A|B|C|2;kept;3"&&g_game.getGameLabelOutcome()==3);
+   g_game.clearGameLabels();assert(store()=="-;A|B|C|2;kept;3"&&answered(2)=="A|B|C|2");   // (again: there is nothing to clear)
+   // (What is kept for a game whose map is being regenerated is the answer to no question: neither waiting nor applied.)
+   assert(answered(0)=="Xs|Xn|Xm|0"&&answered(1)=="Xs|Xn|Xm|0"&&answered(3)=="|||1");Labels::dropKept();
+   // (Apply puts the outcome back to "nothing to tell", and takes the place of what was applied before.)
+   g_game.applyGameLabels(L"D",NULL,NULL,Seed::SCOPE_SEASON);assert(g_game.getGameLabelOutcome()==0&&answered(1)=="D|||0"&&answered(2)=="D|||0"); }
+
+ // A number that names no label gives an empty text from every source, and a number that names no source gives an
+ // empty text for every label and no scope, here, where every label of every source has a text.
+ { Labels::reset();defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");assert(labelGame(102)==PLAIN);(void)shown(false);g_game.applyGameLabels(L"A",L"B",L"C",Seed::SCOPE_SERIES);
+   assert(answered(0)=="Xs|Xn|Xm|2"&&answered(1)=="A|B|C|1"&&answered(2)=="A|B|C|1"&&answered(3)=="Xs|Xn|Xm|2");
+   const int noLabel[]={-1,3,4,99,INT_MIN,INT_MAX};const int noSource[]={-1,4,5,99,INT_MIN,INT_MAX};
+   Untouched none;std::string const before=store();
+   for(int i=0;i<6;i++)
+   { for(int source=0;source<4;source++) assert(g_game.getGameLabel(noLabel[i],source).empty());
+     for(int label=0;label<3;label++) assert(g_game.getGameLabel(label,noSource[i]).empty());
+     assert(g_game.getGameLabel(noLabel[i],noSource[i]).empty()&&g_game.getGameLabelScope(noSource[i])==-1); }
+   assert(none.still()&&store()==before); }
+
+ // A game takes what is waiting. From then on its record (source 3) has what was typed, as it is stored, and the
+ // scope that its seed was asked with; nothing is waiting, so source 1 is the XML again; what was applied last is
+ // still that (source 2); and the outcome says that typed labels were used (1).
+ { Labels::reset();defineText("SQL_ARCHIVE_SERIES","Xml Series");defineText("SQL_ARCHIVE_SEASON","Xml Season");defineText("SQL_ARCHIVE_MATCH","Xml Match");defineText("SQL_ARCHIVE_SEED_SCOPE","SERIES");
+   assert(labelGame(103)==PLAIN);(void)shown(false);assert(answered(3)=="Xml Series|Xml Season|Xml Match|1"&&g_game.getGameLabelOutcome()==0);
+   g_game.applyGameLabels(L" Typed One ",L"NONE",L"Final",Seed::SCOPE_ALL);
+   assert(answered(0)=="Xml Series|Xml Season|Xml Match|1"&&answered(1)=="Typed One|NONE|Final|2"&&answered(2)=="Typed One|NONE|Final|2"&&g_game.getGameLabelOutcome()==0);
+   // (Until the new game is registered, "this game" is what the database holds: the record of the game before, and,
+   // once the database has been reset for the new game, no settings row and no history: no label and no scope.)
+   assert(answered(3)=="Xml Series|Xml Season|Xml Match|1");
+   labelDatabase(104);assert(answered(3)=="|||-1"&&answered(1)=="Typed One|NONE|Final|2");
+   { size_t const lines=gDLL->m_log.size();g_game.registerInDatabase();assert(saidSince(lines)=="labels: typed, 9|4|5 bytes, scope ALL|"+PLAIN);(void)shown(false); }
+   assert(!g_game.isGameLabelsPending()&&g_game.getGameLabelOutcome()==1&&Labels::OUTCOME_USED_TYPED==1);
+   assert(answered(3)=="Typed One||Final|2"&&answered(1)=="Xml Series|Xml Season|Xml Match|1"&&answered(2)=="Typed One|NONE|Final|2"&&answered(0)==answered(1));
+   assert(text(LABELS)=="Typed One|-|1"&&text(MATCH)=="Final");
+   // The XML changes. The record does not; what the XML says does, and with it what the next new game would get.
+   defineText("SQL_ARCHIVE_SERIES","Other Series");undefine("SQL_ARCHIVE_SEASON");defineText("SQL_ARCHIVE_MATCH","NONE");defineText("SQL_ARCHIVE_SEED_SCOPE","SEASON");
+   assert(answered(3)=="Typed One||Final|2"&&answered(0)=="Other Series|||0"&&answered(1)=="Other Series|||0"&&answered(2)=="Typed One|NONE|Final|2");
+   // The scope of the record is that of the game's history, which has it for every request that was made, whatever
+   // became of the request. A game that made none (the state of its history is empty) has no scope on record; its
+   // labels are those of its row all the same.
+   { std::string const state=g_game.m_szLoopHistoryState;assert(state=="NO_FILE");
+     const char* const states[]={"SEEDED","WINS_ONLY","OFF","EMPTY","FAILED","REFUSED"};
+     for(int i=0;i<6;i++) { g_game.m_szLoopHistoryState=states[i];assert(answered(3)=="Typed One||Final|2"); }
+     g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_SERIES;assert(answered(3)=="Typed One||Final|1");
+     g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_SEASON;assert(answered(3)=="Typed One||Final|0");
+     g_game.m_kLoopHistory.kCounts.iScope=Seed::SCOPE_ALL;g_game.m_szLoopHistoryState="";assert(answered(3)=="Typed One||Final|-1");
+     g_game.m_szLoopHistoryState=state;assert(answered(3)=="Typed One||Final|2"); }
+   // The player regenerates the map: the game that is registered in its place has the same record, and the outcome
+   // says that kept labels were used (2). Nothing was waiting, and nothing is.
+   assert(regenerated(105)=="labels: kept, 9|0|5 bytes, scope ALL|"+PLAIN);(void)shown(false);
+   assert(answered(3)=="Typed One||Final|2"&&g_game.getGameLabelOutcome()==2&&Labels::OUTCOME_USED_KEPT==2&&!g_game.isGameLabelsPending()&&answered(2)=="Typed One|NONE|Final|2");
+   // (Labels that are typed in the meantime keep waiting through a regeneration, and the game says so.)
+   g_game.applyGameLabels(L"Next",L"",L"",Seed::SCOPE_SERIES);assert(regenerated(106)=="labels: kept, 9|0|5 bytes, scope ALL|"+PLAIN);(void)shown(false);
+   assert(g_game.isGameLabelsPending()&&answered(1)=="Next|||1"&&answered(3)=="Typed One||Final|2"&&g_game.getGameLabelOutcome()==2);g_game.clearGameLabels();
+   // Saved and loaded, the game has its record: labels, Match and scope. The store is as it is when the process
+   // starts: nothing is waiting, nothing was applied, nothing to tell.
+   Bytes const save=historySection();restoreHistory(save);g_game.completeDatabase();(void)shown(false);
+   assert(answered(3)=="Typed One||Final|2"&&answered(1)=="Other Series|||0"&&answered(2)=="|||-1"&&g_game.getGameLabelOutcome()==0&&!g_game.isGameLabelsPending());
+   // (A savegame whose history section is damaged, by one bit: the history is refused, and a refused history holds no
+   // counts any more. Its scope is that of a season, whatever the seed was asked with; the labels are those of the row.)
+   { size_t const from=16+imageOf(raw()).size()+4;assert(save.substr(from,4)=="CvSH");Bytes bad=save;bad[from+9]^=1;
+     restoreHistory(bad);assert(g_game.getLoopHistoryState()=="REFUSED"&&logged("seed: refused saved history"));(void)shown(true);
+     assert(answered(3)=="Typed One||Final|0");
+     restoreHistory(save);(void)shown(false);assert(g_game.getLoopHistoryState()=="NO_FILE"&&answered(3)=="Typed One||Final|2"); } }
+ // A savegame from before the seed and before the Match that has its settings row: the labels of the row, no Match,
+ // and no scope (its game never asked for a seed). One from before the settings, as it is before the game has
+ // completed its record: a game row and no settings row, so nothing on record.
+ { oldPlayers();restoreHistory(section(withSql(imageOfVersion(3),OLD_SETTINGS),6,7u),29);(void)shown(false,true);
+   assert(g_game.getLoopHistoryState().empty()&&answered(3)=="Old Series|Old Season||-1");
+   restoreHistory(section(imageOfVersion(2),5,7u),29);(void)shown(false,true);
+   assert(game.isRegistered()&&!SQLSettingsData().isRecorded()&&answered(3)=="|||-1");
+   (void)seededGame(96);(void)shown(false); }
+ // A row that another program has changed need not hold what a command writes. The answer is printable ASCII of at
+ // most 127 bytes all the same: a '?' for every other byte (here the two bytes of a letter in UTF-8, a tab and 127).
+ { for(int k=0;k<3;k++) { undefine(DEFINES[k]); } undefine("SQL_ARCHIVE_SEED_SCOPE");assert(labelGame(107)==PLAIN);(void)shown(false);
+   assert(DB.exec("UPDATE GameSettings SET szSeries = 'S' || char(233) || 'rie', szSeason = replace(hex(zeroblob(100)), '0', 's'), szMatch = char(9) || 'M' || char(127);"));
+   assert(text("SELECT length(szSeason) FROM GameSettings;")=="200"&&answered(3)=="S??rie|"+std::string(127,'s')+"|?M?|0"); }
+
+ // Without a database the game has no label on record. A game of another kind (hotseat here), which has no history
+ // either: no scope. Typed labels that are waiting when such a game is set up are given up, and the outcome says so (3).
+ { Labels::reset();for(int k=0;k<3;k++) { defineText(DEFINES[k],"Xml"); } defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");
+   g_game.applyGameLabels(L"League",L"S 1",L"Final",Seed::SCOPE_SERIES);assert(labelGame(108)=="labels: typed, 6|3|5 bytes, scope SERIES|"+PLAIN);(void)shown(false);
+   assert(answered(3)=="League|S 1|Final|1"&&g_game.getGameLabelOutcome()==1);
+   gameType(GAME_HOTSEAT_NEW);g_game.clearLoopHistory();bool const none=!DB.reset();assert(none&&!DB.isValid());(void)none;(void)shown(false);
+   assert(answered(3)=="|||-1"&&answered(0)=="Xml|Xml|Xml|2"&&answered(1)=="Xml|Xml|Xml|2"&&answered(2)=="League|S 1|Final|1");
+   g_game.applyGameLabels(L"A",L"",L"",Seed::SCOPE_SEASON);assert(g_game.isGameLabelsPending()&&g_game.getGameLabelOutcome()==0&&answered(1)=="A|||0");
+   g_game.registerInDatabase();assert(logged("labels discarded: this game has no database"));
+   assert(!g_game.isGameLabelsPending()&&g_game.getGameLabelOutcome()==3&&Labels::OUTCOME_DISCARDED_NO_DATABASE==3&&answered(1)=="Xml|Xml|Xml|2"&&answered(2)=="A|||0"&&answered(3)=="|||-1");
+   gameType(GAME_SP_NEW); }
+ // The two other ways in which typed labels are given up: a game that is not running (4), and one that cannot be
+ // registered (5). A game for which nothing was typed leaves the outcome as it was.
+ { g_game.m_eGameState=GAMESTATE_OVER;labelDatabase(109);g_game.applyGameLabels(L"B",L"",L"",Seed::SCOPE_SEASON);g_game.registerInDatabase();
+   assert(logged("labels discarded: the game is not running")&&g_game.getGameLabelOutcome()==4&&Labels::OUTCOME_DISCARDED_NOT_RUNNING==4&&!g_game.isGameLabelsPending()&&answered(3)=="|||-1");
+   g_game.m_eGameState=GAMESTATE_ON;
+   labelDatabase(110);g_game.applyGameLabels(L"C",L"",L"",Seed::SCOPE_SEASON);g_game.m_iStartTurn=-1;g_game.registerInDatabase();
+   assert(logged("labels discarded: the game could not be registered")&&g_game.getGameLabelOutcome()==5&&Labels::OUTCOME_DISCARDED_NOT_REGISTERED==5&&!g_game.isGameLabelsPending()&&!DB.isValid());(void)shown(true);
+   assert(answered(3)=="|||-1"&&answered(2)=="C|||0");
+   assert(labelGame(111)==PLAIN&&g_game.getGameLabelOutcome()==5&&answered(3)=="Xml|Xml|Xml|2");(void)shown(false);
+   // A single-player game that gives up its database has no label on record any more. Its seed is still the one that
+   // its history holds, and that seed's scope is still the answer.
+   assert(DB.uninit());assert(answered(3)=="|||2"&&answered(0)=="Xml|Xml|Xml|2");
+   g_game.clearLoopHistory();assert(answered(3)=="|||-1"); }
+ for(int k=0;k<3;k++) { undefine(DEFINES[k]); } undefine("SQL_ARCHIVE_SEED_SCOPE");
+ g_game.m_eGameState=GAMESTATE_ON;g_game.m_iStartTurn=0;g_game.m_iTurn=1;defaultSettings();noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";Labels::reset();
+ (void)DB.uninit();gDLL->m_log.clear();screen().clear();
+ std::cout<<"what the screen of the typed labels asks the game: the XML's labels as a game would store them (missing, a number, empty, NONE, blanks, not ASCII, 200 bytes) and its scope, "
+   "what is waiting or else the XML, what was applied last, this game's record with and without a database, a settings row and a history, numbers that name nothing, "
+   "Apply with the XML's texts (an untouched screen gives the XML's game), Clear, the outcome of every kind: passed\n";
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -4846,7 +5068,7 @@ int main(int argc,char** argv)
  seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
  debugCopy();   // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
- gameLabels();labelsAtSetup();matchUpgrades();labelsAtRegeneration();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
+ gameLabels();labelsAtSetup();matchUpgrades();labelsAtRegeneration();labelsForTheScreen();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -5012,7 +5234,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  game_cpp=(DLL/'CvGame.cpp').read_text()
  start=game_cpp.index('void CvGame::registerInDatabase()\n');end=game_cpp.index('// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n',start)
  assert 'void CvGame::recordParticipant(CvPlayer const& kPlayer)\n' in game_cpp[start:end]
- (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#include "CvSeedSnapshot.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
+ # XANA: 01-01-2027 (Claude) CvSQLCommand.h: the cut has CvGame::getGameLabel, which asks CvSQLCommand for a label as a command stores it. CvGame.cpp includes
+ # that header itself, before its first function (no header that it includes brings it along; checked with the functions, further down).
+ (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#include "CvSeedSnapshot.h"\n#include "CvSQLCommand.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
  # Where CvGame and CvPlayer call them (not compiled here; their presence is all that can be checked).
  assert re.search(r'itTeam->AI_updateAreaStrategies\(\);\n\tregisterInDatabase\(\);',game_cpp)
  assert 'if (uiFlag >= 29)\n\t\tDB.loadImage(pStream);\n\telse\n\t{\n\t\tDB.uninit();\n' in game_cpp and '\tuiFlag = 30;' in game_cpp
@@ -5179,8 +5403,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'recordLastCityLoss','recordElimination',   # XANA: 12-21-2026 (Claude) eliminations
    'isAwaitingEnding','autoPlayHost','recordFinalStandings',   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the line after the next
    'archiveRecord','archiveIfEnded',   # XANA: 12-21-2026 (Claude) the archive file
-   'keepGameLabels']:   # XANA: 01-01-2027 (Claude) what Regenerate Map keeps of the game's labels
-  decl=re.search(r'(?:bool|void|int|PlayerTypes) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
+   'keepGameLabels',   # XANA: 01-01-2027 (Claude) what Regenerate Map keeps of the game's labels
+   # XANA: 01-01-2027 (Claude) what the screen of the typed labels asks and tells the game; hence "CvString" in the line after the next
+   'applyGameLabels','clearGameLabels','isGameLabelsPending','getGameLabel','getGameLabelScope','getGameLabelOutcome']:
+  decl=re.search(r'(?:bool|void|int|PlayerTypes|CvString) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
  # XANA: 12-21-2026 (Claude) In the cut block: the evaluation's row is the third command of a war, after its
@@ -5311,11 +5537,12 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ' CvString seedFromArchive(int iScope = -1); ' in norm(part('GAME_H')) and '\tCvString seedFromArchive(int iScope = -1); ' in (DLL/'CvGame.h').read_text()
  # XANA: 12-23-2026 (Claude) The scope: asked once, as a text, and SEASON in the XML
  # XANA: 01-01-2027 (Claude) The request has the caller's scope if that is one, else the XML's: seedScope is still the only
- # reader of the define. It has two callers (three places with the function itself): the request, and, since Regenerate
+ # reader of the define. It has three callers (four places with the function itself): the request; since Regenerate
  # Map keeps a game's scope, CvGame::keepGameLabels for a game whose history has no scope to hand on (pinned with
- # that function, further down).
+ # that function, further down); and CvGame::getGameLabelScope, which tells the screen of the typed labels what the
+ # XML says (its sources 0 and 1, in one statement; pinned with the six functions of that screen, further down).
  assert ('\tkRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());\n\tkStage.kCounts.iScope = kRequest.iScope;\n' in game_cpp[start:end]
-  and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==3 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
+  and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==4 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
  assert game_cpp.count('defineText("SQL_ARCHIVE_SEED_SCOPE")')==1 and re.search(r'<DefineName>SQL_ARCHIVE_SEED_SCOPE</DefineName>\s*<DefineTextVal>SEASON</DefineTextVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
  for name in ('SQL_ARCHIVE_SEED_GAMES','SQL_ARCHIVE_SEED_MIN_TURNS'):
   assert game_cpp.count('defineInt("%s", 10)'%name)==1 and re.search(r'<DefineName>%s</DefineName>\s*<iDefineIntVal>10</iDefineIntVal>'%name,(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1')),name
@@ -5332,7 +5559,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   and len(re.findall(r'\bsetLabels\(',code_of(game_cpp)))==2),'the labels in CvGame::recordSettings'
  # XANA: 01-01-2027 (Claude) The Match: from where the two other labels are from, after them and before the type keys, and
  # with a command only if the text is one that the command would store (not empty, not the word NONE). Nothing else in
- # the DLL writes a Match or reads the define.
+ # the DLL writes a Match. The define is read in one more place, which writes nothing: labelDefine, for the screen of
+ # the typed labels (what the XML says, and the XML text that a box is compared with; pinned with the six functions of
+ # that screen, further down). Hence two mentions in the code of CvGame.cpp.
  settings_fn=game_cpp[game_cpp.index('void CvGame::recordSettings(SQLGameLabelValues const* pLabels)\n',start):end];settings_fn=settings_fn[:settings_fn.index('\n}\n')]
  assert ('\tconst char* const szMatch = (pLabels != NULL ? pLabels->szMatch.c_str() :\n\t\t\tdefineText("SQL_ARCHIVE_MATCH"));\n'
   '\tif (szMatch != NULL && szMatch[0] != \'\\0\' && std::strcmp(szMatch, "NONE") != 0)\n\t\tbWritten = (bWritten && kSettings.setMatch(szMatch));\n'+TAG_G in settings_fn
@@ -5341,7 +5570,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   code=code_of(path.read_text(errors='replace'))
   found=(len(re.findall(r'\bsetMatch\(',code)),code.count('SQL_ARCHIVE_MATCH'),code.count('SQLCOMMAND_SETTINGS_SET_MATCH'))
-  want={'CvGame.cpp':(1,1,0),'CvSQLStructs.h':(1,0,0),'CvSQLStructs.cpp':(1,0,1),'CvSQLCommand.h':(0,0,1)}.get(path.name,(0,0,0))
+  want={'CvGame.cpp':(1,2,0),'CvSQLStructs.h':(1,0,0),'CvSQLStructs.cpp':(1,0,1),'CvSQLCommand.h':(0,0,1)}.get(path.name,(0,0,0))
   assert found==want,(path.name,found)
  # Its command is the last of the game's own, in the list and in the table.
  command_h=(DLL/'CvSQLCommand.h').read_text();command_cpp=(DLL/'CvSQLCommand.cpp').read_text()
@@ -5680,6 +5909,70 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   if path.name not in ('CvSQLStructs.h','CvSQLStructs.cpp'): slot+=[(path.name,w) for w in re.findall(r'\bSQLGameLabels\s*::\s*(keep\w*|dropKept|isKeptArmed)\b',other)]
  assert slot==[('CvGame.cpp','dropKept'),('CvGame.cpp','keepAsXML'),('CvGame.cpp','keep')] and keeps==3,(slot,keeps)
  assert '\tvoid keepGameLabels(); ' in real_game_h and ' void keepGameLabels(); ' in part('GAME_H')
+ # XANA: 01-01-2027 Game labels typed in the game (Claude)
+ # XANA: 01-01-2027 Game labels typed in the game (Claude)
+ # What the screen of the typed labels asks of the game and tells it: six functions of CvGame, in the block that is
+ # compiled here, after keepGameLabels and the helper that names the XML define of a label. (The stand-in declares
+ # them as CvGame.h does: the list further up.)
+ API=['applyGameLabels','clearGameLabels','isGameLabelsPending','getGameLabel','getGameLabelScope','getGameLabelOutcome']
+ api=block[block.index('void CvGame::applyGameLabels('):block.index('void CvGame::recordParticipant(CvPlayer const& kPlayer)\n')];api_code=nocomment(api)
+ assert block.index('void CvGame::keepGameLabels()\n')<block.index('\tconst char* labelDefine(int iLabel)\n')<block.index('void CvGame::applyGameLabels(')
+ assert [block.index('CvGame::%s('%name) for name in API]==sorted(block.index('CvGame::%s('%name) for name in API) and block.index('CvGame::getGameLabelOutcome(')<block.index('void CvGame::recordParticipant(')
+ # The define of a label: the three that CvGame::recordSettings reads, by the number of the label, and none for any other number.
+ assert ('\tconst char* labelDefine(int iLabel)\n\t{\n\t\tif (iLabel == 0)\n\t\t\treturn defineText("SQL_ARCHIVE_SERIES");\n\t\tif (iLabel == 1)\n\t\t\treturn defineText("SQL_ARCHIVE_SEASON");\n'
+  '\t\tif (iLabel == 2)\n\t\t\treturn defineText("SQL_ARCHIVE_MATCH");\n\t\treturn NULL;\n\t}\n' in block and len(re.findall(r'\blabelDefine\(',nocomment(game_cpp)))==5),'the XML define of a label'   # (the helper, Apply's three, getGameLabel's one)
+ # Apply hands the boxes to the store with the XML's three texts, each box with that of its own label, and Clear, the
+ # question whether labels are waiting and the outcome are the store's, as they are.
+ assert ('void CvGame::applyGameLabels(const wchar_t* szSeries, const wchar_t* szSeason,\n\tconst wchar_t* szMatch, int iScope)\n{\n'
+  '\tSQLGameLabels::apply(szSeries, szSeason, szMatch, iScope,\n\t\t\tlabelDefine(0), labelDefine(1), labelDefine(2));\n}\n' in api),'CvGame::applyGameLabels'
+ assert ('void CvGame::clearGameLabels()\n{\n\tSQLGameLabels::clearTyped();\n}\n' in api and 'bool CvGame::isGameLabelsPending() const\n{\n\treturn SQLGameLabels::isTypedWaiting();\n}\n' in api and
+  'int CvGame::getGameLabelOutcome() const\n{\n\treturn static_cast<int>(SQLGameLabels::getLastOutcome());\n}\n' in api),'CvGame::clearGameLabels, isGameLabelsPending and getGameLabelOutcome'
+ # A label of the XML goes through the function that a command's label goes through, and the XML's scope is asked in
+ # one statement, for both sources that can have it (seedScope stays the only reader of its define: further up).
+ label_fn=api[api.index('CvString CvGame::getGameLabel(int iLabel, int iSource) const\n'):api.index('int CvGame::getGameLabelScope(int iSource) const\n')]
+ assert ('\tif (iSource == 0)\n\t{\n\t\tCvString const szXML = CvSQLCommand::asciiFromNarrow(labelDefine(iLabel));\n\t\tif (szXML.compare("NONE") == 0)\n\t\t\treturn CvString();\n\t\treturn szXML;\n\t}\n' in label_fn
+  and len(re.findall(r'\bCvSQLCommand\s*::\s*asciiFromNarrow\(',nocomment(label_fn)))==2),'the XML\'s label in CvGame::getGameLabel'   # (the other one: every other label that is handed out)
+ assert ('int CvGame::getGameLabelScope(int iSource) const\n{\n\tSQLGameLabelValues kValues;\n\tif (iSource == 1 && SQLGameLabels::getTyped(kValues))\n\t\treturn kValues.iScope;\n'
+  '\tif (iSource == 0 || iSource == 1)\n\t\treturn seedScope();\n\tif (iSource == 2 && SQLGameLabels::getLastUsed(kValues))\n\t\treturn kValues.iScope;\n'
+  '\tif (iSource == 3 && !m_szLoopHistoryState.empty())\n\t\treturn m_kLoopHistory.kCounts.iScope;\n\treturn -1;\n}\n' in api),'CvGame::getGameLabelScope'
+ # The six read and fill the store and read the XML and the game's records. None takes from the store, arms or drops
+ # the kept slot or notes an outcome, and none asks the manager for anything, runs a command or writes a line.
+ assert re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',api_code)==['apply','clearTyped','isTypedWaiting','getTyped','getLastUsed','getTyped','getLastUsed','getLastOutcome'],'what the six functions of the screen ask the store'
+ assert (not re.search(r'\bDB\b|\b(set\w*|add\w*|exec\w*|record\w*|log\w*|register\w*|keep\w*|seedFromArchive)\s*\(',api_code)
+  and re.findall(r'\bkSettings\s*\.\s*(\w+)',api_code)==['queryMatch','queryLabels']),'the six functions of the screen write nothing'
+ # CvGame.cpp includes the header of CvSQLCommand itself, before its first function, as the test's copy of the block does.
+ assert '#include "CvSQLCommand.h"' in game_cpp[:game_cpp.index('void CvGame::')],'CvGame.cpp includes CvSQLCommand.h'
+ # Python reaches them through CyGame, whose three files no host test compiles: their text is all that can be checked
+ # here. Six declarations after getName's; six definitions that hand the call on and nothing else, with wide text in
+ # both directions (a label is printable ASCII: each byte is its character); and six entries in the list of what
+ # Python sees, directly after getName's, each under the function's own name, with the function of that name and a
+ # text that says what it takes and gives. Nothing else in the DLL calls the six.
+ cy_h=(DLL/'CyGame.h').read_text();cy_cpp=(DLL/'CyGame.cpp').read_text();cy_def=(DLL/'CyGameInterface.cpp').read_text()
+ CY_DECLS=['void applyGameLabels(std::wstring szSeries, std::wstring szSeason, std::wstring szMatch, int iScope);','void clearGameLabels();','bool isGameLabelsPending();',
+  'std::wstring getGameLabel(int iLabel, int iSource);','int getGameLabelScope(int iSource);','int getGameLabelOutcome();']
+ assert re.search(r'\tstd::wstring getName\(\);\n(?:\t//[^\n]*\n)*'+''.join('\t'+re.escape(decl)+'\n' for decl in CY_DECLS),cy_h),'the six declarations in CyGame.h'
+ assert ('void CyGame::applyGameLabels(std::wstring szSeries, std::wstring szSeason, std::wstring szMatch, int iScope)\n{\n'
+  '\tm_kGame.applyGameLabels(szSeries.c_str(), szSeason.c_str(), szMatch.c_str(), iScope);\n}\n' in cy_cpp and
+  'void CyGame::clearGameLabels()\n{\n\tm_kGame.clearGameLabels();\n}\n' in cy_cpp and
+  'bool CyGame::isGameLabelsPending()\n{\n\treturn m_kGame.isGameLabelsPending();\n}\n' in cy_cpp and
+  'int CyGame::getGameLabelScope(int iSource)\n{\n\treturn m_kGame.getGameLabelScope(iSource);\n}\n' in cy_cpp and
+  'int CyGame::getGameLabelOutcome()\n{\n\treturn m_kGame.getGameLabelOutcome();\n}\n' in cy_cpp),'the definitions in CyGame.cpp'
+ wide=cy_cpp[cy_cpp.index('std::wstring CyGame::getGameLabel(int iLabel, int iSource)\n'):];wide=nocomment(wide[:wide.index('\n}\n')+3])
+ assert wide==('std::wstring CyGame::getGameLabel(int iLabel, int iSource)\n{\n\t\n\tCvString const szLabel = m_kGame.getGameLabel(iLabel, iSource);\n\tstd::wstring szWide;\n'
+  '\tfor (const char* pChar = szLabel.c_str(); *pChar != \'\\0\'; pChar++)\n\t\tszWide += static_cast<wchar_t>(*pChar);\n\treturn szWide;\n}\n'),'CyGame::getGameLabel'
+ entries=cy_def[cy_def.index('\t\t.def("getName", &CyGame::getName)\n'):cy_def.index('\t\t.def("getIndexAfterLastDeal", &CyGame::getIndexAfterLastDeal)\n')]
+ assert ([line for line in entries.split('\n') if line and not line.startswith('\t\t//')]==['\t\t.def("getName", &CyGame::getName)']+[m.group(0) for m in re.finditer(r'^\t\t\.def\("(\w+)", &CyGame::\1, "[^"\\\n]{10,400}"\)$',entries,re.M)]
+  and re.findall(r'^\t\t\.def\("(\w+)", ',entries,re.M)==['getName']+API),'the six entries in CyGameInterface.cpp'
+ for name,text in zip(API,re.findall(r'^\t\t\.def\("\w+", &CyGame::\w+, "([^"]*)"\)$',entries,re.M)):
+  assert text.startswith({'applyGameLabels':'void (wstring szSeries, wstring szSeason, wstring szMatch, int iScope) - ','clearGameLabels':'void () - ','isGameLabelsPending':'bool () - ',
+   'getGameLabel':'wstring (int iLabel, int iSource) - ','getGameLabelScope':'int (int iSource) - ','getGameLabelOutcome':'int () - '}[name]),name
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  other=nocomment(path.read_text(errors='replace'))
+  for name in API:
+   # (CvGame: declared and defined, the definition inside the block that is compiled here; CyGame: declared, defined, and the call that it hands on)
+   found=len(re.findall(r'\b%s\s*\('%name,other));want={'CvGame.h':1,'CvGame.cpp':1,'CyGame.h':1,'CyGame.cpp':2}.get(path.name,0)
+   assert found==want and (path.name!='CvGame.cpp' or len(re.findall(r'\bCvGame::%s\('%name,api_code))==1),(path.name,name,found)
+   assert other.count('"%s"'%name)==(1 if path.name=='CyGameInterface.cpp' else 0) and other.count('&CyGame::%s,'%name)==(1 if path.name=='CyGameInterface.cpp' else 0),(path.name,name)
  # XANA: 01-01-2027 Game labels typed in the game (Claude)
  assert len(re.findall(r'\bregisterInDatabase\(',nocomment(game_cpp)))==2   # (the call in setFinalInitialized, and the function)
  assert '\tm_eGameState = GAMESTATE_ON;\n' in game_cpp and len(re.findall(r'm_eGameState\s*=[^=]',nocomment(game_cpp)))==2   # (CvGame::reset, CvGame::setGameState)
