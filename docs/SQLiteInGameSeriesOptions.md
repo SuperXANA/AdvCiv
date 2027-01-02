@@ -4,10 +4,13 @@
 January 1, 2027 · SQLiteInGameSeriesOptions-ClaudeAI · Built on
 SQLiteGameMemoryRecall-ChatGPT at `7b827754cd37c210c83b0bee12a73753178e80d8`.
 
-**Built and tested on the host. Not compiled with MSVC 7.1 yet and not run
-in the game.** Round 1 of two: the labels of a single-player game can be
-typed on a new tab of the Options screen before the game starts. The XML
-entries stay as the defaults.
+**Round 1 is built, tested on the host, compiled with MSVC 7.1
+([Buildkite #75](#msvc-71-buildkite-75)) and has run in the game
+([first run](#first-run-in-the-game-reported-january-2-2027)).** Round 1 of
+two: the labels of a single-player game can be typed on a new tab of the
+Options screen before the game starts. The XML entries stay as the
+defaults. Not seen in the game yet: a game that takes labels which were
+typed and applied.
 
 | | |
 | --- | --- |
@@ -258,7 +261,9 @@ from `sqlite.log` then, not from the screen.
 
 ## Round 2, decided by the first run in the game
 
-No game option, no new enumerator and no change to `CvInitCore`.
+No game option, no new enumerator and no change to `CvInitCore`. **The
+[first run](#first-run-in-the-game-reported-january-2-2027) has decided for
+route B:** the DLL is not asked for a Details popup before a game runs.
 
 - **Route A, before the game.** If the trace shows the EXE asking the DLL
   for the "Your Details" popup on a single-player setup screen (a
@@ -358,6 +363,98 @@ stand-ins. None of it is MSVC or the game.
 - **With `SQLITE_TEST_SANITIZE=1`** (ASan and UBSan) the ten drivers that
   support it pass.
 
+## MSVC 7.1: Buildkite #75
+
+<!-- XANA: 01-02-2027 Buildkite #75 and the first run (Claude) -->
+[Buildkite #75](https://buildkite.com/xana/advciv/builds/75) · January 1,
+2027 · checkout `f4ba788`, feature `12d1503` · **Passed**
+
+| Configuration | Windows host | MSBuild time | Warnings | Errors | DLL bytes | DLL SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| [Release](https://buildkite.com/xana/advciv/builds/75#01a2d097-794f-4857-8a22-7dd70019c505) | `CIV4-BUILD-SYS2` | 00:04:51.24 | 0 | 0 | 7,512,064 | `fe709281ee7a88a751344113329553cc7a8b4fd4d38057fd2766d781ecc80c19` |
+| [Debug](https://buildkite.com/xana/advciv/builds/75#01a2d097-7955-49d2-ac29-a23a502d0c56) | `CIV4-BUILD-SYS` | 00:04:13.01 | 0 | 0 | 27,070,464 | `2344253b7cfe43bfe76b7a9efbf38d0eae8fa99ab244ea42f838f280d4f1e676` |
+
+**MSVC 7.1 has compiled round 1 at the first attempt,** with the files
+that no host test compiles: `CvInitCore.cpp`, `CvDLLButtonPopup.cpp`,
+`CvGameInterface.cpp` and the three Cy files with the six new bindings.
+Both jobs verified `_MSC_VER == 1310`, printed `SQLite static check PASS
+3.55.0`, and the console check's file section ended with `file section
+finished: every line was checked`. The warning, error and
+source-difference logs are empty in both. The Debug PDB has 74,370,048
+bytes (SHA-256
+`0894d07f654fadd9f0be54cfda521f0efd5b6f1c08af127f739a64740bffb936`).
+
+## First run in the game (reported January 2, 2027)
+
+XANA ran the Debug DLL of #75 ("DLL of Jan 1 2027 04:32:02, assertions
+on") with the Python files, the text file and the XML entries installed,
+`SQL_DEBUG_SETUP_TRACE` 1 and `SQL_DEBUG_EXPORT` 1, in several sessions.
+The XML had the labels `AI Survivor`, `Season 10` and `Game 1`. Read here:
+the `sqlite.log` of one session (1,140 lines, one thread, no SQLite
+error), the debug copy that it left, `PythonDbg.log`, two
+`PythonErr` logs, the EXE's network log of another session, six
+screenshots, and the trace lines of two more sessions that XANA quoted.
+
+| Seen | Evidence |
+| --- | --- |
+| The fifth tab at the main menu, with the XML values in three boxes that take the cursor, the scope's drop-down, the three hints, the status line and the buttons Apply, Last used, XML defaults and Exit | Screenshot. The status reads "Nothing is waiting: the next new game takes the XML values." The four stock tabs are there |
+| The tab in a running game: the same values in boxes that are switched off, the scope as text in such a box, "Read-only in a running game", no button but Exit | Screenshot. `setEnabled` on an edit box of this tab control works, and `CyInterface().isInMainMenu()` tells the menu from a game |
+| No fault in the Python | `PythonErr.log` is empty. `PythonDbg.log` has `load_module CvGameLabelsScreen` and no line of the tab's failure log |
+| A new game on the XML labels | `seed: 0 games, 61 leaders, 0 pairs (7 seen, 6 in the victory history, 6 under other labels, 1 short)`, then `game registered` with 69 commands and 16 participants; no `labels:` line, as it should be for the XML |
+| The Match from the XML, in a database of schema version 8 | Debug copy: `user_version` 8, `GameSettings` with `szSeries` `AI Survivor`, `szSeason` `Season 10`, `szMatch` `Game 1`; `SeedInfo.szScopeKey` `SEASON`, 6 games outside the window. `integrity_check` says ok |
+| A savegame of this DLL loaded | `loaded`, `savegame read`, `debug copy written` |
+| Regenerate Map after that load keeps the labels | `labels: kept, 11\|9\|6 bytes, scope SEASON` in the log, and on screen `game registered (labels: kept); seed: 0 games, 61 leaders, 0 pairs` (screenshot): 90 characters of an event do fit |
+| One thread | Every line says `thread 1040 (database opened by 1040)` once the database is open, the lines of the Esc menu's popups among them |
+| The trace | 1,079 lines of the twelve calls, each as the section on the trace describes it |
+
+**Route B is decided.** No `launchButtonPopup` line with popup type 21 says
+`final 0`, in any of the three sessions:
+
+- On the setup screens (Play Now, Custom Game) Alt+D and Alt+Shift+D do
+  nothing, and the log has no `doControl` line before a game.
+- The dialog "Player Details" of the setup screens, with the leader's
+  name, the civilization's names, a password, an e-mail address and an SMTP
+  server, is the EXE's own: opening it writes no line.
+- The DLL is asked for popups only once a game runs. Dawn of Man is
+  popup type 20 (`BUTTONPOPUP_PYTHON_SCREEN`), the Esc menu 1, a
+  confirmation 2. "Game Details" is `CvGame::doControl 56` and then popup
+  type 22; "Your Details" is `doControl 55` and then popup type 21. All of
+  these lines say `final 1`.
+
+**What the trace tells about the EXE,** for later work:
+
+- **A click on an option of the Custom Game screen** is one
+  `CvInitCore::setOption` line for that option with its new value, then a
+  sweep over all 28 options and `setMode`, on init core 0 with depth 0. So
+  the EXE does report each click on the single-player Custom Game screen
+  to the DLL, which BeyondTheGame's sources could not show.
+- **A setup starts** with the .ini's init core (2) copied into the one for
+  savegames (1) and into the game's (0): `resetGame(pSource)` with depth 1
+  inside.
+- **Leaving a game for the main menu** resets the three init cores and
+  calls `CvGame::reset`; the next lines say `final 0` and `no game is set
+  up: no database`. The flag does not stay 1 at the main menu, whatever an
+  older comment in `CvGame.cpp` says. A load sets it while the savegame is
+  read.
+- **Regenerate Map** is `CvGame::setFinalInitialized 0`, `new database`,
+  `setInitialItems`, `setFinalInitialized 1`, then the registration.
+- **The EXE's network layer** hosts a single-player game as a LAN game with
+  one peer ("HOSTING a SINGLEPLAYER, NEW, LAN game!"), and a loaded one as
+  "SINGLEPLAYER, SAVED". That is for the multiplayer build to know.
+
+**Not seen yet,** and first on the list for the next run:
+
+1. **Apply.** No line `labels: typed` is in the log that was sent, so no
+   game of that session took typed labels, and nothing shows whether the
+   status line changes when a button is pressed. The central path of
+   round 1 is still unproven in the game.
+2. Last used, XML defaults, and the tab back at the main menu after a game.
+3. Typed labels before a hotseat game (the discard), and a scenario.
+4. Regenerate Map on turn 0 of a new game (seen after a load only).
+5. The archive file at version 3 after an ending, a savegame of schema 7,
+   and the file under the DLL of the pin before.
+<!-- XANA: 01-02-2027 Buildkite #75 and the first run (Claude) -->
+
 ## What to check in the game
 
 With the Debug DLL of the pin, `LoggingEnabled = 1`,
@@ -413,10 +510,12 @@ mean that no game is set up.
 
 ## Known gaps
 
-1. **Nothing here has run in the game.** The tab at the main menu,
-   `CyInterface().isInMainMenu()` as the test for "no game is running",
-   `setText` on a label of this tab control, `setEnabled` on an edit box,
-   and the text file's characters are the EXE's business.
+1. **Not everything has run in the game.** Seen in the
+   [first run](#first-run-in-the-game-reported-january-2-2027): the tab at
+   the main menu and in a game, `CyInterface().isInMainMenu()` as the test
+   for "no game is running", and `setEnabled` on an edit box. Still the
+   EXE's business: `setText` on a label of this tab control (the buttons),
+   and the text file's characters in the other four languages.
 2. **The Python, the XML, `CvInitCore.cpp`, `CvDLLButtonPopup.cpp`,
    `CvGameInterface.cpp` and the Cy files are compiled by no host test.**
    Text checks, and for the tab a run under Python 3 against stand-ins;
