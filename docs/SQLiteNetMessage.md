@@ -8,6 +8,17 @@ For new multiplayer work, see the [two-PC LAN measurements](#lan-message-capacit
 The largest verified DLL message body was **4,078 bytes**, including all
 fields written by the DLL.
 
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+**Since January 2, 2027, LAN games use this message.** The host registers the
+game with `SQLCOMMAND_GAME_REGISTER` and sends its labels with
+`SQLCOMMAND_SETTINGS_SET_LABELS`. These two of the 40 commands may travel; the
+history of past games has a message of its own. See
+[Loop Memory in network games](SQLiteMultiplayer.md). Where the paragraphs
+below say that only single-player games have a database, that nothing is sent,
+or that no command may travel, they describe earlier builds. Real delivery
+between two PCs is still untested.
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+
 <!-- XANA: 12-16-2026 Per-game database in the savegame (Claude) -->
 Update of 2026-12-16: single-player games now have a database, in memory and
 in the savegame ([SQLiteGameDatabase.md](SQLiteGameDatabase.md)). Its three
@@ -97,6 +108,11 @@ Ask of every write: **does this line of code run on one machine or on all?**
 
 Getting it wrong, both ways:
 
+There is one exception since January 2, 2027. The host of a network game sends
+from code that all machines run (`CvGame::updateNetworkGame`), behind a flag
+that says which machine this is. Such a flag may decide what a machine sends
+and nothing else ([rules](SQLiteMultiplayer.md#rules-for-code-in-network-games)).
+
 - `execute()` from UI code writes on that one machine only.
 - `sendSQLCommand` from code that all machines run makes every machine with
   a player at it send its own copy, so each database gets the row once per
@@ -147,7 +163,8 @@ Declared upper bound = 12 + 8 × 8 + 255 = 331 bytes
 ```
 
 The [LAN measurements](#lan-message-capacity) leave these command limits
-and the set of commands allowed over the network unchanged.
+unchanged. Two commands are allowed over the network since January 2, 2027
+([the messages](SQLiteMultiplayer.md#the-messages)).
 
 <!-- XANA: 12-21-2026 Build A as built (Claude) -->
 Text is well-formed UTF-8 without a NUL since December 21, 2026; until then
@@ -189,7 +206,15 @@ Three of the points that stood here are settled for single player by
 [SQLiteGameDatabase.md](SQLiteGameDatabase.md): every game starts with an
 empty database in memory instead of a file with a past, the database is in
 the savegame, and two game instances on one PC no longer share a file.
-What remains before network games can have a database:
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+All five points below are taken up by the build of January 2, 2027
+([Loop Memory in network games](SQLiteMultiplayer.md)): the host makes the
+game ID and sends its history as one encoded block, not as rows, and a machine
+without a database gets the history all the same. The delivery between two
+PCs and a player who joins a running game are still to be seen.
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+
+What remained before network games could have a database:
 
 - **Delivery of SQL commands.** The [LAN test](#lan-message-capacity)
   verified a diagnostic message. Delivery order and database effects of
@@ -258,6 +283,14 @@ before it could go, and what became of each point:
 <!-- XANA: 12-16-2026 UTF-8 database connection (Claude) -->
 
 ### Detecting a divergence
+
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+In network games every PC sends its command count, its digest and a hash of
+its history once, and the log compares them
+([receipts](SQLiteMultiplayer.md#the-messages)). The digest must **not** go
+into `calculateSyncChecksum`, as proposed below: the records have the leaders'
+names in the language of each PC, so the digests of a healthy game can differ.
+<!-- XANA: 01-02-2027 Network games (Claude) -->
 
 `DB.getNumCommandsExecuted()` and `DB.getCommandDigest()` change with every
 executed command, including failed ones. Two machines that executed the same
@@ -373,7 +406,7 @@ it has carried ASCII names and keys so far
 | `python3 tests/test_sqlite_net_command.py` (also with `SQLITE_TEST_SANITIZE=1`) | The production `CvSQLCommand`, `CvSQLStructs`, `CvNetSQLCommand` and `sendSQLCommand` code, compiled as C++03 with GCC against the bundled SQLite 3.7.5 and Civ stubs. A stand-in for the EXE serializes, re-creates and executes the message. Covers: table rows against the fixture schema; round trip; replay of the same bytes on a fresh database giving the same rows and digest; a different order, a one-sided write or a different value changing the digest; malformed, truncated and oversized input; local-only opcodes; text with SQL in it; all 127 ASCII codes in a text of the maximum length; refusal of non-ASCII text; a missing database; a statement that fails when it runs. Six deliberate breakages of `CvSQLCommand.cpp` each made the test fail. |
 | The other tests in `tests/` | Still pass; the wrappers changed only by the digest counter in `CvDatabaseManager`. |
 | MSVC 7.1 build | [Buildkite build #26](https://buildkite.com/xana/advciv/builds/26) passed on 2026-12-14 for commit `24c3c504ed` (feature `04aae9ef02`), Release and Debug. Compiler `_MSC_VER` 1310. `JustErrors.log` and `JustWarnings.log` are empty in both configurations (the project compiles with `/W4 /WX`), and `source-hashes.diff` is empty. `Build.log` lists `CvSQLCommand.cpp` among the compiled sources, and the link line carries `CvSQLCommand.obj` and `sqlite\sqlite3.lib`. This shows that the code compiles and links with VC++ 2003. It says nothing about behaviour in a game. |
-| Two machines in a real game | Not done. Delivery order, timing and the message size limit of the real EXE are untested for this message. |
+| Two machines in a real game | Not done in that draft (see [the checklist](SQLiteMultiplayer.md#checklist-for-two-pcs)). Delivery order, timing and the message size limit of the real EXE are untested for this message. |
 
 ## Building this branch
 

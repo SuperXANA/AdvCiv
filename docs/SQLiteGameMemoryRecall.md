@@ -17,6 +17,10 @@ MLPCiv uses “I” for Luna. The branch’s
 [English text](../Assets/XML/Text/CIV4GameText_LoopRecall.xml) uses “we”
 for the same `TXT_KEY_LOOP_GRUDGE` message.
 
+A LAN game remembers the host's past games since January 2, 2027
+([network games](SQLiteMultiplayer.md)). That has not been tried between two
+PCs yet.
+
 ## The settings Luna inherited
 
 The test used one personality per leader. The mod set these four values

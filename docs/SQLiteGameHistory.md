@@ -38,7 +38,7 @@ int const label = h.findLabel(series, season);
 Seed::Victory const* win = h.findVictory(us, label, civilization, victory);
 ```
 
-The lookups use binary search over validated vectors. Missing indices are −1 and missing records return NULL. Do not keep references across load, reset, mode change or regeneration. The accessors return empty views in unsupported modes, including a switch from single-player to multiplayer after load. No new Python bindings, UWAI scoring rule or Mastery win trigger are enabled.
+The lookups use binary search over validated vectors. Missing indices are −1 and missing records return NULL. Do not keep references across load, reset, mode change or regeneration. The accessors return empty views in unsupported modes, including a switch from single-player to hotseat or PBEM after load. In a network game they return the host's history ([since January 2, 2027](SQLiteMultiplayer.md)). No new Python bindings, UWAI scoring rule or Mastery win trigger are enabled.
 
 - For RememberedConflict, inspect the ordered pair's specific sum and corresponding count. Zero observations differ from an observed zero. Keep the reverse pair distinct. Query current-game events through the existing per-game database separately.
 - For Mastery, consult positive `iWins` across the eligible labels. Keep `iWinsUnverified` separate. `SEEDED` carries all four counters. In `WINS_ONLY`, both denominators are unavailable (−1), and keys without any win are omitted. The other states carry no rows. Use `getLoopHistoryState()` to distinguish absence, refusal and disabled history.
@@ -53,7 +53,8 @@ The lookups use binary search over validated vectors. Missing indices are −1 a
 | Flag below 29 or schema before 5 | No archived summary and no extra bytes consumed |
 | Flag 29 with schema 5 or 6 | Upgrade the in-memory schema first. Extract ordered rows, validate the complete summary, then remove the legacy seed rows in one transaction and reclaim unused pages. Schema 5 inherits scope ALL. The source file is unchanged. |
 | Flag 30 | Restore the two sections independently. A refused current-game image need not erase a valid summary. A damaged history payload with a valid length leaves current-game records available. |
-| Network, hotseat or PBEM | Consume framed sections without using local history. No local history is written. |
+| Network | Since January 2, 2027, as in single player: flag 30 restores both sections, and the saved attitudes are kept as they are ([network games](SQLiteMultiplayer.md)). |
+| Hotseat or PBEM | Consume framed sections without using local history. No local history is written. |
 
 Malformed legacy rows produce REFUSED with no partial history and are removed from the in-memory image. Keep the original save for recovery. Failure to clear the legacy tables is logged. If encoding fails, the writer logs a problem and emits a zero-length history instead of a partial one. A broken outer length that destroys framing can make the whole save unreadable. Ordinary history failures never cause a replacement archive read.
 

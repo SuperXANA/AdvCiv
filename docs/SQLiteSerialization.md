@@ -411,7 +411,8 @@ notices writes that did not go through `CvSQLCommand`.
 - **The game id**: in single player the local machine makes it when the
   game has been set up (`CvGame::registerInDatabase`). In multiplayer it must
   be the same on every machine, so it would be among the rows that the host
-  sends.
+  sends. (Done on January 2, 2027:
+  [network games](SQLiteMultiplayer.md).)
 
 ## Verification
 

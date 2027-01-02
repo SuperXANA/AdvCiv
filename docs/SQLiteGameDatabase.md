@@ -72,8 +72,11 @@ to newly regenerated maps on this branch, without a format change.
 - **Each game has its own database, in memory, and its image is part of the
   savegame.** Loading a save brings back the database as it was at that
   save. There is no per-game file, and no `-MP_<name>` file.
-- **Single player only.** Network, hotseat and PBEM games have no database
-  yet. A savegame from before this change loads as before and gets none.
+- **Single player only, until January 2, 2027.** LAN, direct IP and internet
+  games have a database since that day
+  ([Loop Memory in network games](SQLiteMultiplayer.md)). Hotseat, PBEM and
+  Pitboss games have none. A savegame from before this change loads as before
+  and gets none.
 - **The schema is compiled into the DLL**
   ([`CvGameDatabaseSchema.h`](../CvGameCoreDLL/CvGameDatabaseSchema.h)); no
   `.sql` file is read. It is a list of versioned steps, so that a later DLL
@@ -202,8 +205,8 @@ written for a file that outlives reloads.
 | Integers and text only; `STRICT` tables | Yes. |
 | `ORDER BY` a unique key on every read of several rows | Yes, as a rule with a test. |
 | `sqlite3_malloc64`, `FREEONCLOSE`, `RESIZEABLE`, spare bytes, image hash, read-only validation, size limit | Yes; rules 4 to 9 of the serialization document. |
-| The host sends its seed rows as `CvNetSQLCommand`s | Round 3. Not as one large message: the EXE's size limit is unknown. |
-| Digest or image hash in `calculateSyncChecksum` | Round 3. |
+| The host sends its seed rows as `CvNetSQLCommand`s | Done differently on January 2, 2027: the host sends its history as the bytes of a savegame, in parts of up to 4,000 bytes ([the messages](SQLiteMultiplayer.md#the-messages)). |
+| Digest or image hash in `calculateSyncChecksum` | No. Display names follow the language of each machine, so the digests of a healthy game can differ. The machines compare them in the log. |
 | Lift the ASCII rule for command text | Round 4 at first; moved to Round 2, stage 2 by the decisions of December 21, 2026, and done there ([step A4](#utf-8-text-in-commands-build-a-step-a4)). Round 1 stores XML type keys and a hexadecimal ID, which are ASCII. |
 | Natural keys: game ID plus XML type keys | Yes, in the archive: the game ID is unique there, and leaders and civilizations are type keys. Inside one game, integer participant IDs; the archive keeps them beside its own number of the game. |
 | `ATTACH` and UPSERT for the merge; `VACUUM` only outside play | Round 2, stage 2: the game's image is attached to the archive's connection. No UPSERT: the game's row is written first, and a game that the file has is left as it is. No `VACUUM`. |
@@ -298,6 +301,8 @@ with a war of its own).
 All writes are `CvSQLCommand`s run with `execute()` from code that every
 machine runs (`SQLCOMMAND_GAME_REGISTER`, `PARTICIPANT_ADD`,
 `PARTICIPANT_SET_PARENT`). None of the three may arrive from the network.
+(`GAME_REGISTER` may, from the host, since January 2, 2027:
+[network games](SQLiteMultiplayer.md).)
 
 **If a participant's row cannot be written** after the game has been
 registered (the database is full, or a leader or civilization key is not
@@ -362,7 +367,15 @@ that SQLite moved to later pages once they had grown. See E7.
 
 ### Single player only, and how that is decided
 
-`CvDatabaseManager::isGameModeSupported` names the three single-player game
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+Since January 2, 2027, `isGameModeSupported` also lets the three network types
+in, except for a Pitboss game. So the case below is now about hotseat and
+PBEM games: a single-player save that is opened as a LAN game keeps its
+database and its history. `isLoopMemoryMode`, which goes by the type alone,
+decides whether the AI may have the history of past games.
+<!-- XANA: 01-02-2027 Network games (Claude) -->
+
+`CvDatabaseManager::isGameModeSupported` named the three single-player game
 types. `isValid()` asks it every time, because of one case: when a
 single-player save is loaded into a hotseat or network game, the type that
 `CvGame::read` sees is still the one stored in the save (`CvInitCore::write`
@@ -4237,7 +4250,9 @@ Each is planned when it is reached.
     this library had opened a file before #46.
   - Not in stage 2: seasons, and screens that read the file. (Two labels,
     a series and a season, are stored with each game; nothing reads them.)
-- **Round 3, multiplayer.** First, two machines in a real game:
+- **Round 3, multiplayer.** Built on January 2, 2027 and not tested between
+  two PCs yet: [Loop Memory in network games](SQLiteMultiplayer.md). What was
+  planned: first, two machines in a real game:
   `CvNetSQLCommand` delivery, order and size. Then the host makes the game ID
   and sends its seed rows as opcodes (`registerInDatabase` makes the ID on
   the local machine today, which is right only for single player); the

@@ -1,3 +1,23 @@
+# SQLiteMultiplayerNetSupport-ClaudeAI
+
+See [Loop Memory in network games](docs/SQLiteMultiplayer.md) for this branch
+(January 2, 2027, from `SQLiteGameMemoryRecall-ChatGPT` at `aaaeee3`). LAN
+games have the in-memory database, and the host's history of past games goes
+to every PC. **Not tested between two PCs yet.**
+
+- Code that `Execute` of a net message calls may use the message and the state
+  of the game only: not `isLocalHost`, no XML, file or clock, and not whether
+  this PC's database is there. `isLocalHost` decides what a PC sends.
+- Keep numbers of the database out of `calculateSyncChecksum`. Records hold
+  names in the language of each PC.
+- Two commands may travel (`SQLCOMMAND_GAME_REGISTER`,
+  `SQLCOMMAND_SETTINGS_SET_LABELS`). Keep every other row local.
+- Network games are not written into the archive file yet.
+- Taken from `SQLiteInGameSeriesOptions-ClaudeAI`: the setup trace and
+  `isOwnerThread` only. **Both branches define a schema version 8 of their
+  own**, so a merge has to renumber one of them first.
+- Run `python3 tests/test_sqlite_multiplayer.py` in addition to the others.
+
 # SQLiteGameHistory-ChatGPT
 
 See [Shared Loop history](docs/SQLiteGameHistory.md) for this branch. Flag 30 appends a frozen CvGame snapshot after the per-game image. Read flag 29 legacy seeds during load. Keep the archive and shipped schema steps unchanged. Run the five history and database drivers in the note. The sections below describe earlier builds.
@@ -55,7 +75,8 @@ the savegame (`uiFlag` 29), its schema in
 `SQL_SCHEMA_VERSION` 6 since step B10 of Build B, December 23, 2026 (5 in
 the DLL of Buildkite #52, 4 in those of #48 to #51, 3 in that of #47, 2 in
 that of #46).
-Network, hotseat and PBEM games have none. No `.sql` file is read, and the
+Hotseat, PBEM and Pitboss games have none; network games have one since January
+2, 2027 (above). No `.sql` file is read, and the
 game's own database opens no file; the one file is the archive of stage 2
 (below). Round 1 compiles with MSVC 7.1
 ([Buildkite #40](docs/SQLiteGameDatabase.md#msvc-71-buildkite-40)) and ran
