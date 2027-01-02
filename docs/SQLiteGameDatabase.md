@@ -97,7 +97,8 @@ to newly regenerated maps on this branch, without a format change.
 - **A bad or missing image never fails a load.** The game continues without
   a database.
 - **The cross-save file is written** (and, since Build B, read once by
-  each new game). Since December 21, 2026 (Build A) a single-player game writes its
+  each new game; since January 2, 2027 once more for each change of a
+  game's labels before its first turn ends: [labels typed in the game](SQLiteInGameSeriesOptions.md#round-2-the-labels-in-game-details)). Since December 21, 2026 (Build A) a single-player game writes its
   record into `Documents\My Games\CvGameArchive\CvGameArchive.sqlite` when
   its ending is recorded, unless `SQL_ARCHIVE_WRITE` is 0
   ([the call](#the-game-is-archived-when-its-ending-is-recorded-build-a-step-a13)),
@@ -1625,6 +1626,9 @@ A command that fails makes the game give up its database, with one of
 since step A13). A label is plain ASCII of at most 127 characters, and
 never more than 255, which is all the room the game has when it reads a
 text from that file. A game keeps the labels that it was set up with.
+(January 2, 2027: until its first turn ends or two teams meet they can be
+changed in Game Details, and the file is read once more for each change:
+[labels typed in the game](SQLiteInGameSeriesOptions.md#round-2-the-labels-in-game-details).)
 
 **Sizes** (host, SQLite 3.55.0). The image of a registered game has 28,672
 bytes, as many as an empty database: for the tests' four participants and

@@ -13,7 +13,7 @@ applies. Size measurements on this page used live schema 6.
 
 | Store | Data | When it changes |
 | --- | --- | --- |
-| `CvGame::getLoopHistory()` | One frozen summary shared by every side, including future arrivals | Single-player registration, regeneration or load |
+| `CvGame::getLoopHistory()` | One frozen summary shared by every side, including future arrivals | Single-player registration, regeneration or load. Since January 2, 2027 also a change of the game's labels in Game Details, which is possible only until the first turn ends or two teams meet and never in a loaded game ([labels typed in the game](SQLiteInGameSeriesOptions.md#round-2-the-labels-in-game-details)) |
 | Live SQLite `main` | This game's participants, control, contacts, personalities, wars, eliminations, standings, ending and other game records | As the game progresses |
 | `CvGameDebug.sqlite` | Inspectable copy of the current game with the frozen summary in the six Seed tables | Optional export on registration, after load and after recording the ending |
 | `CvGameArchive.sqlite` | Original completed game records across saves | Existing end-of-game write and retry on loading an ended game, subject to SQL_ARCHIVE_WRITE |

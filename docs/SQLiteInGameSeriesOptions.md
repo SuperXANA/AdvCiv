@@ -9,14 +9,20 @@ SQLiteGameMemoryRecall-ChatGPT at `7b827754cd37c210c83b0bee12a73753178e80d8`.
 ([first run](#first-run-in-the-game-reported-january-2-2027)).** Round 1 of
 two: the labels of a single-player game can be typed on a new tab of the
 Options screen before the game starts. The XML entries stay as the
-defaults. Not seen in the game yet: a game that takes labels which were
-typed and applied.
+defaults. A game that takes labels which were typed and applied has been
+seen too (the second report of that day).
+
+**Round 2 is built and tested on the host (January 2, 2027). Not compiled
+with MSVC 7.1 yet and not run in the game.** The labels of the running
+game can be changed in its popup "Game Details" until its first turn ends
+or two teams meet: [round 2](#round-2-the-labels-in-game-details).
 
 | | |
 | --- | --- |
 | What is typed | Series, Season, a new third label **Match**, and the scope of the seed (SEASON, SERIES, ALL) |
 | Where | Main menu, Options, tab "Game Labels" |
 | Which game takes it | The next new single-player game, once. After that the XML values apply again |
+| In the running game (round 2) | Esc menu, "Game Details": the same four values of this game, changeable until its first turn ends or two teams meet |
 | What a game says | `game registered (labels: typed)`, `(labels: kept)` or `(labels: XML)` on screen |
 | Schema | Per-game 8 (column `GameSettings.szMatch`), archive file 3 (column `Game.szMatch`), 37 commands; save flag 30 and record hash version 2 unchanged |
 
@@ -36,6 +42,13 @@ typed and applied.
    back into the boxes; nothing waits until Apply is pressed again.
 4. Inside a running game the tab shows what that game is recorded with,
    read-only, without the three buttons.
+5. Round 2: on the first turn of a new game, Esc menu, **Game Details**
+   (or Alt+Shift+D). Below the game's name, the password and "Allow Debug
+   Tools" stand the Series, the Season and the Match of this game and two
+   check boxes for the scope. Change them and press OK: the game says
+   `labels changed` and reads its seed anew. This also repairs a forgotten
+   Apply. Once the first turn has ended or two teams have met, and in
+   every game that was loaded, the boxes are switched off.
 
 An empty box, or the word `NONE`, means no label. Labels are compared
 letter for letter: `League` and `league` are two series. **XML defaults**
@@ -60,6 +73,11 @@ Season and the scope, never by the Match.
 | The map that the game regenerates by itself during setup | Not a regeneration in this sense: the new game takes the typed values |
 | A game that gives up its database before its labels are written (a participant's row or the settings fail) | Typed labels are reported as discarded, not as used |
 | Savegame from before the labels existed | The XML values at the time of the load, as before |
+| Round 2: Game Details closed with OK, nothing changed | Nothing: no command, no line, no read of the archive file |
+| Round 2: a label, the Match or the scope changed while the gate holds | The row gets the new labels and Match, the game's history becomes the seed of the new labels and scope, `labels changed` on screen |
+| Round 2: changed, but the first turn has ended, two teams have met, AI Auto Play runs or the game was loaded | Nothing changes; one line in the log. The popup shows the boxes switched off then |
+| Round 2: changed, but the archive file cannot be used | Nothing changes; a problem line says why |
+| Round 2: Regenerate Map after a change | The game keeps the changed values |
 | Civ4 is quit | Nothing is remembered: the store lives in memory only |
 
 A game gets all four values from the store or all four from the XML, never
@@ -153,6 +171,8 @@ to the PitBoss server program, which this mod does not ship.
 | Python | `CyGame.applyGameLabels`, `clearGameLabels`, `isGameLabelsPending`, `getGameLabel`, `getGameLabelScope`, `getGameLabelOutcome` |
 | The tab | [`CvGameLabelsScreen.py`](../Assets/Python/Screens/CvGameLabelsScreen.py), drawn by `CvOptionsScreen.py`, callbacks in `CvOptionsScreenCallbackInterface.py`, texts in `CIV4GameText_GameLabels.xml` |
 | Trace | `CvGame::traceSetup`, switch `SQL_DEBUG_SETUP_TRACE` |
+| Round 2: the gate and the change | `CvGame::canRelabelGame`, `relabelGame`, `relabelInDatabase`, `requestSeed`; `SQLSettingsData::queryUWAI` |
+| Round 2: the popup | `CvDLLButtonPopup::launchAdminPopup` and the case `BUTTONPOPUP_ADMIN` of `OnOkClicked`; five more keys in `CIV4GameText_GameLabels.xml` |
 
 **The store** is one object for the process, outside `CvInitCore`: the EXE
 resets and copies `CvInitCore` at times that the source does not show, and
@@ -259,23 +279,78 @@ makes a line too, and a trace line reports the SQLite error that the
 database manager has noted for its next event: read SQLite's error numbers
 from `sqlite.log` then, not from the screen.
 
-## Round 2, decided by the first run in the game
+## Round 2: the labels in Game Details
 
-No game option, no new enumerator and no change to `CvInitCore`. **The
-[first run](#first-run-in-the-game-reported-january-2-2027) has decided for
-route B:** the DLL is not asked for a Details popup before a game runs.
+<!-- XANA: 01-02-2027 Game labels changed in the running game (Claude) -->
+No game option, no new enumerator and no change to `CvInitCore`. The plan
+had two routes. Route A, three boxes in "Your Details" on a setup screen,
+needed the EXE to ask the DLL for that popup before a game; the
+[first run](#first-run-in-the-game-reported-january-2-2027) showed that it
+does not. **Route B is built:** the popup "Game Details" of the running
+game (Esc menu, or Alt+Shift+D).
 
-- **Route A, before the game.** If the trace shows the EXE asking the DLL
-  for the "Your Details" popup on a single-player setup screen (a
-  `launchButtonPopup` line with popup type 21 that says `final 0`, in a
-  session in which no game has been launched or loaded yet), that popup
-  gets the three boxes and feeds the same store.
-- **Route B, in the running game.** Otherwise "Game Details" (Esc menu)
-  gets the boxes. They can be changed until the first turn ends or the
-  first two teams meet, in a game that was not loaded; the DLL then writes
-  the labels again and reads the seed again. That also repairs a forgotten
-  Apply. It changes the rule that a game keeps the labels it was set up
-  with to "until its first turn ends".
+**The popup.** Its old widgets are untouched: the game's name, the
+password, and in single-player "Allow Debug Tools". Below them, only for a
+game that has its labels on record (`CvGame::hasGameLabels`: a database and
+its settings row; not hotseat, PBEM or network):
+
+- `Series:`, `Season:`, `Match:`, each with a box of 127 characters that
+  shows what the game is recorded with;
+- while the labels can be changed: a line about the scope, two check boxes
+  ("Games with the same series, of any season", "Every game of this mod";
+  neither ticked is SEASON, the second one is ALL whatever the first says),
+  and a line that says until when;
+- once they are fixed: the boxes switched off, the scope as a line of
+  text, and "The labels of this game are fixed."
+
+**The gate** (`CvGame::canRelabelGame`), asked when the popup is built and
+again at OK. All of: the game is recording (set up, registered, running,
+no ending); its database is not the image of a savegame; the settings row
+is there; no turn has ended; AI Auto Play is off; the active player is
+alive, human and has its turn; **and no two teams have met.** That last
+term is the Esc menu's own condition for Regenerate Map. The AI takes its
+attitude from the seed only towards a team it has met, so until then
+nothing in the game has used the old seed, and the game with its new
+labels is the game that a registration with those labels would have set
+up. A scenario whose teams know each other from the start has its labels
+fixed from the start.
+
+**OK** hands the three boxes and the scope to `CvGame::relabelGame`, which
+answers one of four things:
+
+| Answer | When | What happens |
+| --- | --- | --- |
+| `SAME` | All four values are what the game is recorded with (an empty box and `NONE` are both "no label") | Nothing. The popup's OK arrives whenever the popup is closed, so this is the ordinary case |
+| `CLOSED` | Something differs, and the gate does not hold | One line in the log: `labels NOT changed: the labels of this game are fixed` |
+| `REFUSED` | Something differs, the gate holds, and the archive file cannot be used for the new seed (busy, not a database, no path, not the database's thread) | One problem line: `labels NOT changed: seed left out: <reason>`. The seed is read first, into a stage of its own, so nothing has changed |
+| `DONE` | Otherwise | See below |
+
+A change that is done: one command if the Series or the Season differs
+(with the row's own `bUWAI`, read back by the new
+`SQLSettingsData::queryUWAI`, because that value is under the record hash),
+one if the Match differs, also when it is taken away, and none for the
+scope, which lives in the history. The game's history becomes the seed of
+the new labels and scope. The log has `labels changed: 6|2|5 bytes, scope
+SERIES`, the seed's line as at a registration, and `labels changed`, which
+the screen shows with the seed's news. Then the debug copy, a refresh of
+the AI's attitudes if the old or the new history has pairs, and the trace
+of Loop Memory with the phase `relabel`. No file that is missing, no game
+that counts and a seed that is switched off are answers, not refusals: a
+game can be relabelled before there is an archive file.
+
+**What this changes about the rules.** "A game keeps the labels it was set
+up with" becomes "the labels of a game are fixed when its first turn ends
+or the first two teams meet". The archive file is read once more for each
+such change. A game that was loaded is never relabelled, so "loading a
+game never refreshes its history" stays true. The store of typed labels is
+not touched by a change. No savegame format, schema step or command is
+new; `seedFromArchive` and the new function share one helper
+(`CvGame::requestSeed`).
+
+**The first autosave** of a game is written before the popup can be
+opened. It keeps the labels that the game was set up with, and a game
+loaded from it cannot be relabelled.
+<!-- XANA: 01-02-2027 Game labels changed in the running game (Claude) -->
 
 ## Multiplayer later
 
@@ -286,6 +361,34 @@ into a further slot of the store that a registration prefers, and a machine
 in a network game never uses its own typed or XML values. The store, the
 Match column, both schema steps, the tab and the Python functions stay as
 they are.
+
+<!-- XANA: 01-02-2027 What is known for the multiplayer build (Claude) -->
+**What is known for that build** (XANA, January 2, 2027):
+
+- **How large a message may be.** On the branch
+  `SQLiteGameMemoryRecall-ChatGPT` a diagnostic message was sent between
+  two PCs over a LAN, each hosting once: the largest body that the DLL
+  wrote and both machines read back whole had **4,078 bytes**, and 4,000
+  bytes a message is the figure to plan with
+  ([LAN message capacity](https://github.com/SuperXANA/AdvCiv/blob/271822387d082f2a218f5eb8690dd82aac59fb11/docs/SQLiteNetMessage.md#lan-message-capacity),
+  commit `2718223`; this branch was cut before it and does not have that
+  section). The three labels and the scope are at most 381 bytes of text
+  and fit one message. The seed does not: its snapshot has to travel in
+  pieces of that size and be checked as a whole before it is used.
+- **Who the host is.** Before a game is set up, a machine can tell that it
+  is the host by its NetID, which is 0 then. Once the game runs, that value
+  changes whenever a player takes a turn. So a feature that needs the host
+  has to note the answer in a flag before the game starts and ask the flag
+  afterwards, for example to send one message from the host's machine to
+  everyone when the game begins.
+- **What the EXE's network log shows** (the logs of that test, and the one
+  of the [first run](#first-run-in-the-game-reported-january-2-2027)): the
+  machine that hosts is NetID 0 and hands out the IDs, a machine that
+  joins is NetID 1, and a single-player game is hosted the same way with
+  one peer. When the host leaves, the log of the other machine says "Host
+  responsibilities have migrated to us!": the flag says who was the host
+  when the game was set up, not who is now.
+<!-- XANA: 01-02-2027 What is known for the multiplayer build (Claude) -->
 
 ## What to install
 
@@ -301,6 +404,11 @@ No build ships Python or XML. Copy from the branch into the mod:
 The new Python on an older DLL leaves the tab out and changes nothing else.
 So does a set of Python files that is not complete: the tab needs all three.
 The new DLL without the two XML entries has no Match and no trace.
+
+**For round 2** only the DLL and `CIV4GameText_GameLabels.xml` are new: the
+text file has five more keys for "Game Details". With the old text file
+the popup shows the names of those keys in place of their texts. The three
+Python files and the XML entries are those of round 1.
 
 ## Verified on the host
 
@@ -362,6 +470,24 @@ stand-ins. None of it is MSVC or the game.
   which the headers do not show.
 - **With `SQLITE_TEST_SANITIZE=1`** (ASan and UBSan) the ten drivers that
   support it pass.
+- **Round 2** was built in two steps, each by one agent and checked by a
+  second one in a copy of the tree. Compiled cases in
+  `tests/test_sqlite_savegame.py` (`relabels`): an untouched popup changes
+  nothing and reads no file; the Series, the Season, the Match and the
+  scope changed alone and together, with the row's `bUWAI` kept when the
+  game option has changed since; a Match taken away; each term of the gate
+  false on its own; a file that cannot be used, and the wrong thread; a
+  change followed by Regenerate Map, by a save and a load, and by the
+  debug copy; a row with a byte that is not ASCII. `tests/test_loop_refresh.py`
+  compiles `relabelGame` with the real refresh of attitudes. The popup's
+  two functions are cut out of `CvDLLButtonPopup.cpp` and compiled against
+  the real `CvString.h` and `PopupReturn`: the widgets of the open form,
+  the fixed form and a game without labels, and OK with untouched, changed,
+  empty and over-long texts, each combination of the check boxes and
+  returns that lack widgets. The two agents that built it made 36
+  deliberate breakages and the two that checked it 20 more; one was not
+  caught at first (the recorded labels compared without the conversion
+  that the popup shows them in), and a case for it was added.
 
 ## MSVC 7.1: Buildkite #75
 
@@ -442,16 +568,29 @@ screenshots, and the trace lines of two more sessions that XANA quoted.
   one peer ("HOSTING a SINGLEPLAYER, NEW, LAN game!"), and a loaded one as
   "SINGLEPLAYER, SAVED". That is for the multiplayer build to know.
 
-**Not seen yet,** and first on the list for the next run:
+**The second report of January 2, 2027: Apply works.** The first files
+held no game that had taken typed labels. XANA then sent another session's
+`sqlite.log` (341 lines, one thread, no SQLite error) and two screenshots:
 
-1. **Apply.** No line `labels: typed` is in the log that was sent, so no
-   game of that session took typed labels, and nothing shows whether the
-   status line changes when a button is pressed. The central path of
-   round 1 is still unproven in the game.
-2. Last used, XML defaults, and the tab back at the main menu after a game.
-3. Typed labels before a hotseat game (the discard), and a scenario.
-4. Regenerate Map on turn 0 of a new game (seen after a load only).
-5. The archive file at version 3 after an ending, a savegame of schema 7,
+| Seen | Evidence |
+| --- | --- |
+| Apply changes the status line | Screenshot of the tab: `AI Survivor`, `Season 10`, `Game 2`, the drop-down at "ALL: every game of this mod", and the status "Applied: these labels wait for the next new single-player game." So `setText` replaces the text of a label of this tab control |
+| The next new game takes the typed labels | `labels: typed, 11\|9\|6 bytes, scope SERIES`, then the seed's line, then `game registered`; on screen `game registered (labels: typed); seed: 0 games, 61 leaders, 0 pairs` |
+| The typed scope reaches the seed | `seed: 0 games, 61 leaders, 0 pairs (7 seen, 6 in the victory history, 6 under other labels, 1 short, scope SERIES)`: the games in the file have no labels, so a window of this series holds none of them |
+| The buttons | XANA: the controls of the tab work and change the status |
+
+That game has 70 commands where the two games of the first log have 69,
+with the same game options on. The labels run the same commands on either
+path, so the one more is a setting or a first contact of that game; its
+debug copy would say which.
+
+**Not seen yet:**
+
+1. The tab back at the main menu after a game, with the line that says
+   what became of the labels.
+2. Typed labels before a hotseat game (the discard), and a scenario.
+3. Regenerate Map on turn 0 of a new game (seen after a load only).
+4. The archive file at version 3 after an ending, a savegame of schema 7,
    and the file under the DLL of the pin before.
 <!-- XANA: 01-02-2027 Buildkite #75 and the first run (Claude) -->
 
@@ -461,6 +600,52 @@ With the Debug DLL of the pin, `LoggingEnabled = 1`,
 `SQL_DEBUG_SETUP_TRACE` 1 and `SQL_DEBUG_EXPORT` 1. Afterwards send
 `sqlite.log`, `PythonDbg.log` and `PythonErr.log`, all three whole: if the
 tab is missing, empty or a button fails, the reason is in `PythonDbg.log`.
+
+### Run 2: Game Details
+
+<!-- XANA: 01-02-2027 Game labels changed in the running game (Claude) -->
+Install the DLL of round 2's pin and the new `CIV4GameText_GameLabels.xml`.
+Start a new single-player game in which nobody has met anybody yet.
+
+1. **Esc, Game Details, on the first turn.** Below "Allow Debug Tools":
+   Series, Season and Match with the game's labels, a line about the
+   scope, two check boxes, and the line that says until when the labels
+   can be changed. Does the popup fit the screen, and do the texts of the
+   check boxes fit its width?
+2. **OK with nothing touched:** nothing on screen, no new line in
+   `sqlite.log`. Do this once in a game whose scope is SERIES (one box
+   ticked) and once with ALL: a `labels changed` after an untouched OK
+   means that the EXE numbers the boxes the other way round.
+3. **Change the Match, OK:** `labels changed` on screen. In the log
+   `labels changed: n|n|n bytes, scope ...`, the seed's line and `labels
+   changed`, with the same number for `thread` and `database opened by`.
+   The debug copy and the Game Labels tab show the new Match.
+4. **Change the Series, then the scope by the check boxes** (none, the
+   first, the second): each time the seed's line names the scope. Empty a
+   box: that label is gone. Type `NONE`: the same.
+5. **The game's name, the password and Allow Debug Tools** still work as
+   before.
+6. **Esc instead of OK** after a change: is the change made?
+7. **End the turn, open Game Details again:** the three boxes are switched
+   off, the scope is a line of text, "The labels of this game are fixed."
+   Press OK: nothing on screen. If the log gets `labels NOT changed: the
+   labels of this game are fixed` at every such OK, a box that is switched
+   off does not give its text back: say so.
+8. **Regenerate Map after a change** (first turn): `(labels: kept)`, with
+   the changed values in the tab.
+9. **A loaded game,** also one saved on its first turn: the boxes are
+   switched off. **AI Auto Play:** the same.
+10. **A hotseat game:** Game Details as it always was, without the labels.
+11. **A forgotten Apply:** start a game on the XML values, give it its
+    labels in Game Details, retire: the archive file has them.
+
+From round 1's list below, still open: the tab back at the main menu after
+a game (6), a scenario and the discard before a hotseat game (7),
+Regenerate Map on the first turn of a new game (8), and the archive file
+and older savegames (9).
+<!-- XANA: 01-02-2027 Game labels changed in the running game (Claude) -->
+
+### Round 1's list
 
 **Do step 3's setup-screen part first, right after starting Civ4,** before
 any game is launched or loaded: only then does `final 0` in a trace line
@@ -513,16 +698,17 @@ mean that no game is set up.
 1. **Not everything has run in the game.** Seen in the
    [first run](#first-run-in-the-game-reported-january-2-2027): the tab at
    the main menu and in a game, `CyInterface().isInMainMenu()` as the test
-   for "no game is running", and `setEnabled` on an edit box. Still the
-   EXE's business: `setText` on a label of this tab control (the buttons),
-   and the text file's characters in the other four languages.
+   for "no game is running", `setEnabled` on an edit box, `setText` on a
+   label of this tab control, and a game that takes typed labels. Still
+   the EXE's business: the text file's characters in the other four
+   languages, and everything about round 2's popup (gaps 10 to 14).
 2. **The Python, the XML, `CvInitCore.cpp`, `CvDLLButtonPopup.cpp`,
    `CvGameInterface.cpp` and the Cy files are compiled by no host test.**
    Text checks, and for the tab a run under Python 3 against stand-ins;
    MSVC 7.1 and the game are their tests.
 3. **A forgotten Apply** leaves a game on the XML labels. The source on
-   the registration line and the read-only tab show it; route B would
-   repair it.
+   the registration line and the read-only tab show it, and round 2
+   repairs it: Game Details, before the first turn ends.
 4. **A typed character that is not ASCII becomes one `?`;** the same
    character in the XML file can become two.
 5. **The scope has no column.** It stays in the savegame's history section;
@@ -536,3 +722,22 @@ mean that no game is set up.
    partial and without an Exit button; the four stock tabs have theirs.
 9. **A typed `NONE` is shown as `NONE`** while it waits; the game that
    takes it stores no label.
+10. **Round 2 has not been compiled by MSVC 7.1 and has not run in the
+    game.** `CvDLLButtonPopup.cpp` is compiled by no host driver as a
+    whole; its two changed functions are cut out and compiled against the
+    real `CvString.h`, the real `PopupReturn` and declarations taken from
+    the real headers.
+11. **On which thread the OK of Game Details arrives** is not known. The
+    Esc menu's OK has been seen on the database's thread. An OK on another
+    thread would read the game's record there, and a change would be
+    refused (`seed left out: wrong thread`).
+12. **What the EXE returns for the popup's widgets:** whether bit 0 of a
+    group of two check boxes is its first box, and whether a box that is
+    switched off gives its text back. Wrong bits would show as `labels
+    changed` after an untouched OK; a box without its text as one log line
+    `labels NOT changed` at every OK of the fixed form.
+13. **Whether Esc closes the popup without OK,** and whether the longer
+    popup fits every screen height.
+14. **The gate is strict.** A scenario whose teams have met, a game under
+    AI Auto Play and every loaded game cannot be relabelled; the first
+    autosave keeps the labels of the setup.
