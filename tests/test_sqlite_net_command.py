@@ -114,7 +114,7 @@ struct TestMap { WorldSizeTypes m_eWorldSize; ClimateTypes m_eClimate; SeaLevelT
 struct FILETIME { unsigned long dwLowDateTime; unsigned long dwHighDateTime; };
 void GetSystemTimeAsFileTime(FILETIME* pTime);
 // XANA: 12-16-2026 What CvGame::registerInDatabase needs (Claude)
-enum GameMessageTypes { GAMEMESSAGE_PING, GAMEMESSAGE_SQL_COMMAND, GAMEMESSAGE_LOOP_HISTORY };
+enum GameMessageTypes { GAMEMESSAGE_PING, GAMEMESSAGE_SQL_COMMAND, GAMEMESSAGE_LOOP_HISTORY, GAMEMESSAGE_LOOP_RECEIPT };
 enum { MAX_PLAYERS=19 };
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 typedef unsigned char byte;

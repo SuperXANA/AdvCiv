@@ -81,6 +81,10 @@ CvMessageData* CvMessageData::createMessage(GameMessageTypes eType)
 	case GAMEMESSAGE_LOOP_HISTORY:
 		return new CvNetLoopHistory();
 	// XANA: 01-02-2027 The history of past games in network games (Claude)
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+	case GAMEMESSAGE_LOOP_RECEIPT:
+		return new CvNetLoopReceipt();
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 	default:
 		FErrorMsg("Unknown message type");
 	}
@@ -1463,3 +1467,35 @@ void CvNetLoopHistory::Execute()
 			m_iPart, m_aBytes, m_iBytes);
 }
 // XANA: 01-02-2027 The history of past games in network games (Claude)
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+CvNetLoopReceipt::CvNetLoopReceipt(PlayerTypes ePlayer, unsigned int const* pValues) :
+	CvMessageData(GAMEMESSAGE_LOOP_RECEIPT), m_ePlayer(ePlayer)
+{
+	for (int i = 0; i < Seed::NUM_RECEIPT_VALUES; i++)
+		m_aValues[i] = (pValues != NULL ? pValues[i] : 0);
+}
+
+void CvNetLoopReceipt::Debug(char* szAddendum)
+{
+	sprintf(szAddendum, "Loop receipt, who is %d", m_ePlayer);
+}
+
+void CvNetLoopReceipt::PutInBuffer(FDataStreamBase* pStream)
+{
+	pStream->Write(m_ePlayer);
+	for (int i = 0; i < Seed::NUM_RECEIPT_VALUES; i++)
+		pStream->Write(m_aValues[i]);
+}
+
+void CvNetLoopReceipt::SetFromBuffer(FDataStreamBase* pStream)
+{
+	pStream->Read((int*)&m_ePlayer);
+	for (int i = 0; i < Seed::NUM_RECEIPT_VALUES; i++)
+		pStream->Read(&m_aValues[i]);
+}
+
+void CvNetLoopReceipt::Execute()
+{
+	GC.getGame().compareLoopReceipt(m_ePlayer, m_aValues);
+}
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)

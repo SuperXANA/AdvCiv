@@ -223,7 +223,9 @@ void CvMessageControl::sendCivLeaderSetup(CvInitCore const& kInitCore)
 	Do not call this from code that every machine runs by itself (doTurn,
 	AI, combat, events, CvMessageData::Execute): there, every machine with a
 	player at it would send its own copy, and every database would receive
-	the write once per copy. Such code calls CvSQLCommand::execute directly. */
+	the write once per copy. Such code calls CvSQLCommand::execute directly.
+	(XANA: 01-02-2027 (Claude) CvGame::updateHostSetup is such code, and lets the
+	host alone send.) */
 bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)
 {
 	if (!isActive())
@@ -250,3 +252,12 @@ bool CvMessageControl::sendLoopHistory(unsigned int uiGame, unsigned int uiHash,
 	return true;
 }
 // XANA: 01-02-2027 The history of past games in network games (Claude)
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+bool CvMessageControl::sendLoopReceipt(unsigned int const* pValues)
+{
+	if (!isActive())
+		return false;
+	gDLL->sendMessageData(new CvNetLoopReceipt(getActivePlayer(), pValues));
+	return true;
+}
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)

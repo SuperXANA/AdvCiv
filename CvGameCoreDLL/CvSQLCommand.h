@@ -34,7 +34,10 @@
 	sendSQLCommand from simulation code makes every machine that has a player
 	at it send its own copy of the message, so that every database receives
 	the write once per copy instead of once.
-	See docs/SQLiteNetMessage.md. */
+	XANA: 01-02-2027 (Claude) The one exception: what the host of a network
+	game gives to all when the game starts. CvGame::updateHostSetup runs on
+	all machines and sends on one (CvGameNetwork.cpp).
+	See docs/SQLiteNetMessage.md and docs/SQLiteMultiplayer.md. */
 
 class FDataStreamBase;
 
@@ -123,7 +126,7 @@ enum SQLCommandTypes
 	SQLCOMMAND_SEED_INFO_ADD,
 	SQLCOMMAND_SEED_INFO_SET_LEFT_OUT,
 	// XANA: 12-23-2026 The seed in the game's database (Claude)
-	// Live single-player evidence only. Never accepted from the wire.
+	// Written by every machine for itself. Never accepted from the wire.
 	SQLCOMMAND_AGREEMENT_COVERAGE,
 	SQLCOMMAND_AGREEMENT_ADD,
 	SQLCOMMAND_AGREEMENT_IDENTITY,
@@ -162,8 +165,8 @@ enum SQLParamTypes
 /*	Limits of a single command. They bound the size of a net message: the
 	largest command takes 4 + 4 + 8 * 8 + 255 = 327 bytes on the wire, and
 	CvNetSQLCommand puts the sending player (4 bytes) in front of it.
-	The size of the EXE's message buffer is not documented; raise these only
-	after testing a full-size message between two machines.
+	A LAN test has delivered bodies of up to 4,078 bytes
+	(docs/SQLiteNetMessage.md; CvNetLoopHistory goes up to 4,000).
 	XANA: 12-21-2026 (Claude) A command has at most two text values, so that
 	the total can never be what refuses it (2 * 127 <= 255);
 	tests/test_sqlite_net_command.py holds this. */
@@ -186,7 +189,8 @@ struct SQLCommandInfo
 	const char* szSQL; // A single statement that uses named parameters only
 	/*	Whether this command may arrive in a net message. False for commands
 		that only simulation code issues, so that a tampered client cannot
-		make the other machines run them. */
+		make the other machines run them. (XANA: 01-02-2027 (Claude) True for
+		two: see SQLCOMMAND_GAME_REGISTER in the table.) */
 	bool bNetwork;
 	int iNumParams;
 	SQLCommandParamInfo aParams[MAX_SQLCOMMAND_PARAMS];

@@ -71,6 +71,7 @@ void CvGame::updateNetworkGame()
 	if (bSettled && GC.getInitCore().isLocalHost())
 		updateHostSetup();
 	// XANA: 01-02-2027 The database in network games (Claude)
+	updateLoopReceipt(); // XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 }
 
 /*	Settles whether this PC is the host, and says so once in the log. Returns
@@ -223,6 +224,9 @@ void CvGame::resetNetworkSetup()
 	m_iHostWait = 0;
 	std::vector<unsigned char>().swap(m_aHostHistory);
 	m_iHostParts = 0;
+	m_bReceiptTaken = m_bReceiptSent = false; // XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+	for (int i = 0; i < Seed::NUM_RECEIPT_VALUES; i++)
+		m_aReceipt[i] = 0;
 }
 
 /*	Whether a message of the host counts that sets the record up. The same
@@ -700,3 +704,91 @@ void CvGame::installLoopHistory(const char* szProblem)
 	exportDebugCopy();
 }
 // XANA: 01-02-2027 The history of past games in network games (Claude)
+
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+/*	A wrong history on one machine does not show by itself. The game's own test
+	(calculateSyncChecksum) has only attitudes, and those differ only once two
+	leaders have met who are in the history and who remember: perhaps
+	fifty turns later, and then without a hint of the cause. So each
+	machine sends a receipt: hashes of what it has. Each machine compares those
+	of the others with its own, and the log says MATCH or not.
+	The record in the database is compared as well, for the log only. It can
+	differ in a game that is well: it has the names of the leaders in the
+	language of the machine. That is why no such number may go into
+	calculateSyncChecksum. */
+
+/*	In an update of every machine: takes the numbers and sends them, once per
+	game, as soon as the game has its history, or when the first turn is over
+	without one; in a loaded game at once. All machines get here in the same
+	update, so that their databases have run the same commands by then. */
+void CvGame::updateLoopReceipt()
+{
+	if (m_bReceiptSent)
+		return;
+	if (!m_bReceiptTaken)
+	{
+		if (m_szLoopHistoryState.empty() && getElapsedGameTurns() <= 0)
+			return;
+		takeLoopReceipt();
+	}
+	if (getActivePlayer() == NO_PLAYER)
+		return; // (the next update tries again; the numbers stay)
+	m_bReceiptSent = true;
+	if (!CvMessageControl::getInstance().sendLoopReceipt(m_aReceipt))
+		DB.logState("net receipt: could not be sent", CvDatabaseManager::STATUS_PROBLEM);
+}
+
+void CvGame::takeLoopReceipt()
+{
+	m_bReceiptTaken = true;
+	std::pair<uint,uint> const kSeeds = getInitialRandSeed(); // (map, sync)
+	m_aReceipt[Seed::RECEIPT_SYNC_SEED] = kSeeds.second;
+	m_aReceipt[Seed::RECEIPT_MAP_SEED] = kSeeds.first;
+	// The history as it is in use, not the bytes that came
+	std::vector<unsigned char> aBytes;
+	if (Seed::encodeSnapshot(getLoopHistory(), getLoopHistoryState(), aBytes))
+	{
+		int const iBytes = static_cast<int>(aBytes.size());
+		m_aReceipt[Seed::RECEIPT_HISTORY_BYTES] = static_cast<unsigned int>(iBytes);
+		m_aReceipt[Seed::RECEIPT_HISTORY_HASH] = Seed::SnapshotCodec::checksum(&aBytes[0], iBytes);
+	}
+	m_aReceipt[Seed::RECEIPT_RECORD] = (DB.isValid() && SQLGameData().isRegistered() ? 1 : 0);
+	m_aReceipt[Seed::RECEIPT_COMMANDS] = static_cast<unsigned int>(DB.getNumCommandsExecuted());
+	m_aReceipt[Seed::RECEIPT_DIGEST] = DB.getCommandDigest();
+}
+
+/*	Execute of CvNetLoopReceipt. pValues is what the sender has, m_aReceipt
+	what this machine had in the same update. Writes to the log and changes
+	nothing: what it finds is different on every machine. */
+void CvGame::compareLoopReceipt(PlayerTypes eSender, unsigned int const* pValues) const
+{
+	char szLine[256];
+	if (!m_bReceiptTaken)
+	{
+		sprintf(szLine, "net receipt of player %d: this PC has none of its own yet", eSender);
+		DB.logState(szLine, CvDatabaseManager::STATUS_PROBLEM);
+		return;
+	}
+	bool const bHistory = (
+			pValues[Seed::RECEIPT_HISTORY_HASH] == m_aReceipt[Seed::RECEIPT_HISTORY_HASH] &&
+			pValues[Seed::RECEIPT_HISTORY_BYTES] == m_aReceipt[Seed::RECEIPT_HISTORY_BYTES]);
+	bool const bSeeds = (
+			pValues[Seed::RECEIPT_SYNC_SEED] == m_aReceipt[Seed::RECEIPT_SYNC_SEED] &&
+			pValues[Seed::RECEIPT_MAP_SEED] == m_aReceipt[Seed::RECEIPT_MAP_SEED]);
+	bool const bRecords = (
+			pValues[Seed::RECEIPT_RECORD] != 0 && m_aReceipt[Seed::RECEIPT_RECORD] != 0);
+	bool const bSameRecords = (
+			pValues[Seed::RECEIPT_COMMANDS] == m_aReceipt[Seed::RECEIPT_COMMANDS] &&
+			pValues[Seed::RECEIPT_DIGEST] == m_aReceipt[Seed::RECEIPT_DIGEST]);
+	// Two numbers: the sender's, and the one of this PC
+	sprintf(szLine, "net receipt of player %d: history %s %08x|%08x, %u|%u bytes; seeds %s; "
+			"records %s, %u|%u commands", eSender, bHistory ? "MATCH" : "MISMATCH",
+			pValues[Seed::RECEIPT_HISTORY_HASH], m_aReceipt[Seed::RECEIPT_HISTORY_HASH],
+			pValues[Seed::RECEIPT_HISTORY_BYTES], m_aReceipt[Seed::RECEIPT_HISTORY_BYTES],
+			bSeeds ? "MATCH" : "MISMATCH",
+			!bRecords ? "missing" : (bSameRecords ? "MATCH" : "differ"),
+			pValues[Seed::RECEIPT_COMMANDS], m_aReceipt[Seed::RECEIPT_COMMANDS]);
+	DB.logState(szLine, bHistory && bSeeds ? CvDatabaseManager::STATUS_LOG_ONLY :
+			CvDatabaseManager::STATUS_PROBLEM);
+}
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)

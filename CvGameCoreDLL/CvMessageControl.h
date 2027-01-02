@@ -50,6 +50,10 @@ public:
 	bool sendLoopHistory(unsigned int uiGame, unsigned int uiHash, int iTotalBytes,
 			int iPart, unsigned char const* pBytes, int iBytes);
 	// XANA: 01-02-2027 The history of past games in network games (Claude)
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+	// pValues: Seed::NUM_RECEIPT_VALUES numbers (CvNetLoopReceipt)
+	bool sendLoopReceipt(unsigned int const* pValues);
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 };
 
 

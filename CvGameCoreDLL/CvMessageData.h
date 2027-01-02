@@ -2,6 +2,7 @@
 #define CV_MESSAGE_DATA
 
 #include "CvSQLCommand.h" // XANA: 12-14-2026 SQL command net message (Claude)
+#include "CvSeedData.h" // XANA: 01-02-2027 (Claude) For CvNetLoopReceipt
 
 class FDataStreamBase;
 
@@ -514,5 +515,24 @@ private:
 	unsigned char m_aBytes[MAX_PART_BYTES];
 };
 // XANA: 01-02-2027 The history of past games in network games (Claude)
+
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+/*	What one machine has of a network game's history and record, as numbers.
+	Every machine sends one, once, and every machine compares each of them
+	with its own and writes the result to its log. Nothing else comes of it. */
+class CvNetLoopReceipt : public CvMessageData
+{
+public:
+	// pValues: Seed::NUM_RECEIPT_VALUES numbers
+	CvNetLoopReceipt(PlayerTypes ePlayer = NO_PLAYER, unsigned int const* pValues = NULL);
+	virtual void Debug(char* szAddendum);
+	virtual void Execute();
+	virtual void PutInBuffer(FDataStreamBase* pStream);
+	virtual void SetFromBuffer(FDataStreamBase* pStream);
+private:
+	PlayerTypes m_ePlayer;
+	unsigned int m_aValues[Seed::NUM_RECEIPT_VALUES];
+};
+// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 
 #endif

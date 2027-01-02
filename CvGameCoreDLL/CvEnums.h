@@ -1522,6 +1522,7 @@ ENUM_START(GameMessage, GAMEMESSAGE)
 	GAMEMESSAGE_CIV_LEADER_SETUP, // advc.190c
 	GAMEMESSAGE_SQL_COMMAND, // XANA: 12-14-2026 SQL command net message (Claude)
 	GAMEMESSAGE_LOOP_HISTORY, // XANA: 01-02-2027 The history of past games in network games (Claude)
+	GAMEMESSAGE_LOOP_RECEIPT, // XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 ENUM_END(GameMessage, GAMEMESSAGE)
 
 ENUM_START(HitTest, HITTEST)

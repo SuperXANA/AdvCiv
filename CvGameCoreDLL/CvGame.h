@@ -608,6 +608,10 @@ public:
 	void receiveLoopHistory(PlayerTypes eSender, unsigned int uiGame, unsigned int uiHash,
 			int iTotalBytes, int iPart, unsigned char const* pBytes, int iBytes);
 	// XANA: 01-02-2027 The history of past games in network games (Claude)
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+	// Called by Execute of CvNetLoopReceipt, on every machine (CvGameNetwork.cpp)
+	void compareLoopReceipt(PlayerTypes eSender, unsigned int const* pValues) const;
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>
@@ -1407,6 +1411,14 @@ private:
 	void queryHostLabels(CvString& szSeries, CvString& szSeason) const; // (CvGame.cpp)
 	void resetNetworkSetup();
 	// XANA: 01-02-2027 The database in network games (Claude)
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+	// What this machine has told the others about itself. Not saved.
+	bool m_bReceiptTaken;
+	bool m_bReceiptSent;
+	unsigned int m_aReceipt[Seed::NUM_RECEIPT_VALUES];
+	void updateLoopReceipt();
+	void takeLoopReceipt();
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
 };
 
 /*	<advc.007c> Some macros to make the RNG functions of the singleton

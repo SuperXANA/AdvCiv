@@ -26,6 +26,8 @@ What it covers:
   else's file is looked for; a host without past games; a history of many
   parts; what is too large; parts that are lost, repeated, out of order,
   damaged, from somebody else or of another game;
+- the receipts: one from every PC, what the log says of each, and that a
+  history, a seed or a record that differs on one PC shows;
 - the text of the calls in CvGame.cpp and CvInitCore.cpp, which no host test
   compiles.
 
@@ -103,13 +105,13 @@ static Lines said(Machine const& m,char const* szStart="")
 
 // --- The network -----------------------------------------------------------
 CvMessageControl& CvMessageControl::getInstance() { static CvMessageControl c;return c; }
-CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { if(eType==GAMEMESSAGE_LOOP_HISTORY) return new CvNetLoopHistory();return eType==GAMEMESSAGE_SQL_COMMAND?new CvNetSQLCommand():NULL; }
+CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { if(eType==GAMEMESSAGE_LOOP_HISTORY) return new CvNetLoopHistory();if(eType==GAMEMESSAGE_LOOP_RECEIPT) return new CvNetLoopReceipt();return eType==GAMEMESSAGE_SQL_COMMAND?new CvNetSQLCommand():NULL; }
 struct Packet { GameMessageTypes eType;std::string szBytes;int iWait; };
 /* The PCs of a game and the messages between them. update() is one update slice of the game: every PC has its update, and the
    messages that are due are executed on every PC, in the order in which they were sent. The real EXE decides how long a message
    takes and whether it comes before or after the update; here the test does. */
-struct Net { std::vector<Machine*> pcs;std::vector<Packet> wire;int iDelay;bool bExecuteFirst,bLose;int iSent;
- Net():iDelay(1),bExecuteFirst(false),bLose(false),iSent(0) {}
+struct Net { std::vector<Machine*> pcs;std::vector<Packet> wire;int iDelay;bool bExecuteFirst,bLose;int iSent,iReceipts;   // (iSent: without the receipts)
+ Net():iDelay(1),bExecuteFirst(false),bLose(false),iSent(0),iReceipts(0) {}
  void execute(Packet const& k)
  { for(size_t i=0;i<pcs.size();i++) { on(*pcs[i]);CvMessageData* p=CvMessageData::createMessage(k.eType);assert(p!=NULL);FDataStreamBase in(k.szBytes);p->SetFromBuffer(&in);
     assert(in.left()==0&&in.m_iOverruns==0);char szDebug[256];p->Debug(szDebug);assert(std::strlen(szDebug)<100);p->Execute();delete p; } }
@@ -122,7 +124,7 @@ static Net* g_pNet=NULL;
 // The sender's PC: bytes out. The object is the EXE's from then on. Nobody, the sender neither, has the message yet.
 void FakeDLL::sendMessageData(CvMessageData* pData)
 { assert(g_pNet!=NULL);FDataStreamBase out;pData->PutInBuffer(&out);FDataStreamBase again;pData->PutInBuffer(&again);assert(out.bytes()==again.bytes());
-  assert(out.bytes().size()<=4000);Packet k;k.eType=pData->getType();k.szBytes=out.bytes();k.iWait=g_pNet->iDelay;delete pData;g_pNet->iSent++;if(!g_pNet->bLose) g_pNet->wire.push_back(k); }
+  assert(out.bytes().size()<=4000);Packet k;k.eType=pData->getType();k.szBytes=out.bytes();k.iWait=g_pNet->iDelay;delete pData;(k.eType==GAMEMESSAGE_LOOP_RECEIPT?g_pNet->iReceipts:g_pNet->iSent)++;if(!g_pNet->bLose) g_pNet->wire.push_back(k); }
 
 // --- Who is the host -------------------------------------------------------
 // A PC in a network game: its own ID, its player, and that player's ID as the EXE gives it and as the init core has it
@@ -161,8 +163,8 @@ static void hostNotes()
 }
 
 // --- The updates -----------------------------------------------------------
-// (The games here have their history: there is nothing that the host would have to send)
-static void update(Machine& m) { on(m);m.game.m_szLoopHistoryState="OFF";m.game.updateNetworkGame();m.game.m_iSlice++; }
+// (The games here have their history, and their receipt is out: there is nothing that a PC would have to send)
+static void update(Machine& m) { on(m);m.game.m_bReceiptSent=true;m.game.m_szLoopHistoryState="OFF";m.game.updateNetworkGame();m.game.m_iSlice++; }
 static char const* const IS_HOST="network game: this PC is the host";
 static char const* const IS_OTHER="network game: another PC is the host";
 static void hostUpdates()
@@ -280,7 +282,7 @@ static void registration()
    assert(said(t.a).back()=="not registered yet: the host of the network game does that"&&said(t.b).back()==said(t.a).back());
    assert(ask(t.a,GAME).empty()&&ask(t.b,GAME).empty());
    t.net.updates(4);assert(t.net.iSent==0);   // not in the first four updates
-   t.net.updates(40);assert(t.net.iSent==3&&t.net.wire.empty());   // (the registration, the labels, and a history that says that there is no file)
+   t.net.updates(40);assert(t.net.iSent==3&&t.net.iReceipts==2&&t.net.wire.empty());   // (the registration, the labels, and a history that says that there is no file)
    sameRecord(t,idOf(100));assert(ask(t.a,LABELS)=="League of A|Season 3|1|4"&&ask(t.b,LABELS)=="League of A|Season 3|1|4");
    // The databases are the same, to the byte of a command: the language is the same here
    assert(t.a.db.getNumCommandsExecuted()==t.b.db.getNumCommandsExecuted()&&t.a.db.getCommandDigest()==t.b.db.getCommandDigest());
@@ -288,7 +290,7 @@ static void registration()
    assert(countOf(t.a,"labels of the host: series 11 bytes, season 8 bytes")==1&&countOf(t.b,"labels of the host: series 11 bytes, season 8 bytes")==1);
    assert(countOf(t.a,"net message: step 1 of the host goes out, slice 4")==1&&countOf(t.b,"net message: step")==0);
    assert(t.a.game.m_iHostWait==-1&&t.b.game.m_iHostSent==0&&t.a.lookups==1&&t.b.lookups==0&&g_iFailedAsserts==0);
-   t.net.updates(300);assert(t.net.iSent==3); }
+   t.net.updates(300);assert(t.net.iSent==3&&t.net.iReceipts==2); }
  { // Another language on one PC: the names differ, and with them the digest, and nothing else does
    Two t;t.b.language=1;t.net.updates(20);sameRecord(t,idOf(100));assert(ask(t.a,NAMED)=="Ann;Bob;Cid;Dee"&&ask(t.b,NAMED)=="Anna;Robert;Cidre;Dora");
    assert(t.a.db.getNumCommandsExecuted()==t.b.db.getNumCommandsExecuted()&&t.a.db.getCommandDigest()!=t.b.db.getCommandDigest()&&ask(t.b,LABELS)==ask(t.a,LABELS)); }
@@ -550,7 +552,42 @@ static void transfers()
    int const failed=g_iFailedAsserts;unsigned char c[1]={7};CvNetLoopHistory m(P(0),1u,2u,3,4,c,PART+1);CvNetLoopHistory e(P(0),1u,2u,3,4,NULL,1);FDataStreamBase out;m.PutInBuffer(&out);assert(out.bytes().size()==24&&g_iFailedAsserts==failed+2);g_iFailedAsserts=failed; }
  std::cout<<"the transfer: 1 to "<<66<<" parts, the edges of a part, repeated, lost, swapped, damaged and foreign parts, numbers that make no sense, the end of the turn, what is too large: passed\n";
 }
-int main() { players();hostNotes();hostUpdates();probes();registration();refusals();savegames();histories();transfers();assert(g_iFailedAsserts==0);std::cout<<"network game tests passed\n";return 0; }
+// --- The receipts ----------------------------------------------------------
+static std::string receipt(Machine const& m,int iFrom) { Lines const l=said(m,("net receipt of player "+num(iFrom)+": ").c_str());assert(l.size()==1);return l[0].substr(l[0].find(": ")+2); }
+static std::string hex(unsigned u) { char sz[16];std::sprintf(sz,"%08x",u);return sz; }
+// (The screen of a network game gets nothing; what would be a problem for it is told from news here)
+static bool problem(Machine const& m) { return m.db.m_bStatusPending&&m.db.m_bStatusProblem; }
+static void receipts()
+{
+ for(int delay=0;delay<6;delay++) for(int first=0;first<2;first++)
+ { Two t;t.a.archive=FILE_A;t.net.iDelay=delay;t.net.bExecuteFirst=(first==1);t.net.updates(50);assert(t.net.iReceipts==2);
+   std::string const h=historyOf(t.a).substr(4),hash=hex(Seed::SnapshotCodec::checksum(reinterpret_cast<unsigned char const*>(h.data()),static_cast<int>(h.size()))),size=num(static_cast<int>(h.size())),n=num(t.a.db.getNumCommandsExecuted());
+   std::string const want="history MATCH "+hash+"|"+hash+", "+size+"|"+size+" bytes; seeds MATCH; records MATCH, "+n+"|"+n+" commands";
+   // Every PC has one line for every PC, itself included
+   assert(receipt(t.a,0)==want&&receipt(t.a,1)==want&&receipt(t.b,0)==want&&receipt(t.b,1)==want&&!problem(t.a)&&!problem(t.b)); }
+ { // Another language: the records differ, and that is no problem
+   Two t;t.a.archive=FILE_A;t.b.language=1;t.net.updates(20);assert(receipt(t.a,1).find("history MATCH ")==0&&receipt(t.a,1).find("; seeds MATCH; records differ, ")!=std::string::npos&&receipt(t.a,0).find("records MATCH")!=std::string::npos&&!problem(t.a)); }
+ { // A PC without a database: its record is missing
+   Two t;t.a.archive=FILE_A;on(t.b);bool const ok=t.b.db.uninit();assert(ok);(void)ok;t.net.updates(20);assert(receipt(t.a,1).find("history MATCH ")==0&&receipt(t.a,1).find("; records missing, ")!=std::string::npos&&receipt(t.b,0).find("; records missing, ")!=std::string::npos&&receipt(t.a,0).find("records MATCH")!=std::string::npos); }
+ { // One number of the history is another one on one PC (it has never happened): both PCs say so, as a problem
+   Two t;t.a.archive=FILE_A;while(t.a.game.m_szLoopHistoryState.empty()) t.net.update();t.b.game.m_kLoopHistory.pairs[0].aiValue[Seed::PAIR_CONQUESTS]++;t.net.updates(10);
+   assert(receipt(t.a,1).find("history MISMATCH ")==0&&receipt(t.b,0).find("history MISMATCH ")==0&&receipt(t.a,0).find("history MATCH ")==0&&receipt(t.b,1).find("history MATCH ")==0&&problem(t.a)&&problem(t.b));
+   Two u;u.b.game.m_uiMapSeed=99;u.net.updates(20);assert(receipt(u.a,1).find("; seeds MISMATCH; ")!=std::string::npos&&receipt(u.b,0).find("; seeds MISMATCH; ")!=std::string::npos&&problem(u.a)); }
+ { // No host: after the first turn, the PCs agree that there is no history. Nobody says anything before.
+   Two t;seat(t.a,GAME_MP_NEW,1,0,1,1);t.a.init.noteLocalHost();t.net.updates(30);assert(t.net.iReceipts==0&&t.net.iSent==0);t.net.turn();t.net.updates(10);assert(t.net.iReceipts==2&&receipt(t.a,1).find("history MATCH ")==0&&receipt(t.a,1).find("; records missing, 0|0 commands")!=std::string::npos); }
+ { // A loaded game: at once, on any turn
+   Two t;t.a.archive=FILE_A;t.net.updates(20);t.net.turn();Net net;Machine a,b;load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(3);assert(net.iSent==0&&net.iReceipts==2&&receipt(a,1).find("history MATCH ")==0&&receipt(b,0).find("; records MATCH, ")!=std::string::npos);
+   // (The two PCs have saved the game each for itself, in two languages: the history is the same all the same)
+   Two u;u.a.archive=FILE_A;u.b.language=1;u.net.updates(20);u.net.turn();Net net2;Machine c,d;load(c,u.a,0,0);load(d,u.b,1,1);net2.pcs.push_back(&c);net2.pcs.push_back(&d);g_pNet=&net2;net2.updates(3);assert(receipt(c,1).find("history MATCH ")==0&&receipt(c,1).find("records differ")!=std::string::npos); }
+ { // A receipt that comes too early, a sender that is none, the longest numbers, and no active player
+   Two t;unsigned v[Seed::NUM_RECEIPT_VALUES];for(int i=0;i<Seed::NUM_RECEIPT_VALUES;i++) v[i]=0xffffffffu;on(t.a);t.a.game.compareLoopReceipt(P(1),v);assert(said(t.a).back()=="net receipt of player 1: this PC has none of its own yet");
+   t.net.updates(20);on(t.a);for(int i=0;i<Seed::NUM_RECEIPT_VALUES;i++) t.a.game.m_aReceipt[i]=0xfffffffeu;t.a.game.compareLoopReceipt(TEST_PLAYER_MIN,v);assert(said(t.a).back().size()==160&&said(t.a).back().find("net receipt of player -2147483648: history MISMATCH ffffffff|fffffffe, 4294967295|4294967294 bytes; seeds MISMATCH; records differ, 42949")==0);
+   // (the numbers are those of the update in which the history was there, also if they go out later)
+   Two u;u.b.game.m_eActive=NO_PLAYER;u.net.updates(20);assert(u.net.iReceipts==1&&u.b.game.m_bReceiptTaken);int const iCommands=u.b.db.getNumCommandsExecuted();on(u.b);u.b.game.recordContact(static_cast<TeamTypes>(1),static_cast<TeamTypes>(3));u.b.game.m_eActive=P(1);u.net.updates(5);
+   assert(u.net.iReceipts==2&&receipt(u.a,1).find("records MATCH, "+num(iCommands)+"|"+num(iCommands)+" commands")!=std::string::npos); }
+ std::cout<<"the receipts: one from every PC, every line of the log, another language, no database, a difference in the history or a seed, no host, loaded games: passed\n";
+}
+int main() { players();hostNotes();hostUpdates();probes();registration();refusals();savegames();histories();transfers();receipts();assert(g_iFailedAsserts==0);std::cout<<"network game tests passed\n";return 0; }
 '''
 def nocomment(text): return re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',text,flags=re.S))
 def rep(text,old,new):
@@ -564,6 +601,7 @@ def tagged(text,tag,marker):
 HOST_TAG='	// XANA: 01-02-2027 The host of a network game (Claude)\n'
 DB_TAG='	// XANA: 01-02-2027 The database in network games (Claude)\n'
 HISTORY_TAG='	// XANA: 01-02-2027 The history of past games in network games (Claude)\n'
+RECEIPT_TAG='	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)\n'
 def stubs():
  """The stubs of the net command driver, for a process with more than one PC."""
  net=(ROOT/'tests/test_sqlite_net_command.py').read_text()
@@ -591,7 +629,7 @@ def stubs():
   ' int getAssignedNetworkID(int iPlayer) { m_iAsked++;if(m_assigned.count(iPlayer)==0) std::abort();return m_assigned[iPlayer]; }\n')   # (asked for a player that is not there: the EXE would read past its list)
  # The game's part likewise
  game=rep(game,' void showDatabaseStatus();\n',' void showDatabaseStatus();\n'+tagged(game_h,HOST_TAG,'\tvoid updateNetworkGame();\n')+tagged(game_h,HOST_TAG,'\tvoid resetNetworkGame();\n')+tagged(game_h,DB_TAG,'\tvoid resetNetworkSetup();\n')+
-  tagged(game_h,HISTORY_TAG,'\tvoid receiveLoopHistory(')+' void refreshLoopAttitudes(); void traceLoopMemory(char const* szPhase, TeamTypes eFirst = NO_TEAM, TeamTypes eSecond = NO_TEAM) const;\n'
+  tagged(game_h,HISTORY_TAG,'\tvoid receiveLoopHistory(')+tagged(game_h,RECEIPT_TAG,'\tvoid compareLoopReceipt(')+tagged(game_h,RECEIPT_TAG,'\tvoid updateLoopReceipt();\n')+' void refreshLoopAttitudes(); void traceLoopMemory(char const* szPhase, TeamTypes eFirst = NO_TEAM, TeamTypes eSecond = NO_TEAM) const;\n'
   ' int m_iSlice; int getTurnSlice()const{return m_iSlice;} bool isPitboss()const{return GC.getInitCore().getPitboss();} int getElapsedGameTurns()const{return m_iTurn-m_iStartTurn;}\n')
  game=rep(game,' void recordSetup(); void queryHostLabels(CvString& szSeries, CvString& szSeason) const;\n',' void recordSetup();\n')
  game=rep(game,'m_bRiseFall(false) {}\n','m_bRiseFall(false) { m_iSlice=0; }\n')
@@ -627,7 +665,7 @@ def static_checks():
   other=nocomment(path.read_text(errors='replace'))
   if path.name not in ('CvInitCore.h','CvInitCore.cpp','CvGameNetwork.cpp'): assert 'isLocalHost' not in other and other.count('noteLocalHost')==(1 if path.name=='CvGame.cpp' else 0),path.name
   if path.name not in ('CvInitCore.cpp','CvGameNetwork.cpp','CvDLLUtilityIFaceBase.h'): assert 'GetLocalNetworkID' not in other and 'isFMPMgrHost' not in other,path.name
- functions=re.findall(r'\n(?:void|bool) CvGame::(\w+)\(',network);assert len(functions)==len(set(functions))
+ functions=re.findall(r'\n(?:void|bool) CvGame::(\w+)\(',network);assert 'compareLoopReceipt' in functions;assert len(functions)==len(set(functions))
  bodies=dict((name,nocomment(function(network,re.search(r'\n((?:void|bool) CvGame::%s\()'%name,network).group(1)))) for name in functions)
  for name in functions: assert ('isLocalHost' in bodies[name])==(name in ('updateNetworkGame','updateHostNote','probeNetwork')),name
  # XANA: 01-02-2027 The database in network games (Claude)
@@ -649,6 +687,9 @@ def static_checks():
  # (the history asks no database at all: a PC without one has to remember the same as the others)
  for name in ('acceptHostMessage','receiveLoopHistory','installLoopHistory'): assert 'DB.isValid()' not in bodies[name] and 'isOwnerThread' not in bodies[name] and not re.search(r'SQL(?!SeedData::validate)',bodies[name]) and not re.search(r'DB\.(?!logState\()',bodies[name]),name
  history=bodies['installLoopHistory'];assert history.index('decodeSnapshot(')<history.index('SQLSeedData::validate(')<history.index('m_szLoopHistoryState = "REFUSED";')<history.index('refreshLoopAttitudes();')<history.index('invalidateUICache();')<history.index('traceLoopMemory("network");')<history.index('exportDebugCopy();')
+ # A receipt is for the log: what it says is another thing on every PC, so comparing it changes nothing (the function is const),
+ # and no number of a PC's database goes into the game's own test of whether it is in sync.
+ assert '\tvoid compareLoopReceipt(PlayerTypes eSender, unsigned int const* pValues) const;\n' in (DLL/'CvGame.h').read_text() and not re.search(r'getCommandDigest|getNumCommandsExecuted|m_aReceipt|LoopHistory',nocomment(function(game,'int CvGame::calculateSyncChecksum()\n')))
  # The two commands reach these functions through Execute, and through nothing else
  calls={}
  for path in sorted(DLL.glob('*.cpp')):

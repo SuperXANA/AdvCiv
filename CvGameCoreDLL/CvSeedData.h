@@ -260,6 +260,19 @@ namespace Seed
 		return (iBytes > static_cast<std::size_t>(0x7fffffff) ? 0x7fffffff : static_cast<int>(iBytes));
 	}
 
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+	/*	What the machines of a network game tell each other once the game has its
+		history, for the log (CvGame::compareLoopReceipt). */
+	enum ReceiptValueTypes
+	{
+		RECEIPT_SYNC_SEED, RECEIPT_MAP_SEED, // the two that the recall rolls with
+		RECEIPT_HISTORY_HASH, RECEIPT_HISTORY_BYTES,
+		RECEIPT_RECORD, // whether the machine has the game in its database
+		RECEIPT_COMMANDS, RECEIPT_DIGEST, // of the database
+		NUM_RECEIPT_VALUES
+	};
+	// XANA: 01-02-2027 Whether the machines of a network game agree (Claude)
+
 	/*	What the game asks of the reader of the cross-save file
 		(CvDatabaseManager::readSeed). */
 	struct Request

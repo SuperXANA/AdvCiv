@@ -1410,7 +1410,8 @@
 		 was set up with; changing them here affects later games only.
 		 (A savegame from before the labels existed gets the labels that are
 		 set when it is loaded.) Use DefineTextVal: a number in iDefineIntVal
-		 counts as no label. -->
+		 counts as no label. In a network game (LAN, internet) the labels of
+		 the player who hosts it count, for everybody. -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_SERIES</DefineName>
 		<DefineTextVal>NONE</DefineTextVal>
@@ -1424,7 +1425,7 @@
 		 With 0, nothing is written and the folder CvGameArchive is not
 		 created. A game that ended while this was 0 can still be written
 		 later: load a savegame made after its ending while this is 1.
-		 A missing entry counts as 1. -->
+		 A missing entry counts as 1. Network games are not written yet. -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_WRITE</DefineName>
 		<iDefineIntVal>1</iDefineIntVal>
@@ -1435,7 +1436,9 @@
 		 savegames: this is how many games (10 is recommended). 0: no
 		 seed, and nothing looks for the file. -1: every game. At most
 		 1000. Only games of this mod and of this version of the DLL's
-		 rules count. A missing entry counts as 10. -->
+		 rules count. A missing entry counts as 10. In a network game,
+		 the host's file, this number and the two entries below on the
+		 host's computer make one seed for everybody. -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_SEED_GAMES</DefineName>
 		<iDefineIntVal>10</iDefineIntVal>
@@ -1467,6 +1470,7 @@
 		 a copy of it into the file CvGameDebug.sqlite, in the folder
 		 CvGameArchive: when a game starts, when a savegame is loaded
 		 and when the game ends. Each copy replaces the one before.
+		 Works in network games too, for the computer's own database.
 		 Nothing reads that file. 0 (recommended for playing): no file.
 		 A missing entry counts as 0. -->
 	<Define>
