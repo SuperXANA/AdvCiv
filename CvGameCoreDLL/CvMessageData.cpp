@@ -1,5 +1,6 @@
 #include "CvGameCoreDLL.h"
 #include "CvMessageData.h"
+#include <cstring> // XANA: 01-02-2027 (Claude) For CvNetLoopHistory
 #include "CvInfo_Command.h"
 #include "CvGamePlay.h"
 #include "CvCity.h"
@@ -76,6 +77,10 @@ CvMessageData* CvMessageData::createMessage(GameMessageTypes eType)
 	case GAMEMESSAGE_SQL_COMMAND:
 		return new CvNetSQLCommand();
 	// XANA: 12-14-2026 SQL command net message (Claude)
+	// XANA: 01-02-2027 The history of past games in network games (Claude)
+	case GAMEMESSAGE_LOOP_HISTORY:
+		return new CvNetLoopHistory();
+	// XANA: 01-02-2027 The history of past games in network games (Claude)
 	default:
 		FErrorMsg("Unknown message type");
 	}
@@ -1394,3 +1399,67 @@ void CvNetSQLCommand::Execute()
 	m_kCommand.execute();
 }
 // XANA: 12-14-2026 SQL command net message (Claude)
+// XANA: 01-02-2027 The history of past games in network games (Claude)
+CvNetLoopHistory::CvNetLoopHistory(PlayerTypes ePlayer) :
+	CvMessageData(GAMEMESSAGE_LOOP_HISTORY),
+	m_ePlayer(ePlayer), m_uiGame(0), m_uiHash(0), m_iTotalBytes(0), m_iPart(0), m_iBytes(0)
+{
+	std::memset(m_aBytes, 0, sizeof(m_aBytes));
+}
+
+// The message has its own copy of the part: nobody knows when the EXE asks for it
+CvNetLoopHistory::CvNetLoopHistory(PlayerTypes ePlayer, unsigned int uiGame,
+	unsigned int uiHash, int iTotalBytes, int iPart, unsigned char const* pBytes, int iBytes) :
+	CvMessageData(GAMEMESSAGE_LOOP_HISTORY),
+	m_ePlayer(ePlayer), m_uiGame(uiGame), m_uiHash(uiHash), m_iTotalBytes(iTotalBytes),
+	m_iPart(iPart), m_iBytes(iBytes)
+{
+	std::memset(m_aBytes, 0, sizeof(m_aBytes));
+	if (pBytes == NULL || iBytes < 0 || iBytes > MAX_PART_BYTES)
+	{
+		FErrorMsg("A part of the history that does not fit into a message");
+		m_iBytes = 0;
+	}
+	else std::memcpy(m_aBytes, pBytes, static_cast<size_t>(iBytes));
+}
+
+void CvNetLoopHistory::Debug(char* szAddendum)
+{
+	sprintf(szAddendum, "Loop history, who is %d, part %d, %d bytes", m_ePlayer, m_iPart, m_iBytes);
+}
+
+void CvNetLoopHistory::PutInBuffer(FDataStreamBase* pStream)
+{
+	pStream->Write(m_ePlayer);
+	pStream->Write(m_uiGame);
+	pStream->Write(m_uiHash);
+	pStream->Write(m_iTotalBytes);
+	pStream->Write(m_iPart);
+	pStream->Write(m_iBytes);
+	if (m_iBytes > 0)
+		pStream->Write(m_iBytes, m_aBytes);
+}
+
+/*	The length is looked at before anything is read into the array. (The EXE
+	does not tell how long a message is: GetSizeLeft is 4,078 for every one.) */
+void CvNetLoopHistory::SetFromBuffer(FDataStreamBase* pStream)
+{
+	std::memset(m_aBytes, 0, sizeof(m_aBytes));
+	pStream->Read((int*)&m_ePlayer);
+	pStream->Read(&m_uiGame);
+	pStream->Read(&m_uiHash);
+	pStream->Read(&m_iTotalBytes);
+	pStream->Read(&m_iPart);
+	pStream->Read(&m_iBytes);
+	if (m_iBytes < 0 || m_iBytes > MAX_PART_BYTES)
+		m_iBytes = -1;
+	else if (m_iBytes > 0)
+		pStream->Read(m_iBytes, m_aBytes);
+}
+
+void CvNetLoopHistory::Execute()
+{
+	GC.getGame().receiveLoopHistory(m_ePlayer, m_uiGame, m_uiHash, m_iTotalBytes,
+			m_iPart, m_aBytes, m_iBytes);
+}
+// XANA: 01-02-2027 The history of past games in network games (Claude)

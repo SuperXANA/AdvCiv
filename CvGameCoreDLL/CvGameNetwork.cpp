@@ -3,7 +3,9 @@
 #include "CoreAI.h"
 #include "CvDatabaseManager.h"
 #include "CvMessageControl.h"
+#include "CvMessageData.h"
 #include "CvSQLCommand.h"
+#include "CvSeedSnapshot.h"
 #include <algorithm>
 
 // XANA: 01-02-2027 The host of a network game (Claude)
@@ -166,7 +168,9 @@ void CvGame::updateNetworkProbe()
 	1)	the game's registration (CvNetSQLCommand with SQLCOMMAND_GAME_REGISTER):
 		the game ID, which it makes from its clock and the game's random seeds,
 		the key of the ruleset and the start turn;
-	2)	the labels of its XML (SQLCOMMAND_SETTINGS_SET_LABELS).
+	2)	the labels of its XML (SQLCOMMAND_SETTINGS_SET_LABELS);
+	3)	the history of past games from its archive file, in parts
+		(CvNetLoopHistory): see the block on the history below.
 	Each step waits until the message of the one before has been executed on
 	the host itself. Then it has been executed everywhere: the EXE runs every
 	message on every machine, in the same order and at the same point of the
@@ -181,7 +185,7 @@ void CvGame::updateNetworkProbe()
 namespace
 {
 	// The steps of the host, as m_iHostSent counts them
-	enum { HOST_SENT_NOTHING, HOST_SENT_REGISTRATION, HOST_SENT_LABELS };
+	enum { HOST_SENT_NOTHING, HOST_SENT_REGISTRATION, HOST_SENT_LABELS, HOST_SENT_HISTORY };
 	/*	The host starts in the fifth update, about a second into the game. By then
 		every machine has reached its updates, and the initial autosave is done.
 		(Messages that are sent during the setup are lost: advc.190c.) */
@@ -210,14 +214,23 @@ void CvGame::resetNetworkSetup()
 	m_eNetHost = NO_PLAYER;
 	m_bNetRegistered = false;
 	m_bNetLabelled = false;
+	m_iNetParts = 0;
+	m_iNetBytes = 0;
+	m_uiNetHash = 0;
+	m_iNetSlice = 0;
+	std::vector<unsigned char>().swap(m_aNetHistory);
 	m_iHostSent = HOST_SENT_NOTHING;
 	m_iHostWait = 0;
+	std::vector<unsigned char>().swap(m_aHostHistory);
+	m_iHostParts = 0;
 }
 
 /*	Whether a message of the host counts that sets the record up. The same
 	answer on every machine: only the message and the state of the game are
-	asked. szWhat is for the log. */
-bool CvGame::acceptHostMessage(PlayerTypes eSender, const char* szWhat) const
+	asked. szWhat is for the log. bUnderWay: one of several that belong
+	together, and not the first; what has begun on the first turn is brought
+	to its end. */
+bool CvGame::acceptHostMessage(PlayerTypes eSender, const char* szWhat, bool bUnderWay) const
 {
 	const char* szReason = NULL;
 	int const iSender = eSender; // (the value has come from another machine)
@@ -232,12 +245,14 @@ bool CvGame::acceptHostMessage(PlayerTypes eSender, const char* szWhat) const
 	}
 	else if (m_eNetHost != NO_PLAYER && eSender != m_eNetHost)
 		szReason = "another player is the host";
+	else if (!m_szLoopHistoryState.empty())
+		szReason = "the game has its history";
+	else if (bUnderWay)
+		return true; // (without a line: there can be many)
 	else if (getGameState() != GAMESTATE_ON)
 		szReason = "the game is not running";
 	else if (getElapsedGameTurns() > 0)
 		szReason = "the first turn is over";
-	else if (!m_szLoopHistoryState.empty())
-		szReason = "the game has its history";
 	char szLine[160];
 	if (szReason == NULL)
 	{
@@ -375,15 +390,18 @@ void CvGame::updateHostSetup()
 		endHostSetup("another player acts as the host");
 		return;
 	}
-	if (getGameState() != GAMESTATE_ON)
+	if (m_iNetParts <= 0) // (the history is brought to its end once it has begun)
 	{
-		endHostSetup("the game is not running");
-		return;
-	}
-	if (getElapsedGameTurns() > 0)
-	{
-		endHostSetup("the first turn is over");
-		return;
+		if (getGameState() != GAMESTATE_ON)
+		{
+			endHostSetup("the game is not running");
+			return;
+		}
+		if (getElapsedGameTurns() > 0)
+		{
+			endHostSetup("the first turn is over");
+			return;
+		}
 	}
 	if (!m_bNetRegistered && !(DB.isValid() && SQLGameData().isRegistered()))
 	{
@@ -419,12 +437,14 @@ void CvGame::updateHostSetup()
 		sendHostStep(HOST_SENT_LABELS, kCommand);
 		return;
 	}
-	endHostSetup(NULL);
+	sendHostHistory(); // XANA: 01-02-2027 The history of past games in network games (Claude)
 }
 
-/*	Sends the command of a step, once. After that, every call counts an update
-	that the message has not come back in. */
-void CvGame::sendHostStep(int iStep, CvSQLCommand const& kCommand)
+/*	Whether the message of a step is out already. If so, every call counts an
+	update that it has not come back in. If not, the step is noted as sent
+	before the caller sends it: nothing in the DLL shows that the EXE never
+	executes a message inside of the call that sends it. */
+bool CvGame::waitForHostStep(int iStep)
 {
 	char szLine[160];
 	if (m_iHostSent >= iStep)
@@ -435,22 +455,30 @@ void CvGame::sendHostStep(int iStep, CvSQLCommand const& kCommand)
 					iStep, m_iHostWait);
 			DB.logState(szLine, CvDatabaseManager::STATUS_PROBLEM);
 		}
-		return;
+		return true;
 	}
-	/*	First noted, then sent: nothing in the DLL shows that the EXE never
-		executes a message inside of the call that sends it. */
 	m_iHostSent = iStep;
 	m_iHostWait = 0;
 	sprintf(szLine, "net message: step %d of the host goes out, slice %d", iStep, getTurnSlice());
 	DB.logState(szLine, CvDatabaseManager::STATUS_LOG_ONLY);
-	if (!CvMessageControl::getInstance().sendSQLCommand(kCommand))
+	return false;
+}
+
+// Sends the command of a step, once
+void CvGame::sendHostStep(int iStep, CvSQLCommand const& kCommand)
+{
+	if (!waitForHostStep(iStep) &&
+		!CvMessageControl::getInstance().sendSQLCommand(kCommand))
+	{
 		endHostSetup("a message could not be sent");
+	}
 }
 
 // szProblem: why the host sends no more; NULL if all is done
 void CvGame::endHostSetup(const char* szProblem)
 {
 	m_iHostWait = -1;
+	std::vector<unsigned char>().swap(m_aHostHistory);
 	if (szProblem == NULL)
 		return;
 	char szLine[160];
@@ -458,3 +486,217 @@ void CvGame::endHostSetup(const char* szProblem)
 	DB.logState(szLine, CvDatabaseManager::STATUS_PROBLEM);
 }
 // XANA: 01-02-2027 The database in network games (Claude)
+
+// XANA: 01-02-2027 The history of past games in network games (Claude)
+/*	The AI remembers past games (CvPlayerAI::AI_getLoopHistoryAttitude), and
+	what it remembers is a history that CvGame holds in memory. In a network
+	game it has to be the same on every machine, and there is one archive
+	file per person: the host's counts.
+	The host reads its file, puts the history into the bytes that a savegame
+	would have of it, and sends them in parts. It does not use what it has
+	read. Every machine, the host included, collects the parts, and the last
+	one makes them the game's history at the same point of the game.
+	Nobody else looks for an archive file. The history does not go into the
+	database; a savegame has it beside the database, and a machine without
+	a database has the same history as the others.
+	A host without past games sends that as well: the state of a history
+	that is empty (OFF, NO_FILE, EMPTY, REFUSED). So the others know that
+	nothing is missing.
+	All or nothing: if a part is not what it has to be, no machine gets a
+	history, and the state is REFUSED. Which machine that happens on is not a
+	question, as all of them see the same parts. */
+namespace
+{
+	/*	What a history may have in a network game: 66 parts. 49 leaders with 712
+		pairs have about 20,000 bytes. What takes the most room with many past
+		games is the table of their victories, which no code of the DLL reads
+		yet; makeHostHistory leaves it out if it does not fit. */
+	int const MAX_NET_HISTORY_BYTES = 256 * 1024;
+	/*	At most so many parts are under way at any time, one more per update.
+		How the EXE takes several large messages in a row has not been seen. */
+	int const MAX_PARTS_UNDER_WAY = 4;
+	// The game waits for the file no longer than that: the others wait as well
+	int const NET_BUSY_MILLISECONDS = 250;
+
+	int countParts(int iBytes)
+	{
+		return (iBytes + CvNetLoopHistory::MAX_PART_BYTES - 1) / CvNetLoopHistory::MAX_PART_BYTES;
+	}
+
+	int partBytes(int iTotalBytes, int iPart)
+	{
+		return std::min<int>(CvNetLoopHistory::MAX_PART_BYTES,
+				iTotalBytes - iPart * CvNetLoopHistory::MAX_PART_BYTES);
+	}
+}
+
+// The host: reads its past games. Nothing of this game has changed afterwards.
+void CvGame::makeHostHistory()
+{
+	Seed::Stage kStage;
+	std::string szState;
+	if (DB.isValid() && SQLGameData().isRegistered())
+		readArchiveSeed(kStage, szState, NET_BUSY_MILLISECONDS);
+	else
+	{
+		// (The reader needs the game's ID and labels, and the thread of its database)
+		szState = "REFUSED";
+		DB.logState("seed: left out: no database on the host", CvDatabaseManager::STATUS_PROBLEM);
+	}
+	packHostHistory(kStage, szState);
+}
+
+/*	A history as the bytes that go to everybody, in m_aHostHistory, which is
+	never empty afterwards. What is too large goes without its victories, or
+	not at all. */
+void CvGame::packHostHistory(Seed::Stage& kStage, std::string const& szState)
+{
+	char szLine[160];
+	std::vector<unsigned char> aBytes;
+	bool bOK = (Seed::encodeSnapshot(kStage, szState, aBytes) &&
+			static_cast<int>(aBytes.size()) <= MAX_NET_HISTORY_BYTES);
+	if (!bOK && !kStage.victories.empty())
+	{
+		sprintf(szLine, "seed: too large for the network, sent without its %d rows of victories",
+				static_cast<int>(kStage.victories.size()));
+		DB.logState(szLine, CvDatabaseManager::STATUS_LOG_ONLY);
+		std::vector<Seed::Victory>().swap(kStage.victories);
+		std::vector<Seed::Label>().swap(kStage.labels); // (which only the victories refer to)
+		bOK = (Seed::encodeSnapshot(kStage, szState, aBytes) &&
+				static_cast<int>(aBytes.size()) <= MAX_NET_HISTORY_BYTES);
+	}
+	if (!bOK)
+	{
+		DB.logState("seed: left out: too large for the network", CvDatabaseManager::STATUS_PROBLEM);
+		if (!Seed::encodeSnapshot(Seed::Stage(), "REFUSED", aBytes))
+			aBytes.assign(1, 0); // (no memory: a part that everybody refuses)
+	}
+	m_aHostHistory.swap(aBytes);
+	m_iHostParts = 0;
+}
+
+/*	The host's third step: one part per update, as long as not too many are
+	under way. The last one that arrives gives the game its history, and then
+	updateHostSetup ends. */
+void CvGame::sendHostHistory()
+{
+	if (m_aHostHistory.empty())
+		makeHostHistory();
+	int const iTotalBytes = static_cast<int>(m_aHostHistory.size());
+	if (m_iHostParts >= countParts(iTotalBytes) ||
+		m_iHostParts - m_iNetParts >= MAX_PARTS_UNDER_WAY)
+	{
+		waitForHostStep(HOST_SENT_HISTORY);
+		return;
+	}
+	if (m_iHostSent < HOST_SENT_HISTORY)
+		waitForHostStep(HOST_SENT_HISTORY); // (the line in the log, once)
+	int const iPart = m_iHostParts;
+	m_iHostParts++;
+	m_iHostWait = 0;
+	if (!CvMessageControl::getInstance().sendLoopHistory(getInitialRandSeed().second,
+		Seed::SnapshotCodec::checksum(&m_aHostHistory[0], iTotalBytes), iTotalBytes, iPart,
+		&m_aHostHistory[iPart * CvNetLoopHistory::MAX_PART_BYTES], partBytes(iTotalBytes, iPart)))
+	{
+		endHostSetup("a message could not be sent");
+	}
+}
+
+/*	Execute of CvNetLoopHistory. Every number is looked at before it is used:
+	it has come from another machine. Parts have to come in order. One that
+	is here already is passed over; one that comes too early, or that does
+	not fit to the first, ends it. */
+void CvGame::receiveLoopHistory(PlayerTypes eSender, unsigned int uiGame, unsigned int uiHash,
+	int iTotalBytes, int iPart, unsigned char const* pBytes, int iBytes)
+{
+	bool const bUnderWay = (m_iNetParts > 0);
+	if (!acceptHostMessage(eSender, "history", bUnderWay))
+		return;
+	if (uiGame != getInitialRandSeed().second)
+	{
+		DB.logState("history ignored: it is for another game", CvDatabaseManager::STATUS_PROBLEM);
+		return;
+	}
+	if (iPart >= 0 && iPart < m_iNetParts)
+	{
+		DB.logState("history: a part came again", CvDatabaseManager::STATUS_PROBLEM);
+		return;
+	}
+	if (!bUnderWay)
+	{
+		m_eNetHost = eSender;
+		m_iNetSlice = getTurnSlice();
+		if (iTotalBytes < 1 || iTotalBytes > MAX_NET_HISTORY_BYTES)
+		{
+			installLoopHistory("its size");
+			return;
+		}
+		m_iNetBytes = iTotalBytes;
+		m_uiNetHash = uiHash;
+		m_aNetHistory.reserve(static_cast<size_t>(iTotalBytes));
+	}
+	else if (iTotalBytes != m_iNetBytes || uiHash != m_uiNetHash)
+	{
+		installLoopHistory("parts of two histories");
+		return;
+	}
+	if (iPart != m_iNetParts)
+	{
+		installLoopHistory("a part is missing");
+		return;
+	}
+	if (iBytes != partBytes(m_iNetBytes, iPart))
+	{
+		installLoopHistory("the length of a part");
+		return;
+	}
+	m_aNetHistory.insert(m_aNetHistory.end(), pBytes, pBytes + iBytes);
+	m_iNetParts++;
+	if (static_cast<int>(m_aNetHistory.size()) < m_iNetBytes)
+		return;
+	installLoopHistory(Seed::SnapshotCodec::checksum(&m_aNetHistory[0], m_iNetBytes) ==
+			m_uiNetHash ? NULL : "its hash");
+}
+
+/*	Makes the bytes that are here the game's history, or notes that it has
+	none because of szProblem. Every machine gets here at the same point of
+	the game, with the same bytes. Nothing but these bytes may decide. */
+void CvGame::installLoopHistory(const char* szProblem)
+{
+	clearLoopHistory();
+	if (szProblem == NULL && (!Seed::decodeSnapshot(&m_aNetHistory[0], m_iNetBytes,
+		m_kLoopHistory, m_szLoopHistoryState) || m_szLoopHistoryState.empty()))
+	{
+		szProblem = "its format";
+	}
+	if (szProblem == NULL)
+		szProblem = SQLSeedData::validate(m_kLoopHistory);
+	char szLine[200];
+	if (szProblem != NULL)
+	{
+		clearLoopHistory();
+		m_szLoopHistoryState = "REFUSED";
+		sprintf(szLine, "network game: history REFUSED: %.40s (part %d, slice %d)",
+				szProblem, m_iNetParts, getTurnSlice());
+	}
+	else
+	{
+		sprintf(szLine, "network game: history %.12s, %d bytes, hash %08x, "
+				"%d leaders, %d pairs, %d parts, slices %d to %d", m_szLoopHistoryState.c_str(),
+				m_iNetBytes, m_uiNetHash, static_cast<int>(m_kLoopHistory.leaders.size()),
+				static_cast<int>(m_kLoopHistory.pairs.size()), m_iNetParts,
+				m_iNetSlice, getTurnSlice());
+	}
+	std::vector<unsigned char>().swap(m_aNetHistory);
+	/*	Who has met before now has an attitude without the history. The
+		evaluations of wars that the screens of this machine have kept go by
+		those attitudes too. */
+	if (!m_kLoopHistory.pairs.empty())
+		refreshLoopAttitudes();
+	getUWAI().invalidateUICache();
+	DB.logState(szLine, szProblem != NULL ? CvDatabaseManager::STATUS_PROBLEM :
+			CvDatabaseManager::STATUS_LOG_ONLY);
+	traceLoopMemory("network");
+	exportDebugCopy();
+}
+// XANA: 01-02-2027 The history of past games in network games (Claude)

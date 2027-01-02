@@ -239,3 +239,14 @@ bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)
 	return true;
 }
 // XANA: 12-14-2026 SQL command net message (Claude)
+// XANA: 01-02-2027 The history of past games in network games (Claude)
+bool CvMessageControl::sendLoopHistory(unsigned int uiGame, unsigned int uiHash,
+	int iTotalBytes, int iPart, unsigned char const* pBytes, int iBytes)
+{
+	if (!isActive())
+		return false;
+	gDLL->sendMessageData(new CvNetLoopHistory(getActivePlayer(), uiGame, uiHash,
+			iTotalBytes, iPart, pBytes, iBytes));
+	return true;
+}
+// XANA: 01-02-2027 The history of past games in network games (Claude)

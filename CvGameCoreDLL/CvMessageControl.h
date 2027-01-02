@@ -44,6 +44,12 @@ public:
 		CvNetSQLCommand::Execute, on every machine. */
 	bool sendSQLCommand(CvSQLCommand const& kCommand);
 	// XANA: 12-14-2026 SQL command net message (Claude)
+	// XANA: 01-02-2027 The history of past games in network games (Claude)
+	/*	A part of the history that the host of a network game gives to all
+		(CvNetLoopHistory). Returns whether a message was sent. */
+	bool sendLoopHistory(unsigned int uiGame, unsigned int uiHash, int iTotalBytes,
+			int iPart, unsigned char const* pBytes, int iBytes);
+	// XANA: 01-02-2027 The history of past games in network games (Claude)
 };
 
 

@@ -5476,18 +5476,27 @@ std::string const& CvGame::getLoopHistoryState() const
 	return CvDatabaseManager::isLoopMemoryMode() ? m_szLoopHistoryState : szNone;
 }
 
+namespace
+{
+	// Empties a history and gives its memory back
+	void clearStage(Seed::Stage& kStage)
+	{
+		Seed::Stage kEmpty;
+		kStage.labels.swap(kEmpty.labels);
+		kStage.leaders.swap(kEmpty.leaders);
+		kStage.pairs.swap(kEmpty.pairs);
+		kStage.victories.swap(kEmpty.victories);
+		kStage.endings.swap(kEmpty.endings);
+		kStage.kCounts = Seed::Counts();
+		kStage.bWinsOnly = false;
+	}
+}
+
 // History is an immutable, game-owned snapshot. A new registration never
 // inherits pointers, counters or a state from the previous game.
 void CvGame::clearLoopHistory()
 {
-	Seed::Stage kEmpty;
-	m_kLoopHistory.labels.swap(kEmpty.labels);
-	m_kLoopHistory.leaders.swap(kEmpty.leaders);
-	m_kLoopHistory.pairs.swap(kEmpty.pairs);
-	m_kLoopHistory.victories.swap(kEmpty.victories);
-	m_kLoopHistory.endings.swap(kEmpty.endings);
-	m_kLoopHistory.kCounts = Seed::Counts();
-	m_kLoopHistory.bWinsOnly = false;
+	clearStage(m_kLoopHistory);
 	m_szLoopHistoryState.clear();
 }
 
@@ -5596,10 +5605,22 @@ CvString CvGame::seedFromArchive()
 		return CvString();
 	if (!m_szLoopHistoryState.empty())
 		return CvString();
+	return readArchiveSeed(m_kLoopHistory, m_szLoopHistoryState, 2000);
+}
+
+// XANA: 01-02-2027 The history of past games in network games (Claude)
+/*	The work of seedFromArchive, for any history: the one of this game, or
+	one that the host of a network game sends to everybody, himself included,
+	and must not use before the others have it (CvGameNetwork.cpp). The
+	game has its row and its labels by now. iBusyMilliseconds: how long
+	to wait for another program that holds the file. */
+CvString CvGame::readArchiveSeed(Seed::Stage& kStage, std::string& szStageState,
+	int iBusyMilliseconds) const
+{
 	Seed::Request kRequest;
+	kRequest.iBusyMilliseconds = iBusyMilliseconds;
 	kRequest.iGames = std::min(1000, std::max(-1, defineInt("SQL_ARCHIVE_SEED_GAMES", 10)));
 	kRequest.iMinTurns = std::max(0, defineInt("SQL_ARCHIVE_SEED_MIN_TURNS", 10));
-	Seed::Stage& kStage = m_kLoopHistory;
 	kStage.kCounts.iGamesAsked = kRequest.iGames;
 	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
 	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
@@ -5666,14 +5687,15 @@ CvString CvGame::seedFromArchive()
 	{
 		// Retain the diagnostic counts, never a partially accepted summary.
 		Seed::Counts const kCounts = kStage.kCounts;
-		clearLoopHistory();
+		clearStage(kStage);
 		kStage.kCounts = kCounts;
 	}
-	m_szLoopHistoryState = szState;
+	szStageState = szState;
 	DB.logState(szLine, bProblem ? CvDatabaseManager::STATUS_PROBLEM :
 			CvDatabaseManager::STATUS_LOG_ONLY);
 	return CvString(szNews);
 }
+// XANA: 01-02-2027 The history of past games in network games (Claude)
 // XANA: 12-23-2026 The seed of a new game (Claude)
 
 // XANA: 01-02-2027 The database in network games (Claude)

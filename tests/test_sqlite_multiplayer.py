@@ -21,6 +21,11 @@ What it covers:
   whoever is the host and however long the messages take; two PCs that take
   themselves for the host; senders, moments and values that are refused; a PC
   without a database; a savegame from in between; a map that is made anew;
+- the history of past games: two PCs with archive files of their own end up
+  with the host's history, byte for byte and at the same update, and nobody
+  else's file is looked for; a host without past games; a history of many
+  parts; what is too large; parts that are lost, repeated, out of order,
+  damaged, from somebody else or of another game;
 - the text of the calls in CvGame.cpp and CvInitCore.cpp, which no host test
   compiles.
 
@@ -46,8 +51,10 @@ TEST=r'''
 #include "CvSQLCommand.h"
 #include "CvMessageData.h"
 #include "CvMessageControl.h"
+#include "CvSeedSnapshot.h"
 #include <cassert>
 #include <iostream>
+#include <fstream>
 // --- The PCs ---------------------------------------------------------------
 TestGlobals GC;CvString testDatabasePath;unsigned long g_ulTestThread=1;int g_iFailedAsserts=0;
 // What the game itself is made of is the same on every PC (the EXE and the DLL keep it so): the players and the teams
@@ -55,7 +62,9 @@ std::vector<CvPlayer> g_testPlayers;CvTeam g_testTeams[MAX_TEAMS];
 // What a PC has to itself: its XML, its language, its clock, its past games, its database
 struct Machine { CvGame game;CvInitCore init;FakeDLL dll;CvDatabaseManager db;TestDefines xml;TestUWAI uwai;std::map<std::string,std::string> texts;
  int language,lookups;FILETIME clock;CvString archive;
- Machine():language(0),lookups(0) { clock.dwLowDateTime=1;clock.dwHighDateTime=2;game.resetNetworkGame(); }
+ // What the AI of this PC did with the history: when it worked its attitudes out anew, and with how many pairs
+ std::vector<std::string> attitudes;
+ Machine():language(0),lookups(0),archive("no such file.sqlite") { clock.dwLowDateTime=1;clock.dwHighDateTime=2;game.resetNetworkGame(); }
  ~Machine(); private: Machine(Machine const&);void operator=(Machine const&); };
 CvDatabaseManager* g_pDatabase=NULL;CvInitCore* g_pInitCore=NULL;FakeDLL* gDLL=NULL;static CvGame* g_pGame=NULL;TestDefines* g_pDefines=NULL;TestUWAI* g_pUWAI=NULL;int* g_pLookups=NULL;
 static Machine* g_pMachine=NULL;
@@ -65,6 +74,10 @@ static void on(Machine& m) { g_pMachine=&m;g_pDatabase=&m.db;g_pInitCore=&m.init
 // (A database closes on its own PC: the manager logs, and asks for the type of the game)
 Machine::~Machine() { on(*this);bool const bClosed=db.uninit();assert(bClosed);(void)bClosed; }
 void GetSystemTimeAsFileTime(FILETIME* pTime) { *pTime=g_pMachine->clock; }
+// (What the game does with a history that it has got: in CvGame.cpp, outside of the block that is compiled here)
+static std::string num(int n) { std::ostringstream o;o<<n;return o.str(); }
+void CvGame::refreshLoopAttitudes() { g_pMachine->attitudes.push_back("slice "+num(m_iSlice)+": "+num(static_cast<int>(getLoopHistory().pairs.size()))+" pairs, "+getLoopHistoryState()); }
+void CvGame::traceLoopMemory(char const* szPhase,TeamTypes,TeamTypes) const { g_pMachine->attitudes.push_back(std::string("trace ")+szPhase); }
 static void xmlText(Machine& m,char const* szName,char const* szValue) { std::string& s=m.texts[szName];s=szValue;FVariable v;v.m_eType=FVARTYPE_STRING;v.m_iValue=0;v.m_szValue=const_cast<char*>(s.c_str());m.xml.m_variables[szName]=v; }
 static void xmlInt(Machine& m,char const* szName,int iValue) { FVariable v;v.m_eType=FVARTYPE_INT;v.m_iValue=iValue;v.m_szValue=NULL;m.xml.m_variables[szName]=v; }
 static PlayerTypes P(int i) { return static_cast<PlayerTypes>(i); }
@@ -87,11 +100,10 @@ TestInfo TestGlobals::getInfo(GameOptionTypes)const { return key("GAMEOPTION_NO_
 static Lines said(Machine const& m,char const* szStart="")
 { Lines r;for(size_t i=0;i<m.dll.m_log.size();i++) { std::string const& s=m.dll.m_log[i];assert(s.find("sqlite.log: ")==0);
    size_t const end=s.find(": thread ");assert(end!=std::string::npos);std::string const event=s.substr(12,end-12);if(event.find(szStart)==0) r.push_back(event); } return r; }
-static std::string num(int n) { std::ostringstream o;o<<n;return o.str(); }
 
 // --- The network -----------------------------------------------------------
 CvMessageControl& CvMessageControl::getInstance() { static CvMessageControl c;return c; }
-CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { return eType==GAMEMESSAGE_SQL_COMMAND?new CvNetSQLCommand():NULL; }
+CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { if(eType==GAMEMESSAGE_LOOP_HISTORY) return new CvNetLoopHistory();return eType==GAMEMESSAGE_SQL_COMMAND?new CvNetSQLCommand():NULL; }
 struct Packet { GameMessageTypes eType;std::string szBytes;int iWait; };
 /* The PCs of a game and the messages between them. update() is one update slice of the game: every PC has its update, and the
    messages that are due are executed on every PC, in the order in which they were sent. The real EXE decides how long a message
@@ -245,8 +257,9 @@ static void players()
   for(int i=0;i<MAX_TEAMS;i++) { g_testTeams[i]=CvTeam();if(i<4) { g_testTeams[i].m_bAlive=true;g_testTeams[i].m_eLeader=P(i); } }
   g_testTeams[0].m_aiHasMetTurn[2]=g_testTeams[2].m_aiHasMetTurn[0]=3;g_testTeams[0].m_abAtWar[2]=g_testTeams[2].m_abAtWar[0]=true; }
 // A PC as CvGame::init and the setup leave it: its own ID and player, a database, and the end of the setup
+static int g_iLater=0;   // (added to the clock of every PC)
 static void setUp(Machine& m,int iLocal,int iActive,GameType eType=GAME_MP_NEW)
-{ seat(m,eType,iLocal,iActive,iLocal,iLocal);m.clock.dwLowDateTime=100u+static_cast<unsigned>(iLocal);m.clock.dwHighDateTime=7;m.game.m_iStartTurn=m.game.m_iTurn=3;on(m);
+{ seat(m,eType,iLocal,iActive,iLocal,iLocal);m.clock.dwLowDateTime=static_cast<unsigned>(100+iLocal+g_iLater);m.clock.dwHighDateTime=7;m.game.m_iStartTurn=m.game.m_iTurn=3;on(m);
   m.init.noteLocalHost();bool const ok=m.db.init();assert(ok==(CvDatabaseManager::isGameModeSupported()));(void)ok;m.game.registerInDatabase(); }
 struct Two { Net net;Machine a,b;
  explicit Two(GameType eType=GAME_MP_NEW) { players();g_pNet=&net;net.pcs.push_back(&a);net.pcs.push_back(&b);
@@ -267,24 +280,24 @@ static void registration()
    assert(said(t.a).back()=="not registered yet: the host of the network game does that"&&said(t.b).back()==said(t.a).back());
    assert(ask(t.a,GAME).empty()&&ask(t.b,GAME).empty());
    t.net.updates(4);assert(t.net.iSent==0);   // not in the first four updates
-   t.net.updates(40);assert(t.net.iSent==2&&t.net.wire.empty());
+   t.net.updates(40);assert(t.net.iSent==3&&t.net.wire.empty());   // (the registration, the labels, and a history that says that there is no file)
    sameRecord(t,idOf(100));assert(ask(t.a,LABELS)=="League of A|Season 3|1|4"&&ask(t.b,LABELS)=="League of A|Season 3|1|4");
    // The databases are the same, to the byte of a command: the language is the same here
    assert(t.a.db.getNumCommandsExecuted()==t.b.db.getNumCommandsExecuted()&&t.a.db.getCommandDigest()==t.b.db.getCommandDigest());
    assert(countOf(t.a,("game registered: "+idOf(100)+", by the host (player 0)").c_str())==1&&countOf(t.b,("game registered: "+idOf(100)+", by the host (player 0)").c_str())==1);
    assert(countOf(t.a,"labels of the host: series 11 bytes, season 8 bytes")==1&&countOf(t.b,"labels of the host: series 11 bytes, season 8 bytes")==1);
    assert(countOf(t.a,"net message: step 1 of the host goes out, slice 4")==1&&countOf(t.b,"net message: step")==0);
-   assert(t.a.game.m_iHostWait==-1&&t.b.game.m_iHostSent==0&&t.a.lookups==0&&t.b.lookups==0&&g_iFailedAsserts==0);
-   t.net.updates(300);assert(t.net.iSent==2); }
+   assert(t.a.game.m_iHostWait==-1&&t.b.game.m_iHostSent==0&&t.a.lookups==1&&t.b.lookups==0&&g_iFailedAsserts==0);
+   t.net.updates(300);assert(t.net.iSent==3); }
  { // Another language on one PC: the names differ, and with them the digest, and nothing else does
    Two t;t.b.language=1;t.net.updates(20);sameRecord(t,idOf(100));assert(ask(t.a,NAMED)=="Ann;Bob;Cid;Dee"&&ask(t.b,NAMED)=="Anna;Robert;Cidre;Dora");
    assert(t.a.db.getNumCommandsExecuted()==t.b.db.getNumCommandsExecuted()&&t.a.db.getCommandDigest()!=t.b.db.getCommandDigest()&&ask(t.b,LABELS)==ask(t.a,LABELS)); }
  { // The host is the PC with the ID 0, whichever player it has; here the person at slot 1 opened the game
    players();Net net;g_pNet=&net;Machine a,b;net.pcs.push_back(&a);net.pcs.push_back(&b);setUp(a,1,0);setUp(b,0,1);xmlText(b,"SQL_ARCHIVE_SERIES","B");net.updates(20);
    assert(ask(a,GAME)==idOf(100)+" " SQL_RULESET_KEY " 3"&&ask(b,GAME)==ask(a,GAME)&&ask(a,LABELS)=="B|-|1|4"&&ask(b,LABELS)=="B|-|1|4");
-   assert(a.game.m_eNetHost==P(1)&&countOf(a,"net message: step")==0&&countOf(b,"net message: step")==2); }
+   assert(a.game.m_eNetHost==P(1)&&countOf(a,"net message: step")==0&&countOf(b,"net message: step")==3); }
  { // Three PCs
-   Two t;Machine c;setUp(c,2,2);g_testPlayers[2].m_bHuman=true;t.net.pcs.push_back(&c);t.net.updates(20);assert(t.net.iSent==2&&ask(c,GAME)==ask(t.a,GAME)&&ask(c,LABELS)==ask(t.a,LABELS)&&ask(c,WHO)==ask(t.b,WHO)); }
+   Two t;Machine c;setUp(c,2,2);g_testPlayers[2].m_bHuman=true;t.net.pcs.push_back(&c);t.net.updates(20);assert(t.net.iSent==3&&ask(c,GAME)==ask(t.a,GAME)&&ask(c,LABELS)==ask(t.a,LABELS)&&ask(c,WHO)==ask(t.b,WHO)); }
  { // No labels in the host's XML (NONE, or no entry): none in the game, whatever the other PC's XML says. Letters that are not ASCII.
    Two t;xmlText(t.a,"SQL_ARCHIVE_SERIES","NONE");t.a.xml.m_variables.erase("SQL_ARCHIVE_SEASON");t.net.updates(20);assert(ask(t.a,LABELS)=="-|-|1|4"&&ask(t.b,LABELS)=="-|-|1|4");
    Two u;xmlText(u.a,"SQL_ARCHIVE_SERIES","Caf\xE9");xmlText(u.a,"SQL_ARCHIVE_SEASON",std::string(200,'s').c_str());u.net.updates(20);
@@ -310,7 +323,7 @@ static void refusals()
    { Two t;t.net.iDelay=delay;setUp(t.b,0,1);t.b.clock.dwLowDateTime=555;assert(t.b.init.isLocalHost());t.net.updates(40);
      sameRecord(t,idOf(100));assert(ask(t.a,LABELS)=="League of A|Season 3|1|4"&&ask(t.b,LABELS)==ask(t.a,LABELS)&&t.a.game.m_eNetHost==P(0)&&t.b.game.m_eNetHost==P(0));
      assert(countOf(t.b,"network game: the host sends no more: another player acts as the host")==1&&t.a.db.getCommandDigest()==t.b.db.getCommandDigest());
-     assert(t.net.iSent==3); } }
+     assert(t.net.iSent==4); } }
  { // Senders and moments that do not count. Nothing changes on any PC, and the record comes with the real host's message.
    struct Case { int iSender;char const* szWhy; };
    Case const cases[]={{2,"the sender is not a person"},{18,"the sender is not a person"}};
@@ -322,8 +335,10 @@ static void refusals()
    Two t;t.net.updates(20);unsigned const uiDigest=t.b.db.getCommandDigest();int const iCommands=t.b.db.getNumCommandsExecuted();
    // (A second time from the host himself, and from somebody else)
    t.net.execute(sql(registerBytes(0,GOOD_ID,SQL_RULESET_KEY,3)));t.net.execute(sql(labelBytes(0,"X","Y",1)));t.net.execute(sql(registerBytes(1,GOOD_ID,SQL_RULESET_KEY,3)));t.net.execute(sql(labelBytes(1,"X","Y",1)));
-   assert(bothSaid(t,"registration ignored: the second one")&&bothSaid(t,"labels ignored: the second ones")&&bothSaid(t,"net message: registration from player 1, slice 20, ignored: another player is the host")&&bothSaid(t,"net message: labels from player 1, slice 20, ignored: another player is the host"));
+   assert(bothSaid(t,"net message: registration from player 0, slice 20, ignored: the game has its history")&&bothSaid(t,"net message: labels from player 0, slice 20, ignored: the game has its history")&&bothSaid(t,"net message: registration from player 1, slice 20, ignored: another player is the host")&&bothSaid(t,"net message: labels from player 1, slice 20, ignored: another player is the host"));
    sameRecord(t,idOf(100));assert(ask(t.b,LABELS)=="League of A|Season 3|1|4"&&t.b.db.getCommandDigest()==uiDigest&&t.b.db.getNumCommandsExecuted()==iCommands);
+   { Two u;u.net.updates(6);assert(u.a.game.m_bNetRegistered&&u.a.game.m_szLoopHistoryState.empty());u.net.execute(sql(registerBytes(0,GOOD_ID,SQL_RULESET_KEY,3)));assert(bothSaid(u,"registration ignored: the second one"));
+     u.net.updates(2);assert(u.a.game.m_bNetLabelled&&u.a.game.m_szLoopHistoryState.empty());u.net.execute(sql(labelBytes(0,"X","Y",1)));assert(bothSaid(u,"labels ignored: the second ones"));u.net.updates(20);sameRecord(u,idOf(100));assert(ask(u.b,LABELS)=="League of A|Season 3|1|4"); }
    // After the first turn, in a game that has ended, in one that has its history, before the end of the setup, in another kind of game
    for(int k=0;k<5;k++)
    { Two u;Machine* pcs[]={&u.a,&u.b};char const* why[]={"the first turn is over","the game is not running","the game has its history","the game is not set up yet","this is no network game"};
@@ -342,7 +357,7 @@ static void refusals()
    for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++)
    { Two t;t.net.execute(sql(registerBytes(0,cases[i].szID,cases[i].szRules,cases[i].iStart)));
      assert(bothSaid(t,(std::string("no database: the host's registration is refused (")+cases[i].szWhy+")").c_str())&&t.a.db.m_sqlite==NULL&&t.b.db.m_sqlite==NULL&&t.a.db.isStatusPending());
-     t.net.updates(20);assert(t.a.game.m_bNetRegistered&&t.b.game.m_bNetLabelled&&t.net.iSent==1&&g_iFailedAsserts==0); } }
+     t.net.updates(20);assert(t.a.game.m_bNetRegistered&&t.b.game.m_bNetLabelled&&t.net.iSent==2&&g_iFailedAsserts==0); } }
  { // One PC has no database: it goes along without a record, and the other PC has its own
    for(int k=0;k<2;k++) { Two t;Machine& without=(k==0?t.b:t.a);Machine& with=(k==0?t.a:t.b);on(without);bool const ok=without.db.uninit();assert(ok);(void)ok;t.net.updates(20);
      assert(ask(with,GAME)==idOf(100)+" " SQL_RULESET_KEY " 3"&&ask(with,LABELS)=="League of A|Season 3|1|4"&&without.db.m_sqlite==NULL);
@@ -365,24 +380,26 @@ static void refusals()
 }
 // A PC that loads the savegame that another one has made of its database, as a network game
 static void load(Machine& m,Machine& from,int iLocal,int iActive)
-{ FDataStreamBase out;on(from);from.db.saveImage(&out);setUp(m,iLocal,iActive,GAME_MP_LOAD);FDataStreamBase in(out.bytes());on(m);m.db.loadImage(&in);m.game.m_iSlice=from.game.m_iSlice;m.game.m_iTurn=from.game.m_iTurn; }
+{ FDataStreamBase out;on(from);from.db.saveImage(&out);from.game.writeLoopHistory(&out);setUp(m,iLocal,iActive,GAME_MP_LOAD);FDataStreamBase in(out.bytes());on(m);m.db.loadImage(&in);m.game.readLoopHistory(&in,30);assert(in.left()==0&&in.m_iOverruns==0);m.game.m_iSlice=from.game.m_iSlice;m.game.m_iTurn=from.game.m_iTurn; }
 static void savegames()
 {
  { // The initial autosave, from before the registration: loaded on the first turn, the game gets its record after all
    Two t;t.net.updates(2);Net net;Machine a,b;xmlText(a,"SQL_ARCHIVE_SERIES","Loaded");load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(20);
-   assert(net.iSent==2&&ask(a,GAME)==idOf(100)+" " SQL_RULESET_KEY " 3"&&ask(b,GAME)==ask(a,GAME)&&ask(b,LABELS)=="Loaded|-|1|4"); }
- { // From between the registration and the labels: only the labels are sent
+   assert(net.iSent==3&&ask(a,GAME)==idOf(100)+" " SQL_RULESET_KEY " 3"&&ask(b,GAME)==ask(a,GAME)&&ask(b,LABELS)=="Loaded|-|1|4"); }
+ { // From between the registration and the labels: only the labels and the history are sent
    Two t;t.net.updates(5);assert(t.net.iSent==1);t.net.deliver();std::string const game=ask(t.a,GAME);assert(!game.empty()&&ask(t.a,LABELS)=="-|-|1|4");
    Net net;Machine a,b;xmlText(a,"SQL_ARCHIVE_SERIES","Loaded");load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(20);
-   assert(net.iSent==1&&ask(a,GAME)==game&&ask(b,GAME)==game&&ask(b,LABELS)=="Loaded|-|1|4"&&countOf(a,"registration ignored")==0); }
- { // With its labels: the same ones go out, whatever the XML says by now
-   Two t;t.net.updates(20);Net net;Machine a,b;xmlText(a,"SQL_ARCHIVE_SERIES","Loaded");load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(20);
-   assert(net.iSent==1&&ask(b,LABELS)=="League of A|Season 3|1|4"&&ask(a,LABELS)==ask(b,LABELS)); }
+   assert(net.iSent==2&&ask(a,GAME)==game&&ask(b,GAME)==game&&ask(b,LABELS)=="Loaded|-|1|4"&&countOf(a,"registration ignored")==0); }
+ { // With its labels, without the history: the same labels go out, whatever the XML says by now
+   Two t;t.net.updates(8);assert(t.a.game.m_bNetLabelled&&t.a.game.m_szLoopHistoryState.empty());Net net;Machine a,b;xmlText(a,"SQL_ARCHIVE_SERIES","Loaded");load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(20);
+   assert(net.iSent==2&&ask(b,LABELS)=="League of A|Season 3|1|4"&&ask(a,LABELS)==ask(b,LABELS)&&a.game.m_szLoopHistoryState=="NO_FILE"&&b.game.m_szLoopHistoryState=="NO_FILE"); }
+ { // With everything: nothing is sent
+   Two t;t.net.updates(20);Net net;Machine a,b;load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(20);assert(net.iSent==0&&a.lookups==0&&b.game.m_szLoopHistoryState=="NO_FILE"); }
  { // From a later turn: nothing is sent
    Two t;t.net.updates(20);t.net.turn();Net net;Machine a,b;load(a,t.a,0,0);load(b,t.a,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(20);assert(net.iSent==0&&ask(a,GAME)==ask(b,GAME)); }
  { // The map is made anew (AUTO_REGEN_MAP, or WorldBuilder): a new record with a new ID
    Two t;t.net.updates(20);Machine* pcs[]={&t.a,&t.b};t.a.clock.dwLowDateTime=101;for(int i=0;i<2;i++) { on(*pcs[i]);bool const ok=pcs[i]->db.reset();assert(ok);(void)ok;pcs[i]->game.resetNetworkSetup();pcs[i]->game.registerInDatabase(); }
-   t.net.updates(20);assert(t.net.iSent==4);sameRecord(t,idOf(101)); }
+   for(int i=0;i<2;i++) { on(*pcs[i]);pcs[i]->game.clearLoopHistory(); }t.net.updates(20);assert(t.net.iSent==6);sameRecord(t,idOf(101)); }
  { // Pitboss, hotseat and PBEM: nothing of this. Single player: the PC registers the game by itself, as ever, and sends nothing.
    GameType const kinds[]={GAME_MP_NEW,GAME_HOTSEAT_NEW,GAME_PBEM_NEW,GAME_SP_NEW};
    for(int k=0;k<4;k++)
@@ -390,7 +407,150 @@ static void savegames()
      if(k<3) assert(a.db.m_sqlite==NULL);else assert(ask(a,GAME)==idOf(100)+" " SQL_RULESET_KEY " 3"&&ask(a,LABELS)=="Solo|-|1|4"&&said(a).back()=="game registered"); } }
  std::cout<<"savegames from before the registration, from in between and from later, a map made anew, and the other kinds of game: passed\n";
 }
-int main() { players();hostNotes();hostUpdates();probes();registration();refusals();savegames();assert(g_iFailedAsserts==0);std::cout<<"network game tests passed\n";return 0; }
+// --- The history of past games ----------------------------------------------
+// The bytes that a savegame would have of the history of a PC
+static std::string historyOf(Machine& m) { on(m);FDataStreamBase out;m.game.writeLoopHistory(&out);return out.bytes(); }
+static std::string bytesOf(Seed::Stage const& k,char const* szState) { std::vector<unsigned char> v;bool const ok=Seed::encodeSnapshot(k,szState,v);assert(ok&&SQLSeedData::validate(k)==NULL);(void)ok;return std::string(v.begin(),v.end()); }
+// A game of the past in the archive file of a PC: single player, 200 turns, labelled as the PC's XML says; the civ of iVictor takes the last city of iVictim
+static void pastGame(char const* szFile,int iClock,int iVictor,int iVictim,char const* szSeries,char const* szSeason)
+{ Machine m;m.archive=szFile;xmlText(m,"SQL_ARCHIVE_SERIES",szSeries);xmlText(m,"SQL_ARCHIVE_SEASON",szSeason);xmlInt(m,"SQL_ARCHIVE_SEED_GAMES",0);players();g_testPlayers[1].m_bHuman=false;g_iLater=iClock;setUp(m,0,0,GAME_SP_NEW);g_iLater=0;
+  m.game.m_iTurn=50;m.game.recordWar(P(iVictor),P(iVictim),iVictor,iVictim,true,false,false,NO_PLAYER,WARPLAN_TOTAL,MIN_INT,MIN_INT);m.game.m_iTurn=90;
+  g_testPlayers[static_cast<size_t>(iVictim)].m_iCities=0;m.game.recordLastCityLoss(P(iVictim),P(iVictor),true);m.game.recordElimination(g_testPlayers[static_cast<size_t>(iVictim)]);g_testPlayers[static_cast<size_t>(iVictim)].m_bAlive=false;
+  m.game.m_iTurn=200;m.game.m_eGameState=GAMESTATE_EXTENDED;m.game.recordFinalStandings(NO_PLAYER);m.game.recordEnding(false,"VICTORY_TIME",P(iVictor),1,false,false,false,1);
+  if(countOf(m,"game ended: VICTORY, turn 200; archived (game ")!=1) for(size_t i=0;i<m.dll.m_log.size();i++) std::cerr<<m.dll.m_log[i];
+  assert(countOf(m,"game ended: VICTORY, turn 200; archived (game ")==1); }
+static int g_iPastClock=5000;
+static void past(char const* szFile,int iVictor,int iVictim,char const* szSeries="League of A",char const* szSeason="Season 3") { pastGame(szFile,++g_iPastClock,iVictor,iVictim,szSeries,szSeason); }
+// "A took the last city of B" as the history has it: who conquered whom, and how often
+static std::string conquests(Machine& m)
+{ on(m);Seed::Stage const& k=m.game.getLoopHistory();std::string r;for(size_t i=0;i<k.pairs.size();i++) if(k.pairs[i].aiValue[Seed::PAIR_CONQUESTS]>0)
+   r+=(r.empty()?"":" ")+k.leaders[static_cast<size_t>(k.pairs[i].iLeader)].szLeaderKey+">"+k.leaders[static_cast<size_t>(k.pairs[i].iOther)].szLeaderKey+":"+num(k.pairs[i].aiValue[Seed::PAIR_CONQUESTS]);return r; }
+static char const* const FILE_A="host.sqlite";static char const* const FILE_B="guest.sqlite";
+static bool isThere(char const* sz) { std::ifstream f(sz);return f.good(); }
+static std::string fileBytes(char const* sz) { std::ifstream f(sz,std::ios::binary);return std::string((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>()); }
+static void histories()
+{
+ std::remove(FILE_A);std::remove(FILE_B);past(FILE_A,0,1);past(FILE_B,2,3);past(FILE_B,3,2,"Cup of B","NONE");
+ std::string const fileA=fileBytes(FILE_A),fileB=fileBytes(FILE_B);assert(!fileA.empty()&&!fileB.empty());
+ for(int delay=0;delay<5;delay++) for(int first=0;first<2;first++)
+ { // Each PC has past games of its own. What counts is the host's: on both PCs, byte for byte, from the same update on.
+   Two t;t.a.archive=FILE_A;t.b.archive=FILE_B;t.net.iDelay=delay;t.net.bExecuteFirst=(first==1);int iAt=-1;
+   for(int i=0;i<60;i++)
+   { t.net.update();bool const a=!t.a.game.m_szLoopHistoryState.empty();assert(a==!t.b.game.m_szLoopHistoryState.empty());if(a&&iAt<0) iAt=i;
+     // (Until then nobody has any of it, the host neither)
+     if(!a) { assert(t.a.game.m_kLoopHistory.pairs.empty()&&t.a.game.m_kLoopHistory.leaders.empty()&&t.b.game.m_kLoopHistory.leaders.empty()&&t.a.attitudes.empty()); } }
+   assert(iAt>=6&&t.a.game.getLoopHistoryState()=="SEEDED"&&historyOf(t.a)==historyOf(t.b)&&conquests(t.a)=="LEADER_A>LEADER_B:1"&&conquests(t.b)==conquests(t.a));
+   assert(t.a.lookups==1&&t.b.lookups==0);   // nobody looks for another file
+   // The attitudes of those who have met are worked out anew, at the same update, when the history is there; then the log's lines about it
+   assert(t.a.attitudes.size()==2&&t.b.attitudes==t.a.attitudes&&t.a.attitudes[0].find(": "+num(static_cast<int>(t.a.game.m_kLoopHistory.pairs.size()))+" pairs, SEEDED")!=std::string::npos&&t.a.attitudes[1]=="trace network");
+   assert(t.a.uwai.m_iCleared==1&&t.b.uwai.m_iCleared==1);
+   assert(countOf(t.a,"network game: history SEEDED, ")==1&&said(t.a,"network game: history ")==said(t.b,"network game: history ")&&t.net.iSent==3);
+   assert(t.a.game.m_aHostHistory.empty()&&t.a.game.m_aNetHistory.empty()&&t.b.game.m_aNetHistory.empty()&&t.a.game.m_iHostWait==-1);
+   // It is not in the database, and the archive files are as they were
+   assert(ask(t.a,"SELECT count(*) FROM SeedInfo;")=="0"&&ask(t.b,"SELECT count(*) FROM SeedLeader;")=="0"&&fileBytes(FILE_A)==fileA&&fileBytes(FILE_B)==fileB);
+   // It is what a single-player game of the host would have read
+   { Machine solo;solo.archive=FILE_A;xmlText(solo,"SQL_ARCHIVE_SERIES","League of A");xmlText(solo,"SQL_ARCHIVE_SEASON","Season 3");setUp(solo,0,0,GAME_SP_NEW);assert(solo.game.getLoopHistoryState()=="SEEDED"&&historyOf(solo)==historyOf(t.a)); }
+   // Saved and loaded on both PCs: the same history, and nothing is sent or read again
+   { Net net;Machine a,b;a.archive=FILE_A;load(a,t.b,0,0);load(b,t.b,1,1);net.pcs.push_back(&a);net.pcs.push_back(&b);g_pNet=&net;net.updates(10);assert(net.iSent==0&&historyOf(a)==historyOf(t.a)&&historyOf(b)==historyOf(a)&&a.lookups==0); }
+ }
+ { // The other PC is the host: its file, its labels
+   players();Net net;g_pNet=&net;Machine a,b;a.archive=FILE_A;b.archive=FILE_B;xmlText(a,"SQL_ARCHIVE_SERIES","League of A");xmlText(a,"SQL_ARCHIVE_SEASON","Season 3");xmlText(b,"SQL_ARCHIVE_SERIES","Cup of B");xmlText(b,"SQL_ARCHIVE_SEASON","NONE");
+   net.pcs.push_back(&a);net.pcs.push_back(&b);setUp(a,1,0);setUp(b,0,1);net.updates(20);assert(conquests(a)=="LEADER_D>LEADER_C:1"&&historyOf(a)==historyOf(b)&&a.lookups==0&&b.lookups==1); }
+ { // A PC without a database remembers the same. So do all if it is the host's that is missing, and then that is nothing.
+   Two t;t.a.archive=FILE_A;on(t.b);bool ok=t.b.db.uninit();assert(ok);t.net.updates(20);assert(t.b.db.m_sqlite==NULL&&historyOf(t.a)==historyOf(t.b)&&conquests(t.b)=="LEADER_A>LEADER_B:1"&&t.b.attitudes==t.a.attitudes);
+   Two u;u.a.archive=FILE_A;on(u.a);ok=u.a.db.uninit();assert(ok);(void)ok;u.net.updates(20);assert(u.a.game.getLoopHistoryState()=="REFUSED"&&historyOf(u.a)==historyOf(u.b)&&!ask(u.b,GAME).empty()&&countOf(u.a,"seed: left out: no database on the host")==1); }
+ { // Why a host may have nothing to send, which the others are told: switched off, no file, no game with these labels, a file that is none
+   { std::ofstream f("garbage.sqlite");f<<std::string(5000,'x'); } struct Case { char const* szFile;int iGames;char const* szSeries;char const* szState; };
+   Case const cases[]={{FILE_A,0,"League of A","OFF"},{"no such file.sqlite",10,"League of A","NO_FILE"},{"garbage.sqlite",10,"League of A","REFUSED"}};
+   for(size_t i=0;i<3;i++)
+   { Two t;t.a.archive=cases[i].szFile;t.b.archive=FILE_B;xmlInt(t.a,"SQL_ARCHIVE_SEED_GAMES",cases[i].iGames);xmlText(t.a,"SQL_ARCHIVE_SERIES",cases[i].szSeries);t.net.updates(20);
+     assert(t.a.game.getLoopHistoryState()==cases[i].szState&&historyOf(t.a)==historyOf(t.b)&&t.b.game.m_kLoopHistory.leaders.empty()&&t.b.lookups==0);
+     // (No pairs, no new attitudes; and "no past games" is not a problem of the transfer)
+     assert(t.b.attitudes==Lines(1,"trace network")&&countOf(t.b,(std::string("network game: history ")+cases[i].szState+", ").c_str())==1&&!isThere("no such file.sqlite")); }
+   // (A file whose games have other labels: none in the window, and still in the victory table)
+   Two t;t.a.archive=FILE_A;xmlText(t.a,"SQL_ARCHIVE_SERIES","Another");t.net.updates(20);assert(t.a.game.getLoopHistoryState()=="SEEDED"&&conquests(t.b).empty()&&historyOf(t.a)==historyOf(t.b)); }
+ std::cout<<"the history of past games: the host's on every PC, at the same update and byte for byte, no other file, no database, saved and loaded, and a host without past games: passed\n";
+}
+// A history with iLeaders leaders, every pair among them, and iVictories rows of victories
+static Seed::Stage madeUp(int iLeaders,int iVictories)
+{ Seed::Stage k;k.kCounts.iGamesAsked=k.kCounts.iGamesSeen=k.kCounts.iGamesInHistory=k.kCounts.iGamesUsed=10;if(iVictories>0) k.labels.push_back(Seed::Label());
+  for(int i=0;i<iLeaders;i++) { Seed::Leader l;char sz[32];std::sprintf(sz,"LEADER_%03d",i);l.szLeaderKey=sz;l.szPersonalityKey=sz;l.aiValue[0]=i;k.leaders.push_back(l); }
+  for(int i=0;i<iLeaders;i++) for(int j=0;j<iLeaders;j++) if(i!=j) { Seed::Pair q;q.iLeader=i;q.iOther=j;q.aiValue[Seed::PAIR_CONQUESTS]=i+j;q.aiValue[0]=300*i;k.pairs.push_back(q); }
+  for(int i=0;i<iVictories;i++) { Seed::Victory v;char sz[64];std::sprintf(sz,"CIVILIZATION_%05d",i);v.iLeader=0;v.iLabel=0;v.szCivKey=sz;v.szVictoryKey="VICTORY_CONQUEST";v.iGamesEnabled=1;k.victories.push_back(v); }
+  return k; }
+// The parts of a history, as the host would send them
+static std::vector<Packet> parts(std::string const& sz,int iSender=0,unsigned uiGame=22u)
+{ std::vector<Packet> r;unsigned char const* p=reinterpret_cast<unsigned char const*>(sz.data());int const n=static_cast<int>(sz.size()),PART=CvNetLoopHistory::MAX_PART_BYTES;
+  for(int i=0;i*PART<n;i++) { CvNetLoopHistory m(P(iSender),uiGame,Seed::SnapshotCodec::checksum(p,n),n,i,p+i*PART,std::min(PART,n-i*PART));FDataStreamBase out;m.PutInBuffer(&out);assert(out.bytes().size()<=4000);
+   Packet k;k.eType=GAMEMESSAGE_LOOP_HISTORY;k.szBytes=out.bytes();k.iWait=0;r.push_back(k); } return r; }
+static void setInt(Packet& k,int iField,int iValue) { std::memcpy(&k.szBytes[static_cast<size_t>(4*iField)],&iValue,4); }
+// Two PCs that are ready for the history, with a host that sends nothing by itself
+struct Ready : Two { Ready() { net.updates(8);net.bLose=true;a.game.m_szLoopHistoryState.clear();b.game.m_szLoopHistoryState.clear();a.game.m_iHostWait=-1;net.wire.clear();a.attitudes.clear();b.attitudes.clear();
+  a.game.m_iNetParts=b.game.m_iNetParts=0;a.dll.m_log.clear();b.dll.m_log.clear();assert(a.game.m_eNetHost==P(0)&&b.game.m_bNetLabelled); } };
+static bool refusedOnBoth(Two& t,char const* szWhy)
+{ std::string const line=std::string("network game: history REFUSED: ")+szWhy+" (part ";return t.a.game.m_szLoopHistoryState=="REFUSED"&&t.b.game.m_szLoopHistoryState=="REFUSED"&&t.a.game.m_kLoopHistory.leaders.empty()&&t.b.game.m_kLoopHistory.pairs.empty()&&bothSaid(t,line.c_str())&&historyOf(t.a)==historyOf(t.b); }
+static void transfers()
+{
+ int const PART=CvNetLoopHistory::MAX_PART_BYTES;assert(PART==3976);
+ { // The whole way with histories of 1 to 66 parts: the host sends one part per update, and never has more than four under way
+   int const leaders[]={2,49,49,60};int const victories[]={0,0,343,4700};int most=0;
+   for(int k=0;k<4;k++) for(int delay=0;delay<7;delay+=3)
+   { Two t;t.net.iDelay=delay;int rows=victories[k];while(bytesOf(madeUp(leaders[k],rows),"SEEDED").size()>256u*1024u) rows-=20;std::string const bytes=bytesOf(madeUp(leaders[k],rows),"SEEDED");int const n=(static_cast<int>(bytes.size())+PART-1)/PART;assert(bytes.size()<=256u*1024u);most=std::max(most,n);
+     while(t.net.iSent<2) t.net.update();t.a.game.m_aHostHistory.assign(bytes.begin(),bytes.end());int last=t.net.iSent;
+     for(int i=0;i<400&&t.a.game.m_szLoopHistoryState.empty();i++) { t.net.update();assert(t.net.iSent-last<=1&&t.net.wire.size()<=4u);last=t.net.iSent; }
+     assert(t.net.iSent==2+n&&t.a.game.m_szLoopHistoryState=="SEEDED"&&historyOf(t.a)==historyOf(t.b)&&historyOf(t.a).substr(4)==bytes&&t.a.lookups==0);
+     assert(countOf(t.a,"history")==0&&said(t.a).size()<60); }
+   assert(most>=60); }
+ { // Sizes around the edge of a part (only the assembly is looked at: the bytes are no history)
+   int const sizes[]={1,PART-1,PART,PART+1,2*PART,2*PART+1,256*1024};
+   for(size_t k=0;k<sizeof(sizes)/sizeof(sizes[0]);k++) { Ready t;std::vector<Packet> const p=parts(std::string(static_cast<size_t>(sizes[k]),'x'));assert(static_cast<int>(p.size())==(sizes[k]+PART-1)/PART);
+     for(size_t i=0;i<p.size();i++) { assert(t.a.game.m_szLoopHistoryState.empty()&&t.a.game.m_iNetParts==static_cast<int>(i));t.net.execute(p[i]); } assert(refusedOnBoth(t,"its format")); } }
+ std::string const good=bytesOf(madeUp(20,0),"SEEDED");std::vector<Packet> const p=parts(good);size_t const n=p.size();assert(n==3);
+ { // In order: the history. Every part once more: passed over.
+   Ready t;for(size_t i=0;i<n;i++) { t.net.execute(p[i]);if(i+1<n) { t.net.execute(p[i]);t.net.execute(p[0]); } } assert(t.a.game.m_szLoopHistoryState=="SEEDED"&&historyOf(t.a).substr(4)==good&&historyOf(t.b)==historyOf(t.a)&&countOf(t.a,"history: a part came again")==4);
+   // Afterwards nothing changes it any more: not the same parts, not another history, not from anybody
+   std::vector<Packet> const q=parts(bytesOf(madeUp(3,0),"SEEDED"));for(size_t i=0;i<n;i++) t.net.execute(p[i]);t.net.execute(q[0]);t.net.execute(parts(good,1)[0]);assert(historyOf(t.a).substr(4)==good&&historyOf(t.b)==historyOf(t.a)&&t.a.attitudes.size()==2); }
+ { // A part is lost in the middle, or at the beginning; the last two are swapped
+   { Ready t;t.net.execute(p[0]);t.net.execute(p[2]);assert(refusedOnBoth(t,"a part is missing"));t.net.execute(p[1]);assert(refusedOnBoth(t,"a part is missing")); }
+   { Ready t;t.net.execute(p[1]);assert(refusedOnBoth(t,"a part is missing"));t.net.execute(p[0]);t.net.execute(p[1]);t.net.execute(p[2]);assert(refusedOnBoth(t,"a part is missing")); }
+   // The last one is lost: nobody has a history, and nobody has a part of one
+   Ready t;t.net.execute(p[0]);t.net.execute(p[1]);assert(t.a.game.m_szLoopHistoryState.empty()&&t.a.game.getLoopHistory().leaders.empty()&&t.b.game.getLoopHistory().leaders.empty()&&t.a.attitudes.empty()); }
+ { // Numbers that make no sense, in the first part and in a later one
+   struct Case { int iPart,iField,iValue;char const* szWhy; };
+   Case const cases[]={{0,3,0,"its size"},{0,3,-1,"its size"},{0,3,256*1024+1,"its size"},{0,3,INT_MAX,"its size"},{0,3,INT_MIN,"its size"},{0,4,1,"a part is missing"},{0,4,-1,"a part is missing"},{0,4,INT_MIN,"a part is missing"},
+    {0,3,100,"the length of a part"},{1,3,5000,"parts of two histories"},{1,2,77,"parts of two histories"},{1,4,2,"a part is missing"},{1,4,INT_MAX,"a part is missing"}};
+   for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++) { Ready t;std::vector<Packet> q=p;setInt(q[static_cast<size_t>(cases[i].iPart)],cases[i].iField,cases[i].iValue);for(size_t j=0;j<=static_cast<size_t>(cases[i].iPart);j++) t.net.execute(q[j]);assert(refusedOnBoth(t,cases[i].szWhy)); } }
+ { // A length that the array of a message does not have: nothing is read into it, and nobody takes the part
+   int const lengths[]={-1,INT_MIN,PART+1,INT_MAX};for(size_t i=0;i<4;i++) { Ready t;Packet q=p[0];setInt(q,5,lengths[i]);q.szBytes.resize(24);t.net.execute(q);assert(refusedOnBoth(t,"the length of a part")); }
+   Ready t;Packet q=p[0];setInt(q,5,PART-1);q.szBytes.resize(24+static_cast<size_t>(PART)-1);t.net.execute(q);assert(refusedOnBoth(t,"the length of a part"));
+   Ready u;u.net.execute(p[0]);u.net.execute(p[1]);q=p[2];setInt(q,5,0);q.szBytes.resize(24);u.net.execute(q);assert(refusedOnBoth(u,"the length of a part")); }
+ { // Any damaged byte: the hash tells. And bytes that are whole, and no history, or one with a row that refers to nothing
+   for(size_t at=0;at<good.size();at+=997) { std::vector<Packet> q=p;q[at/static_cast<size_t>(PART)].szBytes[24+at%static_cast<size_t>(PART)]^=1;Ready t;for(size_t i=0;i<n;i++) t.net.execute(q[i]);assert(refusedOnBoth(t,"its hash")); }
+   { Ready t;t.net.execute(parts("not a history at all")[0]);assert(refusedOnBoth(t,"its format")); }
+   { Seed::Stage k=madeUp(3,0);k.pairs[0].iOther=99;std::vector<unsigned char> v;bool const ok=Seed::encodeSnapshot(k,"SEEDED",v);assert(ok);(void)ok;Ready t;t.net.execute(parts(std::string(v.begin(),v.end()))[0]);assert(refusedOnBoth(t,"bad pair")); }
+   { std::vector<unsigned char> v;bool const ok=Seed::encodeSnapshot(Seed::Stage(),"",v);assert(ok);(void)ok;Ready t;t.net.execute(parts(std::string(v.begin(),v.end()))[0]);assert(refusedOnBoth(t,"its format")); } }   // (the state "never asked")
+ { // From somebody else, and of another game: as if nothing had come
+   Ready t;t.net.execute(p[0]);std::vector<Packet> const other=parts(good,1),old=parts(good,0,23u);t.net.execute(other[1]);t.net.execute(old[1]);assert(t.a.game.m_iNetParts==1&&bothSaid(t,"net message: history from player 1, slice 8, ignored: another player is the host")&&bothSaid(t,"history ignored: it is for another game"));
+   t.net.execute(p[1]);t.net.execute(p[2]);assert(t.a.game.m_szLoopHistoryState=="SEEDED"&&historyOf(t.b).substr(4)==good);
+   Ready u;u.net.execute(old[0]);u.net.execute(parts(good,2)[0]);assert(u.a.game.m_szLoopHistoryState.empty()&&u.b.game.m_iNetParts==0); }
+ { // The first turn ends during the transfer: it is brought to its end. It ends before: no history.
+   Ready t;t.net.execute(p[0]);t.net.turn();t.net.execute(p[1]);t.net.execute(p[2]);assert(t.a.game.m_szLoopHistoryState=="SEEDED"&&historyOf(t.a)==historyOf(t.b));
+   Ready u;u.net.turn();u.net.execute(p[0]);assert(u.a.game.m_szLoopHistoryState.empty()&&u.a.game.m_iNetParts==0&&bothSaid(u,"net message: history from player 0, slice 8, ignored: the first turn is over"));
+   // (The host goes on sending in the first case, and gives up in the second)
+   std::string const big=bytesOf(madeUp(49,343),"SEEDED");Two v;while(v.net.iSent<5) { v.net.update();if(v.net.iSent==2&&v.a.game.m_aHostHistory.empty()) v.a.game.m_aHostHistory.assign(big.begin(),big.end()); } assert(v.a.game.m_iNetParts>0);v.net.turn();v.net.updates(40);assert(v.b.game.m_szLoopHistoryState=="SEEDED"&&historyOf(v.b).substr(4)==big);
+   Two w;w.net.iDelay=6;while(w.net.iSent<3) w.net.update();w.net.turn();w.net.updates(40);assert(w.a.game.m_szLoopHistoryState.empty()&&w.b.game.m_szLoopHistoryState.empty()&&countOf(w.a,"network game: the host sends no more: the first turn is over")==1); }
+ { // What is too large goes without its victories; if that does not help, not at all
+   Two t;on(t.a);Seed::Stage k=madeUp(49,6000);assert(bytesOf(k,"SEEDED").size()>256u*1024u);t.a.game.packHostHistory(k,"SEEDED");std::string const sent(t.a.game.m_aHostHistory.begin(),t.a.game.m_aHostHistory.end());
+   assert(sent==bytesOf(madeUp(49,0),"SEEDED")&&countOf(t.a,"seed: too large for the network, sent without its 6000 rows of victories")==1);
+   k=madeUp(49,6000);k.bWinsOnly=true;for(size_t i=0;i<k.victories.size();i++) { k.victories[i].iWins=1;k.victories[i].iGamesEnabled=k.victories[i].iGamesRetired=-1; } t.a.game.packHostHistory(k,"WINS_ONLY");{ Seed::Stage d;std::string z;assert(Seed::decodeSnapshot(&t.a.game.m_aHostHistory[0],static_cast<int>(t.a.game.m_aHostHistory.size()),d,z)&&z=="WINS_ONLY"&&d.pairs.size()==49u*48u&&d.victories.empty()&&SQLSeedData::validate(d)==NULL); }
+   k=madeUp(120,0);assert(bytesOf(k,"SEEDED").size()>256u*1024u);t.a.game.packHostHistory(k,"SEEDED");assert(std::string(t.a.game.m_aHostHistory.begin(),t.a.game.m_aHostHistory.end())==bytesOf(Seed::Stage(),"REFUSED")&&countOf(t.a,"seed: left out: too large for the network")==1);
+   // (what fits is not touched)
+   k=madeUp(49,343);t.a.game.packHostHistory(k,"SEEDED");assert(t.a.game.m_aHostHistory.size()==bytesOf(madeUp(49,343),"SEEDED").size()); }
+ { // The constructor of a message refuses a part that it has no room for
+   int const failed=g_iFailedAsserts;unsigned char c[1]={7};CvNetLoopHistory m(P(0),1u,2u,3,4,c,PART+1);CvNetLoopHistory e(P(0),1u,2u,3,4,NULL,1);FDataStreamBase out;m.PutInBuffer(&out);assert(out.bytes().size()==24&&g_iFailedAsserts==failed+2);g_iFailedAsserts=failed; }
+ std::cout<<"the transfer: 1 to "<<66<<" parts, the edges of a part, repeated, lost, swapped, damaged and foreign parts, numbers that make no sense, the end of the turn, what is too large: passed\n";
+}
+int main() { players();hostNotes();hostUpdates();probes();registration();refusals();savegames();histories();transfers();assert(g_iFailedAsserts==0);std::cout<<"network game tests passed\n";return 0; }
 '''
 def nocomment(text): return re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',text,flags=re.S))
 def rep(text,old,new):
@@ -403,6 +563,7 @@ def tagged(text,tag,marker):
  j=text.index(marker);i=text.rindex(tag,0,j);return text[i+len(tag):text.index(tag,j)]
 HOST_TAG='	// XANA: 01-02-2027 The host of a network game (Claude)\n'
 DB_TAG='	// XANA: 01-02-2027 The database in network games (Claude)\n'
+HISTORY_TAG='	// XANA: 01-02-2027 The history of past games in network games (Claude)\n'
 def stubs():
  """The stubs of the net command driver, for a process with more than one PC."""
  net=(ROOT/'tests/test_sqlite_net_command.py').read_text()
@@ -413,6 +574,7 @@ def stubs():
  stub=rep(stub,'class CvDatabaseManager; extern CvDatabaseManager g_database;\n#define DB g_database\n','class CvDatabaseManager; extern CvDatabaseManager* g_pDatabase;\n#define DB (*g_pDatabase)\n')
  stub=rep(stub,'inline TestUWAI& getUWAI() { static TestUWAI kUWAI; return kUWAI; }','extern TestUWAI* g_pUWAI; inline TestUWAI& getUWAI() { return *g_pUWAI; }')
  stub=rep(stub,'TestDefines* getDefinesVarSystem()const { static TestDefines kDefines; return &kDefines; }','TestDefines* getDefinesVarSystem()const { return g_pDefines; }')
+ stub=rep(stub,'struct TestUWAI { bool m_bEnabled; TestUWAI():m_bEnabled(true) {}','struct TestUWAI { bool m_bEnabled; int m_iCleared; TestUWAI():m_bEnabled(true),m_iCleared(0) {} void invalidateUICache() { m_iCleared++; }')
  stub=rep(stub,'enum { MAX_PLAYERS=19 };','enum { MAX_PLAYERS=19, MAX_CIV_PLAYERS=18 };')
  stub=rep(stub,'CvInitCore& getInitCore()const { static CvInitCore kInitCore; return kInitCore; }','CvInitCore& getInitCore()const { return *g_pInitCore; }')
  stub=rep(stub,'struct TestGlobals {','extern CvInitCore* g_pInitCore; extern TestDefines* g_pDefines;\nstruct TestGlobals {')
@@ -429,18 +591,19 @@ def stubs():
   ' int getAssignedNetworkID(int iPlayer) { m_iAsked++;if(m_assigned.count(iPlayer)==0) std::abort();return m_assigned[iPlayer]; }\n')   # (asked for a player that is not there: the EXE would read past its list)
  # The game's part likewise
  game=rep(game,' void showDatabaseStatus();\n',' void showDatabaseStatus();\n'+tagged(game_h,HOST_TAG,'\tvoid updateNetworkGame();\n')+tagged(game_h,HOST_TAG,'\tvoid resetNetworkGame();\n')+tagged(game_h,DB_TAG,'\tvoid resetNetworkSetup();\n')+
+  tagged(game_h,HISTORY_TAG,'\tvoid receiveLoopHistory(')+' void refreshLoopAttitudes(); void traceLoopMemory(char const* szPhase, TeamTypes eFirst = NO_TEAM, TeamTypes eSecond = NO_TEAM) const;\n'
   ' int m_iSlice; int getTurnSlice()const{return m_iSlice;} bool isPitboss()const{return GC.getInitCore().getPitboss();} int getElapsedGameTurns()const{return m_iTurn-m_iStartTurn;}\n')
  game=rep(game,' void recordSetup(); void queryHostLabels(CvString& szSeries, CvString& szSeason) const;\n',' void recordSetup();\n')
  game=rep(game,'m_bRiseFall(false) {}\n','m_bRiseFall(false) { m_iSlice=0; }\n')
  # The net message of a command, its sender, and the registration of a game, as they are in the DLL's sources
  data_h=(DLL/'CvMessageData.h').read_text();data_cpp=(DLL/'CvMessageData.cpp').read_text();control_cpp=(DLL/'CvMessageControl.cpp').read_text();game_cpp=(DLL/'CvGame.cpp').read_text()
  def cut(text,start,end): i=text.index(start);return text[i:text.index(end,i)]
- SQL_TAG='// XANA: 12-14-2026 SQL command net message (Claude)\n'
  head='#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n'
- files={'CvGameCoreDLL.h':stub,'CvGame.h':game,'CvMessageControl.h':part('CONTROL_H'),'CoreAI.h':'#include "CvGame.h"\n',
-  'CvMessageData.h':part('DATA_H').replace('@CLASS@',cut(data_h,'class CvNetSQLCommand : public CvMessageData',SQL_TAG)),
+ control_h=(DLL/'CvMessageControl.h').read_text();control=rep(part('CONTROL_H'),'bool sendSQLCommand(CvSQLCommand const& kCommand); };',cut(control_h,'bool sendSQLCommand(CvSQLCommand const& kCommand);','};')+'};')
+ files={'CvGameCoreDLL.h':stub,'CvGame.h':game,'CvMessageControl.h':control,'CoreAI.h':'#include "CvGame.h"\n',
+  'CvMessageData.h':part('DATA_H').replace('@CLASS@',cut(data_h,'class CvNetSQLCommand : public CvMessageData','#endif')),
   'net_message.cpp':head+'#include "CvMessageData.h"\n#include "CvMessageControl.h"\nnamespace { PlayerTypes getActivePlayer() { return GC.getGame().getActivePlayer(); } bool isActive() { return getActivePlayer()!=NO_PLAYER; } }\n'
-   +cut(data_cpp,'CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer) :',SQL_TAG)+cut(control_cpp,'bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)',SQL_TAG),
+   +data_cpp[data_cpp.index('CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer) :'):]+control_cpp[control_cpp.index('bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)'):],
   'game_glue.cpp':head+'#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#include "CvSeedSnapshot.h"\n#line 1 "CvGame.cpp (cut)"\n'
    +cut(game_cpp,'void CvGame::registerInDatabase()\n','// XANA: 12-16-2026 Per-game database in the savegame (Claude)\n'),
   'init_core.cpp':'#include "CvGameCoreDLL.h"\n#line 1 "CvInitCore.cpp (cut)"\n'+function((DLL/'CvInitCore.cpp').read_text(),'CvInitCore::LocalHostStatus CvInitCore::noteLocalHost()\n')}
@@ -471,17 +634,21 @@ def static_checks():
  # What all PCs do alike, called by Execute of a net message, asks nothing that one PC has to itself before the state that
  # all PCs share is settled: not for the host's own steps, no XML, no clock, no active player; and a PC's database only after
  # the notes of what has arrived. The other way round, the host's updates change none of those notes.
- EXECUTED={'acceptHostMessage','registerFromNetwork','labelFromNetwork'};SHARED=('m_eNetHost','m_bNetRegistered','m_bNetLabelled')
+ EXECUTED={'acceptHostMessage','registerFromNetwork','labelFromNetwork','receiveLoopHistory','installLoopHistory'}
+ SHARED=('m_eNetHost','m_bNetRegistered','m_bNetLabelled','m_iNetParts','m_iNetBytes','m_uiNetHash','m_iNetSlice')
  for name in functions:
   body=bodies[name]
   if name in EXECUTED:
-   for own in ('m_iHostSent','m_iHostWait','m_iHostNotes','defineInt','defineText','GetSystemTime','getActivePlayer','sendSQLCommand','readSeed','GetLocalNetworkID'): assert own not in body,(name,own)
+   for own in ('m_iHostSent','m_iHostWait','m_iHostNotes','defineInt','defineText','GetSystemTime','getActivePlayer','sendSQLCommand','sendLoopHistory','readSeed','readArchiveSeed','m_aHostHistory','m_iHostParts','GetLocalNetworkID'): assert own not in body,(name,own)
   elif name!='resetNetworkSetup':
-   for shared in SHARED: assert not re.search(r'\b%s\s*=[^=]'%shared,body),(name,shared)
+   for shared in SHARED: assert not re.search(r'\b%s\s*=[^=]|\b%s\+\+'%(shared,shared),body),(name,shared)
+   assert 'm_kLoopHistory' not in body and not re.search(r'm_szLoopHistoryState\s*=[^=]|m_aNetHistory',body),(name,'the history')
  for name,note in (('registerFromNetwork','m_bNetRegistered = true;'),('labelFromNetwork','m_bNetLabelled = true;')):
   body=bodies[name];first=body[:body.index(note)]
   assert 'DB.isValid()' not in first and 'SQLGameData' not in first and 'execute()' not in first and first.count('return;')==2 and body.count('m_eNetHost = eSender;')==1,name
- assert 'DB.isValid()' not in bodies['acceptHostMessage'] and 'SQL' not in bodies['acceptHostMessage']
+ # (the history asks no database at all: a PC without one has to remember the same as the others)
+ for name in ('acceptHostMessage','receiveLoopHistory','installLoopHistory'): assert 'DB.isValid()' not in bodies[name] and 'isOwnerThread' not in bodies[name] and not re.search(r'SQL(?!SeedData::validate)',bodies[name]) and not re.search(r'DB\.(?!logState\()',bodies[name]),name
+ history=bodies['installLoopHistory'];assert history.index('decodeSnapshot(')<history.index('SQLSeedData::validate(')<history.index('m_szLoopHistoryState = "REFUSED";')<history.index('refreshLoopAttitudes();')<history.index('invalidateUICache();')<history.index('traceLoopMemory("network");')<history.index('exportDebugCopy();')
  # The two commands reach these functions through Execute, and through nothing else
  calls={}
  for path in sorted(DLL.glob('*.cpp')):

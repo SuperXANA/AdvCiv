@@ -479,4 +479,40 @@ private:
 };
 // XANA: 12-14-2026 SQL command net message (Claude)
 
+// XANA: 01-02-2027 The history of past games in network games (Claude)
+/*	One part of the history of past games (a seed) that the host of a network
+	game has read from its archive file. The parts together are the bytes
+	that a savegame has of it (CvSeedSnapshot.h). Sent by
+	CvGame::updateHostSetup, collected by CvGame::receiveLoopHistory.
+	A LAN test has delivered bodies of up to 4,078 bytes, all fields counted
+	(docs/SQLiteNetMessage.md). This message has 4,000 at most. */
+class CvNetLoopHistory : public CvMessageData
+{
+public:
+	enum
+	{
+		MAX_BODY_BYTES = 4000,
+		NUM_FIELDS = 6, // 4 bytes each, in front of the part
+		MAX_PART_BYTES = MAX_BODY_BYTES - 4 * NUM_FIELDS
+	};
+	CvNetLoopHistory(PlayerTypes ePlayer = NO_PLAYER);
+	/*	uiGame: what the message is about, the game's sync seed. uiHash and
+		iTotalBytes are of the whole history, and iPart counts from 0. */
+	CvNetLoopHistory(PlayerTypes ePlayer, unsigned int uiGame, unsigned int uiHash,
+			int iTotalBytes, int iPart, unsigned char const* pBytes, int iBytes);
+	virtual void Debug(char* szAddendum);
+	virtual void Execute();
+	virtual void PutInBuffer(FDataStreamBase* pStream);
+	virtual void SetFromBuffer(FDataStreamBase* pStream);
+private:
+	PlayerTypes m_ePlayer;
+	unsigned int m_uiGame;
+	unsigned int m_uiHash;
+	int m_iTotalBytes;
+	int m_iPart;
+	int m_iBytes; // of this part; -1 if the message makes no sense
+	unsigned char m_aBytes[MAX_PART_BYTES];
+};
+// XANA: 01-02-2027 The history of past games in network games (Claude)
+
 #endif

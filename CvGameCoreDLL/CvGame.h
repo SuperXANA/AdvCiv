@@ -603,6 +603,11 @@ public:
 	void registerFromNetwork(PlayerTypes eSender, CvSQLCommand const& kCommand);
 	void labelFromNetwork(PlayerTypes eSender, CvSQLCommand const& kCommand);
 	// XANA: 01-02-2027 The database in network games (Claude)
+	// XANA: 01-02-2027 The history of past games in network games (Claude)
+	// Called by Execute of CvNetLoopHistory, on every machine (CvGameNetwork.cpp)
+	void receiveLoopHistory(PlayerTypes eSender, unsigned int uiGame, unsigned int uiHash,
+			int iTotalBytes, int iPart, unsigned char const* pBytes, int iBytes);
+	// XANA: 01-02-2027 The history of past games in network games (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>
@@ -1359,6 +1364,8 @@ private:
 	void refreshLoopAttitudes();
 	void readLoopHistory(FDataStreamBase* pStream, uint uiFlag);
 	void writeLoopHistory(FDataStreamBase* pStream) const;
+	CvString readArchiveSeed(Seed::Stage& kStage, std::string& szStageState,
+			int iBusyMilliseconds) const; // XANA: 01-02-2027 (Claude)
 	// XANA: 01-02-2027 The host of a network game (Claude)
 	/*	What CvGameNetwork.cpp notes about this PC's part in a network game.
 		Not saved, and different on every PC. */
@@ -1377,10 +1384,23 @@ private:
 	PlayerTypes m_eNetHost; // whose messages count: the sender of the first
 	bool m_bNetRegistered;
 	bool m_bNetLabelled;
+	int m_iNetParts; // how many parts of the history are here
+	int m_iNetBytes; // how many bytes it will have, and their hash
+	unsigned int m_uiNetHash;
+	int m_iNetSlice; // when the first part came; for the log
+	std::vector<unsigned char> m_aNetHistory; // the parts that are here
 	/*	What the host has sent so far. On the host only, and not saved. */
 	int m_iHostSent; // the latest step that has been sent
 	int m_iHostWait; // updates since then; -1 once the host has nothing left to do
-	bool acceptHostMessage(PlayerTypes eSender, const char* szWhat) const;
+	std::vector<unsigned char> m_aHostHistory; // what the host sends in parts
+	int m_iHostParts; // how many of them it has sent
+	bool acceptHostMessage(PlayerTypes eSender, const char* szWhat,
+			bool bUnderWay = false) const;
+	void installLoopHistory(const char* szProblem);
+	void makeHostHistory();
+	void packHostHistory(Seed::Stage& kStage, std::string const& szState);
+	void sendHostHistory();
+	bool waitForHostStep(int iStep);
 	void updateHostSetup();
 	void sendHostStep(int iStep, CvSQLCommand const& kCommand);
 	void endHostSetup(const char* szProblem);

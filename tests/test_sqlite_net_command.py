@@ -114,7 +114,7 @@ struct TestMap { WorldSizeTypes m_eWorldSize; ClimateTypes m_eClimate; SeaLevelT
 struct FILETIME { unsigned long dwLowDateTime; unsigned long dwHighDateTime; };
 void GetSystemTimeAsFileTime(FILETIME* pTime);
 // XANA: 12-16-2026 What CvGame::registerInDatabase needs (Claude)
-enum GameMessageTypes { GAMEMESSAGE_PING, GAMEMESSAGE_SQL_COMMAND };
+enum GameMessageTypes { GAMEMESSAGE_PING, GAMEMESSAGE_SQL_COMMAND, GAMEMESSAGE_LOOP_HISTORY };
 enum { MAX_PLAYERS=19 };
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
 typedef unsigned char byte;
@@ -256,6 +256,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
  // XANA: 01-02-2027 (Claude) The record of a network game: declared as in CvGame.h (tests/test_sqlite_multiplayer.py runs the two that Execute calls)
  void recordSetup(); void queryHostLabels(CvString& szSeries, CvString& szSeason) const;
+ CvString readArchiveSeed(Seed::Stage& kStage, std::string& szStageState, int iBusyMilliseconds) const;
  void registerFromNetwork(PlayerTypes eSender, CvSQLCommand const& kCommand); void labelFromNetwork(PlayerTypes eSender, CvSQLCommand const& kCommand);
  bool isNetworkMultiPlayer()const{return GC.getInitCore().getMultiplayer();}
  void recordCivChange(CvPlayer const& kPlayer); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
@@ -695,11 +696,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlnet-') as td:
  # The message class and the sender, exactly as they are in the DLL sources.
  data_h=(DLL/'CvMessageData.h').read_text();data_cpp=(DLL/'CvMessageData.cpp').read_text();control_cpp=(DLL/'CvMessageControl.cpp').read_text()
  assert 'case GAMEMESSAGE_SQL_COMMAND:\n\t\treturn new CvNetSQLCommand();' in data_cpp
- assert re.search(r'GAMEMESSAGE_SQL_COMMAND,[^\n]*\nENUM_END\(GameMessage, GAMEMESSAGE\)',(DLL/'CvEnums.h').read_text())
+ assert re.search(r'GAMEMESSAGE_MOD_NET_MESSAGE,\n(\tGAMEMESSAGE_\w+,[^\n]*\n)*\tGAMEMESSAGE_SQL_COMMAND,[^\n]*\n(\tGAMEMESSAGE_LOOP_\w+,[^\n]*\n)*ENUM_END\(GameMessage, GAMEMESSAGE\)',(DLL/'CvEnums.h').read_text())   # (behind the EXE's own)
  (d/'CvMessageData.h').write_text(DATA_H.replace('@CLASS@',cut(data_h,'class CvNetSQLCommand : public CvMessageData','\n};')))
  (d/'net_message.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvMessageData.h"\n#include "CvMessageControl.h"\n#include "CvGame.h"\n'
   'namespace { PlayerTypes getActivePlayer() { return GC.getGame().getActivePlayer(); } bool isActive() { return getActivePlayer()!=NO_PLAYER; } }\n'
-  +cut(data_cpp,'CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer) :')+cut(control_cpp,'bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)'))
+  +cut(data_cpp,'CvNetSQLCommand::CvNetSQLCommand(PlayerTypes ePlayer) :','// XANA: 12-14-2026 SQL command net message (Claude)\n')+cut(control_cpp,'bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)','// XANA: 12-14-2026 SQL command net message (Claude)\n'))
  (d/'CvGameCoreDLL.h').write_text(STUB);(d/'CvGame.h').write_text(GAME_H);(d/'CvMessageControl.h').write_text(CONTROL_H);(d/'test.cpp').write_text(TEST)
  lib=os.environ.get('SQLITE_TEST_LIBRARY')
  if not lib:

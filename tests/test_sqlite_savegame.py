@@ -4408,7 +4408,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   for i,what in enumerate([r'\bexportDebugCopy\(',r'SQL_DEBUG_EXPORT']):
    found=len(re.findall(what,code));calls[i]+=found
    assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.h','CvGame.cpp','CvGameNetwork.cpp'] if i==0 else ['CvGame.cpp']),(path.name,what)
- assert calls==[9,2],calls   # Nine export references (XANA: 01-02-2027 (Claude) one in CvGameNetwork.cpp), two readers of the debug switch.
+ assert calls==[10,2],calls   # Ten export references (XANA: 01-02-2027 (Claude) two in CvGameNetwork.cpp), two readers of the debug switch.
  trace=game_cpp[game_cpp.index('void CvGame::traceLoopMemory('):]
  trace=trace[:trace.index('\n}\n')]
  assert 'if (!CvDatabaseManager::isLoopMemoryMode() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;' in trace
