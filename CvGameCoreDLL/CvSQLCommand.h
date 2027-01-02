@@ -123,6 +123,11 @@ enum SQLCommandTypes
 	SQLCOMMAND_SEED_INFO_ADD,
 	SQLCOMMAND_SEED_INFO_SET_LEFT_OUT,
 	// XANA: 12-23-2026 The seed in the game's database (Claude)
+	// Live single-player evidence only. Never accepted from the wire.
+	SQLCOMMAND_AGREEMENT_COVERAGE,
+	SQLCOMMAND_AGREEMENT_ADD,
+	SQLCOMMAND_AGREEMENT_IDENTITY,
+	SQLCOMMAND_AGREEMENT_END,
 #ifdef SQL_EXAMPLE_COMMANDS
 	/*	Example commands. See the table in CvSQLCommand.cpp for the SQL.
 		XANA: 12-16-2026 (Claude) Only the host tests define

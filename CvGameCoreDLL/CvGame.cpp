@@ -1,5 +1,6 @@
 #include "CvGameCoreDLL.h"
 #include "CvGame.h"
+#include "CvAgreementScope.h"
 #include "CvDeal.h"
 #include "CvAgents.h" // advc.agent
 #include "CoreAI.h"
@@ -5337,6 +5338,7 @@ void CvGame::registerInDatabase()
 	recordSettings();
 	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)
 	recordContacts();
+	beginAgreementHistory(false);
 	// XANA: 12-23-2026 The seed of a new game (Claude)
 	/*	The seed, before the line of the registration: that line then tells
 		the image and the commands that the game starts with. A seed is
@@ -5653,6 +5655,7 @@ void CvGame::recordParticipant(CvPlayer const& kPlayer)
 		nameParticipants();
 		recordPersonality(kPlayer, true);
 		recordControl(kPlayer, true);
+		refreshAgreementIdentities(kPlayer.getTeam());
 		// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 		return;
 	}
@@ -5990,6 +5993,7 @@ void CvGame::recordPersonality(CvPlayer const& kPlayer, bool bFirst)
 	int const iNewest = kParticipants.queryNewestPersonality();
 	if (iNewest != iBefore)
 	{
+		refreshAgreementIdentities(kPlayer.getTeam());
 		char szEvent[96];
 		sprintf(szEvent, "personality %d: slot %d, turn %d", iNewest,
 				static_cast<int>(kPlayer.getID()), getGameTurn());
@@ -6181,6 +6185,10 @@ void CvGame::completeDatabase()
 		recordContacts();
 		// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	}
+	// Legacy agreements are observed only from this load onward. An ended
+	// legacy game has no evidence, even when archived for the first time.
+	if (iLoadedVersion > 0 && iLoadedVersion < 8 && isRecordingHistory())
+		beginAgreementHistory(true);
 	// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)
 	/*	Whether the record has been completed is decided here, by the
 		commands up to this point: the line below is about what a savegame
@@ -6872,6 +6880,161 @@ void CvGame::showDatabaseStatus()
 }
 // XANA: 12-18-2026 Database status on screen (Claude)
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
+
+
+// Mutual open borders and defensive pacts. Only the database owns intervals.
+CvAgreementScope::Cause CvAgreementScope::m_eCurrent = CvAgreementScope::ORDINARY;
+
+namespace
+{
+	int agreementRepresentative(TeamTypes eTeam)
+	{
+		PlayerTypes const eLeader = GET_TEAM(eTeam).getLeaderID();
+		if (eLeader == NO_PLAYER)
+			return -1;
+		CvPlayer const& kLeader = GET_PLAYER(eLeader);
+		if (!kLeader.isAlive() || !kLeader.isMajorCiv() || kLeader.getTeam() != eTeam)
+			return -1;
+		// updateLeaderID and recordParticipant can precede playerRevived
+		// and colonyCreated. We verified the living representative above.
+		// participantOf still requires a matching civilization in this slot.
+		return participantOf(kLeader, true);
+	}
+}
+
+// The caller has changed one raw flag and checked the other. With the
+// opposite flag true this is either the second set or the first clear.
+void CvGame::recordAgreement(TeamTypes eFirst, TeamTypes eSecond, bool bPact,
+	bool bActive, const char* szReason)
+{
+	if (eFirst == eSecond || eFirst < 0 || eSecond < 0 ||
+		eFirst >= MAX_CIV_TEAMS || eSecond >= MAX_CIV_TEAMS || !isRecordingHistory())
+	{
+		return;
+	}
+	TeamTypes const eA = (eFirst < eSecond ? eFirst : eSecond);
+	TeamTypes const eB = (eFirst < eSecond ? eSecond : eFirst);
+	if (bActive)
+	{
+		CvTeam const& kA = GET_TEAM(eA);
+		CvTeam const& kB = GET_TEAM(eB);
+		if (!kA.isAlive() || !kB.isAlive() || !kA.isMajorCiv() || !kB.isMajorCiv() ||
+			kA.isAtWar(eB) || kB.isAtWar(eA))
+		{
+			return;
+		}
+	}
+	SQLAgreementData kData;
+	int iID = -1;
+	const char* const szKind = (bPact ? "DEFENSIVE_PACT" : "OPEN_BORDERS");
+	bool bCovered = false;
+	if (!kData.hasCoverage(bCovered) || (bCovered && !kData.queryOpen(eA, eB, szKind, iID)))
+	{
+		giveUpHistory("given up: agreement state could not be read");
+		return;
+	}
+	if (!bCovered)
+		return; // Registration or an older load is still assembling participants.
+	if (!bActive)
+	{
+		// A war, elimination or merger may already have closed it. Do not
+		// ask a dead team for a current leader or overwrite the first cause.
+		if (iID >= 0 && !kData.end(iID, getGameTurn(),
+			szReason == NULL ? CvAgreementScope::endKey() : szReason))
+		{
+			giveUpHistory("given up: agreement end could not be written");
+		}
+		return;
+	}
+	int const iA = agreementRepresentative(eA);
+	int const iB = agreementRepresentative(eB);
+	if (iID >= 0)
+	{
+		if (!kData.identify(iID, getGameTurn(), iA, iB))
+			giveUpHistory("given up: agreement identities could not be written");
+		return;
+	}
+	// A representative change alone cannot create an agreement.
+	if (szReason == NULL)
+		return;
+	if (!kData.start(eA, eB, szKind, getGameTurn(), szReason, iA, iB))
+		giveUpHistory("given up: agreement start could not be written");
+}
+
+void CvGame::agreementChanged(TeamTypes eFirst, TeamTypes eSecond, bool bPact, bool bActive)
+{
+	if (bActive && CvAgreementScope::current() == CvAgreementScope::COPY)
+		return; // addTeam temporarily sets both teams' flags.
+	const char* const szOrigin = (CvAgreementScope::current() == CvAgreementScope::VOTE ?
+			"VOTE" : "TRANSITION");
+	recordAgreement(eFirst, eSecond, bPact, bActive, bActive ? szOrigin : NULL);
+}
+
+// A state sweep observes only mutual flags. No inference from first contact,
+// free trade, vassal access, deal dates, peace counters or shared enemies.
+void CvGame::observeAgreements(TeamTypes eTeam, const char* szOrigin)
+{
+	if (!isRecordingHistory())
+		return;
+	for (int i = 0; i < MAX_CIV_TEAMS; i++)
+	{
+		TeamTypes const eA = static_cast<TeamTypes>(i);
+		if (eTeam != NO_TEAM && eA != eTeam)
+			continue;
+		CvTeam const& kA = GET_TEAM(eA);
+		if (!kA.isAlive() || !kA.isMajorCiv())
+			continue;
+		for (int j = (eTeam == NO_TEAM ? i + 1 : 0); j < MAX_CIV_TEAMS; j++)
+		{
+			if (j == i)
+				continue;
+			TeamTypes const eB = static_cast<TeamTypes>(j);
+			CvTeam const& kB = GET_TEAM(eB);
+			if (!kB.isAlive() || !kB.isMajorCiv())
+				continue;
+			if (kA.isOpenBorders(eB) && kB.isOpenBorders(eA))
+				recordAgreement(eA, eB, false, true, szOrigin);
+			if (kA.isDefensivePact(eB) && kB.isDefensivePact(eA))
+				recordAgreement(eA, eB, true, true, szOrigin);
+		}
+	}
+}
+
+void CvGame::refreshAgreementIdentities(TeamTypes eTeam)
+{
+	if (eTeam != NO_TEAM)
+		observeAgreements(eTeam, NULL);
+}
+
+void CvGame::beginAgreementHistory(bool bUpgrade)
+{
+	if (!isRecordingHistory())
+		return;
+	SQLAgreementData kData;
+	bool bCovered = false;
+	if (!kData.hasCoverage(bCovered) ||
+		(!bCovered && !kData.beginCoverage(getGameTurn(), bUpgrade)))
+	{
+		giveUpHistory("given up: agreement coverage could not be written");
+		return;
+	}
+	if (!bCovered)
+		observeAgreements(NO_TEAM, bUpgrade ? "UPGRADE" : "SETUP");
+}
+
+void CvGame::endAgreements(TeamTypes eTeam, TeamTypes eOther, const char* szReason)
+{
+	if (!isRecordingHistory())
+		return;
+	for (int i = 0; i < MAX_CIV_TEAMS; i++)
+	{
+		if (i == eTeam || (eOther != NO_TEAM && i != eOther))
+			continue;
+		TeamTypes const ePartner = static_cast<TeamTypes>(i);
+		recordAgreement(eTeam, ePartner, false, false, szReason);
+		recordAgreement(eTeam, ePartner, true, false, szReason);
+	}
+}
 
 
 bool CvGame::getPbemTurnSent() const
@@ -9877,6 +10040,7 @@ void CvGame::processVote(const VoteTriggeredData& kData, int iChange)
 
 	if (kVote.isOpenBorders() || kVote.isDefensivePact()) // advc: Merged these two handlers
 	{
+		CvAgreementScope kVoteScope(CvAgreementScope::VOTE);
 		for (TeamIter<MAJOR_CIV> itFirst; itFirst.hasNext(); ++itFirst)
 		{
 			if (!itFirst->isVotingMember(kData.eVoteSource))
@@ -9898,6 +10062,7 @@ void CvGame::processVote(const VoteTriggeredData& kData, int iChange)
 	}
 	else if (kVote.isForcePeace())
 	{
+		CvAgreementScope kVoteScope(CvAgreementScope::VOTE);
 		FAssert(NO_PLAYER != kData.kVoteOption.ePlayer);
 		CvPlayer& kPlayer = GET_PLAYER(kData.kVoteOption.ePlayer);
 		if (gTeamLogLevel >= 1) logBBAI("  Vote for forcing peace against team %d (%S) passes", kPlayer.getTeam(), kPlayer.getCivilizationDescription(0)); // BETTER_BTS_AI_MOD, AI logging, 10/02/09, jdog5000
@@ -9934,6 +10099,7 @@ void CvGame::processVote(const VoteTriggeredData& kData, int iChange)
 	}
 	else if (kVote.isForceNoTrade())
 	{
+		CvAgreementScope kVoteScope(CvAgreementScope::VOTE);
 		FAssert(NO_PLAYER != kData.kVoteOption.ePlayer);
 		CvPlayer& kPlayer = GET_PLAYER(kData.kVoteOption.ePlayer);
 		for (PlayerIter<MAJOR_CIV> itLoopPlayer; itLoopPlayer.hasNext(); ++itLoopPlayer)

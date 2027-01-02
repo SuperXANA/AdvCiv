@@ -1218,8 +1218,8 @@ namespace
 		return szFailure;
 	}
 
-	// v1 stays byte-for-byte unchanged. v2 adds both event boundaries.
-	#if SQL_RECORD_HASH_VERSION != 2
+	// Keep the v1 and v2 projections intact. v3 adds agreement evidence.
+	#if SQL_RECORD_HASH_VERSION != 3
 	#error hashRecord has no list of tables for this record hash version
 	#endif
 
@@ -1233,7 +1233,7 @@ namespace
 	{
 		szHash[0] = '\0';
 		szFailure = NULL;
-		if (iHashVersion != 1 && iHashVersion != 2)
+		if (iHashVersion < 1 || iHashVersion > SQL_RECORD_HASH_VERSION)
 		{
 			szFailure = "a record hash version that this DLL does not know";
 			return false;
@@ -1251,7 +1251,7 @@ namespace
 			if (i == 0 && szFailure == NULL && iRows != 1)
 				szFailure = "no such game";
 		}
-		if (iHashVersion == 2)
+		if (iHashVersion >= 2)
 		{
 			for (int j = 0; j < ArchiveDatabaseSchema::iNumRecordHash2Extra && szFailure == NULL; j++)
 			{
@@ -1259,6 +1259,17 @@ namespace
 				szFailure = feedTable(kHash, pArchive,
 						ArchiveDatabaseSchema::aRecordHash2Extra[j],
 						ArchiveDatabaseSchema::iNumRecordHash1 + j, iArchiveID, iRows);
+			}
+		}
+		if (iHashVersion >= 3)
+		{
+			for (int k = 0; k < ArchiveDatabaseSchema::iNumRecordHash3Extra && szFailure == NULL; k++)
+			{
+				int iRows = 0;
+				szFailure = feedTable(kHash, pArchive,
+						ArchiveDatabaseSchema::aRecordHash3Extra[k],
+						ArchiveDatabaseSchema::iNumRecordHash1 +
+						ArchiveDatabaseSchema::iNumRecordHash2Extra + k, iArchiveID, iRows);
 			}
 		}
 		if (szFailure != NULL)
@@ -2812,7 +2823,7 @@ namespace
 			if (iParticipant < 0 || iParticipant >= iParticipants)
 				return false;
 			kGame.participants[iParticipant].iLastPersonality = i;
-			if (kGame.iHashVersion == 2)
+			if (kGame.iHashVersion >= 2)
 				kGame.participants[iParticipant].aiPersonalityIDs.push_back(i);
 		}
 		for (size_t i = 0; i < kGame.eliminations.size(); i++)

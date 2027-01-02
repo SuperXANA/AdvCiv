@@ -648,6 +648,97 @@ bool SQLContactData::isRecorded(int iParticipantID, int iOtherParticipantID)
 }
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 
+bool SQLAgreementData::hasCoverage(bool& bCovered)
+{
+	SQLiteStatement kStatement("AgreementCovered", "SELECT count(*) FROM AgreementCoverage;");
+	if (!kStatement.next())
+		return false;
+	bCovered = (kStatement.getInt(0) > 0);
+	return true;
+}
+
+bool SQLAgreementData::beginCoverage(int iTurn, bool bUpgrade)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_AGREEMENT_COVERAGE);
+	kCommand.addInt(iTurn);
+	kCommand.addText(bUpgrade ? "UPGRADE" : "NEW_GAME");
+	return kCommand.execute();
+}
+
+bool SQLAgreementData::queryOpen(int iTeamA, int iTeamB, const char* szKind, int& iID)
+{
+	SQLiteStatement kStatement("AgreementOpen",
+			"SELECT ifnull(max(a.iAgreementID), -1) FROM Agreement AS a "
+			"WHERE a.iTeamA = :iTeamA AND a.iTeamB = :iTeamB AND a.szKindKey = :szKindKey "
+			"AND NOT EXISTS (SELECT 1 FROM AgreementEnd AS f "
+			"WHERE f.iAgreementID = a.iAgreementID);");
+	if (!kStatement.bind(":iTeamA", iTeamA) || !kStatement.bind(":iTeamB", iTeamB) ||
+		!kStatement.bind(":szKindKey", szKind) || !kStatement.next())
+	{
+		return false;
+	}
+	iID = kStatement.getInt(0);
+	return true;
+}
+
+// Called only after a successful queryOpen returned no current interval.
+// The initial representatives and the agreement must survive together.
+bool SQLAgreementData::start(int iTeamA, int iTeamB, const char* szKind, int iTurn,
+	const char* szOrigin, int iParticipantA, int iParticipantB)
+{
+	SQLiteTransaction kTransaction;
+	if (!kTransaction.isValid())
+		return false;
+	CvSQLCommand kCommand(SQLCOMMAND_AGREEMENT_ADD);
+	kCommand.addText(szKind);
+	kCommand.addInt(iTeamA);
+	kCommand.addInt(iTeamB);
+	kCommand.addInt(iTurn);
+	kCommand.addText(szOrigin);
+	int iID = -1;
+	return (kCommand.execute() && queryOpen(iTeamA, iTeamB, szKind, iID) && iID >= 0 &&
+			identify(iID, iTurn, iParticipantA, iParticipantB) && kTransaction.commit());
+}
+
+bool SQLAgreementData::identify(int iID, int iTurn, int iParticipantA, int iParticipantB)
+{
+	// Only a change of representative or an intervening personality row for
+	// either representative splits this interval, even on the same turn.
+	{
+		SQLiteStatement kPrior("AgreementIdentityUnchanged",
+			"SELECT count(*) FROM AgreementIdentity AS d "
+			"WHERE d.iIdentityID = (SELECT max(iIdentityID) FROM AgreementIdentity "
+			"WHERE iAgreementID = :iAgreementID) "
+			"AND ifnull(d.iParticipantA, -1) = :iParticipantA "
+			"AND ifnull(d.iParticipantB, -1) = :iParticipantB "
+			"AND NOT EXISTS (SELECT 1 FROM ParticipantPersonality AS p "
+			"WHERE p.iPersonalityID >= d.iPersonalitiesBefore "
+			"AND (p.iParticipantID = :iParticipantA OR p.iParticipantID = :iParticipantB));");
+		if (!kPrior.bind(":iAgreementID", iID) || !kPrior.bind(":iParticipantA", iParticipantA) ||
+			!kPrior.bind(":iParticipantB", iParticipantB) || !kPrior.next())
+		{
+			return false;
+		}
+		if (kPrior.getInt(0) > 0)
+			return true;
+	}
+	CvSQLCommand kCommand(SQLCOMMAND_AGREEMENT_IDENTITY);
+	kCommand.addInt(iID);
+	kCommand.addInt(iTurn);
+	kCommand.addInt(iParticipantA);
+	kCommand.addInt(iParticipantB);
+	return kCommand.execute();
+}
+
+bool SQLAgreementData::end(int iID, int iTurn, const char* szReason)
+{
+	CvSQLCommand kCommand(SQLCOMMAND_AGREEMENT_END);
+	kCommand.addInt(iID);
+	kCommand.addInt(iTurn);
+	kCommand.addText(szReason);
+	return kCommand.execute();
+}
+
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
 bool SQLEliminationData::setLastCityLoss(int iParticipantID, int iTurn,
 	const char* szCauseKey, PlayerTypes eTaker)

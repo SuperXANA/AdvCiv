@@ -301,7 +301,7 @@ static void records()
      while(sqlite3_step(e)==SQLITE_ROW) { std::string const op=reinterpret_cast<const char*>(sqlite3_column_text(e,1));opcodes++;
        if(op=="OpenEphemeral"||op=="OpenAutoindex"||op=="SorterOpen"||op=="OpenPseudo") { std::cerr<<reads[k]<<": "<<op<<"\n";assert(false); } }
      sqlite3_finalize(e);assert(opcodes>5); } }
- assert(NUM_SQLCOMMAND_TYPES==36);   // XANA: 12-21-2026 (Claude) 8 until then (XANA: 12-23-2026 (Claude) 22 until the fourteen of the seed)
+ assert(NUM_SQLCOMMAND_TYPES==40);   // 36 earlier commands plus four local agreement writes
  // A colony whose own row could not be added. The newest row of its slot is
  // then that of a dead former holder, which must not become a colony.
  { newGame();assert(game.registerGame("0123456789abcdef","m",0));
@@ -346,8 +346,8 @@ static void gameSetup()
  assert(loggedBefore("seed: none (no archive file): thread 1")&&text("SELECT count(*) FROM SeedInfo;")=="0");
  Seed::Counts const& counts=g_game.getLoopHistory().kCounts;
  assert(g_game.getLoopHistoryState()=="NO_FILE"&&counts.iGamesAsked==10&&counts.iMinTurns==10&&counts.iGamesSeen==0);
- // The registered game and the empty database both occupy 40 pages in schema 7.
- assert(imageOf(raw()).size()==40*1024);
+ // The registered game and the empty database both occupy 47 pages in schema 8.
+ assert(imageOf(raw()).size()==47*1024);
  // Called again (it is not, but a savegame brings its rows along): nothing changes.
  { int const asserts=g_iFailedAsserts;Bytes const image=imageOf(raw());g_game.registerInDatabase();
    assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==25&&g_iFailedAsserts==asserts); }
@@ -804,9 +804,9 @@ static void fileHasGame()
   for(size_t i=0;i<sizeof(rows)/sizeof(rows[0]);i++)
   { std::string const had=text((std::string("SELECT ")+rows[i].columns+" FROM "+rows[i].game+";").c_str()),got=archived((std::string("SELECT ")+rows[i].columns+" FROM "+rows[i].file+";").c_str());
     if(got!=had||(i<2&&had.empty())) { std::cerr<<"the archive's rows "<<i<<": "<<got<<"\nthe game's: "<<had<<"\n";assert(false); } }
-  assert(archived("SELECT count(*) || ':' || min(iArchiveID) || ':' || min(iGameSchemaVersion) || ':' || min(length(szRecordHash)) || ':' || min(iRecordHashVersion) || ':' || min(length(szArchivedUTC)) FROM Game;")=="1:1:"+ver()+":16:2:19");
+  assert(archived("SELECT count(*) || ':' || min(iArchiveID) || ':' || min(iGameSchemaVersion) || ':' || min(length(szRecordHash)) || ':' || min(iRecordHashVersion) || ':' || min(length(szArchivedUTC)) FROM Game;")=="1:1:"+ver()+":16:3:19");
   assert(archived("SELECT (SELECT count(*) FROM GameOption WHERE iArchiveID <> 1) + (SELECT count(*) FROM Participant WHERE iArchiveID <> 1) + (SELECT count(*) FROM War WHERE iArchiveID <> 1) + (SELECT count(*) FROM Contact WHERE iArchiveID <> 1);")=="0");
-  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="2");
+  assert(archived("PRAGMA integrity_check;")=="ok"&&archived("PRAGMA foreign_key_check;").empty()&&archived("PRAGMA application_id;")=="1131824961"&&archived("PRAGMA user_version;")=="3");
   { sqlite3* db=NULL;int rc=sqlite3_open_v2(ARCHIVE,&db,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);const char* failure="";
     bool const intact=CvDatabaseManager::isRecordIntact(db,1,failure);assert(intact);
     std::string hash;bool const read=textOf(db,"SELECT szRecordHash FROM Game;",hash);assert(read&&has(lastLog(),("record hash "+hash+")").c_str()));
@@ -1139,7 +1139,7 @@ static void endings()
    assert(shown(true).find("SQLite: game ended: TIME, turn 210; NOT archived: not SQLite. Database on: schema ")==0);
    assert(DB.isValid()&&text(ENDING)=="1:210:TIME:-:-:0:1"&&bytesOf(ARCHIVE)==Bytes("not a database, but somebody's notes")); }
  { historyGame();g_game.m_iTurn=210;int const asserts=g_iFailedAsserts;Bytes image;
-   end(cases[4]);assert(logged("game ended: RETIRED, turn 210; NOT archived: incomplete (check 9): thread 1 (database opened by 1)"));image=imageOf(raw());
+   end(cases[4]);assert(logged("game ended: RETIRED, turn 210; NOT archived: incomplete (check 13): thread 1 (database opened by 1)"));image=imageOf(raw());
    assert(shown(true).find("SQLite: game ended: RETIRED, turn 210; NOT archived: incomplete. Database on: schema ")==0);
    assert(DB.isValid()&&text(ENDING)=="1:210:RETIRED:-:-:0:1"&&g_iFailedAsserts==asserts&&bytesOf(ARCHIVE).empty()&&imageOf(raw())==image); }
  // XANA: 12-21-2026 The game is archived when its ending is recorded (Claude)
@@ -1690,7 +1690,9 @@ static const char* const ENDED_ENDING="1:210:VICTORY:VICTORY_CONQUEST:0:1:2";
 static Bytes endedImageOfVersion(int v)
 { assert(v>=2);
   return withSql(imageOfVersion(v),"INSERT INTO Participant VALUES (4, 2, 'LEADER_E', 'CIVILIZATION_E', 0, 1, 1, 220);"
-    "INSERT INTO War VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, NULL, NULL, NULL),"
+    "INSERT INTO War (iWarID, iStartTurn, iDeclarerParticipantID, iTargetParticipantID, iDeclarerTeamID, iTargetTeamID, "
+    "szCauseKey, szWarPlanKey, iSponsorParticipantID, iDeclarerUtility, iTargetUtility, iEndTurn, szEndKey, iLoserParticipantID) "
+    "VALUES (0, 40, 0, 1, 0, 1, 'DIRECT', 'TOTAL', NULL, 37, -12, 90, 'CAPITULATION', 1), (1, 200, 3, 1, 3, 1, 'HIRED', 'LIMITED', 0, NULL, NULL, NULL, NULL, NULL),"
     " (2, 225, 4, 0, 2, 0, 'DIRECT', 'TOTAL', NULL, 5, NULL, NULL, NULL, NULL);"
     "INSERT INTO GameEnd VALUES (1, 210, 'VICTORY', 'VICTORY_CONQUEST', 0, 1, 2);"); }
 // XANA: 12-21-2026 Schema version 3 of the game's database (Claude)
@@ -1708,6 +1710,9 @@ static void olderVersions()
    assert(DB.getNumCommandsExecuted()==5&&DB.getCommandDigest()==7u);                         // as the savegame had them
    assert(SQLGameData().queryGameID()=="0123456789abcdef");
    // What the later versions added is there, and empty.
+   // Migration alone establishes no observation, even for a resumed game.
+   if(v<8) assert(text("SELECT (SELECT count(*) FROM AgreementCoverage) + (SELECT count(*) FROM Agreement) + "
+                       "(SELECT count(*) FROM AgreementIdentity) + (SELECT count(*) FROM AgreementEnd);")=="0");
    if(v<2) assert(text("SELECT (SELECT count(*) FROM War) || ':' || (SELECT count(*) FROM GameEnd);")=="0:0");
    if(v<3) assert(text(ROWS_OF_3)=="0:0:0:0:0:0:0:0:0:0:0:0");   // XANA: 12-21-2026 (Claude)
    // The game goes on; saved, it loads as a game of this version.
@@ -1727,6 +1732,7 @@ static void olderVersions()
    assert(text("PRAGMA user_version;")==ver()&&text(SCHEMA)==fresh&&text(PARTICIPANTS)==ENDED_ROWS&&text(WARS)==ENDED_WARS&&text(ENDING)==ENDED_ENDING);
    assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
    assert(DB.getNumCommandsExecuted()==11&&DB.getCommandDigest()==7u&&SQLGameData().isEnded());
+   if(v<8) assert(text("SELECT count(*) FROM AgreementCoverage;")=="0");
    if(v<3) assert(text(ROWS_OF_3)=="0:0:0:0:0:0:0:0:0:0:0:0");
    // Saved, it loads as a game of this version with the same bytes.
    FDataStreamBase out;DB.saveImage(&out);out.Write(SENTINEL);Bytes const image=imageOf(raw());
@@ -2831,7 +2837,7 @@ static void standings()
    assert(text(ENDS)=="0:900:1:0:1;1:321:1:1:0;2:456:1:2:0;3:789:1:3:0;4:0:0:-:-;2000000000:0:0:-:-");
    // XANA: 12-21-2026 (Claude) Such a game is not archived: its record lacks what the DLL writes for every
    // participant (a name; for the ID below 0 also the row of the ending). The file has nothing of it.
-   assert(logged("game ended: VICTORY, turn 210; NOT archived: incomplete (check 9): thread 1")&&bytesOf(ARCHIVE).empty()); }
+   assert(logged("game ended: VICTORY, turn 210; NOT archived: incomplete (check 13): thread 1")&&bytesOf(ARCHIVE).empty()); }
  // A death that the game has not got round to. The game tests for a victory
  // before it looks who has died, and the conquest victory counts cities. The
  // last rival of slot 4 is the human's player, which AI Auto Play runs: it
@@ -3084,12 +3090,12 @@ static void secondChances()
  for(int v=2;v<SQL_SCHEMA_VERSION;v++)
  { oldPlayers();g_game.m_iTurn=300;g_game.m_eGameState=GAMESTATE_EXTENDED;noArchive();
    assert(load(section(endedImageOfVersion(v),11,7u)));g_game.archiveIfEnded();
-   assert(logged("loaded an ended game; NOT archived: incomplete (check 9): thread 1 (database opened by 1)")&&bytesOf(ARCHIVE).empty());(void)shown(true,true);
+   assert(logged("loaded an ended game; NOT archived: incomplete (check 13): thread 1 (database opened by 1)")&&bytesOf(ARCHIVE).empty());(void)shown(true,true);
    noArchive();assert(readSavegame(section(endedImageOfVersion(v),11,7u)));
    // A Build A game without standings is incomplete even after a v3 -> v4 upgrade.
    // The archive driver tests an intact v3 game with all standings present.
    if(v>=3)
-   { assert(logged("loaded an ended game; NOT archived: incomplete (check 9): thread 1")&&bytesOf(ARCHIVE).empty());
+   { assert(logged("loaded an ended game; NOT archived: incomplete (check 13): thread 1")&&bytesOf(ARCHIVE).empty());
      (void)shown(true,true);continue; }
    assert(logged("loaded an ended game; archived (game 1 of the file, record hash ")&&shown(false,true).find("SQLite: loaded an ended game; archived. Database on: schema "+ver()+", game 0123456789abcdef, 5 participants, ")==0);
    std::ostringstream expect;expect<<"0123456789abcdef:"<<SQL_SCHEMA_VERSION<<":210:VICTORY:VICTORY_CONQUEST:0:1:2|"<<SQL_SCHEMA_VERSION<<">"<<v<<">300|4|2|Alexander";
@@ -3943,7 +3949,8 @@ def static_checks():
           4:(2,'f668ad4b7dfa3403a5f336d1baec79ead9bd3b4a27ffcb251301d7deabd99793'),   # XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
           5:(7,'2cde948f0ddfd48caba523fc40d0f60238806673ce55b239207c8fe227972204'),   # XANA: 12-23-2026 (Claude) the tables of the seed (frozen with step B7 of Build B, which fills them when a game is set up)
           6:(2,'6fdd82c5e690163402a6e6da109067b9c6b164fa367da46f04e8b64bef2a8ad2'),   # XANA: 12-23-2026 (Claude) the scope of a seed and the games outside it (step B10 of Build B)
-          7:(3,'ba68397f61b46e7f10eb40b61604ddc87007bee3993efb4aa7fd3165e99a98d4')}   # Event-time attribution
+          7:(3,'ba68397f61b46e7f10eb40b61604ddc87007bee3993efb4aa7fd3165e99a98d4'),   # Event-time attribution
+          8:(6,'3a6aa7e2aa91ce495fb365214fac17c556745b1e2017adb7b2d9e986ce2156da')}   # Bilateral agreements
  for v,(n,h) in SHIPPED.items():
   if v<=version:
    got=hashlib.sha256('\n'.join(st for sv,st in steps if sv==v).encode('ascii')).hexdigest()
@@ -4240,6 +4247,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # In the cut block: the registration writes the settings after the participants, and a participant's row brings its name, its personality and its control.
  assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings();\n'
   '\t// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario\'s too)\n\trecordContacts();\n'   # XANA: 12-21-2026 (Claude) this line: first contacts
+  '\tbeginAgreementHistory(false);\n'
   '\t// XANA: 12-23-2026 The seed of a new game (Claude)\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
  # XANA: 12-23-2026 The seed of a new game (Claude): asked for once, by the registration, after everything that the registration
  # records and before its line in the log, which is its last statement; nothing else calls it, and a load does not.
@@ -4331,10 +4339,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # goes to recordControl, which writes a change only. Whether the line "completed" is logged has been decided
  # before that loop, by the commands up to there (it is about what a savegame lacked), and it is logged after it.
  TAG_L="\t// XANA: 12-21-2026 A load that ends AI Auto Play gets its control row (Claude)\n"
- assert (done.count(TAG_L)==2 and '\t}\n'+TAG_L in done and '\tbool const bCompleted = (DB.getNumCommandsExecuted() != iCommands);\n' in done and
+ assert (done.count(TAG_L)==2 and '\t\tbeginAgreementHistory(true);\n'+TAG_L in done and '\tbool const bCompleted = (DB.getNumCommandsExecuted() != iCommands);\n' in done and
   '\tif (DB.isValid())\n\t{\n\t\tfor (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)\n\t\t\trecordControl(*itPlayer, false);\n\t}\n'+TAG_L+
   '\tif (DB.isValid() && bCompleted)' in done),'the loop over the living in CvGame::completeDatabase'
- assert (done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n')<done.index('bool const bCompleted = ')<done.index('recordControl(*itPlayer, false);')
+ assert (done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n')<done.index('beginAgreementHistory(true);')<done.index('bool const bCompleted = ')<done.index('recordControl(*itPlayer, false);')
   <done.index('if (DB.isValid() && bCompleted)')<done.index('"savegame of schema version %d completed"'))
  assert done.count('getNumCommandsExecuted()')==2 and done.count('bCompleted')==2+1 and game_cpp.count('recordControl(*itPlayer, false);')==1   # (bCompleted: once more in a comment)
  assert len(re.findall(r'\brecordControl\(',game_cpp))==4 and len(re.findall(r'\brecordControl\(',game_cpp[start:end]))==4   # (its definition, the two first rows, the loop)
@@ -4391,7 +4399,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # version 3 is completed, inside the condition of the first rows and after them (the function "done").
  assert game_cpp.count('recordContacts();')==2 and game_cpp[start:end].count('recordContacts();')==2
  assert ('\t\t\t\trecordControl(*itPlayer, true);\n\t\t}\n\t'+TAG_M in done and
-  '\t\trecordContacts();\n\t'+TAG_M+'\t}\n'+TAG_L in done and   # XANA: 12-21-2026 (Claude) TAG_L: the loop over the living follows (pinned above)
+  '\t\trecordContacts();\n\t'+TAG_M+'\t}\n' in done and
+  '\tif (iLoadedVersion > 0 && iLoadedVersion < 8 && isRecordingHistory())\n\t\tbeginAgreementHistory(true);\n' in done and
   done.index('\tif (iLoadedVersion > 0 && iLoadedVersion < 3 && DB.isValid() &&\n')<done.index('recordControl(*itPlayer, true);')<done.index('\t\trecordContacts();\n'))
  # XANA: 12-21-2026 First contacts in the game's database (Claude)
  # XANA: 12-21-2026 Eliminations in the game's database (Claude)

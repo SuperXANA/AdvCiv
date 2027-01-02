@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Defeat attribution in v1 and v2 archives. Run python3 tests/test_loop_attribution.py.
+"""Defeat attribution in v1 through v3 archives. Run python3 tests/test_loop_attribution.py.
 
 Exercise the shipped seed reader, including its legacy round trip, through
 test_sqlite_seed. These checks describe today's evidence.
@@ -25,15 +25,16 @@ def duel():
     return game, luna, sombra
 
 
-def write_marks(db, archive, war_marks=(), death_marks=()):
-    db.execute('UPDATE Game SET iGameSchemaVersion = 7 WHERE iArchiveID = ?', (archive,))
+def write_marks(db, archive, war_marks=(), death_marks=(), version=2):
+    db.execute('UPDATE Game SET iGameSchemaVersion = ? WHERE iArchiveID = ?',
+               ({2: 7, 3: 8}[version], archive))
     for table, pk, marks in [('War', 'iWarID', war_marks),
                              ('Elimination', 'iEliminationID', death_marks)]:
         for i, mark in enumerate(marks):
             result = db.execute(f'UPDATE {table} SET iPersonalitiesBefore = ? '
                                 f'WHERE iArchiveID = ? AND {pk} = ?', (mark, archive, i))
             assert result.rowcount == 1
-    seed.seal(db, archive, 2)
+    seed.seal(db, archive, version)
 
 
 def check(directory, name, game, expected, winner_head=SOMBRA, *,
@@ -269,6 +270,42 @@ def mixed_versions(directory):
                 write_marks(db, current, (3,), (3,))
 
 
+def agreement_record(directory):
+    """A v3 record keeps v2 defeat attribution through two personality changes."""
+    path = directory / 'agreements.sqlite'
+    game, luna, sombra = duel()
+    game.war(sombra, luna, turn=20, utility=20, end='CAPITULATION', loser=luna)
+    game.face(sombra, SOMBRA, SECOND, 40)
+    game.war(sombra, luna, turn=60, utility=30, end='ELIMINATION', loser=luna)
+    game.die(luna, 65, taker=sombra)
+    game.participants[luna]['alive'] = 0
+    game.face(sombra, SOMBRA, THIRD, 80)
+    with closing(seed.new_archive(path)) as db:
+        archive = game.write(db, sealed=False)
+        seed.upgrade_archive(db, 3)
+        for table in ('ParticipantPersonality', 'ParticipantControl'):
+            db.execute('UPDATE ' + table + ' SET iWarsBefore = '
+                       '(SELECT count(*) FROM War WHERE iStartTurn < iTurn)')
+        db.execute("INSERT INTO AgreementCoverage VALUES (?, 0, 'NEW_GAME')", (archive,))
+        db.execute("INSERT INTO Agreement VALUES (?, 0, 'OPEN_BORDERS', 0, 1, 10, 'TRANSITION')",
+                   (archive,))
+        db.execute('INSERT INTO AgreementIdentity VALUES (?, 0, 0, 10, ?, ?, 2)',
+                   (archive, luna, sombra))
+        db.execute("INSERT INTO AgreementEnd VALUES (?, 0, 20, 'WAR')", (archive,))
+        write_marks(db, archive, (2,), (3,), version=3)
+    result = seed.same(directory, path, 'v3 agreements', writable=0)
+    assert sorted(defeats_of(result)) == [(FIRST, 'AI', 1, 0), (SECOND, 'AI', 0, 1)]
+    # Each new projection must be covered by the native record check.
+    for table, column in [('AgreementCoverage', 'iFromTurn'), ('Agreement', 'iStartTurn'),
+                          ('AgreementIdentity', 'iPersonalitiesBefore'), ('AgreementEnd', 'iEndTurn')]:
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            db.execute(f'UPDATE {table} SET {column} = {column} + 1')
+        changed = seed.same(directory, path, 'changed ' + table, writable=0)
+        assert seed.counts_of(changed)['changed'] == 1 and not defeats_of(changed)
+        with closing(sqlite3.connect(path, isolation_level=None)) as db:
+            db.execute(f'UPDATE {table} SET {column} = {column} - 1')
+
+
 if __name__ == '__main__':
     with TemporaryDirectory(prefix='advciv-loop-attribution-') as temporary:
         root = Path(temporary)
@@ -284,4 +321,5 @@ if __name__ == '__main__':
         changed_on_both_sides(root)
         incomplete_keys(root)
         mixed_versions(root)
-    print('Loop attribution passed (v1, v2, mixed, same-turn order, revival and integrity)')
+        agreement_record(root)
+    print('Loop attribution passed (v1, v2, v3, mixed, same-turn order, revival and integrity)')

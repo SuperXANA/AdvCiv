@@ -292,6 +292,48 @@ namespace ArchiveDatabaseSchema
 		{ 2, "ALTER TABLE main.War ADD COLUMN iPersonalitiesBefore INTEGER;" },
 		{ 2, "ALTER TABLE main.Elimination ADD COLUMN iPersonalitiesBefore INTEGER;" },
 
+		// v3. Optional, per-game evidence. Never backfill an older game.
+		{ 3, "CREATE TABLE main.AgreementCoverage ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iFromTurn INTEGER NOT NULL, "
+				"szSourceKey TEXT NOT NULL, "
+				"PRIMARY KEY (iArchiveID)"
+			") WITHOUT ROWID;" },
+
+		{ 3, "CREATE TABLE main.Agreement ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iAgreementID INTEGER NOT NULL, "
+				"szKindKey TEXT NOT NULL, "
+				"iTeamA INTEGER NOT NULL, "
+				"iTeamB INTEGER NOT NULL, "
+				"iStartTurn INTEGER NOT NULL, "
+				"szOriginKey TEXT NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iAgreementID)"
+			") WITHOUT ROWID;" },
+
+		{ 3, "CREATE TABLE main.AgreementIdentity ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iIdentityID INTEGER NOT NULL, "
+				"iAgreementID INTEGER NOT NULL, "
+				"iTurn INTEGER NOT NULL, "
+				"iParticipantA INTEGER, "
+				"iParticipantB INTEGER, "
+				"iPersonalitiesBefore INTEGER NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iIdentityID), "
+				"FOREIGN KEY (iArchiveID, iAgreementID) REFERENCES Agreement (iArchiveID, iAgreementID), "
+				"FOREIGN KEY (iArchiveID, iParticipantA) REFERENCES Participant (iArchiveID, iParticipantID), "
+				"FOREIGN KEY (iArchiveID, iParticipantB) REFERENCES Participant (iArchiveID, iParticipantID)"
+			") WITHOUT ROWID;" },
+
+		{ 3, "CREATE TABLE main.AgreementEnd ("
+				"iArchiveID INTEGER NOT NULL REFERENCES Game (iArchiveID), "
+				"iAgreementID INTEGER NOT NULL, "
+				"iEndTurn INTEGER NOT NULL, "
+				"szEndKey TEXT NOT NULL, "
+				"PRIMARY KEY (iArchiveID, iAgreementID), "
+				"FOREIGN KEY (iArchiveID, iAgreementID) REFERENCES Agreement (iArchiveID, iAgreementID)"
+			") WITHOUT ROWID;" },
+
 		// Steps of later archive versions go here.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));
@@ -323,7 +365,11 @@ namespace ArchiveDatabaseSchema
 			"ifnull((SELECT max(iArchiveID) FROM main.ParticipantControl), 0), "
 			"ifnull((SELECT max(iArchiveID) FROM main.Contact), 0), "
 			"ifnull((SELECT max(iArchiveID) FROM main.War), 0), "
-			"ifnull((SELECT max(iArchiveID) FROM main.Elimination), 0));";
+			"ifnull((SELECT max(iArchiveID) FROM main.Elimination), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.AgreementCoverage), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.Agreement), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.AgreementIdentity), 0), "
+			"ifnull((SELECT max(iArchiveID) FROM main.AgreementEnd), 0));";
 
 	/*	The game's row. ?1 is the game's iArchiveID, ?2 the schema version
 		of the image, ?3 the moment of the write (XANA: 12-23-2026 (Claude)
@@ -446,7 +492,31 @@ namespace ArchiveDatabaseSchema
 		"x.iParticipantID, x.szCauseKey, x.iTakerParticipantID, x.iScore, x.bConfirmed, "
 		"x.iPersonalitiesBefore "
 		"FROM game.GameEnd AS e "
-		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn;"
+		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.AgreementCoverage (iArchiveID, iFromTurn, szSourceKey) "
+		"SELECT ?1, b.iFromTurn, b.szSourceKey "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.AgreementCoverage AS b ON b.iFromTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.Agreement (iArchiveID, iAgreementID, szKindKey, iTeamA, iTeamB, "
+		"iStartTurn, szOriginKey) "
+		"SELECT ?1, a.iAgreementID, a.szKindKey, a.iTeamA, a.iTeamB, a.iStartTurn, "
+		"a.szOriginKey "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.Agreement AS a ON a.iStartTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.AgreementIdentity (iArchiveID, iIdentityID, iAgreementID, iTurn, "
+		"iParticipantA, iParticipantB, iPersonalitiesBefore) "
+		"SELECT ?1, d.iIdentityID, d.iAgreementID, d.iTurn, d.iParticipantA, d.iParticipantB, "
+		"d.iPersonalitiesBefore "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.AgreementIdentity AS d ON d.iTurn <= e.iEndTurn;",
+
+		"INSERT INTO main.AgreementEnd (iArchiveID, iAgreementID, iEndTurn, szEndKey) "
+		"SELECT ?1, f.iAgreementID, f.iEndTurn, f.szEndKey "
+		"FROM game.GameEnd AS e "
+		"CROSS JOIN game.AgreementEnd AS f ON f.iEndTurn <= e.iEndTurn;"
 	};
 	const int iNumCopyRows = static_cast<int>(sizeof(aCopyRows) / sizeof(aCopyRows[0]));
 
@@ -454,7 +524,7 @@ namespace ArchiveDatabaseSchema
 		iArchiveID. Each statement gives one row with one integer, and 0
 		is the only good answer; with any other the copy is rolled back as
 		"incomplete".
-		The first nine: the file has as many rows of the game as the image
+		The per-table checks: the file has as many rows of the game as the image
 		has under the condition that the copy used; counted without the
 		copy's other joins, so that a row which a join has lost is noticed.
 		XANA: 12-22-2026 (ChatGPT) The last check requires settings, names
@@ -495,6 +565,22 @@ namespace ArchiveDatabaseSchema
 		"SELECT (SELECT count(*) FROM main.Elimination WHERE iArchiveID = ?1) - "
 		"(SELECT count(*) FROM game.GameEnd AS e "
 		"CROSS JOIN game.Elimination AS x ON x.iTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.AgreementCoverage WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.AgreementCoverage AS b ON b.iFromTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.Agreement WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.Agreement AS a ON a.iStartTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.AgreementIdentity WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.AgreementIdentity AS d ON d.iTurn <= e.iEndTurn);",
+
+		"SELECT (SELECT count(*) FROM main.AgreementEnd WHERE iArchiveID = ?1) - "
+		"(SELECT count(*) FROM game.GameEnd AS e "
+		"CROSS JOIN game.AgreementEnd AS f ON f.iEndTurn <= e.iEndTurn);",
 
 		"SELECT CASE WHEN EXISTS (SELECT 1 FROM game.SchemaUpgrade WHERE iFromVersion < 3) THEN 0 ELSE "
 		"(SELECT count(*) FROM game.GameEnd AS e "
@@ -616,7 +702,7 @@ namespace ArchiveDatabaseSchema
 	const int iNumRecordHash1 = static_cast<int>(sizeof(aRecordHash1) / sizeof(aRecordHash1[0]));
 
 	// v2 adds two ordered projections after the frozen v1 columns. Only
-	// records written with v2 can supply the new attribution to the seed.
+	// records written with v2 or higher can supply the new attribution to the seed.
 	const char* const aRecordHash2Extra[] =
 	{
 		"SELECT iWarID, iPersonalitiesBefore FROM main.War "
@@ -627,6 +713,26 @@ namespace ArchiveDatabaseSchema
 	};
 	const int iNumRecordHash2Extra = static_cast<int>(sizeof(aRecordHash2Extra) /
 			sizeof(aRecordHash2Extra[0]));
+
+	// v3 includes coverage even for a game with no agreements.
+	const char* const aRecordHash3Extra[] =
+	{
+		"SELECT iFromTurn, szSourceKey FROM main.AgreementCoverage "
+		"WHERE iArchiveID = ?1 ORDER BY iFromTurn LIMIT ?2;",
+
+		"SELECT iAgreementID, szKindKey, iTeamA, iTeamB, iStartTurn, szOriginKey FROM "
+		"main.Agreement "
+		"WHERE iArchiveID = ?1 ORDER BY iAgreementID LIMIT ?2;",
+
+		"SELECT iIdentityID, iAgreementID, iTurn, iParticipantA, iParticipantB, "
+		"iPersonalitiesBefore FROM main.AgreementIdentity "
+		"WHERE iArchiveID = ?1 ORDER BY iIdentityID LIMIT ?2;",
+
+		"SELECT iAgreementID, iEndTurn, szEndKey FROM main.AgreementEnd "
+		"WHERE iArchiveID = ?1 ORDER BY iAgreementID LIMIT ?2;"
+	};
+	const int iNumRecordHash3Extra = static_cast<int>(sizeof(aRecordHash3Extra) /
+			sizeof(aRecordHash3Extra[0]));
 
 	// XANA: 12-23-2026 The reader of the seed (Claude)
 	/*	What CvDatabaseManager::readSeed asks of the file, for the seed of

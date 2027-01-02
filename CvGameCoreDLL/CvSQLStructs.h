@@ -280,6 +280,19 @@ struct SQLContactData
 };
 // XANA: 12-21-2026 First contacts in the game's database (Claude)
 
+// Canonical team numbers (A < B). No slot or deal ID identifies a treaty.
+struct SQLAgreementData
+{
+	bool hasCoverage(bool& bCovered);
+	bool beginCoverage(int iTurn, bool bUpgrade);
+	// True with ID -1 means no open interval. False means a read error.
+	bool queryOpen(int iTeamA, int iTeamB, const char* szKind, int& iID);
+	bool start(int iTeamA, int iTeamB, const char* szKind, int iTurn,
+			const char* szOrigin, int iParticipantA, int iParticipantB);
+	bool identify(int iID, int iTurn, int iParticipantA, int iParticipantB);
+	bool end(int iID, int iTurn, const char* szReason);
+};
+
 // XANA: 12-21-2026 Eliminations in the game's database (Claude)
 /*	The deaths of participants (table Elimination), and the note of a last
 	city that has changed its owner (table LastCityLoss), from which a death

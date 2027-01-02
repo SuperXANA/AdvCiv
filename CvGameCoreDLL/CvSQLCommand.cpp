@@ -838,8 +838,64 @@ namespace
 				{ ":iGamesBeyond", SQLPARAM_INT },
 				{ ":iGamesOutside", SQLPARAM_INT }
 			}
-		}
+		},
 		// XANA: 12-23-2026 The seed in the game's database (Claude)
+
+		// SQLCOMMAND_AGREEMENT_COVERAGE
+		{
+			"AgreementCoverage",
+			"INSERT INTO AgreementCoverage (iSingleton, iFromTurn, szSourceKey) "
+			"VALUES (1, :iFromTurn, :szSourceKey);",
+			false, 2,
+			{
+				{ ":iFromTurn", SQLPARAM_INT },
+				{ ":szSourceKey", SQLPARAM_TEXT }
+			}
+		},
+		// SQLCOMMAND_AGREEMENT_ADD
+		{
+			"AgreementAdd",
+			"INSERT INTO Agreement (iAgreementID, szKindKey, iTeamA, iTeamB, iStartTurn, szOriginKey) "
+			"VALUES ((SELECT count(*) FROM Agreement), :szKindKey, :iTeamA, :iTeamB, "
+			":iStartTurn, :szOriginKey);",
+			false, 5,
+			{
+				{ ":szKindKey", SQLPARAM_TEXT },
+				{ ":iTeamA", SQLPARAM_INT },
+				{ ":iTeamB", SQLPARAM_INT },
+				{ ":iStartTurn", SQLPARAM_INT },
+				{ ":szOriginKey", SQLPARAM_TEXT }
+			}
+		},
+		// SQLCOMMAND_AGREEMENT_IDENTITY
+		// Negative participant numbers mean unknown.
+		{
+			"AgreementIdentity",
+			"INSERT INTO AgreementIdentity (iIdentityID, iAgreementID, iTurn, "
+			"iParticipantA, iParticipantB, iPersonalitiesBefore) "
+			"VALUES ((SELECT count(*) FROM AgreementIdentity), :iAgreementID, :iTurn, "
+			"nullif(:iParticipantA, -1), nullif(:iParticipantB, -1), "
+			"(SELECT count(*) FROM ParticipantPersonality));",
+			false, 4,
+			{
+				{ ":iAgreementID", SQLPARAM_INT },
+				{ ":iTurn", SQLPARAM_INT },
+				{ ":iParticipantA", SQLPARAM_INT },
+				{ ":iParticipantB", SQLPARAM_INT }
+			}
+		},
+		// SQLCOMMAND_AGREEMENT_END
+		{
+			"AgreementEnd",
+			"INSERT INTO AgreementEnd (iAgreementID, iEndTurn, szEndKey) "
+			"VALUES (:iAgreementID, :iEndTurn, :szEndKey);",
+			false, 3,
+			{
+				{ ":iAgreementID", SQLPARAM_INT },
+				{ ":iEndTurn", SQLPARAM_INT },
+				{ ":szEndKey", SQLPARAM_TEXT }
+			}
+		}
 #ifdef SQL_EXAMPLE_COMMANDS
 		,
 		// SQLCOMMAND_LEADER_NOTE_SET

@@ -29,6 +29,13 @@ The [Loop Memory guide](docs/SQLiteGameMemoryRecall.md) shows how to control
 recall chance, attitude change, forgiveness and the cap. It also explains why
 the same grudge was visible on turn 15 and gone by turn 25.
 
+## Cooperation across Loops
+
+[Open borders and defensive pacts](docs/SQLiteAgreements.md) now record how long
+two teams cooperated and which leaders represented them. The
+[archive queries](docs/SQLiteAgreements.sql) distinguish missing history from
+a game with no observed treaties. Positive attitude effects remain a proposal.
+
 ## Earlier SQLite work
 
 [Loop Mastery and the proposed Build B seed](docs/SQLiteLoopMastery.md) includes an

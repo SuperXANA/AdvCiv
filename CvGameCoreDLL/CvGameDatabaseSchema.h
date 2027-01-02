@@ -679,6 +679,49 @@ namespace GameDatabaseSchema
 		{ 7, "ALTER TABLE Elimination ADD COLUMN iPersonalitiesBefore "
 				"INTEGER CHECK (iPersonalitiesBefore >= 0);" },
 
+		// v8. No coverage row means no observation. A resumed older game
+		// starts here, never at its original start or first contact.
+		{ 8, "CREATE TABLE AgreementCoverage ("
+				"iSingleton INTEGER NOT NULL PRIMARY KEY REFERENCES Game (iSingleton), "
+				"iFromTurn INTEGER NOT NULL CHECK (iFromTurn >= 0), "
+				"szSourceKey TEXT NOT NULL CHECK (szSourceKey IN ('NEW_GAME', 'UPGRADE'))"
+			") STRICT;" },
+
+		// One interval per mutual team state, independent of deal count.
+		{ 8, "CREATE TABLE Agreement ("
+				"iAgreementID INTEGER NOT NULL PRIMARY KEY, "
+				"szKindKey TEXT NOT NULL CHECK (szKindKey IN ('OPEN_BORDERS', 'DEFENSIVE_PACT')), "
+				"iTeamA INTEGER NOT NULL CHECK (iTeamA >= 0), "
+				"iTeamB INTEGER NOT NULL CHECK (iTeamB > iTeamA), "
+				"iStartTurn INTEGER NOT NULL CHECK (iStartTurn >= 0), "
+				"szOriginKey TEXT NOT NULL CHECK (szOriginKey = 'TRANSITION' "
+					"OR szOriginKey = 'VOTE' OR szOriginKey = 'SETUP' "
+					"OR szOriginKey = 'UPGRADE' OR szOriginKey = 'MERGER')"
+			") STRICT;" },
+		{ 8, "CREATE INDEX AgreementPair ON Agreement (iTeamA, iTeamB, szKindKey);" },
+
+		// The first row and each subsequent change of representation.
+		// Resolve each participant below the exclusive personality boundary.
+		{ 8, "CREATE TABLE AgreementIdentity ("
+				"iIdentityID INTEGER NOT NULL PRIMARY KEY, "
+				"iAgreementID INTEGER NOT NULL REFERENCES Agreement (iAgreementID), "
+				"iTurn INTEGER NOT NULL CHECK (iTurn >= 0), "
+				"iParticipantA INTEGER REFERENCES Participant (iParticipantID), "
+				"iParticipantB INTEGER REFERENCES Participant (iParticipantID), "
+				"iPersonalitiesBefore INTEGER NOT NULL CHECK (iPersonalitiesBefore >= 0), "
+				"CHECK (iParticipantA <> iParticipantB)"
+			") STRICT;" },
+		{ 8, "CREATE INDEX AgreementHistory ON AgreementIdentity (iAgreementID);" },
+
+		// Missing end on a completed game means active at GameEnd.iEndTurn.
+		{ 8, "CREATE TABLE AgreementEnd ("
+				"iAgreementID INTEGER NOT NULL PRIMARY KEY REFERENCES Agreement (iAgreementID), "
+				"iEndTurn INTEGER NOT NULL CHECK (iEndTurn >= 0), "
+				"szEndKey TEXT NOT NULL CHECK (szEndKey = 'UNKNOWN' OR szEndKey = 'WAR' "
+					"OR szEndKey = 'WAR_CASCADE' OR szEndKey = 'VASSALAGE' "
+					"OR szEndKey = 'VOTE' OR szEndKey = 'MERGER' OR szEndKey = 'ELIMINATION')"
+			") STRICT;" },
+
 		// Steps of later versions go here, after the examples.
 	};
 	const int iNumSteps = static_cast<int>(sizeof(aSteps) / sizeof(aSteps[0]));

@@ -560,6 +560,14 @@ public:
 	// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	void recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState = false);
 	void recordContacts();
+	// Agreement history. A NULL origin refreshes existing intervals only.
+	void beginAgreementHistory(bool bUpgrade);
+	void observeAgreements(TeamTypes eTeam, const char* szOrigin);
+	void refreshAgreementIdentities(TeamTypes eTeam);
+	void recordAgreement(TeamTypes eFirst, TeamTypes eSecond, bool bPact,
+			bool bActive, const char* szReason);
+	void agreementChanged(TeamTypes eFirst, TeamTypes eSecond, bool bPact, bool bActive);
+	void endAgreements(TeamTypes eTeam, TeamTypes eOther, const char* szReason);
 	// XANA: 12-21-2026 First contacts in the game's database (Claude)
 	// XANA: 12-21-2026 Eliminations in the game's database (Claude)
 	void recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest);

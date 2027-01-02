@@ -6,7 +6,8 @@
 // XANA: 12-22-2026 Last-city losses across revivals (ChatGPT)
 // XANA: 12-23-2026 (Claude) 5: the seed in the game's database (it was 4)
 // 7 records the personality history boundary at each defeat.
-#define SQL_SCHEMA_VERSION (7)
+// 8 records mutual agreements and their representatives.
+#define SQL_SCHEMA_VERSION (8)
 
 /*	XANA: 12-16-2026 (Claude) Stored with every game (table Game). Says how
 	the XML type keys in the database are to be read. Raise the number by
@@ -27,11 +28,11 @@
 /*	The archive file: the version of its tables (CvArchiveDatabaseSchema.h),
 	which a file that this DLL makes gets as its user_version, and the
 	application_id that marks a file as an archive ("CvGA"). */
-#define SQL_ARCHIVE_SCHEMA_VERSION (2)
+#define SQL_ARCHIVE_SCHEMA_VERSION (3)
 #define SQL_ARCHIVE_APPLICATION_ID (1131824961)
 /*	Which list of tables and columns the record hash covers of a game that
-	this DLL archives (CvArchiveDatabaseSchema.h: aRecordHash1 and aRecordHash2Extra). */
-#define SQL_RECORD_HASH_VERSION (2)
+	this DLL archives (CvArchiveDatabaseSchema.h: the v1 list, then v2 and v3 extras). */
+#define SQL_RECORD_HASH_VERSION (3)
 // XANA: 12-21-2026 The archive file (Claude)
 
 // XANA: 12-23-2026 The seed in the game's database (Claude)

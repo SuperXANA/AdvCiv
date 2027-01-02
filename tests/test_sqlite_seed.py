@@ -66,11 +66,16 @@ def new_archive(path):
  db.execute('PRAGMA application_id = %d'%APPLICATION_ID);db.execute('PRAGMA user_version = 1')
  return db
 
-def upgrade_archive(db):
+def upgrade_archive(db, version=2):
+ assert version in (2,3)
  steps=archive_steps(2)
  assert len(steps)==2 and all(s.startswith('ALTER TABLE main.') for s in steps)
  for s in steps: db.execute(s)
- db.execute('PRAGMA user_version = 2')
+ if version==3:
+  steps=archive_steps(3)
+  assert steps
+  for s in steps: db.execute(s)
+ db.execute('PRAGMA user_version = %d'%version)
 
 def hashed_columns():
  """For each table of archive version 1: the columns that record hash version 1 covers, and the key that orders its rows.
@@ -85,12 +90,19 @@ HASHED=hashed_columns()
 
 def record_hash(db,game,version=1):
  """The record hash of a game by the recipe of the docs: 64-bit FNV-1a over the marks V, T, R and one of N, I, S per cell."""
- assert version in (1,2)
+ assert version in (1,2,3)
  out=bytearray(b'V'+version.to_bytes(4,'big'))
  projections=[(table,*HASHED[table]) for table in TABLES]
- if version==2:
+ if version>=2:
   for table,pk in (('War','iWarID'),('Elimination','iEliminationID')):
    projections.append((table,[pk,'iPersonalitiesBefore'],[pk]))
+ if version==3:
+  # Freeze v3 columns independently of later schema additions.
+  projections.extend([
+   ('AgreementCoverage',['iFromTurn','szSourceKey'],[]),
+   ('Agreement',['iAgreementID','szKindKey','iTeamA','iTeamB','iStartTurn','szOriginKey'],['iAgreementID']),
+   ('AgreementIdentity',['iIdentityID','iAgreementID','iTurn','iParticipantA','iParticipantB','iPersonalitiesBefore'],['iIdentityID']),
+   ('AgreementEnd',['iAgreementID','iEndTurn','szEndKey'],['iAgreementID'])])
  for place,(table,covered,key) in enumerate(projections):
   out+=b'T'+bytes([place])
   # (each cell with its type, and a text as the bytes that the file has: a text that is not UTF-8 can be hashed too)
@@ -571,7 +583,7 @@ int main(int argc,char** argv)
 def need(ok,message):
  if not ok: raise AssertionError(message)
 
-def build(d):
+def build(d, prepare_only=False):
  net=(ROOT/'tests/test_sqlite_net_command.py').read_text()
  part=lambda name: re.search(r"^%s=r'''(.*?)^'''"%name,net,re.S|re.M).group(1)
  names=['SQLiteConnection','SQLiteStatement','SQLiteTransaction','CvDatabaseManager','CvSQLCommand','CvSQLStructs']
@@ -606,6 +618,7 @@ def build(d):
  flags=['g++','-std=c++03','-pedantic-errors','-Wall','-Wextra','-Wno-unknown-pragmas','-Wno-long-long','-g','-I',str(d)]
  if os.environ.get('SQLITE_TEST_SANITIZE'): flags[1:1]=['-fsanitize=address,undefined','-fno-sanitize-recover=undefined','-fno-omit-frame-pointer']
  else: flags[1:1]=['-O1']
+ if prepare_only: return flags,names,lib  # shared C++03 setup for test_loop_agreements
  units=names+['ManagerLimits','test']
  running=[subprocess.Popen(flags+['-c',str(d/(n+'.cpp')),'-o',str(d/(n+'.o'))]) for n in units]
  need(all(p.wait()==0 for p in running),'a file of the DLL does not compile')
@@ -949,7 +962,7 @@ def not_to_be_trusted(d,production):
    ('a death that is gone',"DELETE FROM Elimination WHERE iArchiveID = 2"),('the game\'s ID',"UPDATE Game SET szGameID = 'ffffffffffffff51' WHERE iArchiveID = 2"),
    ('the hash itself',"UPDATE Game SET szRecordHash = '0123456789abcdef' WHERE iArchiveID = 2"),('no hash',"UPDATE Game SET szRecordHash = NULL WHERE iArchiveID = 2"),
    ('a hash version with columns absent from v1',"UPDATE Game SET iRecordHashVersion = 2 WHERE iArchiveID = 2"),
-   ('a hash version that nobody knows',"UPDATE Game SET iRecordHashVersion = 3 WHERE iArchiveID = 2"))
+   ('a hash version that nobody knows',"UPDATE Game SET iRecordHashVersion = 4 WHERE iArchiveID = 2"))
  for what,statement in under_hash: changed(what,[statement])
  # The labels are not part of the record: a game with new labels counts, under them
  text=changed('labels',["UPDATE Game SET szSeries = 'Renamed', szSeason = 'Late' WHERE iArchiveID = 2"],expect_changed=0)
@@ -1029,7 +1042,7 @@ def not_to_be_trusted(d,production):
  for s in STEPS: db.execute(s)
  db.execute('PRAGMA application_id = %d'%APPLICATION_ID);db.execute('PRAGMA user_version = 1');db.close()
  need(ask(d,path)[:2]==('REFUSED','UTF-16'),'a file in UTF-16')
- path=d/'newer.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);upgrade_archive(db);db.execute('ALTER TABLE Game ADD COLUMN iLater INTEGER');db.execute('CREATE TABLE Later (i INTEGER)');db.execute('PRAGMA user_version = 3');db.close()
+ path=d/'newer.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);upgrade_archive(db,3);db.execute('ALTER TABLE Game ADD COLUMN iLater INTEGER');db.execute('CREATE TABLE Later (i INTEGER)');db.execute('PRAGMA user_version = 4');db.close()
  need(same(d,path,'a file of a later version, with a column and a table more',games=-1)==whole,'a later version of the archive is read as far as this DLL knows it')
  path=d/'older.sqlite';shutil.copyfile(base,path);db=sqlite3.connect(str(path),isolation_level=None);db.execute('PRAGMA user_version = 0');db.close()
  need(ask(d,path)[:2]==('REFUSED','not ours'),'a version below this DLL\'s')

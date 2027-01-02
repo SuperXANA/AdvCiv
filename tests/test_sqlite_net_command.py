@@ -274,6 +274,10 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  void recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes eWinner, int iHumansAlive, bool bTurnLimit, bool bRetired, bool bRiseFall, int iSessions);
  // XANA: 12-21-2026 (Claude) First contacts: declared as in CvGame.h
  void recordContact(TeamTypes eTeam, TeamTypes eOtherTeam, bool bFromState = false); void recordContacts();
+ // The separate agreement driver supplies the real hooks. Keep the older
+ // fixtures' command counts and partial team stand-ins independent of them.
+ void beginAgreementHistory(bool) {}
+ void refreshAgreementIdentities(TeamTypes) {}
  // XANA: 12-21-2026 (Claude) Eliminations: declared as in CvGame.h; and the scores that the game has stored, by slot (0 unless a test says otherwise)
  void recordLastCityLoss(PlayerTypes eOldOwner, PlayerTypes eNewOwner, bool bConquest); void recordElimination(CvPlayer const& kPlayer, bool bConfirmed = true);
  std::map<int,int> m_scores; int getPlayerScore(PlayerTypes ePlayer)const { std::map<int,int>::const_iterator it=m_scores.find(ePlayer); return it==m_scores.end()?0:it->second; }

@@ -2,6 +2,7 @@
 
 #include "CvGameCoreDLL.h"
 #include "CvTeam.h"
+#include "CvAgreementScope.h"
 #include "CvAgents.h" // advc.agent
 #include "CoreAI.h"
 #include "UWAIAgent.h" // advc.104t
@@ -307,6 +308,7 @@ void CvTeam::addTeam(TeamTypes eTeam)
 	for (size_t i = 0; i < apOther.size(); i++)
 	{
 		TeamTypes const eOther = apOther[i]->getID();
+		CvAgreementScope kCopy(CvAgreementScope::COPY);
 		if (GET_TEAM(eTeam).isOpenBorders(eOther))
 		{
 			setOpenBorders(eOther, true);
@@ -322,6 +324,7 @@ void CvTeam::addTeam(TeamTypes eTeam)
 	for (size_t i = 0; i < apOther.size(); i++)
 	{
 		TeamTypes const eOther = apOther[i]->getID();
+		CvAgreementScope kCopy(CvAgreementScope::COPY);
 		if (GET_TEAM(eTeam).isDefensivePact(eOther))
 		{
 			setDefensivePact(eOther, true);
@@ -594,6 +597,9 @@ void CvTeam::addTeam(TeamTypes eTeam)
 	// </advc.104t>
 	AI().AI_updateAreaStrategies();
 
+	// Only the survivor can inherit an agreement. Its existing intervals
+	// continue and the absorbed team's close in changeAliveCount.
+	kGame.observeAgreements(getID(), "MERGER");
 	kGame.updateScore(true);
 }
 
@@ -1095,6 +1101,9 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	}
 	// XANA: 12-20-2026 War history in the game's database (Claude)
 	if (gTeamLogLevel >= 1) logBBAI("  Team %d (%S) declares war on team %d", getID(), GET_PLAYER(getLeaderID()).getCivilizationDescription(0), eTarget); // BETTER_BTS_AI_MOD (10/02/09, jdog5000): AI logging
+	// Deals die before setAtWar. Close by stored team IDs while the cause
+	// is known, even if an inherited relationship has no backing deal.
+	GC.getGame().endAgreements(getID(), eTarget, "WAR");
 	CvTeam& kTarget = GET_TEAM(eTarget);
 	std::vector<CvPlayer*> kMembers; // advc: of either team
 	for (MemberIter it(getID()); it.hasNext(); ++it)
@@ -2447,6 +2456,8 @@ void CvTeam::updateLeaderID()
 		FAssert(m_eLeader != NO_PLAYER);
 		m_eLeader = eFormerLeader; // Better than nothing (maybe)
 	}
+	if (m_eLeader != eFormerLeader && isAlive())
+		GC.getGame().refreshAgreementIdentities(getID());
 }
 
 // advc.127:
@@ -2548,6 +2559,8 @@ void CvTeam::changeAliveCount(int iChange)
 			if (kPlayer.getTeam() == getID() && kPlayer.isAlive())
 				bLastMemberLives = true;
 		}
+		GC.getGame().endAgreements(getID(), NO_TEAM,
+				bLastMemberLives ? "MERGER" : "ELIMINATION");
 		// XANA: 12-20-2026 War history in the game's database (Claude)
 		for (int iTeam = 0; iTeam < MAX_TEAMS; iTeam++)
 		{
@@ -3255,6 +3268,8 @@ void CvTeam::setOpenBorders(TeamTypes eIndex, bool bNewValue)
 		return; // advc
 	bool bOldFreeTrade = isFreeTrade(eIndex);
 	m_abOpenBorders.set(eIndex, bNewValue);
+	if (GET_TEAM(eIndex).isOpenBorders(getID()))
+		GC.getGame().agreementChanged(getID(), eIndex, false, bNewValue);
 	// <advc.130p> OB affect diplo from rival trade
 	for (PlayerAIIter<MAJOR_CIV,NOT_SAME_TEAM_AS> itOther(getID()); itOther.hasNext(); ++itOther)
 	{
@@ -3305,6 +3320,8 @@ void CvTeam::setDefensivePact(TeamTypes eIndex, bool bNewValue)
 	if (isDefensivePact(eIndex) == bNewValue)
 		return; // advc
 	m_abDefensivePact.set(eIndex, bNewValue);
+	if (GET_TEAM(eIndex).isDefensivePact(getID()))
+		GC.getGame().agreementChanged(getID(), eIndex, true, bNewValue);
 	if (isActive() || GET_TEAM(eIndex).isActive())
 		gDLL->UI().setDirty(Score_DIRTY_BIT, true);
 	CvTeam const& kOther = GET_TEAM(eIndex); // advc
@@ -3517,6 +3534,7 @@ void CvTeam::setVassal(TeamTypes eMaster, bool bNewValue, bool bCapitulated)
 				if (pItem->m_eItemType == TRADE_DEFENSIVE_PACT ||
 					pItem->m_eItemType == TRADE_PEACE_TREATY)
 				{
+					CvAgreementScope kVassal(CvAgreementScope::VASSALAGE);
 					pLoopDeal->kill();
 					break;
 				}
@@ -5854,6 +5872,7 @@ void CvTeam::changeNoFearForSafetyCount(int iChange)
 
 void CvTeam::cancelDefensivePacts()
 {
+	CvAgreementScope kCascade(CvAgreementScope::WAR_CASCADE);
 	FOR_EACH_DEAL_VAR(pLoopDeal)
 	{
 		if (!pLoopDeal->involves(getID()))

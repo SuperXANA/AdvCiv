@@ -7,7 +7,9 @@ On `SQLiteGameMemoryRecall-ChatGPT`, the AI uses this snapshot for
 defeat by Sombra in one game cost him an attitude point in the next.
 The [event-time update](SQLiteDefeatAttribution.md) adds evidence in
 live schema 7 and archive schema 2. The snapshot layout below still
-applies. Size measurements on this page used live schema 6.
+applies. [Agreement history](SQLiteAgreements.md) adds treaty evidence in live
+schema 8 and archive schema 3, outside the snapshot. Size measurements on
+this page used live schema 6.
 
 ## What belongs where
 
