@@ -512,9 +512,9 @@ void CvGame::endHostSetup(const char* szProblem)
 namespace
 {
 	/*	What a history may have in a network game: 66 parts. 49 leaders with 712
-		pairs have about 20,000 bytes. What takes the most room with many past
-		games is the table of their victories, which no code of the DLL reads
-		yet; makeHostHistory leaves it out if it does not fit. */
+		pairs have about 20,000 bytes, and 343 rows of victories add 16,000.
+		No code of the DLL reads the victories yet; packHostHistory leaves
+		them out if the history does not fit. */
 	int const MAX_NET_HISTORY_BYTES = 256 * 1024;
 	/*	At most so many parts are under way at any time, one more per update.
 		How the EXE takes several large messages in a row has not been seen. */
@@ -716,19 +716,29 @@ void CvGame::installLoopHistory(const char* szProblem)
 	differ in a game that is well: it has the names of the leaders in the
 	language of the machine. That is why no such number may go into
 	calculateSyncChecksum. */
+namespace
+{
+	// How many turns the receipt waits for a history that has begun to arrive
+	int const MAX_HISTORY_TURNS = 3;
+}
 
 /*	In an update of every machine: takes the numbers and sends them, once per
 	game, as soon as the game has its history, or when the first turn is over
 	without one; in a loaded game at once. All machines get here in the same
-	update, so that their databases have run the same commands by then. */
+	update, so that their databases have run the same commands by then.
+	A history that is still on its way when the first turn ends is waited for,
+	but not for ever: its last part could be lost. */
 void CvGame::updateLoopReceipt()
 {
 	if (m_bReceiptSent)
 		return;
 	if (!m_bReceiptTaken)
 	{
-		if (m_szLoopHistoryState.empty() && getElapsedGameTurns() <= 0)
+		if (m_szLoopHistoryState.empty() &&
+			getElapsedGameTurns() <= (m_iNetParts > 0 ? MAX_HISTORY_TURNS : 0))
+		{
 			return;
+		}
 		takeLoopReceipt();
 	}
 	if (getActivePlayer() == NO_PLAYER)

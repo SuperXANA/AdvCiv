@@ -224,8 +224,8 @@ void CvMessageControl::sendCivLeaderSetup(CvInitCore const& kInitCore)
 	AI, combat, events, CvMessageData::Execute): there, every machine with a
 	player at it would send its own copy, and every database would receive
 	the write once per copy. Such code calls CvSQLCommand::execute directly.
-	(XANA: 01-02-2027 (Claude) CvGame::updateHostSetup is such code, and lets the
-	host alone send.) */
+	(XANA: 01-02-2027 (Claude) CvGame::updateNetworkGame is such code, and lets
+	the host alone send.) */
 bool CvMessageControl::sendSQLCommand(CvSQLCommand const& kCommand)
 {
 	if (!isActive())

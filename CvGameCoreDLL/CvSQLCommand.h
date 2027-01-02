@@ -35,8 +35,8 @@
 	at it send its own copy of the message, so that every database receives
 	the write once per copy instead of once.
 	XANA: 01-02-2027 (Claude) The one exception: what the host of a network
-	game gives to all when the game starts. CvGame::updateHostSetup runs on
-	all machines and sends on one (CvGameNetwork.cpp).
+	game gives to all when the game starts. CvGame::updateNetworkGame runs on
+	all machines and lets the host alone send (CvGameNetwork.cpp).
 	See docs/SQLiteNetMessage.md and docs/SQLiteMultiplayer.md. */
 
 class FDataStreamBase;

@@ -9,8 +9,11 @@ old conquest against him with a friend at the other PC, and both PCs compute
 the same grudge.
 
 **Not tested in a network game yet.** Two simulated PCs pass on the host test
-machine ([tests](#host-tests)). The [checklist for two PCs](#checklist-for-two-pcs)
-says how to run the first real test and what to send back.
+machine ([tests](#host-tests)), and the DLL compiles with MSVC 7.1
+([Buildkite #79](https://buildkite.com/xana/advciv/builds/79): Release and
+Debug, 0 warnings, 0 errors). The
+[checklist for two PCs](#checklist-for-two-pcs) says how to run the first real
+test and what to send back.
 
 ## What happens in a new LAN game
 
@@ -107,9 +110,10 @@ its clock, its language, and whether its database is there.
 
 No body is longer than 4,000 bytes; 4,078 are
 [measured](SQLiteNetMessage.md#lan-message-capacity). A history may have
-256 KiB. 49 leaders with 712 pairs take about 20 KB, six parts. If it is
-larger, it goes without its table of victories, which no code of the DLL
-reads yet; if that does not help, not at all.
+256 KiB. 49 leaders with 712 pairs take about 20 KB, and 343 rows of victories
+add 16 KB: ten parts in all. If a history is larger than 256 KiB, it goes
+without its victories, which no code of the DLL reads yet; if that does not
+help, not at all.
 
 ## Checklist for two PCs
 
@@ -118,15 +122,20 @@ Both PCs need the same Debug DLL, XML and Python.
 1. On both, set `SQL_DEBUG_EXPORT` and `SQL_DEBUG_SETUP_TRACE` to 1 in
    `Assets/XML/GlobalDefines_advc.xml`, and `LoggingEnabled = 1` in
    `CivilizationIV.ini`.
-2. **Use leaders who remember.** In this branch's XML only Gandhi and
-   Alexander do. In MLPCiv, `LEADER_DEFAULTS` gives every leader 100 percent.
-   Check the same four `iLoop…` values on both PCs.
+2. **Use leaders who remember.** In MLPCiv, `LEADER_DEFAULTS` gives every leader
+   100 percent and −1. In this branch's XML only two leaders remember, and not
+   always: Gandhi recalls a defeat half of the time (−1), Alexander 60 percent
+   of the time, with respect (+1). Check the same four `iLoop…` values on both
+   PCs.
 3. Use two PCs, not two copies of the game on one: those would share the
    archive file, and a guest that wrongly reads a file would look right.
 4. Host from the PC whose archive has a known defeat. Give the victor of that
    game to a person and the loser to the AI. Use the labels (series and season)
    of that game on the host; the guest's do not matter.
-5. Play about ten turns and meet that leader. Hover over its name on both PCs.
+5. Play about ten turns and meet that leader. The tooltip over its name shows
+   the Loop Memory line **on the victor's PC only**: on the other PC it is about
+   the other player. Compare the PCs by the `LoopMemory` lines in `sqlite.log`,
+   which are written on both.
 6. Save, load it as a network game, and compare again.
 7. Swap hosts and repeat.
 8. Send `sqlite.log`, `network-2056.txt` and `CvGameDebug.sqlite` from **both**
@@ -143,7 +152,8 @@ What to look for in `sqlite.log`:
 | `network game: history SEEDED, … hash … slices … to …` | the same line on both |
 | `net receipt of player 0` and `of player 1` | `history MATCH` and `seeds MATCH` in all four lines |
 | `… records MATCH` | with the same language on both; `differ` otherwise |
-| `LoopMemory network … result=-1` | the same lines on both |
+| `LoopMemory network … conquests=1 … met=0 … result=0` | the same lines on both, a few seconds into the game: nobody has met yet |
+| `LoopMemory contact … met=1 … result=-1` | the same line on both, when the two leaders meet |
 | `seed: …` and `thread` | `seed:` on the host only; one thread number throughout |
 
 Anything with `ignored`, `MISMATCH`, `REFUSED`, `not back after` or `the host
@@ -164,13 +174,21 @@ goes out of sync, with or without Loop Memory.
   a LAN game, the host sends everything again, as it is still the first turn.
   Loaded in single player, the game stays without records and without a
   history.
-- **A game that is saved during the transfer and loaded after the first turn**
-  has no history.
+- **A game that is saved after the first turn while the history is still on its
+  way** has none when it is loaded. (On the first turn, the host sends what is
+  missing.)
 - **A player who joins while the game runs** has not been looked at. On the
   first turn, during the transfer, such a player would miss the parts before.
 - **If the host leaves during the transfer,** nobody goes on with it.
 - **A network game that is played on in single player** is archived at its end,
   with its people as participants.
+- **An old single-player savegame (flag 29, December 23, 2026) opened as a LAN
+  game:** its history is still read through the database of each PC. A PC whose
+  database fails would be without it, and out of sync. Load and save such a
+  game once in single player first.
+- **A single-player game that has already ended, opened as a LAN game,** is
+  written into the archive file of everybody who has not got it: while a
+  savegame is read, the game counts as what it was saved as.
 - **Wars in the first second** are on record as wars that the game found when
   it was registered.
 - **A player with a tampered DLL** could send first and choose the history. It
@@ -190,13 +208,19 @@ several large ones in a row, and on which thread it executes them.
 
 `python3 tests/test_sqlite_multiplayer.py` compiles `CvGameNetwork.cpp` as it is
 and plays two and three PCs, each with an archive file, XML, language, clock
-and database of its own, over a network with delays of 0 to 6 updates.
+and database of its own, over a network with delays of 0 to 12 updates.
 
 - Both PCs end up with the host's history, byte for byte and at the same
   update, and the guest's file is never looked for.
 - Lost, repeated, swapped, damaged, cut, oversized and foreign parts; two
   hosts; a PC without a database; savegames from every stage; a turn that ends
-  in between.
+  in between; a second game after one that was left during the transfer.
 - Text rules keep what one PC knows out of the functions that all PCs run.
+
+Five independent reviews before the final build found one fault in the code (a
+receipt that could come before the history) and wrong statements in this
+document, all repaired. One reviewer broke the code on purpose in 185 ways. The
+tests noticed 141; 15 of the others change nothing that can be observed, and
+the remaining 29 each have a test case since.
 
 The real EXE is not part of it.

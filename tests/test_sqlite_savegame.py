@@ -3547,7 +3547,8 @@ static void historyIsolation()
   gameType(GAME_SP_LOAD);restoreHistory(saved);assert(historyRows()==rows);
   gameType(GAME_MP_LOAD);assert(historyRows()==rows&&historySection()==saved);
   GC.getInitCore().m_bPitboss=true;assert(!DB.isValid()&&historyRows()==rows);
-  { Bytes const pitboss=historySection();assert(getAt(pitboss,0)==0&&pitboss.size()>100&&saved.size()>pitboss.size()&&saved.substr(saved.size()-pitboss.size()+4)==pitboss.substr(4)); }   // (no image, and the history whole)
+  { Bytes const pitboss=historySection();assert(getAt(pitboss,0)==0&&pitboss.size()>100&&saved.size()>pitboss.size()&&saved.substr(saved.size()-pitboss.size()+4)==pitboss.substr(4));   // (no image, and the history whole)
+    consumeHistory(pitboss,30,false);assert(historyRows()==rows); }   // (and back again, as a Pitboss game too)
   GC.getInitCore().m_bPitboss=false;
   gameType(GAME_HOTSEAT_LOAD);assert(historyRows()==NO_SEED&&g_game.getLoopHistory().leaders.empty());
   Bytes const mp=historySection();assert(mp.size()==12&&getAt(mp,0)==0&&getAt(mp,4)==0&&getAt(mp,8)==SENTINEL);

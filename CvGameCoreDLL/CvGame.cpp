@@ -6999,9 +6999,10 @@ void CvGame::recordFinalStandings(PlayerTypes eAutoPlayHost)
 	every refusal or failure (CvDatabaseManager::logEvent decides which).
 	Called on every update of the game. The news itself is noted elsewhere,
 	also while the EXE reads or writes a savegame: too early for the screen,
-	and possibly on another thread. Single-player games only; the other kinds
-	have no database, and their message lists should not differ between
-	machines.
+	and possibly on another thread. Single-player games only: the message
+	lists of the machines in a network game should not differ. (XANA:
+	01-02-2027 (Claude) Network games have a database too; their news stays in
+	sqlite.log.)
 	Meant to stay: it shows players, and modders who build on this, that the
 	game has a database and what the database is doing. SQL_STATUS_MESSAGES 0
 	turns it off, and so does NoEventMessages = 1 in CivilizationIV.ini (no
@@ -11171,8 +11172,8 @@ void CvGame::read(FDataStreamBase* pStream)
 	if (uiFlag >= 3)
 		pStream->Read(&m_bScenario); // </advc.052>
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
-	/*	reset() above has given the manager a new, empty database (single
-		player only). The image from the savegame replaces it. A savegame
+	/*	reset() above has given the manager a new, empty database (in a game of
+		a kind that has one). The image from the savegame replaces it. A savegame
 		from before the database existed leaves the game without one: its
 		records would begin in the middle of the game. */
 	if (uiFlag >= 29)
