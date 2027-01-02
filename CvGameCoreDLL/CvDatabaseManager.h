@@ -69,6 +69,7 @@ private:
 	/*	The database of a game lives in memory, and CvGame::write and read put
 		its image into the savegame. See docs/SQLiteGameDatabase.md. */
 	static bool isGameModeSupported();
+	static bool isLoopMemoryMode(); // XANA: 01-02-2027 The database in network games (Claude)
 	bool makeLoaded();
 	bool applySizeLimit();
 	bool isImageAcceptable(unsigned char* pBuffer, int iSize, int& iVersion,

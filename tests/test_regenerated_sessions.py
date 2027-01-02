@@ -126,14 +126,15 @@ struct CvGame {
     /* FLAG */
     int m_iNumSessions, m_iMapRegens, m_iElapsedGameTurns, m_eInitialActivePlayer;
     int state, finalized, saved;
-    int historyClears;
+    int historyClears, networkResets; // XANA: 01-02-2027 (Claude) networkResets: the network's part of a record starts over with it
     void clearLoopHistory() { ++historyClears; }
+    void resetNetworkSetup() { ++networkResets; }
     bool network, otherMP;
     struct { int uiMap, uiSync; } m_initialRandSeed;
     Engine* m_pRiseFall;
     CvGame() { reset(); }
     void reset() {
-        historyClears = 0;
+        historyClears = networkResets = 0;
         GC = Engine(); DB.valid = true; DB.resets = 0; m_pRiseFall = &GC;
         network = otherMP = false; state = GAMESTATE_ON; saved = finalized = 0;
         m_initialRandSeed.uiMap = m_initialRandSeed.uiSync = 77;
@@ -179,6 +180,7 @@ int main() {
     assert(GC.events == "EGFS" && g.saved == 1 && DB.resets == 1 && g.historyClears == 1);
     g.regenerateMap();
     assert(GC.events == "EGFSEGFS" && g.m_iMapRegens == 2 && g.saved == 1);
+    assert(g.networkResets == 2 && g.historyClears == 2);
 
     g.reset(); g.load(start, 29); assert(g.m_iNumSessions == 2);
     g.regenerateMap();
@@ -216,6 +218,7 @@ int main() {
     g.reset(); g.load(start); GC.hook = false; DB.valid = false;
     g.regenerateMap(); g.regenerateMap();
     assert(GC.events == "EBGFSEBGFS" && !GC.calls && !DB.resets && g.saved == 1);
+    assert(g.networkResets == 2); // (also on a PC without a database)
     std::cout << "Optional hook trace " << GC.events << "\n";
     for (int state = GAMESTATE_OVER; state <= GAMESTATE_EXTENDED; state++) {
         g.reset(); g.load(start); g.state = state; g.regenerateMap();

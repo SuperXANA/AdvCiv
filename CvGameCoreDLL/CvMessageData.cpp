@@ -1375,6 +1375,22 @@ void CvNetSQLCommand::Execute()
 		FErrorMsg("Net message with an unknown, malformed or local-only SQL command");
 		return;
 	}
+	// XANA: 01-02-2027 The database in network games (Claude)
+	/*	The two commands with which the host sets the record of a network game
+		up are not just one statement, and not anybody may send them at any
+		time. CvGame looks at them and runs them. */
+	switch (m_kCommand.getType())
+	{
+	case SQLCOMMAND_GAME_REGISTER:
+		GC.getGame().registerFromNetwork(m_ePlayer, m_kCommand);
+		return;
+	case SQLCOMMAND_SETTINGS_SET_LABELS:
+		GC.getGame().labelFromNetwork(m_ePlayer, m_kCommand);
+		return;
+	default:
+		break;
+	}
+	// XANA: 01-02-2027 The database in network games (Claude)
 	m_kCommand.execute();
 }
 // XANA: 12-14-2026 SQL command net message (Claude)

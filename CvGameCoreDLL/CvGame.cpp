@@ -328,6 +328,7 @@ void CvGame::regenerateMap(/* advc.tsl: */ bool bAutomated)
 	clearLoopHistory();
 	if (DB.isValid())
 		DB.reset();
+	resetNetworkSetup(); // XANA: 01-02-2027 The database in network games (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	setDawnOfManShown(false); // advc.004x
 
@@ -5311,11 +5312,20 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	(XANA: 12-21-2026 (Claude) Nor does it register a game that is not
 	running: see the block in the function.)
 	The ID is made on this machine. That will not do for a network game,
-	where all machines need the same one; see docs/SQLiteGameDatabase.md. */
+	where all machines need the same one: there, the host makes it and sends
+	it, and registerFromNetwork goes on from that (CvGameNetwork.cpp). */
 void CvGame::registerInDatabase()
 {
 	if (!DB.isValid())
 		return;
+	// XANA: 01-02-2027 The database in network games (Claude)
+	if (isNetworkMultiPlayer())
+	{
+		DB.logState("not registered yet: the host of the network game does that",
+				CvDatabaseManager::STATUS_LOG_ONLY);
+		return;
+	}
+	// XANA: 01-02-2027 The database in network games (Claude)
 	SQLGameData kGameData;
 	if (kGameData.isRegistered())
 		return;
@@ -5356,16 +5366,7 @@ void CvGame::registerInDatabase()
 		DB.uninit();
 		return;
 	}
-	/*	The major civs, in the order of their slots, which is the same on every
-		machine. Not the barbarians and not minor civs: they take no part in
-		diplomacy, and a barbarian row would match every game in the archive. */
-	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
-		recordParticipant(*itPlayer);
-	// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count
-	recordSettings();
-	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)
-	recordContacts();
-	beginAgreementHistory(false);
+	recordSetup(); // XANA: 01-02-2027 The database in network games (Claude)
 	// XANA: 12-23-2026 The seed of a new game (Claude)
 	/*	The seed, before the line of the registration: that line then tells
 		the image and the commands that the game starts with. A seed is
@@ -5383,6 +5384,28 @@ void CvGame::registerInDatabase()
 	// XANA: 12-23-2026 The seed of a new game (Claude)
 	exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 }
+
+// XANA: 01-02-2027 The database in network games (Claude)
+/*	What the record of a game begins with, directly after the game's row: in
+	single player at the end of registerInDatabase, in a network game on every
+	machine when the host's registration arrives. (That is a second or so into
+	the first turn. recordContacts catches up on the contacts until then. A
+	war that began in the meantime is on record as one that the game found
+	when it was registered, like a war of a scenario.) */
+void CvGame::recordSetup()
+{
+	/*	The major civs, in the order of their slots, which is the same on every
+		machine. Not the barbarians and not minor civs: they take no part in
+		diplomacy, and a barbarian row would match every game in the archive. */
+	for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)
+		recordParticipant(*itPlayer);
+	// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count
+	recordSettings();
+	// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario's too)
+	recordContacts();
+	beginAgreementHistory(false);
+}
+// XANA: 01-02-2027 The database in network games (Claude)
 
 // XANA: 12-23-2026 The seed of a new game (Claude)
 namespace
@@ -5436,18 +5459,21 @@ namespace
 	}
 }
 
-// The EXE can change the game type after load. Do not expose local
-// history to multiplayer, even when the load started in single player.
+/*	The EXE can change the game type after load.
+	XANA: 01-02-2027 (Claude) A network game has a history too, which is the
+	same on every machine: the host's (CvGameNetwork.cpp) or that of the
+	savegame. Whether this machine has a database does not matter here, and
+	must not: the AI of all machines has to remember the same. */
 Seed::Stage const& CvGame::getLoopHistory() const
 {
 	static Seed::Stage const kNone;
-	return CvDatabaseManager::isGameModeSupported() ? m_kLoopHistory : kNone;
+	return CvDatabaseManager::isLoopMemoryMode() ? m_kLoopHistory : kNone;
 }
 
 std::string const& CvGame::getLoopHistoryState() const
 {
 	static std::string const szNone;
-	return CvDatabaseManager::isGameModeSupported() ? m_szLoopHistoryState : szNone;
+	return CvDatabaseManager::isLoopMemoryMode() ? m_szLoopHistoryState : szNone;
 }
 
 // History is an immutable, game-owned snapshot. A new registration never
@@ -5470,7 +5496,7 @@ void CvGame::writeLoopHistory(FDataStreamBase* pStream) const
 	// Independent of the current game's SQLite connection, even if saving
 	// that image failed. No archive access, row commands or RNG calls.
 	Seed::SnapshotBuffer aBytes;
-	if (CvDatabaseManager::isGameModeSupported() && !m_szLoopHistoryState.empty() &&
+	if (CvDatabaseManager::isLoopMemoryMode() && !m_szLoopHistoryState.empty() &&
 		(SQLSeedData::validate(m_kLoopHistory) != NULL ||
 		!Seed::encodeSnapshot(m_kLoopHistory, m_szLoopHistoryState, aBytes)))
 	{
@@ -5523,7 +5549,7 @@ void CvGame::readLoopHistory(FDataStreamBase* pStream, uint uiFlag)
 		DB.logState("seed: impossible history size", CvDatabaseManager::STATUS_PROBLEM);
 		return;
 	}
-	bool const bSupported = CvDatabaseManager::isGameModeSupported();
+	bool const bSupported = CvDatabaseManager::isLoopMemoryMode();
 	unsigned char* pBytes = NULL;
 	if (bSupported && iSize <= Seed::MAX_SNAPSHOT_BYTES)
 		pBytes = static_cast<unsigned char*>(std::calloc(static_cast<size_t>(iSize), 1));
@@ -5649,6 +5675,23 @@ CvString CvGame::seedFromArchive()
 	return CvString(szNews);
 }
 // XANA: 12-23-2026 The seed of a new game (Claude)
+
+// XANA: 01-02-2027 The database in network games (Claude)
+/*	The labels that the host of a network game gives it: those that its
+	record has already (a savegame that was made between the registration and
+	the history), or else those of this machine's XML as they are. */
+void CvGame::queryHostLabels(CvString& szSeries, CvString& szSeason) const
+{
+	if (DB.isValid() && SQLSettingsData().queryLabels(szSeries, szSeason) &&
+		!(szSeries.empty() && szSeason.empty()))
+	{
+		return;
+	}
+	// (NULL: no such entry, which makes an empty text)
+	szSeries = CvString(defineText("SQL_ARCHIVE_SERIES"));
+	szSeason = CvString(defineText("SQL_ARCHIVE_SEASON"));
+}
+// XANA: 01-02-2027 The database in network games (Claude)
 
 /*	A row for kPlayer in table Participant. For a player that joins a running
 	game (CvPlayer::initInGame: a colony, or a player that Python adds), and
@@ -5907,8 +5950,13 @@ void CvGame::recordSettings()
 			isScenario() || GC.getInitCore().getScenario());
 	/*	The two labels as the XML has them now, and whether UWAI is in
 		charge. (A second command: the first has its eight values.) */
-	bWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),
-			defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));
+	/*	XANA: 01-02-2027 (Claude) The XML of this machine has no say in the
+		labels of a network game: none here, and the host's when they come
+		(labelFromNetwork). */
+	bool const bNetwork = isNetworkMultiPlayer();
+	bWritten = (bWritten && kSettings.setLabels(
+			bNetwork ? NULL : defineText("SQL_ARCHIVE_SERIES"),
+			bNetwork ? NULL : defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));
 	CvString aszKeys[NUM_SQLSETTING_KEYS];
 	aszKeys[SQLSETTING_HANDICAP] = typeKey(getHandicapType());
 	aszKeys[SQLSETTING_AI_HANDICAP] = typeKey(getAIHandicap());
@@ -6501,9 +6549,18 @@ void CvGame::recordEnding(bool bStateOver, const char* szVictoryKey, PlayerTypes
 	szEvent: what has just happened ("game ended: VICTORY, turn 328"); the
 	archive's line begins with it.
 	bSecondChance: the ending was recorded earlier, and a savegame of the
-	ended game has been loaded. */
+	ended game has been loaded.
+	XANA: 01-02-2027 (Claude) No network game goes into the file yet: the first
+	ones are tests, and the players' past games are not. */
 void CvGame::archiveRecord(const char* szEvent, bool bSecondChance)
 {
+	if (isNetworkMultiPlayer())
+	{
+		char szNetwork[160];
+		sprintf(szNetwork, "%.60s; not archived: a network game", szEvent);
+		DB.logState(szNetwork, CvDatabaseManager::STATUS_LOG_ONLY);
+		return;
+	}
 	if (defineInt("SQL_ARCHIVE_WRITE", 1) == 0)
 	{
 		char szOff[160];
@@ -11291,7 +11348,8 @@ void CvGame::write(FDataStreamBase* pStream)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	/*	Write both length-prefixed sections even if one or both are empty.
 		The image carries a per-game ID and the snapshot is local to the
-		original single-player game. Neither is part of the replay test. */
+		game (XANA: 01-02-2027 (Claude) the machines of a network game have
+		the same snapshot). Neither is part of the replay test. */
 	DB.saveImage(pStream);
 	writeLoopHistory(pStream);
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
@@ -11409,7 +11467,12 @@ void CvGame::onAllGameDataRead()
 	// XANA: 12-24-2026 Restore diplomacy after importing or rejecting history (ChatGPT)
 	// Flags 29 and 30 can carry attitude totals from before Loop Memory.
 	// A refused or omitted section can also leave a saved bonus or penalty.
-	else if (m_uiSaveFlag >= 29 && CvDatabaseManager::isGameModeSupported() &&
+	/*	XANA: 01-02-2027 (Claude) Not in a network game. Its savegames have the
+		totals with the history in them (flag 30), and it may be that only the
+		player who joins loads one while the others play on: with attitudes
+		that are worked out anew on one machine, the game is out of sync. */
+	else if (m_uiSaveFlag >= 29 && CvDatabaseManager::isLoopMemoryMode() &&
+		!isNetworkMultiPlayer() &&
 		(!m_kLoopHistory.pairs.empty() || m_szLoopHistoryState == "REFUSED" ||
 		(m_uiSaveFlag >= 30 && m_szLoopHistoryState.empty())))
 	{
@@ -11508,7 +11571,7 @@ void CvGame::refreshLoopAttitudes()
 // Setup and load include unmet opponents, so a missing contact is visible.
 void CvGame::traceLoopMemory(char const* szPhase, TeamTypes eFirst, TeamTypes eSecond) const
 {
-	if (!CvDatabaseManager::isGameModeSupported() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)
+	if (!CvDatabaseManager::isLoopMemoryMode() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)
 		return;
 	Seed::Stage const& h = getLoopHistory();
 	for (PlayerIter<HUMAN> itHuman; itHuman.hasNext(); ++itHuman)

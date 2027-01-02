@@ -154,7 +154,9 @@ struct TestMod { CvString getFullPath()const{return ".";} const char* getName()c
 // XANA: 12-16-2026 The game type that CvDatabaseManager asks for (Claude)
 enum GameType { GAME_NONE=-1, GAME_SP_NEW, GAME_SP_SCENARIO, GAME_SP_LOAD, GAME_MP_NEW, GAME_MP_SCENARIO, GAME_MP_LOAD,
  GAME_HOTSEAT_NEW, GAME_HOTSEAT_SCENARIO, GAME_HOTSEAT_LOAD, GAME_PBEM_NEW, GAME_PBEM_SCENARIO, GAME_PBEM_LOAD, GAME_REPLAY, NUM_GAMETYPES };
-struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;}
+struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW),m_bPitboss(false) {} GameType getType()const{return m_eType;}
+ // XANA: 01-02-2027 (Claude) The network types, and the mode of a Pitboss game, which is no type of its own
+ bool m_bPitboss; bool getPitboss()const{return m_bPitboss;} bool getMultiplayer()const{return m_eType==GAME_MP_NEW||m_eType==GAME_MP_LOAD||m_eType==GAME_MP_SCENARIO;}
  // XANA: 12-21-2026 (Claude) For CvGame::recordSettings: the name is handed out by value, as CvInitCore does; a scenario is known by the game type
  std::wstring m_szMapScriptName; std::wstring getMapScriptName()const{return m_szMapScriptName;}
  bool getScenario()const{return m_eType==GAME_SP_SCENARIO||m_eType==GAME_MP_SCENARIO||m_eType==GAME_HOTSEAT_SCENARIO||m_eType==GAME_PBEM_SCENARIO;} };
@@ -196,6 +198,7 @@ GAME_H=r'''
 #ifndef TEST_GAME_H
 #define TEST_GAME_H
 #include "CvSeedData.h"
+class CvSQLCommand;
 // XANA: 12-16-2026 (Claude) Players, and the iterator over those alive, for the
 // two CvGame functions that tests/test_sqlite_savegame.py takes from CvGame.cpp.
 // XANA: 12-21-2026 (Claude) The numbers of the teams, with the limits as in CvEnums.h: a player has a team (below).
@@ -251,6 +254,10 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
  int getStartTurn()const{return m_iStartTurn;} std::pair<uint,uint> getInitialRandSeed()const{return std::make_pair(m_uiMapSeed,m_uiSyncSeed);}
  void registerInDatabase(); void recordParticipant(CvPlayer const& kPlayer);
+ // XANA: 01-02-2027 (Claude) The record of a network game: declared as in CvGame.h (tests/test_sqlite_multiplayer.py runs the two that Execute calls)
+ void recordSetup(); void queryHostLabels(CvString& szSeries, CvString& szSeason) const;
+ void registerFromNetwork(PlayerTypes eSender, CvSQLCommand const& kCommand); void labelFromNetwork(PlayerTypes eSender, CvSQLCommand const& kCommand);
+ bool isNetworkMultiPlayer()const{return GC.getInitCore().getMultiplayer();}
  void recordCivChange(CvPlayer const& kPlayer); // XANA: 12-23-2026 A changed civilization gets its own participant (Claude)
  // XANA: 12-21-2026 (Claude) Settings, names, personality and control: declared as in CvGame.h, and what they ask the game
  void recordSettings(); void nameParticipants();
@@ -348,6 +355,13 @@ CvDatabaseManager g_database; TestGlobals GC; CvString testDatabasePath(":memory
 void GetSystemTimeAsFileTime(FILETIME* pTime) { pTime->dwLowDateTime=0; pTime->dwHighDateTime=0; }
 int g_iFailedAsserts=0; CvGame g_game; CvGame& TestGlobals::getGame()const{return g_game;}
 CvMessageControl& CvMessageControl::getInstance() { static CvMessageControl c; return c; }
+// XANA: 01-02-2027 (Claude) The two commands that the host of a network game sends are CvGame's to run (CvGameNetwork.cpp, which
+// tests/test_sqlite_multiplayer.py compiles): here it is noted who has sent what.
+std::vector<std::string> g_handed;
+static void handed(const char* szWhat,PlayerTypes eSender,CvSQLCommand const& k)
+{ std::ostringstream o;o<<szWhat<<" "<<eSender<<":";for(int i=0;i<k.getNumValues();i++) o<<" "<<k.getTextValue(i)<<"/"<<k.getIntValue(i);g_handed.push_back(o.str()); }
+void CvGame::registerFromNetwork(PlayerTypes eSender,CvSQLCommand const& kCommand) { handed("register",eSender,kCommand); }
+void CvGame::labelFromNetwork(PlayerTypes eSender,CvSQLCommand const& kCommand) { handed("label",eSender,kCommand); }
 CvMessageData* CvMessageData::createMessage(GameMessageTypes eType) { return eType==GAMEMESSAGE_SQL_COMMAND ? new CvNetSQLCommand() : NULL; }
 
 // --- Stand-in for the EXE --------------------------------------------------
@@ -476,6 +490,21 @@ int main() {
  assert(note.isValid()&&note.isNetworkCommand());
  { CvSQLCommand copy;FDataStreamBase in(wire(note));copy.read(&in);
    assert(in.left()==0&&in.m_iOverruns==0&&copy.isValid()&&copy.getType()==note.getType()&&copy.hash(7u)==note.hash(7u)); }
+ // XANA: 01-02-2027 The database in network games (Claude)
+ // The two commands of the host are handed to CvGame with the sender that the message names, and are not run here. (What
+ // CvGame makes of them: tests/test_sqlite_multiplayer.py.) Only a whole command from a slot of the game gets that far.
+ { int const before=DB.getNumCommandsExecuted();int const failed=g_iFailedAsserts;
+   CvSQLCommand reg(SQLCOMMAND_GAME_REGISTER);reg.addText("0123456789abcdef").addText("rules").addInt(7);assert(reg.isNetworkCommand());
+   CvSQLCommand label(SQLCOMMAND_SETTINGS_SET_LABELS);label.addText("Cup").addText("").addInt(1);assert(label.isNetworkCommand());
+   deliver(packet(3,wire(reg)));deliver(packet(0,wire(label)));assert(CvMessageControl::getInstance().sendSQLCommand(reg));
+   assert(g_handed.size()==3&&g_handed[0]=="register 3: 0123456789abcdef/0 rules/0 /7"&&g_handed[1]=="label 0: Cup/0 /0 /1"&&g_handed[2]=="register 0: 0123456789abcdef/0 rules/0 /7");
+   deliver(packet(-1,wire(reg)));deliver(packet(MAX_PLAYERS,wire(label)));assert(g_handed.size()==3&&g_iFailedAsserts==failed);
+   deliver(packet(0,wire(CvSQLCommand(SQLCOMMAND_GAME_REGISTER))));assert(g_handed.size()==3&&g_iFailedAsserts==failed+1);
+   assert(DB.getNumCommandsExecuted()==before&&rows("Game")==0);
+   // A value is read by its place and its type; anything else is 0 and no text
+   assert(reg.getTextValue(0)=="0123456789abcdef"&&reg.getIntValue(2)==7&&reg.getTextValue(2).empty()&&reg.getIntValue(0)==0);
+   assert(reg.getTextValue(-1).empty()&&reg.getTextValue(3).empty()&&reg.getIntValue(-1)==0&&reg.getIntValue(3)==0&&CvSQLCommand().getIntValue(0)==0); }
+ // XANA: 01-02-2027 The database in network games (Claude)
  std::vector<std::string> bad;
  { CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9);bad.push_back(wire(c)); }            // a value is missing
  { CvSQLCommand c(SQLCOMMAND_LEADER_NOTE_SET);c.addInt(1).addInt(47).addInt(9).addInt(5);bad.push_back(wire(c)); }  // int where text belongs

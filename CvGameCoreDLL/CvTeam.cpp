@@ -1085,7 +1085,13 @@ void CvTeam::declareWar(TeamTypes eTarget, bool bNewDiplo, WarPlanTypes eWarPlan
 	int iDeclarerPersonality = -1;
 	int iAgainstPersonality = -1;
 	// XANA: 12-21-2026 The evaluation record of a war (Claude)
+	/*	XANA: 01-02-2027 (Claude) Not in a network game. isRecordingHistory asks
+		for this machine's database, which another machine may not have, and
+		with the diplomacy screen open the evaluator answers from a cache that
+		only this machine has: neither may make a difference to what the
+		machines compute. The record of the war is without the two values. */
 	if (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&
+		!GC.getGame().isNetworkMultiPlayer() &&
 		GC.getGame().isRecordingHistory())
 	{
 		TeamTypes const eMaster = GET_TEAM(eTarget).getMasterTeam();

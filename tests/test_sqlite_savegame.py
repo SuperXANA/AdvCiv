@@ -280,7 +280,8 @@ static void records()
  assert(DB.getNumCommandsExecuted()==commands+1);
  assert(text("PRAGMA integrity_check;")=="ok"&&text("PRAGMA foreign_key_check;").empty());
  // Every command of the DLL prepares against the schema of the DLL, uses
- // named parameters only, and none of them may arrive from the network yet.
+ // named parameters only, and none of them may arrive from the network but, XANA: 01-02-2027
+ // (Claude) since that day, the two with which the host sets the record of a network game up.
  for(int i=0;i<NUM_SQLCOMMAND_TYPES;i++)
  { const SQLCommandInfo* info=CvSQLCommand::getInfo(static_cast<SQLCommandTypes>(i));assert(info!=NULL);
    sqlite3_stmt* s=NULL;const char* tail=NULL;int rc=sqlite3_prepare_v2(raw(),info->szSQL,-1,&s,&tail);
@@ -288,7 +289,7 @@ static void records()
    assert(tail!=NULL&&*tail=='\0');assert(!sqlite3_stmt_readonly(s));
    assert(sqlite3_bind_parameter_count(s)==info->iNumParams);
    for(int j=0;j<info->iNumParams;j++) assert(sqlite3_bind_parameter_index(s,info->aParams[j].szName)>0);
-   sqlite3_finalize(s);assert(!info->bNetwork);
+   sqlite3_finalize(s);assert(info->bNetwork==(i==SQLCOMMAND_GAME_REGISTER||i==SQLCOMMAND_SETTINGS_SET_LABELS));
    // XANA: 12-21-2026 (Claude) No command needs a table or an index that SQLite makes for
    // the length of the statement, or a sorter: the temp store is a part of the library that
    // the game's connection does not use. (A co-routine needs none of these.)
@@ -427,7 +428,7 @@ static void saveAndLoad()
     assert(imageOf(raw())==whole&&text(PARTICIPANTS)==rows&&DB.getCommandDigest()==digest&&DB.getNumCommandsExecuted()==commands); }
  }
  // A game without a database is saved as such, and loads as such.
- { gameType(GAME_MP_NEW);assert(!DB.reset());FDataStreamBase none;DB.saveImage(&none);none.Write(SENTINEL);gameType(GAME_SP_NEW);
+ { gameType(GAME_HOTSEAT_NEW);assert(!DB.reset());FDataStreamBase none;DB.saveImage(&none);none.Write(SENTINEL);gameType(GAME_SP_NEW);
    assert(none.bytes().size()==8&&getAt(none.bytes(),0)==0);assert(logged("saved without a database"));
    assert(!load(none.bytes()));assert(logged("loaded without a database")); }
  // The image of a single-player save while the type read from the save is
@@ -435,14 +436,16 @@ static void saveAndLoad()
  { gameType(GAME_PBEM_LOAD);assert(!DB.reset());FDataStreamBase in(section(whole,commands,digest));
    assert(!DB.loadImage(&in));int next=0;in.Read(&next);assert(next==SENTINEL&&in.left()==0);gameType(GAME_SP_NEW);
    assert(!DB.isValid());assert(DB.m_sqlite==NULL);assert(logged("refused: no database in this game mode")); }
- // A single-player save loaded into a network game: while the save is read,
+ // A single-player save loaded into a game without databases: while the save is read,
  // the type is still that of the save. The image loads; once the EXE has set
  // the session's type, the database is out of use and the next save has none.
+ // (XANA: 01-02-2027 (Claude) A Pitboss game here: it has a network type and a mode of its own.
+ // In any other network game, the database stays in use.)
  { gameType(GAME_SP_LOAD);assert(load(section(whole,commands,digest)));assert(DB.isValid());
-   gameType(GAME_MP_LOAD);assert(!DB.isValid());SQLParticipantData who;int const count=DB.getNumCommandsExecuted();
+   gameType(GAME_MP_LOAD);assert(DB.isValid());GC.getInitCore().m_bPitboss=true;assert(!DB.isValid());SQLParticipantData who;int const count=DB.getNumCommandsExecuted();
    assert(!who.add(static_cast<PlayerTypes>(7),"LEADER_Z","CIVILIZATION_Z",false,400));assert(DB.getNumCommandsExecuted()==count);
    FDataStreamBase out;DB.saveImage(&out);assert(out.bytes().size()==4&&getAt(out.bytes(),0)==0);assert(logged("saved without a database: thread 1 (database opened by 1), game type 5,"));
-   gameType(GAME_SP_NEW); }
+   GC.getInitCore().m_bPitboss=false;gameType(GAME_SP_NEW); }
  // Never save inside a transaction: reported, and saved without a database rather than with a wrong one.
  { newGame();assert(play(0,2));int const asserts=g_iFailedAsserts;
    { SQLiteTransaction t;assert(t.isActive());assert(DB.exec("UPDATE Participant SET iTurnJoined = 999;"));
@@ -706,8 +709,8 @@ static void statusOnScreen()
    gameType(GAME_SP_NEW); }
  // A single-player save loaded into another kind of game: loaded while the
  // save is read, out of use once the EXE has announced the kind of game.
- { gameType(GAME_SP_LOAD);assert(load(save.bytes()));gameType(GAME_MP_LOAD);
-   assert(shown(false)=="SQLite: loaded. Database out of use now (game type 5)."+imageSaid);gameType(GAME_SP_NEW); }
+ { gameType(GAME_SP_LOAD);assert(load(save.bytes()));gameType(GAME_HOTSEAT_LOAD);
+   assert(shown(false)=="SQLite: loaded. Database out of use now (game type 8)."+imageSaid);gameType(GAME_SP_NEW); }
  // Saved inside a transaction: the savegame has no image. A problem, told every time.
  { newGame();g_game.registerInDatabase();(void)shown(false);{ FDataStreamBase first;DB.saveImage(&first);(void)shown(false); }
    int const asserts=g_iFailedAsserts;
@@ -3538,10 +3541,15 @@ static void historyIsolation()
     assert(!s.endings.empty()&&SQLSeedData().publish(s)&&DB.exec("UPDATE SeedEnding SET iGames = 2147483648;"));
     Bytes const damaged=sectionNow();restoreHistory(damaged,29);
     assert(historyRows()==seedText(Seed::Stage(),"REFUSED")&&SQLGameData().isRegistered()&&logged("seed: refused legacy history"));(void)shown(true); }
-  // The EXE can select multiplayer after a SP load. Neither an AI query nor
-  // a new save may expose history in such a session.
+  // The EXE can select another kind of game after a SP load. Neither an AI query nor
+  // a new save may expose history in a hotseat or PBEM session. XANA: 01-02-2027 (Claude) A
+  // network game keeps it, and by its type alone: also as a Pitboss game, and without a database.
   gameType(GAME_SP_LOAD);restoreHistory(saved);assert(historyRows()==rows);
-  gameType(GAME_MP_LOAD);assert(historyRows()==NO_SEED&&g_game.getLoopHistory().leaders.empty());
+  gameType(GAME_MP_LOAD);assert(historyRows()==rows&&historySection()==saved);
+  GC.getInitCore().m_bPitboss=true;assert(!DB.isValid()&&historyRows()==rows);
+  { Bytes const pitboss=historySection();assert(getAt(pitboss,0)==0&&pitboss.size()>100&&saved.size()>pitboss.size()&&saved.substr(saved.size()-pitboss.size()+4)==pitboss.substr(4)); }   // (no image, and the history whole)
+  GC.getInitCore().m_bPitboss=false;
+  gameType(GAME_HOTSEAT_LOAD);assert(historyRows()==NO_SEED&&g_game.getLoopHistory().leaders.empty());
   Bytes const mp=historySection();assert(mp.size()==12&&getAt(mp,0)==0&&getAt(mp,4)==0&&getAt(mp,8)==SENTINEL);
   // A load already known to be unsupported consumes the bytes and discards them.
   gameType(GAME_PBEM_LOAD);assert(!DB.reset());consumeHistory(saved,30,false);
@@ -3903,7 +3911,7 @@ static void setupTrace()
    assert(traced("x",INT_MAX,INT_MAX,INT_MAX,INT_MAX)=="setup trace: x 2147483647 2147483647 2147483647 2147483647, type 0, active"+LOW+", final 1");g_game.m_eActive=P(0); }
  // Without a database the line is written all the same, with nothing to say about an image or rows. A game of another
  // kind has none, and neither has the main menu (no game type, nobody active); the game type is the init core's.
- { const GameType kinds[]={GAME_HOTSEAT_NEW,GAME_MP_NEW,GAME_PBEM_LOAD,GAME_REPLAY,GAME_NONE};
+ { const GameType kinds[]={GAME_HOTSEAT_NEW,GAME_HOTSEAT_LOAD,GAME_PBEM_LOAD,GAME_REPLAY,GAME_NONE};   // XANA: 01-02-2027 (Claude) (a network game has one)
    for(size_t k=0;k<sizeof(kinds)/sizeof(kinds[0]);k++)
    { gameType(kinds[k]);assert(!DB.isValid());if(kinds[k]==GAME_NONE) { g_game.m_eActive=NO_PLAYER;g_game.m_bFinalInitialized=false; }
      std::string const type=num(kinds[k]);
@@ -4148,7 +4156,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ('\tint iTargetUtility = MIN_INT;\n'+TAG_E in team_cpp and
   '\tint iDeclarerBaseUtility = MIN_INT;\n\tint iTargetBaseUtility = MIN_INT;\n\tPlayerTypes eEvaluatedAgainst = NO_PLAYER;\n'
   '\tint iDeclarerPersonality = -1;\n\tint iAgainstPersonality = -1;\n'
-  +TAG_E+'\tif (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&\n' in team_cpp),'the evaluation record in CvTeam::declareWar starts as none'
+  +TAG_E+'\t/*\tXANA: 01-02-2027 (Claude) Not in a network game. ' in team_cpp),'the evaluation record in CvTeam::declareWar starts as none'
  assert team_cpp.count('eEvaluatedAgainst')==4 and team_cpp.count('iDeclarerBaseUtility')==3 and team_cpp.count('iTargetBaseUtility')==3 and team_cpp.count('warUtilityNow(')==2
  assert team_cpp.count('iDeclarerPersonality')==3 and team_cpp.count('iAgainstPersonality')==3 and team_cpp.count('personalityOnRecord(')==2
  assert team_cpp.index('personalityOnRecord(eEvaluatedAgainst);')<team_cpp.index('pLoopDeal->kill(true, /* advc.130j: */ getLeaderID(),')<team_cpp.index('\tsetAtWar(eTarget, true);')
@@ -4159,7 +4167,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # and only for a war that is declared now.
  assert ('\tif (isAtWar(eTarget))\n\t\treturn;\n\t// XANA: 12-20-2026 War history in the game\'s database (Claude)\n' in team_cpp and
   '\tint iDeclarerUtility = MIN_INT;\n\tint iTargetUtility = MIN_INT;\n' in team_cpp and   # XANA: 12-21-2026 (Claude) (the evaluation record's five follow, see above)
-  '\tif (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&\n\t\tGC.getGame().isRecordingHistory())\n\t{\n'
+  # XANA: 01-02-2027 (Claude) Not in a network game: what the PCs compute must not depend on one PC's database
+  '\tif (bPrimaryDoW && !bTriggeringWars && !isAlwaysWar() &&\n\t\t!GC.getGame().isNetworkMultiPlayer() &&\n\t\tGC.getGame().isRecordingHistory())\n\t{\n'
   '\t\tTeamTypes const eMaster = GET_TEAM(eTarget).getMasterTeam();\n'
   # XANA: 12-21-2026 (Claude) Each question also hands out the base value. Whom both are about is the leader of
   # the team that was weighed against (the master's, for a vassal), and the two personality rows are those of
@@ -4243,6 +4252,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tsprintf(szEvent, "game ended: %.20s, turn %d", szEndKey, getGameTurn());\n\t'+TAG_A in ending and 'STATUS_NEWS' not in code_of(ending)),'the end of CvGame::recordEnding'
  handing=game_cpp[game_cpp.index('void CvGame::archiveRecord(',start):end];handing=handing[:handing.index('\n}\n')+3]
  assert handing==('void CvGame::archiveRecord(const char* szEvent, bool bSecondChance)\n{\n'
+  # XANA: 01-02-2027 (Claude) No network game goes into the file yet
+  '\tif (isNetworkMultiPlayer())\n\t{\n\t\tchar szNetwork[160];\n\t\tsprintf(szNetwork, "%.60s; not archived: a network game", szEvent);\n'
+  '\t\tDB.logState(szNetwork, CvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n'
   '\tif (defineInt("SQL_ARCHIVE_WRITE", 1) == 0)\n\t{\n\t\tchar szOff[160];\n'
   '\t\tsprintf(szOff, "%.60s; not archived: SQL_ARCHIVE_WRITE is 0", szEvent);\n'
   '\t\tDB.logState(szOff, CvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n'
@@ -4365,14 +4377,27 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # In the cut block: the registration writes the settings after the participants, and a participant's row brings its name, its personality and its control.
  assert ('\t\trecordParticipant(*itPlayer);\n\t// XANA: 12-21-2026 (Claude) How the game is set up; after the participants, which the settings count\n\trecordSettings();\n'
   '\t// XANA: 12-21-2026 (Claude) The contacts that the setup has made (a scenario\'s too)\n\trecordContacts();\n'   # XANA: 12-21-2026 (Claude) this line: first contacts
-  '\tbeginAgreementHistory(false);\n'
-  '\t// XANA: 12-23-2026 The seed of a new game (Claude)\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
+  '\tbeginAgreementHistory(false);\n}\n' in game_cpp[start:end] and game_cpp.count('recordSettings();')==2)   # (the other one: completeDatabase)
+ # XANA: 01-02-2027 The database in network games (Claude): that is CvGame::recordSetup, which the registration of a single-player
+ # game calls directly after the game's row, and CvGameNetwork.cpp when the host's registration has arrived.
+ TAG_D='// XANA: 01-02-2027 The database in network games (Claude)\n'
+ setup=game_cpp[game_cpp.index('void CvGame::recordSetup()\n',start):end];setup=setup[:setup.index('\n}\n')+3]
+ assert [line.strip() for line in code_of(setup).split('\n') if line.strip()]==['void CvGame::recordSetup()','{','for (PlayerIter<MAJOR_CIV> itPlayer; itPlayer.hasNext(); ++itPlayer)',
+  'recordParticipant(*itPlayer);','recordSettings();','recordContacts();','beginAgreementHistory(false);','}'],'CvGame::recordSetup'
+ setups={}
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  found=len(re.findall(r'\brecordSetup\(',code_of(path.read_text(errors='replace'))))
+  if found: setups[path.name]=found
+ assert setups=={'CvGame.h':1,'CvGame.cpp':2,'CvGameNetwork.cpp':1},setups
+ # The labels of a network game are not those of this PC's XML, and no network game goes into the archive file yet.
+ assert ('\tbool const bNetwork = isNetworkMultiPlayer();\n\tbWritten = (bWritten && kSettings.setLabels(\n\t\t\tbNetwork ? NULL : defineText("SQL_ARCHIVE_SERIES"),\n'
+  '\t\t\tbNetwork ? NULL : defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));\n' in game_cpp[start:end]),'the labels in CvGame::recordSettings'
  # XANA: 12-23-2026 The seed of a new game (Claude): asked for once, by the registration, after everything that the registration
  # records and before its line in the log, which is its last statement; nothing else calls it, and a load does not.
  registration=game_cpp[start:game_cpp.index('\n}\n',start)]
- assert registration.count('seedFromArchive(')==1 and registration.index('recordContacts();')<registration.index('CvString const szSeedNews = seedFromArchive();')<registration.index('DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);')
+ assert registration.count('seedFromArchive(')==1 and registration.index('recordSetup();')<registration.index('CvString const szSeedNews = seedFromArchive();')<registration.index('DB.logState("game registered", CvDatabaseManager::STATUS_NEWS, szScreen);')
  DEBUG_CALL='\texportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game\'s database (Claude)\n'
- assert registration.endswith('\t// XANA: 12-23-2026 The seed of a new game (Claude)\n'+DEBUG_CALL.rstrip('\n')) and registration.count('DB.logState(')==2   # (the other one: a game that is not running)
+ assert registration.endswith('\t// XANA: 12-23-2026 The seed of a new game (Claude)\n'+DEBUG_CALL.rstrip('\n')) and registration.count('DB.logState(')==3   # (the other ones: a game that is not running, and a network game)
  # XANA: 12-23-2026 The debug copy of the game's database (Claude): CvGame checks the XML switch before asking
  # the manager, which looks for the path; it is asked for when a game has been set up (the last statement of the
  # registration, above), when the ending has been recorded (the last statement there, above too) and when a savegame
@@ -4382,11 +4407,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   code=code_of(path.read_text(errors='replace'))
   for i,what in enumerate([r'\bexportDebugCopy\(',r'SQL_DEBUG_EXPORT']):
    found=len(re.findall(what,code));calls[i]+=found
-   assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.h','CvGame.cpp'] if i==0 else ['CvGame.cpp']),(path.name,what)
- assert calls==[8,2],calls   # Same eight export references, two readers of the debug switch.
+   assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.h','CvGame.cpp','CvGameNetwork.cpp'] if i==0 else ['CvGame.cpp']),(path.name,what)
+ assert calls==[9,2],calls   # Nine export references (XANA: 01-02-2027 (Claude) one in CvGameNetwork.cpp), two readers of the debug switch.
  trace=game_cpp[game_cpp.index('void CvGame::traceLoopMemory('):]
  trace=trace[:trace.index('\n}\n')]
- assert 'if (!CvDatabaseManager::isGameModeSupported() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;' in trace
+ assert 'if (!CvDatabaseManager::isLoopMemoryMode() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;' in trace
  assert 'exportDebugCopy(' not in trace and 'DB.' not in trace
  assert trace.index('SQL_DEBUG_EXPORT') < trace.index('getLoopHistory()') < trace.index('AI_getLoopHistoryAttitude(')
  assert re.findall(r'traceLoopMemory\("(\w+)"',game_cpp)==['setup','load']
@@ -4408,7 +4433,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # A define that a mod's XML may lack is read without an assertion, which needs an include that no host test
  # would miss; and the three defines of the cross-save file are in the mod's XML, the labels as texts that say NONE.
  assert '#include "FVariableSystem.h"\n' in game_cpp[:game_cpp.index('void CvGame::')] and game_cpp[start:end].count('GC.getDefinesVarSystem()->GetVariable(szName);')==2
- assert ('defineText("SQL_ARCHIVE_SERIES"),\n\t\t\tdefineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));' in game_cpp[start:end] and 'kSettings.add(defineInt("SAVE_VERSION", 0),' in game_cpp[start:end]
+ assert ('defineText("SQL_ARCHIVE_SERIES"),\n\t\t\tbNetwork ? NULL : defineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));' in game_cpp[start:end] and 'kSettings.add(defineInt("SAVE_VERSION", 0),' in game_cpp[start:end]
   and '\t\t\tisScenario() || GC.getInitCore().getScenario());\n' in game_cpp[start:end])
  xml=(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_bytes().decode('ascii')
  assert '\n' not in xml.replace('\r\n',''),'GlobalDefines_advc.xml has Windows line endings'
@@ -4657,7 +4682,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # it reads the clock or writes anything; a game that is not running gets one line for the log and nothing else.
  TAG_R='\t// XANA: 12-21-2026 A game is registered only while it is running (Claude)\n'
  reg=block[:block.index('\n}\n')]   # (registerInDatabase is the first function of the block)
- assert reg.startswith('void CvGame::registerInDatabase()\n{\n\tif (!DB.isValid())\n\t\treturn;\n\tSQLGameData kGameData;\n\tif (kGameData.isRegistered())\n\t\treturn;\n\tclearLoopHistory();\n'+TAG_R),'the start of CvGame::registerInDatabase'
+ # XANA: 01-02-2027 (Claude) In a network game it does nothing but say so, and that before it touches the history
+ assert reg.startswith('void CvGame::registerInDatabase()\n{\n\tif (!DB.isValid())\n\t\treturn;\n\t'+TAG_D+'\tif (isNetworkMultiPlayer())\n\t{\n'
+  '\t\tDB.logState("not registered yet: the host of the network game does that",\n\t\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n\t'+TAG_D+
+  '\tSQLGameData kGameData;\n\tif (kGameData.isRegistered())\n\t\treturn;\n\tclearLoopHistory();\n'+TAG_R),'the start of CvGame::registerInDatabase'
  assert ('\tif (getGameState() != GAMESTATE_ON)\n\t{\n\t\tDB.logState("not registered: the game is not running",\n\t\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn;\n\t}\n'
   +TAG_R+'\tFILETIME kNow;\n' in reg and reg.count(TAG_R)==2 and reg.count('getGameState()')==1),'the game\'s state in CvGame::registerInDatabase'
  # What that is for (none of it is compiled here; the text is all that can be checked). The game asks for the

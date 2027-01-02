@@ -512,19 +512,44 @@ bool CvDatabaseManager::writeSchemaToDatabase(int iFromVersion)
 	return false;
 }
 
-/*	Single player only, for now. In a network game every machine would need
-	the same rows from the first statement on, and PBEM and hotseat have not
-	been looked at. The three single-player types are named one by one: the
-	opening menu (GAME_NONE) and a replay are not games, and
+/*	Whether a game of this kind has a database. (Single player only until
+	January 2, 2027.) In a network game every machine has a database of its
+	own, and the host's messages make the rows that need one source
+	(CvGameNetwork.cpp). PBEM and hotseat have not been looked at, and the
+	server of a Pitboss game has no player who could send. The types are named
+	one by one: the opening menu (GAME_NONE) and a replay are not games, and
 	CvGame::isGameMultiPlayer can be told to feign single player (advc.135c).
 	While a savegame is read, the type is the one that the save was made in
 	(CvInitCore::write); the EXE sets the type of the session afterwards.
 	isValid asks again for that reason. */
 bool CvDatabaseManager::isGameModeSupported()
 {
-	GameType const eType = GC.getInitCore().getType();
-	return (eType == GAME_SP_NEW || eType == GAME_SP_SCENARIO || eType == GAME_SP_LOAD);
+	return (isLoopMemoryMode() && !GC.getInitCore().getPitboss());
 }
+
+// XANA: 01-02-2027 The database in network games (Claude)
+/*	Whether the AI of a game of this kind may have the history of past games
+	(CvGame::getLoopHistory). By the type alone: all machines of a network
+	game have to agree on it in every update, and nothing in the DLL shows
+	that the players of a Pitboss game know its mode. A savegame with a
+	history can be played on as a Pitboss game; nobody gives such a game a
+	history that it does not bring along. */
+bool CvDatabaseManager::isLoopMemoryMode()
+{
+	switch (GC.getInitCore().getType())
+	{
+	case GAME_SP_NEW:
+	case GAME_SP_SCENARIO:
+	case GAME_SP_LOAD:
+	case GAME_MP_NEW:
+	case GAME_MP_SCENARIO:
+	case GAME_MP_LOAD:
+		return true;
+	default:
+		return false;
+	}
+}
+// XANA: 01-02-2027 The database in network games (Claude)
 
 /*	Turns the new database into one that lives in a single buffer, which is
 	what sqlite3_deserialize produces. Only two databases of that kind can be

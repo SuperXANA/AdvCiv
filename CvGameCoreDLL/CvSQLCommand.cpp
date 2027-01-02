@@ -32,15 +32,20 @@ namespace
 	const SQLCommandInfo g_aSQLCommands[] =
 	{
 		// XANA: 12-16-2026 Per-game database in the savegame (Claude)
-		/*	Tables Game and Participant (CvGameDatabaseSchema.h). None of
-			the three may arrive from the network: every machine reaches the
+		/*	Tables Game and Participant (CvGameDatabaseSchema.h). Participants
+			may not arrive from the network: every machine reaches the
 			calling code by itself. */
 		// SQLCOMMAND_GAME_REGISTER
+		/*	XANA: 01-02-2027 (Claude) From the network too: all machines need the
+			same ID, which the host makes. One of the two commands that may
+			travel; CvNetSQLCommand::Execute hands both to CvGame, which looks
+			at the sender and at the values (CvGame::registerFromNetwork and
+			labelFromNetwork). */
 		{
 			"GameRegister",
 			"INSERT INTO Game (iSingleton, szGameID, szRulesetKey, iStartTurn) "
 			"VALUES (1, :szGameID, :szRulesetKey, :iStartTurn);",
-			false,
+			true,
 			3,
 			{
 				{ ":szGameID", SQLPARAM_TEXT },
@@ -252,14 +257,16 @@ namespace
 		/*	The two labels of the settings row, and whether UWAI was in
 			charge. The labels are free text and may have been cut, which a
 			type key never is; hence not SQLCOMMAND_SETTINGS_SET_KEY. An
-			empty label and the word NONE are stored as NULL. */
+			empty label and the word NONE are stored as NULL.
+			XANA: 01-02-2027 (Claude) From the network too: the labels of a
+			network game are those of the host's XML. */
 		{
 			"SettingsSetLabels",
 			"UPDATE GameSettings SET "
 			"szSeries = nullif(nullif(:szSeries, ''), 'NONE'), "
 			"szSeason = nullif(nullif(:szSeason, ''), 'NONE'), "
 			"bUWAI = :bUWAI;",
-			false,
+			true,
 			3,
 			{
 				{ ":szSeries", SQLPARAM_TEXT },
@@ -988,6 +995,22 @@ CvSQLCommand& CvSQLCommand::addText(const CvString& szValue)
 	m_values.push_back(kValue);
 	return *this;
 }
+
+// XANA: 01-02-2027 The database in network games (Claude)
+int CvSQLCommand::getIntValue(int iParam) const
+{
+	if (iParam < 0 || iParam >= getNumValues() || m_values[iParam].eType != SQLPARAM_INT)
+		return 0;
+	return m_values[iParam].iValue;
+}
+
+CvString CvSQLCommand::getTextValue(int iParam) const
+{
+	if (iParam < 0 || iParam >= getNumValues() || m_values[iParam].eType != SQLPARAM_TEXT)
+		return CvString();
+	return m_values[iParam].szValue;
+}
+// XANA: 01-02-2027 The database in network games (Claude)
 
 void CvSQLCommand::invalidate()
 {

@@ -26,7 +26,7 @@ code = r'''
 enum { MAJOR_CIV, OTHER_KNOWN_TO };
 struct CvDatabaseManager {
     static bool supported;
-    static bool isGameModeSupported() { return supported; }
+    static bool isLoopMemoryMode() { return supported; }
 };
 bool CvDatabaseManager::supported = true;
 static Seed::Stage history;
@@ -67,9 +67,10 @@ struct CvGame {
     std::string m_szLoopHistoryState;
     Seed::Stage& m_kLoopHistory;
     CvGame() : m_uiSaveFlag(29), m_iAIAutoPlay(0),
-        m_szLoopHistoryState("SEEDED"), m_kLoopHistory(history) {}
+        m_szLoopHistoryState("SEEDED"), m_kLoopHistory(history), network(false) {}
     Seed::Stage const& getLoopHistory() const { return history; }
-    bool isNetworkMultiPlayer() const { return !CvDatabaseManager::supported; }
+    bool network;
+    bool isNetworkMultiPlayer() const { return network; }
     void registerInDatabase() {
         Seed::Leader a;
         a.szLeaderKey = "A"; a.szPersonalityKey = "P";
@@ -120,6 +121,23 @@ int main() {
     CvDatabaseManager::supported = false;
     g.loaded();
     assert(updates == 10 && worst == updates && all == 1);
+    // XANA: 01-02-2027 (Claude) A savegame of a network game keeps the totals that it
+    // has, whatever it says of the history: the other PCs may not be loading one.
+    CvDatabaseManager::supported = true;
+    g.network = true;
+    teams[0].attitude = 7;
+    for (unsigned flag = 29; flag <= 30; ++flag) for (int state = 0; state < 3; ++state) {
+        history.pairs.assign(state == 0 ? 1 : 0, Seed::Pair());
+        g.m_uiSaveFlag = flag;
+        g.m_szLoopHistoryState = (state == 0 ? "SEEDED" : (state == 1 ? "REFUSED" : ""));
+        g.loaded();
+        assert(teams[0].attitude == 7 && updates == 10 && worst == updates && all == 1);
+    }
+    g.network = false;
+    g.m_szLoopHistoryState.clear();
+    history.pairs.clear();
+    g.loaded();
+    assert(teams[0].attitude == 2 && updates == 12);
 }
 '''
 code = code.replace('@@SETUP@@', between(setup, 'registerInDatabase();', 'traceLoopMemory("setup");'))
@@ -132,4 +150,4 @@ with tempfile.TemporaryDirectory(prefix='loop-refresh-') as folder:
     subprocess.run([os.environ.get('CXX', 'g++'), '-std=c++03', '-pedantic-errors', '-fno-exceptions',
                     '-Wall', '-Wextra', '-Werror', '-I', str(DLL), str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
-print('Loop Memory setup, save upgrades, refusal, omitted history, Auto Play and mode gating passed')
+print('Loop Memory setup, save upgrades, refusal, omitted history, Auto Play, network games and mode gating passed')

@@ -205,6 +205,14 @@ public:
 
 	SQLCommandTypes getType() const { return m_eCommand; }
 	int getNumValues() const { return static_cast<int>(m_values.size()); }
+	// XANA: 01-02-2027 The database in network games (Claude)
+	/*	The value of a parameter, by its place in the table (0: the first),
+		for code that has to look at a command that another machine has sent
+		before it runs it. 0 and the empty text if there is no such value or
+		if it is of the other type. */
+	int getIntValue(int iParam) const;
+	CvString getTextValue(int iParam) const;
+	// XANA: 01-02-2027 The database in network games (Claude)
 	/*	True if the opcode is known, the number and types of the values are
 		those that the table demands, and every text is well-formed UTF-8
 		without a NUL and within the size limits (bytes). */

@@ -68,7 +68,7 @@ class FDataStreamBase { std::string m_s; size_t m_pos; public:
 // The game type that the manager asks for, and the log that it writes
 enum GameType { GAME_NONE=-1, GAME_SP_NEW, GAME_SP_SCENARIO, GAME_SP_LOAD, GAME_MP_NEW, GAME_MP_SCENARIO, GAME_MP_LOAD,
  GAME_HOTSEAT_NEW, GAME_HOTSEAT_SCENARIO, GAME_HOTSEAT_LOAD, GAME_PBEM_NEW, GAME_PBEM_SCENARIO, GAME_PBEM_LOAD, GAME_REPLAY, NUM_GAMETYPES };
-struct TestInitCore { GameType m_eType; TestInitCore():m_eType(GAME_SP_NEW) {} GameType getType()const{return m_eType;} };
+struct TestInitCore { GameType m_eType; bool m_bPitboss; TestInitCore():m_eType(GAME_SP_NEW),m_bPitboss(false) {} GameType getType()const{return m_eType;} bool getPitboss()const{return m_bPitboss;} };
 struct TestDLL { std::vector<std::string> m_log;
  void logMsg(const char* file,const char* line,bool=false,bool=true) { m_log.push_back(std::string(file)+": "+line); } };
 extern TestDLL* gDLL;
@@ -138,30 +138,35 @@ int main() {
  // The next game starts empty.
  assert(DB.reset());assert(DB.isValid());
  { SQLiteStatement s("rows","SELECT (SELECT count(*) FROM Game) + (SELECT count(*) FROM Participant)");assert(s.exec());assert(s.getInt(0)==0); }
- // A database in the three single-player game types only: not in the opening
- // menu, a network, hotseat or PBEM game, or a replay.
+ // A database in the three single-player game types and, XANA: 01-02-2027
+ // (Claude) since that day, in the three network types: not in the opening
+ // menu, a hotseat or PBEM game, or a replay.
  for(int type=GAME_NONE;type<NUM_GAMETYPES;type++)
  { g_initCore.m_eType=static_cast<GameType>(type);
-   bool const single=(type==GAME_SP_NEW||type==GAME_SP_SCENARIO||type==GAME_SP_LOAD);
-   assert(DB.reset()==single);assert(DB.isValid()==single);assert((DB.m_sqlite!=NULL)==single);assert(DB.init()==single);
-   { SQLiteStatement s("mode","SELECT 1");assert(s.isPrepared()==single); } }
- // A game that turns out not to be single player (the EXE says so only after
+   bool const yes=(type==GAME_SP_NEW||type==GAME_SP_SCENARIO||type==GAME_SP_LOAD||type==GAME_MP_NEW||type==GAME_MP_SCENARIO||type==GAME_MP_LOAD);
+   assert(DB.reset()==yes);assert(DB.isValid()==yes);assert((DB.m_sqlite!=NULL)==yes);assert(DB.init()==yes);
+   { SQLiteStatement s("mode","SELECT 1");assert(s.isPrepared()==yes); }
+   // The history of past games goes by the type alone; a Pitboss game (a mode, and no type of its own) has no database
+   assert(CvDatabaseManager::isLoopMemoryMode()==yes&&CvDatabaseManager::isGameModeSupported()==yes);
+   g_initCore.m_bPitboss=true;assert(!DB.isValid()&&!DB.exec("SELECT 1")&&!CvDatabaseManager::isGameModeSupported()&&CvDatabaseManager::isLoopMemoryMode()==yes);
+   g_initCore.m_bPitboss=false;assert(DB.isValid()==yes); }
+ // A game that turns out to be of another kind (the EXE says so only after
  // a savegame has been read): the database is there, and out of use.
  g_initCore.m_eType=GAME_SP_LOAD;assert(DB.reset());assert(DB.isValid());
- g_initCore.m_eType=GAME_MP_LOAD;assert(!DB.isValid());assert(!DB.exec("SELECT 1"));
+ g_initCore.m_eType=GAME_HOTSEAT_LOAD;assert(!DB.isValid());assert(!DB.exec("SELECT 1"));
  { SQLiteStatement s("mode","SELECT 1");assert(!s.isPrepared()); }
- g_initCore.m_eType=GAME_SP_NEW;assert(DB.isValid());
+ g_initCore.m_eType=GAME_MP_LOAD;assert(DB.isValid());g_initCore.m_eType=GAME_SP_NEW;assert(DB.isValid());
  // One log line per new database.
- // XANA: 12-18-2026 (Claude) And one per refusal: each of the 11 other game
+ // XANA: 12-18-2026 (Claude) And one per refusal: each of the 8 other game
  // types was asked twice above (reset, init).
- assert(g_dll.m_log.size()==2+3+2*11+1);assert(g_dll.m_log[0].find("sqlite.log: new database: thread 1 (database opened by 1), game type 0,")==0);
+ assert(g_dll.m_log.size()==2+6+2*8+1);assert(g_dll.m_log[0].find("sqlite.log: new database: thread 1 (database opened by 1), game type 0,")==0);
  assert(g_dll.m_log[0].find("rows Game|Participant|War 0|0|0, SQLite error 0\n")!=std::string::npos);
  // XANA: 12-20-2026 (Claude) Two of them are for "no game at all" (GAME_NONE), which says so.
  { int refusals=0,none=0;
    for(size_t i=0;i<g_dll.m_log.size();i++)
    { if(g_dll.m_log[i].find("sqlite.log: no database in this kind of game: thread 1 (database opened by ")==0) refusals++;
      if(g_dll.m_log[i].find("sqlite.log: no game is set up: no database: thread 1 (database opened by ")==0) { none++;assert(g_dll.m_log[i].find(", game type -1,")!=std::string::npos); } }
-   assert(refusals==2*10&&none==2); }
+   assert(refusals==2*7&&none==2); }
  // The debugger gets every line, with the name of the log in front.
  assert(debugOutput().size()==g_dll.m_log.size());
  for(size_t i=0;i<g_dll.m_log.size();i++) assert(debugOutput()[i]==g_dll.m_log[i]);
