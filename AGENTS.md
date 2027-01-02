@@ -3,7 +3,9 @@
 See [Loop Memory in network games](docs/SQLiteMultiplayer.md) for this branch
 (January 2, 2027, from `SQLiteGameMemoryRecall-ChatGPT` at `aaaeee3`). LAN
 games have the in-memory database, and the host's history of past games goes
-to every PC. **Not tested between two PCs yet.**
+to every PC. It compiles with MSVC 7.1
+([Buildkite #80](https://buildkite.com/xana/advciv/builds/80)). **Not tested
+between two PCs yet.**
 
 - Code that `Execute` of a net message calls may use the message and the state
   of the game only: not `isLocalHost`, no XML, file or clock, and not whether

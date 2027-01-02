@@ -10,8 +10,8 @@ the same grudge.
 
 **Not tested in a network game yet.** Two simulated PCs pass on the host test
 machine ([tests](#host-tests)), and the DLL compiles with MSVC 7.1
-([Buildkite #79](https://buildkite.com/xana/advciv/builds/79): Release and
-Debug, 0 warnings, 0 errors). The
+([Buildkite #80](https://buildkite.com/xana/advciv/builds/80), feature commit
+`2f754bc`: Release and Debug, 0 warnings, 0 errors). The
 [checklist for two PCs](#checklist-for-two-pcs) says how to run the first real
 test and what to send back.
 
@@ -117,7 +117,11 @@ help, not at all.
 
 ## Checklist for two PCs
 
-Both PCs need the same Debug DLL, XML and Python.
+Both PCs need the same Debug DLL (that of
+[Buildkite #80](https://buildkite.com/xana/advciv/builds/80)), XML and Python.
+A mod with its own `GlobalDefines_advc.xml` needs the entry
+`SQL_DEBUG_SETUP_TRACE` from this branch's file; without it, the setup trace
+stays off.
 
 1. On both, set `SQL_DEBUG_EXPORT` and `SQL_DEBUG_SETUP_TRACE` to 1 in
    `Assets/XML/GlobalDefines_advc.xml`, and `LoggingEnabled = 1` in
