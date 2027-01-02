@@ -591,6 +591,11 @@ public:
 	void traceSetup(const char* szCall, int iData1 = 0, int iData2 = 0,
 			int iData3 = 0, int iData4 = 0) const;
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	// XANA: 01-02-2027 The host of a network game (Claude)
+	// CvGameNetwork.cpp has these, and says what they do
+	void updateNetworkGame();
+	void probeNetwork(const char* szWhere) const;
+	// XANA: 01-02-2027 The host of a network game (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	// <advc.004x>
@@ -1347,6 +1352,18 @@ private:
 	void refreshLoopAttitudes();
 	void readLoopHistory(FDataStreamBase* pStream, uint uiFlag);
 	void writeLoopHistory(FDataStreamBase* pStream) const;
+	// XANA: 01-02-2027 The host of a network game (Claude)
+	/*	What CvGameNetwork.cpp notes about this PC's part in a network game.
+		Not saved, and different on every PC. */
+	int m_iHostNotes; // how often updates have asked for the host; -1: settled
+	int m_iNetProbes; // how many lines "net probe" the updates have logged,
+	int m_iNetProbeTurns; // on how many turns,
+	int m_iNetProbeTurn; // on which turn the latest
+	int m_aiNetProbe[4]; // and the numbers in it
+	bool updateHostNote();
+	void updateNetworkProbe();
+	void resetNetworkGame();
+	// XANA: 01-02-2027 The host of a network game (Claude)
 };
 
 /*	<advc.007c> Some macros to make the RNG functions of the singleton

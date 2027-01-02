@@ -277,6 +277,23 @@ public:
 	DllExport void resetAdvancedStartPoints();
 
 	void externalRNGCall(int iUpper, CvRandom const* pRandom); // advc.190c
+	// XANA: 01-02-2027 The host of a network game (Claude)
+	/*	Whether this PC hosts the network game: a fact about the PC, and
+		different on every one of them. It may decide what this PC sends and
+		logs, and nothing else. Code that all PCs run alike (Execute of a net
+		message, the AI, a turn) must never ask for it.
+		noteLocalHost asks the EXE and notes the answer. CvGame::init calls
+		it first of all, and CvGame::updateHostNote until it is certain. */
+	enum LocalHostStatus
+	{
+		LOCAL_HOST_NO, // no network game, a Pitboss game, or another PC hosts
+		LOCAL_HOST_UNCLEAR, // this PC's ID or its player's is not known yet
+		LOCAL_HOST_CONFLICT, // has the host's ID, but its player another's
+		LOCAL_HOST_YES
+	};
+	LocalHostStatus noteLocalHost();
+	bool isLocalHost() const { return m_bLocalHost; }
+	// XANA: 01-02-2027 The host of a network game (Claude)
 
 protected:
 	/* advc.003k (caveat): It's not safe to add data members to this class
@@ -379,6 +396,10 @@ protected:
 	ArrayEnumMap<PlayerTypes,bool> m_abCivChosenRandomly;
 	ArrayEnumMap<PlayerTypes,bool> m_abLeaderChosenRandomly;
 	bool m_bCivLeaderSetupKnown; // </advc.190c>
+	/*	XANA: 01-02-2027 (Claude) See noteLocalHost. Not saved, not sent and not
+		copied to another init core. Here because of the padding: the size
+		of the class stays the same. */
+	bool m_bLocalHost;
 
 	// Slot data
 	SlotStatus* m_aeSlotStatus;

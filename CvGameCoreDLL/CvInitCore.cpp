@@ -398,6 +398,9 @@ void CvInitCore::reassignPlayer(PlayerTypes eOldID, PlayerTypes eNewID)
 	(Could add it e.g. in CvGame::init instead.) */
 void CvInitCore::closeInactiveSlots()
 {
+	/*	XANA: 01-02-2027 (Claude) If that is so, this line in the log is a second
+		witness for who the host is, independent of noteLocalHost. */
+	GC.getGame().probeNetwork("closeInactiveSlots");
 	// Open inactive slots mean different things to different game modes and types...
 	// Let's figure out what they mean for us
 
@@ -459,6 +462,9 @@ void CvInitCore::resetGame(/* advc.enum: */ bool bBeforeRead)
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	// Descriptive strings about game and map
 	m_eType = GAME_NONE;
+	/*	XANA: 01-02-2027 (Claude) With bBeforeRead too, although the flag is not
+		in the savegame: it is about the game that is given up here. */
+	m_bLocalHost = false;
 	m_szGameName.clear();
 	m_szGamePassword.clear();
 	m_szAdminPassword.clear();
@@ -1543,6 +1549,47 @@ void CvInitCore::setMinorNationCiv(PlayerTypes eID, bool bMinorNationCiv)
 	FAssertMsg(bMinorNationCiv == m_abMinorNationCiv.get(eID) || !GET_PLAYER(eID).isAlive(), "Minor civ status has changed after game start; this isn't supported.");
 	m_abMinorNationCiv.set(eID, bMinorNationCiv);
 }
+
+// XANA: 01-02-2027 The host of a network game (Claude)
+/*	In a network game the EXE gives each PC a number, its network ID. The
+	PC that opened the game has 0 and keeps it, whichever player it plays
+	(seen in the EXE's own logs of two LAN games, "Our AppID = 0" on the host
+	and 1 on the other PC; docs/SQLiteMultiplayer.md). It is the number of
+	this PC that counts. The number of player 0 says nothing: every PC
+	stores the same number for the same player.
+	So 0 is asked for first, and then the active player has to have the
+	same number, or else nobody is taken for the host: a game without a
+	host goes without the past games of the archive file, on every PC.
+	The EXE's own answer for the player is preferred over the one that is
+	stored here, which a savegame that was made in single player leaves
+	at 0 (advc.127c, CvPlayer::read).
+	Outside of network games 0 means "the player at this PC", hence the
+	look at the type of the game before anything is asked. The host of a
+	Pitboss game plays no civilization; such a game counts as one without
+	a host here.
+	Always notes its answer: what an earlier game has left must not stay. */
+CvInitCore::LocalHostStatus CvInitCore::noteLocalHost()
+{
+	m_bLocalHost = false;
+	if (!getMultiplayer() || getPitboss() || gDLL->IsPitbossHost())
+		return LOCAL_HOST_NO;
+	int const iLocalID = gDLL->GetLocalNetworkID();
+	if (iLocalID > 0)
+		return LOCAL_HOST_NO;
+	PlayerTypes const eActive = getActivePlayer();
+	if (iLocalID < 0 || eActive == NO_PLAYER)
+		return LOCAL_HOST_UNCLEAR;
+	int iPlayerID = gDLL->getAssignedNetworkID(eActive);
+	if (iPlayerID < 0)
+		iPlayerID = getNetID(eActive);
+	if (iPlayerID < 0)
+		return LOCAL_HOST_UNCLEAR;
+	if (iPlayerID != 0)
+		return LOCAL_HOST_CONFLICT;
+	m_bLocalHost = true;
+	return LOCAL_HOST_YES;
+}
+// XANA: 01-02-2027 The host of a network game (Claude)
 
 void CvInitCore::setNetID(PlayerTypes eID, int iNetID)
 {

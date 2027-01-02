@@ -74,8 +74,14 @@ void CvGame::init(HandicapTypes eHandicap)
 		traceSetup("CvGame::init", eHandicap);
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	CvInitCore& ic = GC.getInitCore();
+	// XANA: 01-02-2027 The host of a network game (Claude)
+	/*	Before anything else, as far as the EXE knows it by now. (reset does
+		not touch the init core.) */
+	ic.noteLocalHost();
+	// XANA: 01-02-2027 The host of a network game (Claude)
 
 	reset(eHandicap); // Reset serialized data
+	probeNetwork("init"); // XANA: 01-02-2027 The host of a network game (Claude)
 
 	// Init containers ...
 
@@ -202,6 +208,7 @@ void CvGame::setInitialItems()
 		traceSetup("CvGame::setInitialItems");
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	PROFILE_FUNC();
+	probeNetwork("setInitialItems"); // XANA: 01-02-2027 The host of a network game (Claude)
 
 	initFreeState();
 	// <advc.027> Keep data from starting plot assignment for normalization
@@ -676,6 +683,7 @@ void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)
 	m_bFeignSP = false; // advc.135c
 	m_bDoMShown = false; // advc.004x
 	m_bFPTestDone = false; // advc.003g
+	resetNetworkGame(); // XANA: 01-02-2027 The host of a network game (Claude)
 	// <advc.003r>
 	for (int i = 0; i < NUM_UPDATE_TIMER_TYPES; i++)
 		m_aiUpdateTimers[i] = -1; // </advc.003r>
@@ -2929,6 +2937,7 @@ void CvGame::updateUnprofiled()
 {
 	showDatabaseStatus(); // XANA: 12-18-2026 Database status on screen (Claude)
 	sendPlayerOptions();
+	updateNetworkGame(); // XANA: 01-02-2027 The host of a network game (Claude)
 
 	// sample generic event
 	CyArgsList pyArgs;
@@ -5287,6 +5296,7 @@ void CvGame::setFinalInitialized(bool bNewValue)
 	if (!getLoopHistory().pairs.empty())
 		refreshLoopAttitudes(); // Scenario contacts can predate registration.
 	traceLoopMemory("setup");
+	probeNetwork("setFinalInitialized"); // XANA: 01-02-2027 The host of a network game (Claude)
 }
 
 // XANA: 12-16-2026 Per-game database in the savegame (Claude)
