@@ -67,7 +67,10 @@ enum SQLCommandTypes
 	// XANA: 12-21-2026 Settings, names, personality and control in the game's database (Claude)
 	/*	How the game was set up (tables GameSettings, GameOption and
 		GameVictory): CvGame::recordSettings. One row, written by the first
-		of these and completed by the next two. */
+		of these and completed by the next two.
+		XANA: 01-02-2027 (Claude) The command of the labels also runs when
+		the labels of a running game are changed before they are fixed
+		(CvGame::relabelInDatabase). */
 	SQLCOMMAND_SETTINGS_ADD,
 	SQLCOMMAND_SETTINGS_SET_LABELS,
 	SQLCOMMAND_SETTINGS_SET_KEY,
@@ -126,7 +129,10 @@ enum SQLCommandTypes
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	/*	The Match of the settings row, a third label (GameSettings.szMatch,
 		schema version 8): CvGame::recordSettings, after the two other
-		labels, and only for a game that has a Match. */
+		labels, and only for a game that has a Match.
+		XANA: 01-02-2027 (Claude) And CvGame::relabelInDatabase, for a
+		running game whose Match is changed or taken away before its labels
+		are fixed. */
 	SQLCOMMAND_SETTINGS_SET_MATCH,
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 #ifdef SQL_EXAMPLE_COMMANDS

@@ -5554,6 +5554,9 @@ std::string const& CvGame::getLoopHistoryState() const
 
 // History is an immutable, game-owned snapshot. A new registration never
 // inherits pointers, counters or a state from the previous game.
+// XANA: 01-02-2027 (Claude) Immutable but for a change of the game's labels
+// before they are fixed (relabelInDatabase), which puts the snapshot of the
+// new labels in its place, as a whole.
 void CvGame::clearLoopHistory()
 {
 	Seed::Stage kEmpty;
@@ -5650,9 +5653,115 @@ void CvGame::readLoopHistory(FDataStreamBase* pStream, uint uiFlag)
 	DB.logState("seed: refused saved history", CvDatabaseManager::STATUS_PROBLEM);
 }
 
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+/*	What has become of a request for a seed (requestSeed): the state that
+	CvGame keeps for it, and what the log and the screen are to say of it. */
+struct CvGame::SeedAnswer
+{
+	const char* szState; // SEEDED, WINS_ONLY, OFF, NO_FILE, EMPTY or REFUSED
+	const char* szReason; // REFUSED: why the file could not be used; NULL otherwise
+	char szLine[300]; // for the log
+	char szNews[64]; // for the screen; empty unless there is a seed
+};
+
+/*	Asks the archive file for the seed of a game that has the labels
+	szSeries and szSeason (empty: none), as far as iScope says (a
+	Seed::ScopeTypes; any other number: as far as the XML says), and puts it
+	into kStage, whatever that held. kStage then has the numbers of the
+	request, and rows only if kAnswer has news (SEEDED, WINS_ONLY): never a
+	part of a seed.
+	Nothing is logged and nothing of the game is changed. The caller says
+	what kAnswer tells, and decides whether kStage becomes the game's
+	history: at once (seedFromArchive, whose body this was until that day;
+	see there for the entries of the XML), or only if the file could be used
+	(relabelInDatabase). A member of CvGame because the manager's reader is
+	for CvGame alone. */
+void CvGame::requestSeed(const char* szSeries, const char* szSeason, int iScope,
+	Seed::Stage& kStage, SeedAnswer& kAnswer) const
+{
+	kStage = Seed::Stage();
+	Seed::Request kRequest;
+	kRequest.iGames = std::min(1000, std::max(-1, defineInt("SQL_ARCHIVE_SEED_GAMES", 10)));
+	kRequest.iMinTurns = std::max(0, defineInt("SQL_ARCHIVE_SEED_MIN_TURNS", 10));
+	kStage.kCounts.iGamesAsked = kRequest.iGames;
+	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+	/*	The window of the seed is of the game's own labels, as far as
+		the XML says.
+		XANA: 01-01-2027 (Claude) Or as far as iScope says, if the caller
+		has a scope: the one that came with the game's labels. */
+	kRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());
+	kStage.kCounts.iScope = kRequest.iScope;
+	kRequest.szSeries = szSeries;
+	kRequest.szSeason = szSeason;
+	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
+	kAnswer.szState = "OFF";
+	kAnswer.szReason = NULL;
+	sprintf(kAnswer.szLine, "seed: off");
+	kAnswer.szNews[0] = '\0';
+	if (kRequest.iGames != 0)
+	{
+		kRequest.iModID = defineInt("SAVE_VERSION", 0);
+		kRequest.szRulesetKey = SQL_RULESET_KEY;
+		kRequest.szGameID = SQLGameData().queryGameID().GetCString();
+		// (an installation that writes no archive does not write to the file here either)
+		kRequest.bWritable = (defineInt("SQL_ARCHIVE_WRITE", 1) != 0);
+		const char* szReason = NULL;
+		CvDatabaseManager::SeedRead const eRead = DB.readSeed(kRequest, kStage, szReason);
+		// Check the complete result before making it available to callers.
+		if (eRead == CvDatabaseManager::SEED_READ)
+			szReason = SQLSeedData::validate(kStage);
+		char szGames[200];
+		describeSeedGames(kStage.kCounts, szGames);
+		if (eRead == CvDatabaseManager::SEED_NO_FILE)
+		{
+			kAnswer.szState = "NO_FILE";
+			sprintf(kAnswer.szLine, "seed: none (no archive file)");
+		}
+		else if (szReason != NULL)
+		{
+			kAnswer.szState = "REFUSED";
+			kAnswer.szReason = szReason;
+			sprintf(kAnswer.szLine, "seed: left out: %.12s", szReason);
+		}
+		else if (kStage.kCounts.iGamesInHistory <= 0)
+		{
+			kAnswer.szState = "EMPTY";
+			sprintf(kAnswer.szLine, "seed: none (%s)", szGames);
+		}
+		else
+		{
+			kAnswer.szState = (kStage.bWinsOnly ? "WINS_ONLY" : "SEEDED");
+			if (kStage.bWinsOnly)
+			{
+				sprintf(kAnswer.szNews, "seed: %d games, strategy and wins only",
+						kStage.kCounts.iGamesUsed);
+			}
+			else
+			{
+				sprintf(kAnswer.szNews, "seed: %d games, %d leaders, %d pairs",
+						kStage.kCounts.iGamesUsed, static_cast<int>(kStage.leaders.size()),
+						static_cast<int>(kStage.pairs.size()));
+			}
+			sprintf(kAnswer.szLine, "%s (%s)", kAnswer.szNews, szGames);
+		}
+	}
+	if (kAnswer.szNews[0] == '\0')
+	{
+		// Retain the diagnostic counts, never a partially accepted summary.
+		Seed::Counts const kCounts = kStage.kCounts;
+		kStage = Seed::Stage();
+		kStage.kCounts = kCounts;
+	}
+}
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+
 /*	Freeze the reader's ordered rows in CvGame once at registration.
 	A savegame gives the same history wherever it is loaded. A game
 	that was saved before it had a seed gets none.
+	(XANA: 01-02-2027 (Claude) Once at registration, and once more for each
+	change of the game's labels or of the scope before they are fixed:
+	relabelInDatabase, below. A loaded game never asks again.)
 	Two entries of GlobalDefines_advc.xml. SQL_ARCHIVE_SEED_GAMES: the
 	newest N games that the leader rows and the pair rows are about; 10 if
 	the entry is missing; 0: no seed, and nothing looks for the file; -1
@@ -5676,85 +5785,20 @@ CvString CvGame::seedFromArchive(int iScope)
 		return CvString();
 	if (!m_szLoopHistoryState.empty())
 		return CvString();
-	Seed::Request kRequest;
-	kRequest.iGames = std::min(1000, std::max(-1, defineInt("SQL_ARCHIVE_SEED_GAMES", 10)));
-	kRequest.iMinTurns = std::max(0, defineInt("SQL_ARCHIVE_SEED_MIN_TURNS", 10));
-	Seed::Stage& kStage = m_kLoopHistory;
-	kStage.kCounts.iGamesAsked = kRequest.iGames;
-	kStage.kCounts.iMinTurns = kRequest.iMinTurns;
 	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 	/*	The window of the seed is of this game's own labels, as its
-		settings row has them (recordSettings has written it), as far as
-		the XML says.
-		XANA: 01-01-2027 (Claude) Or as far as iScope says, if the caller
-		has a scope: the one that came with the game's labels. */
-	kRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());
-	kStage.kCounts.iScope = kRequest.iScope;
-	{
-		CvString szSeries;
-		CvString szSeason;
-		SQLSettingsData().queryLabels(szSeries, szSeason);
-		kRequest.szSeries = szSeries.GetCString();
-		kRequest.szSeason = szSeason.GetCString();
-	}
+		settings row has them (recordSettings has written it). */
+	CvString szSeries;
+	CvString szSeason;
+	SQLSettingsData().queryLabels(szSeries, szSeason);
 	// XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
-	const char* szState = "OFF";
-	char szLine[300];
-	char szNews[64];
-	sprintf(szLine, "seed: off");
-	szNews[0] = '\0';
-	bool bProblem = false;
-	if (kRequest.iGames != 0)
-	{
-		kRequest.iModID = defineInt("SAVE_VERSION", 0);
-		kRequest.szRulesetKey = SQL_RULESET_KEY;
-		kRequest.szGameID = SQLGameData().queryGameID().GetCString();
-		// (an installation that writes no archive does not write to the file here either)
-		kRequest.bWritable = (defineInt("SQL_ARCHIVE_WRITE", 1) != 0);
-		const char* szReason = NULL;
-		CvDatabaseManager::SeedRead const eRead = DB.readSeed(kRequest, kStage, szReason);
-		// Check the complete result before making it available to callers.
-		if (eRead == CvDatabaseManager::SEED_READ)
-			szReason = SQLSeedData::validate(kStage);
-		char szGames[200];
-		describeSeedGames(kStage.kCounts, szGames);
-		if (eRead == CvDatabaseManager::SEED_NO_FILE)
-		{
-			szState = "NO_FILE";
-			sprintf(szLine, "seed: none (no archive file)");
-		}
-		else if (szReason != NULL)
-		{
-			szState = "REFUSED";
-			sprintf(szLine, "seed: left out: %.12s", szReason);
-			bProblem = true;
-		}
-		else if (kStage.kCounts.iGamesInHistory <= 0)
-		{
-			szState = "EMPTY";
-			sprintf(szLine, "seed: none (%s)", szGames);
-		}
-		else
-		{
-			szState = (kStage.bWinsOnly ? "WINS_ONLY" : "SEEDED");
-			if (kStage.bWinsOnly)
-				sprintf(szNews, "seed: %d games, strategy and wins only", kStage.kCounts.iGamesUsed);
-			else sprintf(szNews, "seed: %d games, %d leaders, %d pairs", kStage.kCounts.iGamesUsed,
-					static_cast<int>(kStage.leaders.size()), static_cast<int>(kStage.pairs.size()));
-			sprintf(szLine, "%s (%s)", szNews, szGames);
-		}
-	}
-	if (szNews[0] == '\0')
-	{
-		// Retain the diagnostic counts, never a partially accepted summary.
-		Seed::Counts const kCounts = kStage.kCounts;
-		clearLoopHistory();
-		kStage.kCounts = kCounts;
-	}
-	m_szLoopHistoryState = szState;
-	DB.logState(szLine, bProblem ? CvDatabaseManager::STATUS_PROBLEM :
+	// XANA: 01-02-2027 (Claude) The request and what becomes of it: requestSeed, which was this function's body
+	SeedAnswer kAnswer;
+	requestSeed(szSeries.GetCString(), szSeason.GetCString(), iScope, m_kLoopHistory, kAnswer);
+	m_szLoopHistoryState = kAnswer.szState;
+	DB.logState(kAnswer.szLine, kAnswer.szReason != NULL ? CvDatabaseManager::STATUS_PROBLEM :
 			CvDatabaseManager::STATUS_LOG_ONLY);
-	return CvString(szNews);
+	return CvString(kAnswer.szNews);
 }
 // XANA: 12-23-2026 The seed of a new game (Claude)
 
@@ -5801,6 +5845,226 @@ void CvGame::keepGameLabels()
 	SQLGameLabels::keep(kLabels);
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
+
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+/*	The labels of a running game, changed in the game (the popup "Game
+	Details"): its Series, its Season, its Match and the scope of its seed.
+	The labels of a game are fixed when its first turn ends or the first
+	two teams meet. Until then they can be changed, and the archive file is
+	read once more for each such change. A game that was loaded from a
+	savegame is never relabelled.
+	hasGameLabels: whether the game has labels on record (a database and its
+	settings row), which is when the popup shows them.
+	canRelabelGame: whether they can still be changed (the gate).
+	relabelInDatabase: the change, as far as it is the database's and the
+	history's. CvGame::relabelGame, which the popup calls, adds what is the
+	AI's (further down in this file, with refreshLoopAttitudes).
+	The store of typed labels (SQLGameLabels) has no part in a change:
+	nothing is taken, kept or noted, and what was typed for the next new
+	game keeps waiting. A Regenerate Map after a change keeps what the row
+	and the history have by then (keepGameLabels): the new values. */
+namespace
+{
+	/*	One label as a change would store it. szTyped: the box of the popup,
+		or NULL for no box, which leaves the label as it is. The store's
+		rule for a box (SQLGameLabels::normalize) with the recorded label in
+		the place of the XML text: a box that still shows that label leaves
+		it as it is, and any other text loses the blanks at its ends. The
+		word NONE is no label, as it is for the command that stores one. */
+	CvString relabelText(const wchar_t* szTyped, CvString const& szRecorded)
+	{
+		if (szTyped == NULL)
+			return szRecorded;
+		CvString const szLabel = SQLGameLabels::normalize(szTyped, szRecorded.c_str());
+		if (szLabel.compare("NONE") == 0)
+			return CvString();
+		return szLabel;
+	}
+}
+
+bool CvGame::hasGameLabels() const
+{
+	return (DB.isValid() && SQLSettingsData().isRecorded());
+}
+
+/*	The gate. All of:
+	-	The game is recording (isRecordingHistory: a database, set up,
+		registered, running, no ending on record).
+	-	The database is not the image of a savegame
+		(CvDatabaseManager::getLoadedVersion). A game that was loaded has
+		the labels and the history of its savegame, wherever and whenever
+		it is loaded. (Regenerate Map after a load sets the game up anew in
+		a new database: that game can be relabelled.)
+	-	The settings row is there and says whether UWAI was in charge: the
+		command of the labels writes that value anew, so it has to be on
+		record (SQLSettingsData::queryUWAI).
+	-	No turn has ended (getElapsedGameTurns, which counts the turns of
+		this game whatever its first turn is called; the Esc menu asks the
+		same before it offers Regenerate Map), and AI Auto Play is off.
+	-	The active player is there, alive, human, and has its turn.
+	-	No two teams have met: the loop of the Esc menu's Regenerate Map
+		entry (CvDLLButtonPopup::launchMainMenuPopup). The AI takes its
+		attitude towards a player from the seed only once the two teams
+		have met (CvPlayerAI::AI_getLoopHistoryAttitude). Until then
+		nothing in the game has used the old seed, and the game with its
+		new labels is the game that a registration with those labels would
+		have set up. (A scenario whose teams know each other from the start
+		has its labels fixed from the start.)
+	No command and no line for the log. */
+bool CvGame::canRelabelGame() const
+{
+	if (!isRecordingHistory() || DB.getLoadedVersion() != 0)
+		return false;
+	bool bUWAI = false;
+	if (!SQLSettingsData().queryUWAI(bUWAI))
+		return false;
+	if (getElapsedGameTurns() != 0 || getAIAutoPlay() != 0)
+		return false;
+	PlayerTypes const eActivePlayer = getActivePlayer();
+	if (eActivePlayer == NO_PLAYER)
+		return false;
+	CvPlayer const& kActivePlayer = GET_PLAYER(eActivePlayer);
+	if (!kActivePlayer.isAlive() || !kActivePlayer.isHuman() ||
+		!kActivePlayer.isTurnActive())
+	{
+		return false;
+	}
+	for (int i = 0; i < MAX_CIV_TEAMS; i++)
+	{
+		for (int j = i + 1; j < MAX_CIV_TEAMS; j++)
+		{
+			if (GET_TEAM(static_cast<TeamTypes>(i)).isHasMet(static_cast<TeamTypes>(j)))
+				return false;
+		}
+	}
+	return true;
+}
+
+/*	Gives the game other labels, another Match or another scope of its
+	seed. The three texts are the boxes of the popup (relabelText; NULL
+	leaves a label as it is), iScope a Seed::ScopeTypes; any other number
+	counts as SCOPE_SEASON. Returns a GameRelabelTypes:
+	GAME_RELABEL_CLOSED, and nothing done or said: the game has no labels
+		on record (hasGameLabels).
+	GAME_RELABEL_SAME, and nothing done or said: all four values are what
+		the game is recorded with. The popup's OK arrives whenever the
+		popup is closed, so this is the ordinary answer; no command, no
+		line, and nobody looks for the archive file. The recorded values
+		are those that the popup shows (getGameLabel and getGameLabelScope
+		with source 3), and they are compared as they are stored: an empty
+		box and the word NONE are both "no label". A game without a scope
+		on record (its history was refused) is shown the scope of a season,
+		so that scope counts as unchanged for it.
+	GAME_RELABEL_CLOSED, with one line for the log: something differs, and
+		the labels of this game are fixed (canRelabelGame).
+	GAME_RELABEL_REFUSED, with one line as a problem: the archive file could
+		not be used for the seed of the new labels (another program holds
+		it, it is not a database, there is no path, the call is not on the
+		database's thread). The seed is read first, into a stage of its
+		own, and nothing has been changed: the game has its old labels,
+		its old history and the state of that. (No file, no game that
+		counts and a seed that the XML has switched off are answers, not
+		refusals: a game can be relabelled before there is an archive.)
+		Also if a command fails after that, which costs the game its
+		database, as everywhere (giveUpHistory); its history stays the old
+		one.
+	GAME_RELABEL_DONE: the row has the new labels and the Match, and the
+		game's history is the seed of the new labels and the new scope.
+		One command if the Series or the Season has changed, with the row's
+		own bUWAI (never what the game's options say by now: that value is
+		under the record hash of the cross-save file), and one if the Match
+		has changed, also when it has been taken away. A change of the
+		scope alone is no command: the scope lives in the history. Two
+		lines for the log (how long the labels are, never what they are;
+		the seed's line, as at a registration), the news "labels changed"
+		with the seed's news for the screen, and the debug copy.
+	bPairs: whether the history that the game had or the one that it has
+	now has pairs, for a change that was done. The caller then has the AI
+	work out its attitudes anew (CvGame::relabelGame). */
+int CvGame::relabelInDatabase(const wchar_t* szSeries, const wchar_t* szSeason,
+	const wchar_t* szMatch, int iScope, bool& bPairs)
+{
+	bPairs = false;
+	if (!hasGameLabels())
+		return GAME_RELABEL_CLOSED;
+	SQLSettingsData kSettings;
+	/*	What the game is recorded with, as the popup shows it: each label
+		through the function that every label of a command goes through
+		(the row of a game that can be relabelled holds nothing else, and
+		a row that another program has changed in a savegame must not make
+		an untouched popup look like a change). */
+	SQLGameLabelValues kOld;
+	kSettings.queryLabels(kOld.szSeries, kOld.szSeason);
+	kSettings.queryMatch(kOld.szMatch);
+	kOld.szSeries = CvSQLCommand::asciiFromNarrow(kOld.szSeries.c_str());
+	kOld.szSeason = CvSQLCommand::asciiFromNarrow(kOld.szSeason.c_str());
+	kOld.szMatch = CvSQLCommand::asciiFromNarrow(kOld.szMatch.c_str());
+	kOld.iScope = getGameLabelScope(3);
+	if (kOld.iScope < 0)
+		kOld.iScope = Seed::SCOPE_SEASON;
+	SQLGameLabelValues kNew; // (the scope of a season, unless iScope is a scope)
+	kNew.szSeries = relabelText(szSeries, kOld.szSeries);
+	kNew.szSeason = relabelText(szSeason, kOld.szSeason);
+	kNew.szMatch = relabelText(szMatch, kOld.szMatch);
+	if (iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES)
+		kNew.iScope = iScope;
+	bool const bLabels = (kNew.szSeries.compare(kOld.szSeries) != 0 ||
+			kNew.szSeason.compare(kOld.szSeason) != 0);
+	bool const bMatch = (kNew.szMatch.compare(kOld.szMatch) != 0);
+	if (!bLabels && !bMatch && kNew.iScope == kOld.iScope)
+		return GAME_RELABEL_SAME;
+	bool bUWAI = false;
+	if (!canRelabelGame() || !kSettings.queryUWAI(bUWAI))
+	{
+		DB.logState("labels NOT changed: the labels of this game are fixed",
+				CvDatabaseManager::STATUS_LOG_ONLY);
+		return GAME_RELABEL_CLOSED;
+	}
+	// Read first: the seed of the new labels, which nobody sees until it is the game's
+	Seed::Stage kStage;
+	SeedAnswer kAnswer;
+	requestSeed(kNew.szSeries.c_str(), kNew.szSeason.c_str(), kNew.iScope, kStage, kAnswer);
+	if (kAnswer.szReason != NULL)
+	{
+		char szRefused[96]; // (at most 47 characters)
+		sprintf(szRefused, "labels NOT changed: seed left out: %.12s", kAnswer.szReason);
+		DB.logState(szRefused, CvDatabaseManager::STATUS_PROBLEM);
+		return GAME_RELABEL_REFUSED;
+	}
+	// Commit second: the row, then the history
+	bool bWritten = true;
+	if (bLabels)
+		bWritten = kSettings.setLabels(kNew.szSeries.c_str(), kNew.szSeason.c_str(), bUWAI);
+	if (bMatch)
+		bWritten = (bWritten && kSettings.setMatch(kNew.szMatch.c_str()));
+	if (!bWritten)
+	{
+		giveUpHistory("given up: the game's labels could not be written");
+		return GAME_RELABEL_REFUSED;
+	}
+	bPairs = (!m_kLoopHistory.pairs.empty() || !kStage.pairs.empty());
+	m_kLoopHistory = kStage;
+	m_szLoopHistoryState = kAnswer.szState;
+	char szLabels[96]; // (at most 71 characters, whatever the three numbers are)
+	sprintf(szLabels, "labels changed: %d|%d|%d bytes, scope %s",
+			static_cast<int>(kNew.szSeries.length()),
+			static_cast<int>(kNew.szSeason.length()),
+			static_cast<int>(kNew.szMatch.length()),
+			kNew.iScope == Seed::SCOPE_ALL ? "ALL" :
+			(kNew.iScope == Seed::SCOPE_SERIES ? "SERIES" : "SEASON"));
+	DB.logState(szLabels, CvDatabaseManager::STATUS_LOG_ONLY);
+	DB.logState(kAnswer.szLine, CvDatabaseManager::STATUS_LOG_ONLY);
+	/*	The news, last: its line tells the image and the commands that the
+		game goes on with. The screen gets "labels changed" and the seed's
+		news, at most 59 characters, of which it keeps every one. */
+	char szScreen[100];
+	sprintf(szScreen, "labels changed%s%.43s", kAnswer.szNews[0] != '\0' ? "; " : "",
+			kAnswer.szNews);
+	DB.logState("labels changed", CvDatabaseManager::STATUS_NEWS, szScreen);
+	exportDebugCopy();
+	return GAME_RELABEL_DONE;
+}
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 /*	What the screen on which the labels of the next new game are typed asks
@@ -6185,7 +6449,10 @@ namespace
 	of its list; it must not cost the game its database.
 	XANA: 01-01-2027 (Claude) pLabels: the labels that a new game has taken
 	from the store of typed labels (registerInDatabase); NULL, as in a call
-	without it, for those of the XML. */
+	without it, for those of the XML.
+	XANA: 01-02-2027 (Claude) The row is written once. Its three labels can
+	be written again until the game's first turn ends or the first two teams
+	meet (relabelInDatabase), and never in a game that was loaded. */
 void CvGame::recordSettings(SQLGameLabelValues const* pLabels)
 {
 	if (!DB.isValid() || !SQLGameData().isRegistered())
@@ -11662,6 +11929,34 @@ void CvGame::refreshLoopAttitudes()
 		it->AI_updateWorstEnemy(false);
 	}
 }
+
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+/*	Changes the labels, the Match and the scope of the seed of the running
+	game, for the popup "Game Details". relabelInDatabase (with the
+	functions of the game's database, further up) does that, as far as it
+	is the database's and the history's, and says what came of it; this
+	function hands that answer on (a GameRelabelTypes).
+	After a change that was done, and only then: if the history that the
+	game had or the one that it has now has pairs, the AI works out its
+	attitudes anew, so that no cached attitude holds what the old history
+	gave; and the trace of Loop Memory gets its lines. (The labels can be
+	changed only while no two teams have met, and an attitude towards a
+	team that one has not met takes nothing from a history: in a game that
+	the gate has let through, the refresh finds nothing to put right. It
+	is a safeguard, and it is what a registration does.) */
+int CvGame::relabelGame(const wchar_t* szSeries, const wchar_t* szSeason,
+	const wchar_t* szMatch, int iScope)
+{
+	bool bPairs = false;
+	int const iResult = relabelInDatabase(szSeries, szSeason, szMatch, iScope, bPairs);
+	if (iResult != GAME_RELABEL_DONE)
+		return iResult;
+	if (bPairs)
+		refreshLoopAttitudes();
+	traceLoopMemory("relabel");
+	return iResult;
+}
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 
 // Log outside the attitude and hover paths. No SQL, cache updates or game RNG.
 // Setup and load include unmet opponents, so a missing contact is visible.

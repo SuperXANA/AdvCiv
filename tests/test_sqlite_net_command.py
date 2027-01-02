@@ -205,13 +205,14 @@ class CvPlayer { public: PlayerTypes m_eID; LeaderHeadTypes m_eLeader; Civilizat
  bool m_bEverAlive; // XANA: 12-21-2026 (Claude) alive now or earlier: a dead player's object stays until its slot is used again
  int m_iCities; // XANA: 12-21-2026 (Claude) how many cities it has: one while it is alive, unless a test says otherwise
  int m_iTeam; // XANA: 12-21-2026 (Claude) its team: the one with the number of its slot, unless a test says otherwise
+ bool m_bTurnActive; // XANA: 01-02-2027 (Claude) whether it has its turn (CvGame::canRelabelGame asks the active player): yes, unless a test says otherwise
  CvPlayer(int id,int leader,int civ,bool alive,bool human,bool disabled,bool major=true):m_eID(static_cast<PlayerTypes>(id)),m_eLeader(static_cast<LeaderHeadTypes>(leader)),
   m_eCiv(static_cast<CivilizationTypes>(civ)),m_bAlive(alive),m_bHuman(human),m_bHumanDisabled(disabled),m_bMajor(major),m_ePersonality(static_cast<LeaderHeadTypes>(leader)),m_bEverAlive(alive),
-  m_iCities(alive?1:0),m_iTeam(id) {}
+  m_iCities(alive?1:0),m_iTeam(id),m_bTurnActive(true) {}
  int getNumCities()const{return m_iCities;} TeamTypes getTeam()const{return static_cast<TeamTypes>(m_iTeam);}
  PlayerTypes getID()const{return m_eID;} LeaderHeadTypes getLeaderType()const{return m_eLeader;} CivilizationTypes getCivilizationType()const{return m_eCiv;}
  bool isHuman()const{return m_bHuman;} bool isHumanDisabled()const{return m_bHumanDisabled;} LeaderHeadTypes getPersonalityType()const{return m_ePersonality;}
- bool isAlive()const{return m_bAlive;} };
+ bool isAlive()const{return m_bAlive;} bool isTurnActive()const{return m_bTurnActive;} };
 extern std::vector<CvPlayer> g_testPlayers;
 // XANA: 12-18-2026 (Claude) For CvGame::showDatabaseStatus
 inline CvPlayer& GET_PLAYER(PlayerTypes ePlayer) { for(size_t i=0;i<g_testPlayers.size();i++) if(g_testPlayers[i].m_eID==ePlayer) return g_testPlayers[i]; std::abort(); }
@@ -238,14 +239,15 @@ template<TestAgentStatus eStatus> class PlayerIter { size_t m_i; bool m_bAgain;
 class CvTeam { public: bool m_bAlive,m_bMajor; PlayerTypes m_eLeader; int m_aiHasMetTurn[MAX_TEAMS]; bool m_abAtWar[MAX_TEAMS];
  CvTeam():m_bAlive(false),m_bMajor(true),m_eLeader(NO_PLAYER) { for(int i=0;i<MAX_TEAMS;i++) { m_aiHasMetTurn[i]=-1;m_abAtWar[i]=false; } }
  bool isAlive()const{return m_bAlive;} bool isMajorCiv()const{return m_bMajor;} PlayerTypes getLeaderID()const{return m_eLeader;}
- int getHasMetTurn(TeamTypes eOther)const{return m_aiHasMetTurn[eOther];} bool isAtWar(TeamTypes eOther)const{return m_abAtWar[eOther];} };
+ int getHasMetTurn(TeamTypes eOther)const{return m_aiHasMetTurn[eOther];} bool isAtWar(TeamTypes eOther)const{return m_abAtWar[eOther];}
+ bool isHasMet(TeamTypes eOther)const{return m_aiHasMetTurn[eOther]>=0;} }; // XANA: 01-02-2027 (Claude) isHasMet, as CvTeam.h has it: for CvGame::canRelabelGame
 extern CvTeam g_testTeams[MAX_TEAMS];
 inline CvTeam& GET_TEAM(TeamTypes eTeam) { if(eTeam<0||eTeam>=MAX_TEAMS) std::abort(); return g_testTeams[eTeam]; }
 class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(static_cast<PlayerTypes>(0)),m_iTurn(1),m_iStartTurn(0),m_uiMapSeed(11),m_uiSyncSeed(22),
   // XANA: 12-21-2026 (Claude) The settings of the game that the tests play
   m_eGameState(GAMESTATE_ON),m_eHandicap(static_cast<HandicapTypes>(1)),m_eAIHandicap(static_cast<HandicapTypes>(2)),m_eStartEra(static_cast<EraTypes>(0)),m_eGameSpeed(static_cast<GameSpeedTypes>(1)),
   m_eCalendar(static_cast<CalendarTypes>(0)),m_iStartYear(-4000),m_iMaxTurns(500),m_bScenario(false),m_uiOptions(0),m_uiVictories(0),
-  m_bFinalInitialized(true),m_bMultiPlayer(false),m_bInBetweenTurns(false),m_bRiseFall(false) {}
+  m_bFinalInitialized(true),m_bMultiPlayer(false),m_bInBetweenTurns(false),m_bRiseFall(false),m_iElapsedGameTurns(0),m_iAIAutoPlay(0) {}
  PlayerTypes getActivePlayer()const{return m_eActive;} int getGameTurn()const{return m_iTurn;}
  // XANA: 12-16-2026 (Claude) Declared as in CvGame.h; the bodies come from CvGame.cpp
  int m_iStartTurn; uint m_uiMapSeed,m_uiSyncSeed;
@@ -294,6 +296,15 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // XANA: 01-01-2027 (Claude) What the screen of the typed labels asks and tells the game, through CyGame: declared as in CvGame.h
  void applyGameLabels(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope); void clearGameLabels();
  bool isGameLabelsPending() const; CvString getGameLabel(int iLabel, int iSource) const; int getGameLabelScope(int iSource) const; int getGameLabelOutcome() const;
+ // XANA: 01-02-2027 (Claude) The labels of the running game, changed in the game: declared as in CvGame.h. relabelGame, refreshLoopAttitudes and
+ // traceLoopMemory are outside the block of CvGame.cpp that the drivers compile: tests/test_sqlite_savegame.py takes relabelGame from CvGame.cpp by
+ // itself and puts spies in the place of the other two; no other driver defines or calls the three.
+ enum GameRelabelTypes { GAME_RELABEL_SAME, GAME_RELABEL_DONE, GAME_RELABEL_CLOSED, GAME_RELABEL_REFUSED };
+ bool hasGameLabels() const; bool canRelabelGame() const;
+ int relabelGame(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope);
+ int relabelInDatabase(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope, bool& bPairs);
+ struct SeedAnswer; void requestSeed(const char* szSeries, const char* szSeason, int iScope, Seed::Stage& kStage, SeedAnswer& kAnswer) const;
+ void refreshLoopAttitudes(); void traceLoopMemory(char const* szPhase, TeamTypes eFirst = NO_TEAM, TeamTypes eSecond = NO_TEAM) const;
  void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  // XANA: 01-01-2027 (Claude) The setup trace: declared as in CvGame.h (tests/test_sqlite_savegame.py runs it)
  void traceSetup(const char* szCall, int iData1 = 0, int iData2 = 0, int iData3 = 0, int iData4 = 0) const;
@@ -302,6 +313,8 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  bool m_bFinalInitialized,m_bMultiPlayer,m_bInBetweenTurns,m_bRiseFall;
  bool isFinalInitialized()const{return m_bFinalInitialized;} bool isGameMultiPlayer()const{return m_bMultiPlayer;}
  bool isInBetweenTurns()const{return m_bInBetweenTurns;}
+ // XANA: 01-02-2027 (Claude) What CvGame::canRelabelGame asks the game: the turns that have ended since its start, and the turns of AI Auto Play that are left
+ int m_iElapsedGameTurns,m_iAIAutoPlay; int getElapsedGameTurns()const{return m_iElapsedGameTurns;} int getAIAutoPlay()const{return m_iAIAutoPlay;}
  bool isOption(GameOptionTypes e)const{return e==GAMEOPTION_RISE_FALL?m_bRiseFall:(e>=0&&e<NUM_GAMEOPTION_TYPES&&((m_uiOptions>>e)&1u)!=0);} }; // XANA: 12-21-2026 (Claude) per option
 #endif
 '''

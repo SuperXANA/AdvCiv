@@ -487,6 +487,23 @@ bool SQLSettingsData::queryLabels(CvString& szSeries, CvString& szSeason)
 }
 // XANA: 12-23-2026 The seed is of the game's own series and season (Claude)
 
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+/*	Whether UWAI was in charge, as the settings row has it. False, and bUWAI
+	false, if there is no such row or the row has no value. */
+bool SQLSettingsData::queryUWAI(bool& bUWAI)
+{
+	bUWAI = false;
+	if (!DB.isValid())
+		return false;
+	SQLiteStatement kStatement("SettingsUWAIQuery",
+			"SELECT bUWAI FROM GameSettings;");
+	if (!kStatement.next() || kStatement.isNull(0))
+		return false;
+	bUWAI = (kStatement.getInt(0) != 0);
+	return true;
+}
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 bool SQLSettingsData::setMatch(const char* szMatch)
 {

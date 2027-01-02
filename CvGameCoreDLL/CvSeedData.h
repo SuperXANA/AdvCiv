@@ -5,6 +5,8 @@
 
 /*	CvGame owns the archived summary for this game. CvDatabaseManager::readSeed
 	builds it once. SQLSeedData::validate checks it without querying SQLite.
+	(XANA: 01-02-2027 (Claude) Once when the game is set up, and once more
+	for each change of its labels before they are fixed: CvGame::relabelGame.)
 	CvSeedSnapshot.h stores the fields directly in the save stream.
 	A row is named by its place in its list: the leader row with index 3 is
 	iSeedLeaderID 3. The lists are in the order of their keys, so that the

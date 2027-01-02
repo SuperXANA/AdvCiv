@@ -198,6 +198,10 @@ namespace GameDatabaseSchema
 			file, NULL for none. The DLL reads neither.
 			(XANA: 01-01-2027 (Claude) Two of three labels since version 8,
 			which adds szMatch to this table; see there.)
+			(XANA: 01-02-2027 (Claude) The labels are fixed when the game's
+			first turn ends or the first two teams meet. Until then they
+			can be changed in the game, in the popup "Game Details"
+			(CvGame::relabelGame); never in a game that was loaded.)
 			The keys are XML type keys; NULL where the game has no such type
 			or its key is not one that a command takes.
 			szMapScriptName: the file name of the map script or scenario.
@@ -485,6 +489,11 @@ namespace GameDatabaseSchema
 			on it is part of the savegame, and the file is not asked again
 			for this game: a reload gives the same game, whatever has been
 			archived meanwhile. Nothing here is ever copied into the file.
+			(XANA: 01-02-2027 (Claude) With one exception: the file is read
+			once more for each change of the game's labels or of the scope
+			of its seed, which is possible until the game's first turn ends
+			or the first two teams meet (CvGame::relabelGame). A game that
+			was loaded never asks again.)
 			A savegame from before version 5 has these tables empty.
 
 			SeedInfo: one row once the game has asked for its seed, also if

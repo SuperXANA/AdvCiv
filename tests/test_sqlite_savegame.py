@@ -84,6 +84,18 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   checks that each is the first statement of its function, under a test of
   GC.isCachingDone, and that what they call through GC, which is const, is
   a const function of CvGlobals);
+- the labels of a running game, changed in the game until its first turn
+  ends or the first two teams meet (XANA: 01-02-2027 (Claude)):
+  CvGame::hasGameLabels, canRelabelGame and relabelInDatabase with
+  CvGame::requestSeed, cut out likewise, and CvGame::relabelGame, which the
+  driver takes from CvGame.cpp by itself, with spies in the place of the
+  two functions of the AI that it calls after a change: nothing done for
+  values that are stored as the same, each label and the scope alone with
+  its commands, the row's own bUWAI, the seed read first and a refusal that
+  changes nothing, each term of the gate, a loaded game, Regenerate Map
+  after a change, the store of typed labels left alone, and the debug copy
+  (the popup that is to call relabelGame is not built yet, and the real
+  refreshLoopAttitudes is compiled by tests/test_loop_refresh.py);
 - the tab of the Options screen on which labels are typed (XANA: 01-01-2027
   (Claude)): Python and a text file, which nothing here compiles and only
   the game can run. The driver checks their text (plain ASCII, nothing that
@@ -5159,6 +5171,369 @@ static void labelsForTheScreen()
 }
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+// The labels of a running game, changed in the game until its first turn ends or the first two teams meet:
+// CvGame::hasGameLabels, canRelabelGame (the gate) and relabelInDatabase, cut out of CvGame.cpp likewise, with
+// CvGame::requestSeed, which asks the archive file for them and for CvGame::seedFromArchive; and CvGame::relabelGame,
+// which the popup "Game Details" is to call. That one is outside the block, and the driver takes it from CvGame.cpp by
+// itself. After a change it calls two functions that need the AI and are not compiled here, CvGame::refreshLoopAttitudes
+// and traceLoopMemory: spies stand in their place and note the history as it is when they are called.
+// (tests/test_loop_refresh.py compiles relabelGame with the real refreshLoopAttitudes against stand-ins for the teams.)
+static std::vector<std::string> g_relabelTail;
+static std::string historyAtCall() { return g_game.getLoopHistoryState()+":"+num(static_cast<int>(g_game.getLoopHistory().pairs.size())); }
+void CvGame::refreshLoopAttitudes() { assert(this==&g_game);g_relabelTail.push_back("refresh "+historyAtCall()); }
+void CvGame::traceLoopMemory(char const* szPhase,TeamTypes eFirst,TeamTypes eSecond)const
+{ assert(this==&g_game&&eFirst==NO_TEAM&&eSecond==NO_TEAM);g_relabelTail.push_back(std::string("trace ")+szPhase+" "+historyAtCall()); }
+// Everything that a change of the labels could touch, as it is at one moment: the game's image (with it the settings
+// row), the number and the digest of its commands, its history with its state, its scope and its counts, the store of
+// typed labels, the debug copy, the failed assertions, the lines of the log, and how often the path of the archive file
+// was asked for and a folder made. still(lines, lookups): all of it is as it was, but for so many more lines and lookups.
+struct Frozen { bool valid;Bytes image,copy;int commands,asserts,lookups,folders;unsigned digest;size_t lines;std::string history,typed;
+ static std::string historyNow()
+ { Seed::Counts const& c=g_game.m_kLoopHistory.kCounts;
+   return g_game.m_szLoopHistoryState+"/"+num(c.iScope)+"/"+num(c.iGamesOutside)+"/"+seedText(g_game.m_kLoopHistory,g_game.m_szLoopHistoryState.c_str()); }
+ static Bytes copyNow() { return isFile(DEBUG_COPY)?bytesOf(DEBUG_COPY):Bytes(); }
+ Frozen():valid(DB.isValid()),image(valid?imageOf(raw()):Bytes()),copy(copyNow()),commands(DB.getNumCommandsExecuted()),asserts(g_iFailedAsserts),lookups(g_iPathLookups),folders(g_iPathFolders),
+  digest(DB.getCommandDigest()),lines(gDLL->m_log.size()),history(historyNow()),typed(store()) {}
+ bool still(size_t moreLines=0,int moreLookups=0)const
+ { return DB.isValid()==valid&&(valid?imageOf(raw()):Bytes())==image&&copyNow()==copy&&DB.getNumCommandsExecuted()==commands&&DB.getCommandDigest()==digest&&g_iFailedAsserts==asserts
+     &&g_iPathLookups==lookups+moreLookups&&g_iPathFolders==folders&&gDLL->m_log.size()==lines+moreLines&&historyNow()==history&&store()==typed; } };
+// Whether a text is the one that is wanted; if not, both are shown.
+static bool reads(std::string const& got,std::string const& want) { if(got!=want) std::cerr<<"got:  "<<got<<"\nwant: "<<want<<"\n";return got==want; }
+// A change as the popup asks for it. Returns "<the answer>;<the lines that it has logged>;<the calls that the spies got>".
+// Only a change that was done has calls. Whatever the answer, the store of typed labels is as it was.
+static std::string relabel(const wchar_t* series,const wchar_t* season,const wchar_t* match,int scope)
+{ static const char* const answers[]={"SAME","DONE","CLOSED","REFUSED"};
+  size_t const lines=gDLL->m_log.size();std::string const typed=store();assert(g_relabelTail.empty());
+  int const answer=g_game.relabelGame(series,season,match,scope);assert(answer>=0&&answer<4&&store()==typed);
+  std::string tail;for(size_t i=0;i<g_relabelTail.size();i++) tail+=(i?"|":"")+g_relabelTail[i];
+  g_relabelTail.clear();assert(tail.empty()==(answer!=CvGame::GAME_RELABEL_DONE));
+  return std::string(answers[answer])+";"+saidSince(lines)+";"+tail; }
+static std::wstring wide(std::string const& s) { return std::wstring(s.begin(),s.end()); }
+// The popup closed with OK and nothing touched: its boxes hold what the game has shown (source 3), and its scope is the
+// one on record, or that of a season where there is none on record.
+static std::string untouched()
+{ std::wstring const a=wide(g_game.getGameLabel(0,3).c_str()),b=wide(g_game.getGameLabel(1,3).c_str()),c=wide(g_game.getGameLabel(2,3).c_str());
+  int const scope=g_game.getGameLabelScope(3);return relabel(a.c_str(),b.c_str(),c.c_str(),scope<0?Seed::SCOPE_SEASON:scope); }
+// The labels of the game are fixed: the gate says so; a change gets one line for the log and changes nothing, whichever
+// of the four values differs; nobody looks for the archive file; and an untouched popup is still "the same", without a line.
+static bool fixed()
+{ if(!g_game.hasGameLabels()||g_game.canRelabelGame()) return false;
+  Frozen shut;const char* const LINE="CLOSED;labels NOT changed: the labels of this game are fixed;";
+  int const scope=(g_game.getGameLabelScope(3)==Seed::SCOPE_ALL?Seed::SCOPE_SERIES:Seed::SCOPE_ALL);
+  std::wstring const a=wide(g_game.getGameLabel(0,3).c_str()),b=wide(g_game.getGameLabel(1,3).c_str()),c=wide(g_game.getGameLabel(2,3).c_str());
+  bool ok=reads(relabel(L"Another",b.c_str(),c.c_str(),g_game.getGameLabelScope(3)),LINE)&&reads(relabel(a.c_str(),L"Another",c.c_str(),g_game.getGameLabelScope(3)),LINE)
+    &&reads(relabel(a.c_str(),b.c_str(),L"Another",g_game.getGameLabelScope(3)),LINE)&&reads(relabel(a.c_str(),b.c_str(),c.c_str(),scope),LINE)&&shut.still(4);
+  return ok&&reads(untouched(),"SAME;;")&&reads(relabel(NULL,NULL,NULL,g_game.getGameLabelScope(3)),"SAME;;")&&shut.still(4)&&!DB.isStatusPending(); }
+static void relabels()
+{
+ gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");undefine("SQL_ARCHIVE_SEED_SCOPE");undefine("SQL_DEBUG_EXPORT");
+ testDatabasePath=ARCHIVE;noArchive();noDebugCopy();teams();SQLGameData game;
+ g_game.m_eGameState=GAMESTATE_ON;g_game.m_bFinalInitialized=true;g_game.m_eActive=P(0);g_game.m_iElapsedGameTurns=0;g_game.m_iAIAutoPlay=0;
+ assert(CvGame::GAME_RELABEL_SAME==0&&CvGame::GAME_RELABEL_DONE==1&&CvGame::GAME_RELABEL_CLOSED==2&&CvGame::GAME_RELABEL_REFUSED==3);
+ // The archive file of these cases: two games of the same four leaders. The first has no labels; in it the person in
+ // slot 0 declares war on slot 1 and the AI in slot 1 on slot 4 (four pairs). The second is of the series "League" and
+ // its season "Season 1"; in it slot 1 declares war on slot 4 (two pairs).
+ { undefine("SQL_ARCHIVE_WRITE");(void)seededGame(200);g_game.m_iTurn=40;declare(0,1);
+   g_game.m_iTurn=90;g_game.recordWar(P(1),P(4),1,4,true,false,false,NO_PLAYER,WARPLAN_TOTAL,37,-12,P(4),30,-20,g_game.personalityOnRecord(P(1)),g_game.personalityOnRecord(P(4)));
+   Facts const first={ true,"VICTORY_CONQUEST",4,1,false,false,false,"" };g_game.m_iTurn=210;finishGame(first);assert(has(lastLog(),"; archived (game 1 of the file, record hash "));
+   defineText("SQL_ARCHIVE_SERIES","League");defineText("SQL_ARCHIVE_SEASON","Season 1");(void)seededGame(201);
+   g_game.m_iTurn=60;declare(1,4);Facts const second={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };g_game.m_iTurn=120;finishGame(second);
+   assert(has(lastLog(),"; archived (game 2 of the file, record hash "));undefine("SQL_ARCHIVE_SERIES");undefine("SQL_ARCHIVE_SEASON");defineInt("SQL_ARCHIVE_WRITE",0); }
+ Bytes const archive=bytesOf(ARCHIVE);
+ // What the file gives to a game, by the game's labels and the scope of its seed
+ std::string const NO_LABELS="seed: 1 games, 4 leaders, 4 pairs (2 seen, 2 in the victory history, 1 under other labels)",
+   SEASON_1="seed: 1 games, 4 leaders, 2 pairs (2 seen, 2 in the victory history, 1 under other labels)",
+   NOBODYS="seed: 0 games, 4 leaders, 0 pairs (2 seen, 2 in the victory history, 2 under other labels)",
+   SERIES="seed: 1 games, 4 leaders, 2 pairs (2 seen, 2 in the victory history, 1 under other labels, scope SERIES)",
+   EVERY="seed: 2 games, 4 leaders, 4 pairs (2 seen, 2 in the victory history, scope ALL)";
+
+ // A new game without labels, on its first turn: it has labels on record (none), and they can be changed.
+ assert(reads(seededGame(210),NO_LABELS+"|game registered"));(void)shown(false);
+ std::string const id=game.queryGameID().c_str(),setUp=historyRows(),rowsAtSetup=everything(raw());int const commands=DB.getNumCommandsExecuted();
+ assert(g_game.hasGameLabels()&&g_game.canRelabelGame()&&answered(3)=="|||0"&&text(LABELS)=="-|-|1"&&rememberedWars(true)=="LEADER_A>LEADER_B:1 LEADER_B>LEADER_E:1");
+ // Nothing differs: the popup was closed with OK and nothing typed. That is the ordinary case, and nothing happens:
+ // no command, no line, and nobody looks for the archive file (which cannot be read just now). The same for what is
+ // stored as the same: the word NONE and blanks for a label that the game does not have, no box at all, and a number
+ // that is no scope for the scope of a season.
+ { writeFile(ARCHIVE,std::string(3000,'x'));Frozen same;
+   assert(untouched()=="SAME;;"&&relabel(L"",L"",L"",Seed::SCOPE_SEASON)=="SAME;;"&&relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON)=="SAME;;");
+   assert(relabel(L"NONE",L" NONE ",L"NONE",Seed::SCOPE_SEASON)=="SAME;;"&&relabel(L"   ",L"",NULL,Seed::SCOPE_SEASON)=="SAME;;");
+   assert(relabel(L"",L"",L"",-1)=="SAME;;"&&relabel(L"",L"",L"",Seed::NUM_SCOPE_TYPES)=="SAME;;"&&relabel(L"",L"",L"",INT_MAX)=="SAME;;"&&relabel(L"",L"",L"",INT_MIN)=="SAME;;");
+   assert(same.still()&&silent());writeFile(ARCHIVE,archive); }
+
+ // The Series is changed. One command, the labels'; the archive file is read once more, for the seed of the new
+ // labels, which no game of the file has: the game's history is that seed now, and a history with pairs has gone, so
+ // the AI is asked to work out its attitudes anew, with the new history in place, and the trace gets its phase. Two
+ // lines for the log (the bytes of Series, Season and Match and the scope, never a text; the seed's line as a
+ // registration writes it), then the news, whose line has the game as it goes on; the screen shows the news with the
+ // seed's, every character of it.
+ { int const lookups=g_iPathLookups,folders=g_iPathFolders;size_t const lines=gDLL->m_log.size();
+   assert(reads(relabel(L"League",L"",L"",Seed::SCOPE_SEASON),"DONE;labels changed: 6|0|0 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));
+   assert(text(LABELS)=="League|-|1"&&text(MATCH_TYPE)=="null"&&DB.getNumCommandsExecuted()==commands+1&&answered(3)=="League|||0"&&scopeText()=="SEASON:2"&&rememberedWars(true).empty());
+   assert(g_iPathLookups==lookups+1&&g_iPathFolders==folders&&bytesOf(ARCHIVE)==archive&&!isFile((std::string(ARCHIVE)+"-journal").c_str())&&game.queryGameID()==id.c_str());
+   for(size_t i=lines;i<gDLL->m_log.size();i++) assert(!has(gDLL->m_log[i],"League"));
+   assert(reads(shown(false),"SQLite: labels changed; seed: 0 games, 4 leaders, 0 pairs. Database on: schema "+ver()+", game "+id+", 4 participants, "+num(commands+1)+" commands."+nowSaid()));assert(silent());
+   assert(untouched()=="SAME;;"&&relabel(L"  League ",L" ",NULL,Seed::SCOPE_SEASON)=="SAME;;"&&g_iPathLookups==lookups+1); }
+ // The Season is changed: the game is of the season that the second game of the file is of. One command again, and a
+ // history with pairs has come.
+ assert(reads(relabel(L"League",L"Season 1",L"",Seed::SCOPE_SEASON),"DONE;labels changed: 6|8|0 bytes, scope SEASON|"+SEASON_1+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2"));
+ assert(text(LABELS)=="League|Season 1|1"&&DB.getNumCommandsExecuted()==commands+2&&answered(3)=="League|Season 1||0"&&scopeText()=="SEASON:1"&&rememberedWars(true)=="LEADER_B>LEADER_E:1");
+ assert(reads(shown(false),"SQLite: labels changed; seed: 1 games, 4 leaders, 2 pairs. Database on: schema "+ver()+", game "+id+", 4 participants, "+num(commands+2)+" commands."+nowSaid()));
+ // Both are changed, by one command, to labels that no game has; and from those to others that no game has: neither
+ // the history that went nor the one that came has pairs then, and the AI is not asked (the trace is).
+ assert(reads(relabel(L"Cup",L"Spring",L"",Seed::SCOPE_SEASON),"DONE;labels changed: 3|6|0 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));
+ assert(text(LABELS)=="Cup|Spring|1"&&DB.getNumCommandsExecuted()==commands+3);(void)shown(false);
+ assert(reads(relabel(L"Cup",L"Summer",L"",Seed::SCOPE_SEASON),"DONE;labels changed: 3|6|0 bytes, scope SEASON|"+NOBODYS+"|labels changed;trace relabel SEEDED:0"));
+ assert(text(LABELS)=="Cup|Summer|1"&&DB.getNumCommandsExecuted()==commands+4);(void)shown(false);
+ // Back to no labels, by the word NONE and an empty box: the game is what its registration made it, row for row and
+ // with the history of its setup. (Its commands are more, and so its digest is another.)
+ assert(reads(relabel(L"NONE",L"",L"",Seed::SCOPE_SEASON),"DONE;labels changed: 0|0|0 bytes, scope SEASON|"+NO_LABELS+"|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));
+ assert(text(LABELS)=="-|-|1"&&DB.getNumCommandsExecuted()==commands+5&&historyRows()==setUp&&everything(raw())==rowsAtSetup&&answered(3)=="|||0");(void)shown(false);
+
+ // The Match. Set, changed, taken away by an empty box, set again and taken away by the word NONE: one command each
+ // time, the Match's own, also for a Match that goes (the column is NULL again); the two other labels are as they
+ // were, and the seed, which does not go by the Match, is read again and is the same.
+ { const wchar_t* const typed[]={L"Final",L" Game 3 ",L"",L"Semi",L"NONE"};const char* const stored[]={"Final","Game 3","-","Semi","-"};const char* const bytes[]={"5","6","0","4","0"};
+   assert(relabel(L"League",L"Season 1",L"",Seed::SCOPE_SEASON).find("DONE;")==0);(void)shown(false);
+   int const before=DB.getNumCommandsExecuted();std::string const rows=historyRows();
+   for(int i=0;i<5;i++)
+   { int const lookups=g_iPathLookups;
+     assert(reads(relabel(L"League",L"Season 1",typed[i],Seed::SCOPE_SEASON),std::string("DONE;labels changed: 6|8|")+bytes[i]+" bytes, scope SEASON|"+SEASON_1+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2"));
+     assert(text(MATCH)==stored[i]&&(text(MATCH_TYPE)=="null")==(stored[i][0]=='-')&&text(LABELS)=="League|Season 1|1"&&DB.getNumCommandsExecuted()==before+i+1&&historyRows()==rows&&g_iPathLookups==lookups+1);
+     assert(answered(3)==std::string("League|Season 1|")+(stored[i][0]=='-'?"":stored[i])+"|0"&&untouched()=="SAME;;");(void)shown(false); }
+   // (No box for the two other labels: they stay, and the Match alone is changed.)
+   assert(relabel(NULL,NULL,L"Final",Seed::SCOPE_SEASON).find("DONE;labels changed: 6|8|5 bytes, scope SEASON|")==0&&text(LABELS)=="League|Season 1|1"&&text(MATCH)=="Final"&&DB.getNumCommandsExecuted()==before+6);(void)shown(false);
+   // A Match and a label in one change: two commands, the labels' first.
+   assert(relabel(L"League",L"Season 2",L"Semi",Seed::SCOPE_SEASON).find("DONE;labels changed: 6|8|4 bytes, scope SEASON|"+NOBODYS)==0&&text(LABELS)=="League|Season 2|1"&&text(MATCH)=="Semi"&&DB.getNumCommandsExecuted()==before+8);(void)shown(false); }
+
+ // The scope alone. No command: the scope is in no table. The image, the number of the commands and their digest are
+ // what they were; the history is the seed of the wider window, with the scope that it was asked with and its counts;
+ // and the game says what it says of every change.
+ { Bytes const image=imageOf(raw());int const before=DB.getNumCommandsExecuted(),lookups=g_iPathLookups;unsigned const digest=DB.getCommandDigest();
+   assert(reads(relabel(L"League",L"Season 2",L"Semi",Seed::SCOPE_SERIES),"DONE;labels changed: 6|8|4 bytes, scope SERIES|"+SERIES+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2"));
+   assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==before&&DB.getCommandDigest()==digest&&g_iPathLookups==lookups+1&&scopeText()=="SERIES:1"&&answered(3)=="League|Season 2|Semi|1"&&g_game.getGameLabelScope(3)==Seed::SCOPE_SERIES);
+   assert(reads(shown(false),"SQLite: labels changed; seed: 1 games, 4 leaders, 2 pairs. Database on: schema "+ver()+", game "+id+", 4 participants, "+num(before)+" commands."+nowSaid()));
+   assert(untouched()=="SAME;;"&&relabel(NULL,NULL,NULL,Seed::SCOPE_SERIES)=="SAME;;");
+   assert(reads(relabel(NULL,NULL,NULL,Seed::SCOPE_ALL),"DONE;labels changed: 6|8|4 bytes, scope ALL|"+EVERY+"|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));
+   assert(imageOf(raw())==image&&DB.getCommandDigest()==digest&&scopeText()=="ALL:0"&&g_game.getGameLabelScope(3)==Seed::SCOPE_ALL);(void)shown(false);
+   // (a number that is no scope is the scope of a season, and that differs from ALL)
+   assert(reads(relabel(NULL,NULL,NULL,99),"DONE;labels changed: 6|8|4 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));
+   assert(imageOf(raw())==image&&DB.getCommandDigest()==digest&&scopeText()=="SEASON:2"&&g_game.getGameLabelScope(3)==Seed::SCOPE_SEASON);(void)shown(false); }
+
+ // SQLSettingsData::queryUWAI by itself: the row's value as it is stored, and the question writes nothing. "Not on
+ // record", and false for the caller, for a row without a value (its labels' command never ran), without the settings
+ // row and without a database.
+ { SQLSettingsData set;(void)seededGame(222);(void)shown(false);
+   { Untouched asked;bool uwai=false;assert(set.queryUWAI(uwai)&&uwai&&asked.still()); }
+   assert(set.setLabels(NULL,NULL,false));{ bool uwai=true;assert(set.queryUWAI(uwai)&&!uwai); }
+   assert(DB.exec("UPDATE GameSettings SET bUWAI = NULL;"));{ bool uwai=true;assert(!set.queryUWAI(uwai)&&!uwai); }
+   labelDatabase(223);{ bool uwai=true;assert(!set.isRecorded()&&!set.queryUWAI(uwai)&&!uwai); }
+   assert(DB.uninit());{ Untouched none;bool uwai=true;assert(!set.queryUWAI(uwai)&&!uwai&&none.still()); } }
+ // Whether UWAI was in charge is a fact of the setup, and the command of the labels writes it anew: the change hands
+ // it what the row has, whatever the game says by now. (The value is under the record hash of the archive file.)
+ for(int k=0;k<2;k++)
+ { getUWAI().m_bEnabled=(k==0);(void)seededGame(211+k);(void)shown(false);std::string const row=text(SETTINGS),uwai=(k==0?"1":"0");
+   assert(text(LABELS)=="-|-|"+uwai);getUWAI().m_bEnabled=(k!=0);
+   assert(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SERIES).find("DONE;")==0&&text(LABELS)=="League|Season 1|"+uwai);(void)shown(false);
+   assert(relabel(L"",L"",L"",Seed::SCOPE_SEASON).find("DONE;")==0&&text(LABELS)=="-|-|"+uwai&&text(SETTINGS)==row);(void)shown(false);getUWAI().m_bEnabled=true; }
+
+ // What is typed is stored as the store of typed labels would store a box, with the game's recorded label in the
+ // place of the XML text: printable ASCII, a '?' for any other character, 127 bytes, no blanks at the ends. No box at
+ // all leaves a label as it is.
+ { (void)seededGame(213);(void)shown(false);const wchar_t accents[]={L' ',L'F',L'i',L'n',0xE9,L' ',0x4E16,L'\t',L'1',L' ',0};
+   assert(reads(relabel(accents,std::wstring(200,L'm').c_str(),L"  Final  ",Seed::SCOPE_SEASON),"DONE;labels changed: 8|127|5 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));(void)shown(false);
+   assert(answered(3)=="Fin? ??1|"+std::string(127,'m')+"|Final|0"&&text(LABELS)=="Fin? ??1|"+std::string(127,'m')+"|1"&&untouched()=="SAME;;");
+   // (200 characters whose first 127 are the label on record: the same label; and the first 126 of them: another)
+   assert(relabel(NULL,std::wstring(200,L'm').c_str(),NULL,Seed::SCOPE_SEASON)=="SAME;;"&&relabel(accents,NULL,L"Final",Seed::SCOPE_SEASON)=="SAME;;");
+   assert(relabel(NULL,std::wstring(126,L'm').c_str(),NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 8|126|5 bytes, scope SEASON|")==0);(void)shown(false);
+   assert(relabel(L"X",NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 1|126|5 bytes")==0&&answered(3)=="X|"+std::string(126,'m')+"|Final|0");(void)shown(false);
+   assert(relabel(NULL,L"Y",NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 1|1|5 bytes")==0&&relabel(NULL,NULL,L"",Seed::SCOPE_SEASON).find("DONE;labels changed: 1|1|0 bytes")==0&&answered(3)=="X|Y||0");(void)shown(false);
+   // A label that the row has with blanks (an XML text keeps them): a box that shows it leaves it; typed without them, it is another label.
+   defineText("SQL_ARCHIVE_SERIES","Liga ");defineText("SQL_ARCHIVE_SEASON","  Fr\xFChjahr 1");defineText("SQL_ARCHIVE_MATCH","NONE ");(void)seededGame(214);(void)shown(false);
+   defaultSettings();assert(answered(3)=="Liga |  Fr?hjahr 1|NONE |0"&&untouched()=="SAME;;"&&relabel(L"Liga ",L"  Fr?hjahr 1",L"NONE ",Seed::SCOPE_SEASON)=="SAME;;");
+   assert(relabel(L"Liga",NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 4|12|5 bytes")==0&&text(LABELS)=="Liga|  Fr?hjahr 1|1"&&text(MATCH)=="NONE ");(void)shown(false);
+   // (the Match "NONE " typed again is the Match on record; typed with more blanks it is the word NONE, which is no Match)
+   assert(relabel(NULL,NULL,L"NONE ",Seed::SCOPE_SEASON)=="SAME;;"&&relabel(NULL,NULL,L" NONE  ",Seed::SCOPE_SEASON).find("DONE;labels changed: 4|12|0 bytes")==0&&text(MATCH_TYPE)=="null");(void)shown(false); }
+
+ // A game with its new labels is the game that a registration with those labels would have set up: the same rows in
+ // every table and the same history with the same counts, under each setting of the seed's XML entries.
+ { struct Xml { int games,minTurns,mod; };Xml const xmls[]={{10,10,0},{1,10,0},{-1,0,0},{10,205,0},{10,10,77},{0,10,0}};
+   struct Want { const wchar_t* series;const wchar_t* season;const wchar_t* match;int scope; };
+   Want const wants[]={{L"League",L"Season 1",L"Final",Seed::SCOPE_SEASON},{L"League",L"Season 2",L"",Seed::SCOPE_SERIES},{L"",L"",L"Game 3",Seed::SCOPE_ALL},{L"Cup",L"",L"",Seed::SCOPE_SEASON}};
+   for(size_t x=0;x<sizeof(xmls)/sizeof(xmls[0]);x++) for(size_t w=0;w<sizeof(wants)/sizeof(wants[0]);w++)
+   { defineInt("SQL_ARCHIVE_SEED_GAMES",xmls[x].games);defineInt("SQL_ARCHIVE_SEED_MIN_TURNS",xmls[x].minTurns);if(xmls[x].mod!=0) defineInt("SAVE_VERSION",xmls[x].mod);else undefine("SAVE_VERSION");
+     Labels::reset();Labels::apply(wants[w].series,wants[w].season,wants[w].match,wants[w].scope,NULL,NULL,NULL);
+     std::string const said=labelGame(220);(void)shown(false);std::string const rows=everything(raw()),history=Frozen::historyNow(),seedLine=said.substr(said.find('|')+1,said.rfind('|')-said.find('|')-1);
+     assert(labelGame(220).find("labels: ")!=0&&everything(raw())!=rows);(void)shown(false);
+     std::string const changed=relabel(wants[w].series,wants[w].season,wants[w].match,wants[w].scope);
+     if(changed.find("DONE;labels changed: ")!=0||!has(changed,("|"+seedLine+"|labels changed;").c_str())||everything(raw())!=rows||Frozen::historyNow()!=history)
+     { std::cerr<<x<<" "<<w<<"\n"<<changed<<"\n"<<said<<"\n"<<Frozen::historyNow()<<"\n"<<history<<"\n";assert(false); }
+     (void)shown(false); }
+   undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");undefine("SAVE_VERSION");Labels::reset(); }
+ // No seed is an answer too, and no refusal: a game can be relabelled while there is no archive file, while the file
+ // has no game of this mod, and while the XML asks for no seed (then nobody looks for the file). The history has the
+ // state and the scope of the request each time.
+ { (void)seededGame(215);(void)shown(false);int const before=DB.getNumCommandsExecuted();
+   noArchive();int lookups=g_iPathLookups;
+   assert(reads(relabel(L"A",NULL,NULL,Seed::SCOPE_SERIES),"DONE;labels changed: 1|0|0 bytes, scope SERIES|seed: none (no archive file)|labels changed;refresh NO_FILE:0|trace relabel NO_FILE:0"));
+   assert(g_iPathLookups==lookups+1&&!isFile(ARCHIVE)&&g_game.getLoopHistoryState()=="NO_FILE"&&scopeText()=="SERIES:0"&&answered(3)=="A|||1"&&DB.getNumCommandsExecuted()==before+1);
+   assert(reads(shown(false),"SQLite: labels changed. Database on: schema "+ver()+", game "+std::string(game.queryGameID().c_str())+", 4 participants, "+num(before+1)+" commands."+nowSaid()));
+   writeFile(ARCHIVE,archive);defineInt("SAVE_VERSION",77);
+   assert(reads(relabel(L"B",NULL,NULL,Seed::SCOPE_ALL),"DONE;labels changed: 1|0|0 bytes, scope ALL|seed: none (0 seen, 0 in the victory history, scope ALL)|labels changed;trace relabel EMPTY:0"));
+   assert(g_game.getLoopHistoryState()=="EMPTY"&&scopeText()=="ALL:0"&&answered(3)=="B|||2");(void)shown(false);undefine("SAVE_VERSION");
+   defineInt("SQL_ARCHIVE_SEED_GAMES",0);lookups=g_iPathLookups;
+   assert(reads(relabel(L"C",NULL,NULL,Seed::SCOPE_SERIES),"DONE;labels changed: 1|0|0 bytes, scope SERIES|seed: off|labels changed;trace relabel OFF:0"));
+   assert(g_iPathLookups==lookups&&g_game.getLoopHistoryState()=="OFF"&&scopeText()=="SERIES:0"&&seedInfo()=="OFF:1:0:10:0:0:0:0:0:0:0"&&answered(3)=="C|||1");(void)shown(false);
+   undefine("SQL_ARCHIVE_SEED_GAMES");
+   assert(reads(relabel(L"",NULL,NULL,Seed::SCOPE_SEASON),"DONE;labels changed: 0|0|0 bytes, scope SEASON|"+NO_LABELS+"|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));(void)shown(false); }
+
+ // Read first, commit second. A file that cannot be used for the seed of the new labels: the game says so, as a
+ // problem, and nothing has changed: no command has run, and the labels, the Match, the history, its state and its
+ // scope are the old ones. A file that is not a database, no path at all, a folder of the file's name (with SQLite's
+ // code in the line), and a call on another thread than the database's.
+ { (void)seededGame(216);(void)shown(false);assert(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SEASON).find("DONE;")==0);(void)shown(false);
+   const wchar_t* const changes[4][3]={{L"Cup",NULL,NULL},{NULL,L"Season 2",NULL},{NULL,NULL,L"Semi"},{NULL,NULL,NULL}};
+   for(int c=0;c<4;c++)
+   { int const scope=(c==3?Seed::SCOPE_ALL:Seed::SCOPE_SEASON);
+     { writeFile(ARCHIVE,std::string(3000,'x'));Frozen old;
+       assert(reads(relabel(changes[c][0],changes[c][1],changes[c][2],scope),"REFUSED;labels NOT changed: seed left out: not SQLite;")&&old.still(1,1));
+       assert(has(shown(true),"SQLite: labels NOT changed: seed left out: not SQLite. Database on: schema ")&&silent()&&bytesOf(ARCHIVE)==std::string(3000,'x')); }
+     { testDatabasePath="";Frozen old;
+       assert(reads(relabel(changes[c][0],changes[c][1],changes[c][2],scope),"REFUSED;labels NOT changed: seed left out: no path;")&&old.still(1,1));(void)shown(true);testDatabasePath=ARCHIVE; }
+     // (The request says whether the file may be opened for writing, as a registration's does: an installation that writes no
+     // archive opens it for reading only, and SQLite then fails at another place, with another code.)
+     { noArchive();assert(mkdir("relabel-folder.sqlite",0700)==0);testDatabasePath="relabel-folder.sqlite";
+       if(c%2==0) undefine("SQL_ARCHIVE_WRITE");
+       Frozen old;
+       assert(reads(relabel(changes[c][0],changes[c][1],changes[c][2],scope),"REFUSED;labels NOT changed: seed left out: open failed;")&&old.still(1,1)&&has(lastLog(),c%2==0?", SQLite error 14\n":", SQLite error 266\n"));
+       assert(has(shown(true),"SQLite: labels NOT changed: seed left out: open failed. Database on: schema ")&&rmdir("relabel-folder.sqlite")==0);
+       defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=ARCHIVE;writeFile(ARCHIVE,archive); }
+     { Frozen old;g_ulTestThread=2;std::string const said=relabel(changes[c][0],changes[c][1],changes[c][2],scope);g_ulTestThread=1;
+       assert(reads(said,"REFUSED;labels NOT changed: seed left out: wrong thread;")&&old.still(1,1)&&bytesOf(ARCHIVE)==archive);(void)shown(true); }
+     assert(answered(3)=="League|Season 1|Final|0"&&text(LABELS)=="League|Season 1|1"&&text(MATCH)=="Final"&&g_game.getLoopHistoryState()=="SEEDED"&&rememberedWars(true)=="LEADER_B>LEADER_E:1"&&g_game.canRelabelGame()); }
+   // The file can be used again: the same change is done.
+   assert(reads(relabel(L"Cup",NULL,NULL,Seed::SCOPE_SEASON),"DONE;labels changed: 3|8|5 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));(void)shown(false); }
+ // A game whose seed was refused when it was set up has no scope on record, and the popup shows the scope of a
+ // season for it: with that scope and its own labels nothing differs, and nothing is asked again. Another scope or
+ // another label is a change: refused like the first request while the file is as it was, done once it can be read.
+ { writeFile(ARCHIVE,std::string(3000,'x'));assert(seededGame(217)=="seed: left out: not SQLite|game registered");(void)shown(true);
+   assert(g_game.getLoopHistoryState()=="REFUSED"&&g_game.getGameLabelScope(3)==-1&&answered(3)=="|||-1"&&g_game.canRelabelGame());
+   { Frozen refused;assert(untouched()=="SAME;;"&&relabel(L"",L"",L"",Seed::SCOPE_SEASON)=="SAME;;"&&relabel(NULL,NULL,NULL,7)=="SAME;;"&&refused.still());
+     assert(relabel(NULL,NULL,NULL,Seed::SCOPE_SERIES)=="REFUSED;labels NOT changed: seed left out: not SQLite;"&&refused.still(1,1)&&g_game.getGameLabelScope(3)==-1);(void)shown(true);
+     writeFile(ARCHIVE,archive);assert(untouched()=="SAME;;"&&refused.still(1,1)); }
+   assert(reads(relabel(NULL,NULL,NULL,Seed::SCOPE_SERIES),"DONE;labels changed: 0|0|0 bytes, scope SERIES|seed: 1 games, 4 leaders, 4 pairs (2 seen, 2 in the victory history, 1 under other labels, scope SERIES)|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));
+   assert(g_game.getGameLabelScope(3)==Seed::SCOPE_SERIES&&answered(3)=="|||1");(void)shown(false);
+   // (with the scope of a season on record now, that scope is what the popup shows, and another is a change)
+   assert(relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 0|0|0 bytes, scope SEASON|"+NO_LABELS)==0&&g_game.getGameLabelScope(3)==Seed::SCOPE_SEASON);(void)shown(false); }
+
+ // A command that fails although everything it needs is there costs the game its database, as everywhere: the labels'
+ // command, and the Match's after the labels have been written. The history is the old one.
+ { const char* const triggers[]={"CREATE TRIGGER NoLabels BEFORE UPDATE OF bUWAI ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+     "CREATE TRIGGER NoMatch BEFORE UPDATE OF szMatch ON GameSettings BEGIN SELECT RAISE(ABORT, 'refused'); END;"};
+   for(int k=0;k<2;k++)
+   { (void)seededGame(218+k);(void)shown(false);assert(DB.exec(triggers[k]));std::string const history=Frozen::historyNow();int const asserts=g_iFailedAsserts;
+     assert(reads(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SEASON),"REFUSED;given up: the game's labels could not be written;"));
+     assert(g_iFailedAsserts==asserts+1&&!DB.isValid()&&DB.m_sqlite==NULL&&Frozen::historyNow()==history&&!g_game.hasGameLabels()&&!g_game.canRelabelGame());
+     assert(has(shown(true),"SQLite: given up: the game's labels could not be written. Database out of use now (game type 0).| SQLite error 1811 (constraint failed)."));
+     // (the game has no labels on record any more, and says nothing when it is asked again)
+     { Frozen gone;assert(relabel(L"Cup",NULL,NULL,Seed::SCOPE_ALL)=="CLOSED;;"&&gone.still()); }
+     // (a change that does not need the command that would fail is done: the Match alone, the labels alone)
+     (void)seededGame(218+k);(void)shown(false);assert(DB.exec(triggers[k]));
+     if(k==0) assert(relabel(NULL,NULL,L"Final",Seed::SCOPE_SEASON).find("DONE;")==0&&text(MATCH)=="Final");
+     else assert(relabel(L"League",L"Season 1",NULL,Seed::SCOPE_SEASON).find("DONE;")==0&&text(LABELS)=="League|Season 1|1");
+     (void)shown(false); } }
+
+ // The gate. The labels of a game can be changed while the game is recording, was not loaded, has its settings row
+ // with its bUWAI, no turn has ended, AI Auto Play is off, the active player is there, alive, human and has its turn,
+ // and no two teams have met. Each of these alone closes it.
+ { (void)seededGame(230);(void)shown(false);assert(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SERIES).find("DONE;")==0);(void)shown(false);
+   assert(g_game.hasGameLabels()&&g_game.canRelabelGame());
+   // (a turn has ended; Auto Play; the game is being set up, has ended, is played on after its ending)
+   g_game.m_iElapsedGameTurns=1;assert(fixed());g_game.m_iElapsedGameTurns=-1;assert(fixed());g_game.m_iElapsedGameTurns=0;assert(g_game.canRelabelGame());
+   g_game.m_iAIAutoPlay=1;assert(fixed());g_game.m_iAIAutoPlay=-1;assert(fixed());g_game.m_iAIAutoPlay=0;assert(g_game.canRelabelGame());
+   g_game.m_bFinalInitialized=false;assert(fixed());g_game.m_bFinalInitialized=true;
+   g_game.m_eGameState=GAMESTATE_OVER;assert(fixed());g_game.m_eGameState=GAMESTATE_EXTENDED;assert(fixed());g_game.m_eGameState=GAMESTATE_ON;assert(g_game.canRelabelGame());
+   // (the active player: none, an AI, a person's own civ under Auto Play, dead, between its turns)
+   g_game.m_eActive=NO_PLAYER;assert(fixed());g_game.m_eActive=P(1);assert(fixed());g_game.m_eActive=P(0);assert(g_game.canRelabelGame());
+   seat(0,false,true);assert(fixed());seat(0,false,false);assert(fixed());seat(0,true,false);assert(g_game.canRelabelGame());
+   g_testPlayers[0].m_bAlive=false;assert(fixed());g_testPlayers[0].m_bAlive=true;
+   g_testPlayers[0].m_bTurnActive=false;assert(fixed());g_testPlayers[0].m_bTurnActive=true;assert(g_game.canRelabelGame());
+   // (another player's turn state is nobody's business)
+   g_testPlayers[1].m_bTurnActive=false;assert(g_game.canRelabelGame());g_testPlayers[1].m_bTurnActive=true;
+   // (two teams have met: any two below the barbarians' team, as the Esc menu's Regenerate Map entry looks at them.
+   // A team "has met" itself in the game, and the barbarians have met whom they have met: neither fixes a label.)
+   { const int pairs[][2]={{0,1},{3,4},{0,MAX_CIV_TEAMS-1},{MAX_CIV_TEAMS-2,MAX_CIV_TEAMS-1},{5,9}};
+     for(size_t i=0;i<sizeof(pairs)/sizeof(pairs[0]);i++) { met(pairs[i][0],pairs[i][1],0);assert(fixed());teams(); }
+     for(int i=0;i<MAX_TEAMS;i++) g_testTeams[i].m_aiHasMetTurn[i]=0;
+     met(0,BARBARIAN_TEAM,0);met(MAX_CIV_TEAMS-1,BARBARIAN_TEAM,3);assert(g_game.canRelabelGame());teams();assert(g_game.canRelabelGame()); }
+   // (the settings row does not say whether UWAI was in charge: the command of the labels could not write it back)
+   { assert(DB.exec("UPDATE GameSettings SET bUWAI = NULL;"));assert(fixed());
+     assert(DB.exec("UPDATE GameSettings SET bUWAI = 0;"));assert(g_game.canRelabelGame()&&relabel(L"Cup",NULL,NULL,Seed::SCOPE_SERIES).find("DONE;")==0&&text(LABELS)=="Cup|Season 1|0");(void)shown(false); }
+   // An ending on record, whatever the game's state says: a game that was won.
+   { (void)seededGame(231);(void)shown(false);Facts const won={ true,"VICTORY_CONQUEST",4,1,false,false,false,"" };finishGame(won);while(DB.isStatusPending()) g_game.showDatabaseStatus();
+     g_game.m_eGameState=GAMESTATE_ON;assert(game.isEnded()&&fixed()); }
+   // A game that has its row and no settings row, and a database before the game is registered: no labels on record,
+   // so the popup shows none, and a change is answered without a word.
+   { labelDatabase(232);assert(!g_game.hasGameLabels()&&!g_game.canRelabelGame());Frozen none;
+     assert(relabel(L"Cup",L"S",L"M",Seed::SCOPE_ALL)=="CLOSED;;"&&relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON)=="CLOSED;;"&&none.still());
+     assert(game.registerGame("0123456789abcdef","m",0)&&!g_game.hasGameLabels()&&!g_game.canRelabelGame()&&relabel(L"Cup",L"S",L"M",Seed::SCOPE_ALL)=="CLOSED;;"); }
+   // A game of a kind that has no database (hotseat here), and a single-player game that has given its database up.
+   { gameType(GAME_HOTSEAT_NEW);g_game.clearLoopHistory();bool const none=!DB.reset();assert(none&&!DB.isValid());(void)none;(void)shown(false);
+     Frozen hotseat;assert(!g_game.hasGameLabels()&&!g_game.canRelabelGame()&&relabel(L"Cup",L"S",L"M",Seed::SCOPE_ALL)=="CLOSED;;"&&relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON)=="CLOSED;;"&&hotseat.still());
+     gameType(GAME_SP_NEW);(void)seededGame(233);(void)shown(false);assert(g_game.canRelabelGame()&&DB.uninit());
+     Frozen gone;assert(!g_game.hasGameLabels()&&!g_game.canRelabelGame()&&relabel(L"Cup",L"S",L"M",Seed::SCOPE_ALL)=="CLOSED;;"&&gone.still()); } }
+
+ // Saved and loaded. A game that was relabelled on its first turn has the new labels and the Match in its image and
+ // the new history in its history section; loaded, it has them, whatever the archive file holds by then, and its
+ // labels are fixed: a game that was loaded is never relabelled, on whichever turn it was saved.
+ { (void)seededGame(240);(void)shown(false);assert(reads(relabel(L"League",L"Season 2",L"Final",Seed::SCOPE_SERIES),"DONE;labels changed: 6|8|5 bytes, scope SERIES|"+SERIES+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2"));(void)shown(false);
+   std::string const rows=historyRows(),all=everything(raw());Bytes const image=imageOf(raw()),save=historySection();int const lookups=g_iPathLookups;
+   noArchive();restoreHistory(save);g_game.completeDatabase();(void)shown(false);
+   assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION&&imageOf(raw())==image&&everything(raw())==all&&historyRows()==rows&&scopeText()=="SERIES:1"&&answered(3)=="League|Season 2|Final|1"&&g_iPathLookups==lookups);
+   assert(rememberedWars(true)=="LEADER_B>LEADER_E:1"&&fixed()&&g_iPathLookups==lookups&&!isFile(ARCHIVE));
+   writeFile(ARCHIVE,archive);assert(fixed()&&g_iPathLookups==lookups);
+   // (and saved again, it is the savegame that it was loaded from)
+   assert(historySection()==save);(void)shown(false);
+   // Regenerate Map in that game: the game that is registered in its place is a new game in a new database. It keeps
+   // the labels, the Match and the scope (the new ones), and its labels can be changed again.
+   assert(handedOn()=="League|Season 2|Final|1");
+   assert(reads(regenerated(241),"labels: kept, 6|8|5 bytes, scope SERIES|"+SERIES+"|game registered"));(void)shown(false);
+   assert(DB.getLoadedVersion()==0&&g_game.canRelabelGame()&&answered(3)=="League|Season 2|Final|1"&&store()=="-;-;-;2");
+   assert(reads(relabel(NULL,L"Season 1",NULL,Seed::SCOPE_SEASON),"DONE;labels changed: 6|8|5 bytes, scope SEASON|"+SEASON_1+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2"));(void)shown(false);
+   // Regenerated again, without a load: the values of the last change, once more.
+   assert(handedOn()=="League|Season 1|Final|0"&&reads(regenerated(242),"labels: kept, 6|8|5 bytes, scope SEASON|"+SEASON_1+"|game registered"));(void)shown(false);
+   assert(g_game.canRelabelGame()&&answered(3)=="League|Season 1|Final|0"&&text(LABELS)=="League|Season 1|1"&&text(MATCH)=="Final"&&scopeText()=="SEASON:1"); }
+
+ // The store of typed labels has no part in a change. Labels that wait for the next new game keep waiting, what was
+ // applied last and the last outcome stay, and the next new game takes what was typed, not what this game has got.
+ { (void)seededGame(243);(void)shown(false);Labels::apply(L"Next",L"N",L"M",Seed::SCOPE_ALL,NULL,NULL,NULL);Labels::noteOutcome(Labels::OUTCOME_DISCARDED_NO_DATABASE);
+   std::string const waiting=store();assert(waiting=="Next|N|M|2;Next|N|M|2;-;3");
+   assert(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SERIES).find("DONE;")==0&&store()==waiting&&answered(3)=="League|Season 1|Final|1"&&answered(1)=="Next|N|M|2");(void)shown(false);
+   assert(reads(labelGame(244),"labels: typed, 4|1|1 bytes, scope ALL|"+EVERY+"|game registered")&&answered(3)=="Next|N|M|2"&&store()=="-;Next|N|M|2;-;1");(void)shown(false); }
+
+ // The debug copy (SQL_DEBUG_EXPORT): written anew after a change that was done, with the new labels and the new
+ // seed, and after no other answer.
+ { defineInt("SQL_DEBUG_EXPORT",1);assert(reads(seededGame(245),NO_LABELS+"|game registered|debug copy written"));(void)shown(false);std::string const before=copied();
+   assert(has(before,"GameSettings:")&&!has(before,"=League|")&&!has(before,"=Final|"));
+   assert(reads(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SEASON),"DONE;labels changed: 6|8|5 bytes, scope SEASON|"+SEASON_1+"|labels changed|debug copy written;refresh SEEDED:2|trace relabel SEEDED:2"));
+   assert(has(shown(false),"SQLite: labels changed; seed: 1 games, 4 leaders, 2 pairs. Database on: schema "));
+   { std::string const now=copied();assert(now==everything(raw())&&now!=before&&has(now,"=League|")&&has(now,"=Season 1|")&&has(now,"=Final|")); }
+   { Frozen copy;assert(untouched()=="SAME;;"&&copy.still());
+     g_game.m_iElapsedGameTurns=1;assert(fixed());g_game.m_iElapsedGameTurns=0;
+     testDatabasePath="";assert(relabel(L"Cup",NULL,NULL,Seed::SCOPE_SEASON)=="REFUSED;labels NOT changed: seed left out: no path;");testDatabasePath=ARCHIVE;(void)shown(true);
+     assert(copied()==everything(raw())); }
+   undefine("SQL_DEBUG_EXPORT");noDebugCopy(); }
+
+ teams();g_game.m_eGameState=GAMESTATE_ON;g_game.m_iStartTurn=0;g_game.m_iTurn=1;defaultSettings();noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";Labels::reset();
+ (void)DB.uninit();gDLL->m_log.clear();screen().clear();
+ std::cout<<"the labels of a running game, changed in the game: nothing done for what is stored as the same; the Series, the Season, both, the Match (set, changed, taken away) and the scope alone, "
+   "each with its commands, the row's own bUWAI, the seed of the new labels, the lines and the screen; the game that a registration with those labels sets up; no file, no game and no seed; "
+   "a file that cannot be used, another thread and a command that fails; each term of the gate, a loaded game, a game without labels on record or without a database; Regenerate Map after a change; "
+   "the store of typed labels left alone; the debug copy: passed\n";
+}
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+
 // XANA: 01-01-2027 Game labels typed in the game (Claude)
 // CvGame::traceSetup, cut out of CvGame.cpp likewise: the setup trace, one line for the log about a call that takes part
 // in setting a game up, if SQL_DEBUG_SETUP_TRACE is 1. (The calls themselves are in CvInitCore.cpp, CvDLLButtonPopup.cpp
@@ -5291,6 +5666,7 @@ int main(int argc,char** argv)
  notRunning();   // XANA: 12-21-2026 (Claude)
  gameLabels();labelsAtSetup();matchUpgrades();labelsAtRegeneration();labelsForTheScreen();   // XANA: 01-01-2027 Game labels typed in the game (Claude)
  setupTrace();   // XANA: 01-01-2027 (Claude) the setup trace
+ relabels();   // XANA: 01-02-2027 Game labels changed in the running game (Claude)
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -6239,7 +6615,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert 'void CvGame::recordParticipant(CvPlayer const& kPlayer)\n' in game_cpp[start:end]
  # XANA: 01-01-2027 (Claude) CvSQLCommand.h: the cut has CvGame::getGameLabel, which asks CvSQLCommand for a label as a command stores it. CvGame.cpp includes
  # that header itself, before its first function (no header that it includes brings it along; checked with the functions, further down).
- (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#include "CvSeedSnapshot.h"\n#include "CvSQLCommand.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end])
+ # XANA: 01-02-2027 (Claude) And CvGame::relabelGame, which is outside that block (it calls two functions that need the AI; the test has spies for them):
+ # from its first line to the end of its body, exactly as CvGame.cpp has it. (The static checks pin that text and where it is.)
+ relabel_at=game_cpp.index('int CvGame::relabelGame(',end);relabel_fn=game_cpp[relabel_at:game_cpp.index('\n}\n',relabel_at)+3]
+ (d/'game_glue.cpp').write_text('#include "CvGameCoreDLL.h"\n#include "CvGame.h"\n#include "CvDatabaseManager.h"\n#include "CvSeedData.h"\n#include "CvSeedSnapshot.h"\n#include "CvSQLCommand.h"\n#line 1 "CvGame.cpp (cut)"\n'+game_cpp[start:end]
+  +'#line 1 "CvGame.cpp (relabelGame)"\n'+relabel_fn)
  # Where CvGame and CvPlayer call them (not compiled here; their presence is all that can be checked).
  assert re.search(r'itTeam->AI_updateAreaStrategies\(\);\n\tregisterInDatabase\(\);',game_cpp)
  assert 'if (uiFlag >= 29)\n\t\tDB.loadImage(pStream);\n\telse\n\t{\n\t\tDB.uninit();\n' in game_cpp and '\tuiFlag = 30;' in game_cpp
@@ -6409,7 +6789,10 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'keepGameLabels',   # XANA: 01-01-2027 (Claude) what Regenerate Map keeps of the game's labels
    # XANA: 01-01-2027 (Claude) what the screen of the typed labels asks and tells the game; hence "CvString" in the line after the next
    'applyGameLabels','clearGameLabels','isGameLabelsPending','getGameLabel','getGameLabelScope','getGameLabelOutcome',
-   'traceSetup']:   # XANA: 01-01-2027 (Claude) the setup trace
+   'traceSetup',   # XANA: 01-01-2027 (Claude) the setup trace
+   # XANA: 01-02-2027 (Claude) the labels of a running game, changed in the game; and the two functions that relabelGame calls after a change, which
+   # the stand-in declares for the spies of this driver (CvGame.h declares both with the other functions of the Loop history)
+   'hasGameLabels','canRelabelGame','relabelGame','relabelInDatabase','requestSeed','refreshLoopAttitudes','traceLoopMemory']:
   decl=re.search(r'(?:bool|void|int|PlayerTypes|CvString) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
@@ -6522,13 +6905,15 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   for i,what in enumerate([r'\bexportDebugCopy\(',r'SQL_DEBUG_EXPORT']):
    found=len(re.findall(what,code));calls[i]+=found
    assert found==0 or path.name in (['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.h','CvGame.cpp'] if i==0 else ['CvGame.cpp']),(path.name,what)
- assert calls==[8,2],calls   # Same eight export references, two readers of the debug switch.
+ # XANA: 01-02-2027 (Claude) And when the labels of the running game have been changed: the last statement of CvGame::relabelInDatabase
+ # before its answer (pinned with that function, further down). Nine references since then.
+ assert calls==[9,2],calls   # Same two readers of the debug switch.
  trace=game_cpp[game_cpp.index('void CvGame::traceLoopMemory('):]
  trace=trace[:trace.index('\n}\n')]
  assert 'if (!CvDatabaseManager::isGameModeSupported() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;' in trace
  assert 'exportDebugCopy(' not in trace and 'DB.' not in trace
  assert trace.index('SQL_DEBUG_EXPORT') < trace.index('getLoopHistory()') < trace.index('AI_getLoopHistoryAttitude(')
- assert re.findall(r'traceLoopMemory\("(\w+)"',game_cpp)==['setup','load']
+ assert re.findall(r'traceLoopMemory\("(\w+)"',game_cpp)==['setup','load','relabel']   # XANA: 01-02-2027 (Claude) relabel: after a change of the labels (CvGame::relabelGame, pinned further down)
  assert game_cpp.count('\tif (!DB.isValid() || defineInt("SQL_DEBUG_EXPORT", 0) == 0)\n\t\treturn;\n\tDB.exportDebugCopy(500, &m_kLoopHistory, m_szLoopHistoryState.c_str());\n}\n')==1
  assert game_cpp.count('\tarchiveIfEnded(); // XANA: 12-21-2026 A second chance when an ended game is loaded (Claude)\n'+DEBUG_CALL)==1
  assert re.search(r'<DefineName>SQL_DEBUG_EXPORT</DefineName>\s*<iDefineIntVal>0</iDefineIntVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
@@ -6536,7 +6921,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   found=len(re.findall(r'\bseedFromArchive\(',code_of(path.read_text(errors='replace'))));calls+=found
   assert found==0 or path.name in ('CvGame.h','CvGame.cpp'),path.name
- assert calls==3,calls   # declared, defined, called once
+ assert calls==3,calls   # declared, defined, called once (XANA: 01-02-2027 (Claude) a change of the labels does not call it: it asks requestSeed itself, below)
  # XANA: 01-01-2027 (Claude) Declared here as in CvGame.h (the list further up takes no function that returns a text)
  assert ' CvString seedFromArchive(int iScope = -1); ' in norm(part('GAME_H')) and '\tCvString seedFromArchive(int iScope = -1); ' in (DLL/'CvGame.h').read_text()
  # XANA: 12-23-2026 (Claude) The scope: asked once, as a text, and SEASON in the XML
@@ -6545,8 +6930,47 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # Map keeps a game's scope, CvGame::keepGameLabels for a game whose history has no scope to hand on (pinned with
  # that function, further down); and CvGame::getGameLabelScope, which tells the screen of the typed labels what the
  # XML says (its sources 0 and 1, in one statement; pinned with the six functions of that screen, further down).
- assert ('\tkRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());\n\tkStage.kCounts.iScope = kRequest.iScope;\n' in game_cpp[start:end]
+ # XANA: 01-02-2027 Game labels changed in the running game (Claude)
+ # The request and what becomes of it are requestSeed's since that day: a function of CvGame (the manager's reader is for
+ # CvGame alone), in the block that is compiled here, which was the body of seedFromArchive. It is handed the labels and the
+ # scope of the request and the stage that the seed goes into, asks the XML's entries, the manager's reader and the
+ # validator, and writes neither a line nor anything of the game. Two callers: seedFromArchive, with the labels of the
+ # game's row, the caller's scope (-1: the XML's) and the game's own history, which it then gives its state and its line,
+ # as before; and relabelInDatabase, with new labels, a new scope and a stage of its own (pinned with that function,
+ # further down). The scope's two statements are as they were, so seedScope still has its three callers, none of them new:
+ # the labels of a running game are changed with a scope that is given, never with the XML's.
+ HEAD_R='void CvGame::requestSeed(const char* szSeries, const char* szSeason, int iScope,\n\tSeed::Stage& kStage, SeedAnswer& kAnswer) const\n{\n'
+ request=game_cpp[game_cpp.index(HEAD_R,start):end];request=request[:request.index('\n}\n')+3];request_code=code_of(request)
+ assert ('\tkRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());\n\tkStage.kCounts.iScope = kRequest.iScope;\n' in request
   and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==4 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
+ assert (request_code.startswith(HEAD_R+'\tkStage = Seed::Stage();\n\tSeed::Request kRequest;\n') and '\tkRequest.szSeries = szSeries;\n\tkRequest.szSeason = szSeason;\n' in request_code
+  and re.findall(r'\bDB\s*\.\s*(\w+)',request_code)==['readSeed'] and '\t\tCvDatabaseManager::SeedRead const eRead = DB.readSeed(kRequest, kStage, szReason);\n' in request_code
+  and '\t\tif (eRead == CvDatabaseManager::SEED_READ)\n\t\t\tszReason = SQLSeedData::validate(kStage);\n' in request_code
+  and re.findall(r'kAnswer\.szState = ([^;]*);',request_code)==['"OFF"','"NO_FILE"','"REFUSED"','"EMPTY"','(kStage.bWinsOnly ? "WINS_ONLY" : "SEEDED")']
+  and re.findall(r'kAnswer\.szReason = ([^;]*);',request_code)==['NULL','szReason']
+  # (what it says, word for word as seedFromArchive said it: the five lines for the log, and the two kinds of news, which the line of a seed repeats)
+  and re.findall(r'\bsprintf\(kAnswer\.(sz\w+), "([^"]*)"',request_code)==[('szLine','seed: off'),('szLine','seed: none (no archive file)'),('szLine','seed: left out: %.12s'),('szLine','seed: none (%s)'),
+   ('szNews','seed: %d games, strategy and wins only'),('szNews','seed: %d games, %d leaders, %d pairs'),('szLine','%s (%s)')]
+  and '\tchar szLine[300]; ' in game_cpp[start:end] and '\tchar szNews[64]; ' in game_cpp[start:end]
+  and request_code.endswith('\tif (kAnswer.szNews[0] == \'\\0\')\n\t{\n\t\t\n\t\tSeed::Counts const kCounts = kStage.kCounts;\n\t\tkStage = Seed::Stage();\n\t\tkStage.kCounts = kCounts;\n\t}\n}\n')
+  and not re.search(r'\bm_\w+|\blog\w*\s*\(|\bexec\w*\s*\(|\bset[A-Z]\w*\s*\(|\badd[A-Z]\w*\s*\(|\bclearLoopHistory\b',request_code)),'CvGame::requestSeed asks, and writes nothing'
+ seed_fn=game_cpp[game_cpp.index('CvString CvGame::seedFromArchive(int iScope)\n',start):end];seed_fn=re.sub(r'(?m)^[ \t]*\n','',code_of(seed_fn[:seed_fn.index('\n}\n')+3]))
+ assert seed_fn==('CvString CvGame::seedFromArchive(int iScope)\n{\n\tif (!DB.isValid() || !SQLGameData().isRegistered())\n\t\treturn CvString();\n'
+  '\tif (!m_szLoopHistoryState.empty())\n\t\treturn CvString();\n\tCvString szSeries;\n\tCvString szSeason;\n\tSQLSettingsData().queryLabels(szSeries, szSeason);\n'
+  '\tSeedAnswer kAnswer;\n\trequestSeed(szSeries.GetCString(), szSeason.GetCString(), iScope, m_kLoopHistory, kAnswer);\n\tm_szLoopHistoryState = kAnswer.szState;\n'
+  '\tDB.logState(kAnswer.szLine, kAnswer.szReason != NULL ? CvDatabaseManager::STATUS_PROBLEM :\n\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n\treturn CvString(kAnswer.szNews);\n}\n'),'CvGame::seedFromArchive'
+ calls=[0,0]
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  code=code_of(path.read_text(errors='replace'))
+  for i,what in enumerate([r'\brequestSeed\s*\(',r'\breadSeed\s*\(']):
+   found=len(re.findall(what,code));calls[i]+=found
+   assert found==0 or path.name in (['CvGame.h','CvGame.cpp'] if i==0 else ['CvDatabaseManager.h','CvDatabaseManager.cpp','CvGame.cpp']),(path.name,what)
+ assert calls==[4,3],calls   # (requestSeed: declared, defined, called by seedFromArchive and by relabelInDatabase; the reader: declared, defined, called by requestSeed)
+ # What a request has come to is a structure of CvGame's own, declared in CvGame.h beside requestSeed and defined with it.
+ assert ('\tstruct SeedAnswer;\n\tvoid requestSeed(const char* szSeries, const char* szSeason, int iScope,\n\t\t\tSeed::Stage& kStage, SeedAnswer& kAnswer) const;\n' in (DLL/'CvGame.h').read_text()
+  and ' struct SeedAnswer; void requestSeed(const char* szSeries, const char* szSeason, int iScope, Seed::Stage& kStage, SeedAnswer& kAnswer) const;\n' in part('GAME_H')
+  and game_cpp[start:end].index('struct CvGame::SeedAnswer\n{\n\tconst char* szState;')<game_cpp[start:end].index(HEAD_R)<game_cpp[start:end].index('CvString CvGame::seedFromArchive(int iScope)\n')),'CvGame::SeedAnswer'
+ # XANA: 01-02-2027 Game labels changed in the running game (Claude)
  assert game_cpp.count('defineText("SQL_ARCHIVE_SEED_SCOPE")')==1 and re.search(r'<DefineName>SQL_ARCHIVE_SEED_SCOPE</DefineName>\s*<DefineTextVal>SEASON</DefineTextVal>',(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1'))
  for name in ('SQL_ARCHIVE_SEED_GAMES','SQL_ARCHIVE_SEED_MIN_TURNS'):
   assert game_cpp.count('defineInt("%s", 10)'%name)==1 and re.search(r'<DefineName>%s</DefineName>\s*<iDefineIntVal>10</iDefineIntVal>'%name,(ROOT/'Assets/XML/GlobalDefines_advc.xml').read_text(encoding='latin-1')),name
@@ -6560,7 +6984,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert ('void CvGame::recordSettings(SQLGameLabelValues const* pLabels)\n{\n' in game_cpp[start:end] and
   '\tif (pLabels != NULL)\n\t{\n\t\tbWritten = (bWritten && kSettings.setLabels(pLabels->szSeries.c_str(),\n\t\t\t\tpLabels->szSeason.c_str(), getUWAI().isEnabled()));\n\t}\n'
   '\telse\n\t{\n\t\tbWritten = (bWritten && kSettings.setLabels(defineText("SQL_ARCHIVE_SERIES"),\n\t\t\t\tdefineText("SQL_ARCHIVE_SEASON"), getUWAI().isEnabled()));\n\t}\n' in game_cpp[start:end]
-  and len(re.findall(r'\bsetLabels\(',code_of(game_cpp)))==2),'the labels in CvGame::recordSettings'
+  # XANA: 01-02-2027 (Claude) Nothing else at a registration or a load, that is. A third call: CvGame::relabelInDatabase, for a game whose labels are
+  # changed before they are fixed, with the row's own bUWAI and never the option's (pinned with that function, further down).
+  and len(re.findall(r'\bsetLabels\(',code_of(game_cpp)))==3),'the labels in CvGame::recordSettings'
  # XANA: 01-01-2027 (Claude) The Match: from where the two other labels are from, after them and before the type keys, and
  # with a command only if the text is one that the command would store (not empty, not the word NONE). Nothing else in
  # the DLL writes a Match. The define is read in one more place, which writes nothing: labelDefine, for the screen of
@@ -6574,7 +7000,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   code=code_of(path.read_text(errors='replace'))
   found=(len(re.findall(r'\bsetMatch\(',code)),code.count('SQL_ARCHIVE_MATCH'),code.count('SQLCOMMAND_SETTINGS_SET_MATCH'))
-  want={'CvGame.cpp':(1,2,0),'CvSQLStructs.h':(1,0,0),'CvSQLStructs.cpp':(1,0,1),'CvSQLCommand.h':(0,0,1)}.get(path.name,(0,0,0))
+  # XANA: 01-02-2027 (Claude) CvGame.cpp has a second call of setMatch: CvGame::relabelInDatabase, for a game whose Match is changed or taken away
+  # before its labels are fixed (pinned with that function, further down). The define is still read in the same two places.
+  want={'CvGame.cpp':(2,2,0),'CvSQLStructs.h':(1,0,0),'CvSQLStructs.cpp':(1,0,1),'CvSQLCommand.h':(0,0,1)}.get(path.name,(0,0,0))
   assert found==want,(path.name,found)
  # Its command is the last of the game's own, in the list and in the table.
  command_h=(DLL/'CvSQLCommand.h').read_text();command_cpp=(DLL/'CvSQLCommand.cpp').read_text()
@@ -6914,6 +7342,118 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert slot==[('CvGame.cpp','dropKept'),('CvGame.cpp','keepAsXML'),('CvGame.cpp','keep')] and keeps==3,(slot,keeps)
  assert '\tvoid keepGameLabels(); ' in real_game_h and ' void keepGameLabels(); ' in part('GAME_H')
  # XANA: 01-01-2027 Game labels typed in the game (Claude)
+ # XANA: 01-02-2027 Game labels changed in the running game (Claude)
+ # The labels of a running game can be changed until its first turn ends or the first two teams meet. Three functions
+ # in the block that is compiled here, between keepGameLabels and the functions of the screen of typed labels, under
+ # one tag: hasGameLabels, canRelabelGame (the gate) and relabelInDatabase. A fourth, relabelGame, is outside the block
+ # (further down). The compiled cases run all four (relabels).
+ TAG_B='// XANA: 01-02-2027 Game labels changed in the running game (Claude)\n'
+ relabel=block[block.index(TAG_B+'/*\tThe labels of a running game, changed in the game'):];relabel=relabel[:relabel.index('\n}\n'+TAG_B)+3+len(TAG_B)];relabel_code=nocomment(relabel)
+ assert (block.index('void CvGame::keepGameLabels()\n')<block.index(relabel)<block.index('bool CvGame::hasGameLabels() const\n')<block.index('bool CvGame::canRelabelGame() const\n')
+  <block.index('int CvGame::relabelInDatabase(')<block.index(relabel)+len(relabel)<=block.index('// XANA: 01-01-2027 Game labels typed in the game (Claude)\n/*\tWhat the screen on which the labels of the next new game are typed asks\n')
+  and re.findall(r'(?m)^(?:bool|int|void|CvString) CvGame::(\w+)\(',relabel)==['hasGameLabels','canRelabelGame','relabelInDatabase']),'where the three functions are'
+ # Labels on record: a database and the settings row. Nothing else.
+ assert 'bool CvGame::hasGameLabels() const\n{\n\treturn (DB.isValid() && SQLSettingsData().isRecorded());\n}\n' in relabel,'CvGame::hasGameLabels'
+ # The gate, term by term and in this order: the game is recording and its database is not a savegame's image; the row
+ # says whether UWAI was in charge (the command of the labels writes that value anew, so it has to be on record); no
+ # turn has ended and AI Auto Play is off; the active player is there, alive, human and has its turn; and no two teams
+ # have met, which is the very loop of the Esc menu's Regenerate Map entry (pinned below it: a change of that loop is
+ # a question to this one). It writes nothing and says nothing.
+ gate=relabel[relabel.index('bool CvGame::canRelabelGame() const\n'):];gate=gate[:gate.index('\n}\n')+3]
+ assert gate==('bool CvGame::canRelabelGame() const\n{\n\tif (!isRecordingHistory() || DB.getLoadedVersion() != 0)\n\t\treturn false;\n'
+  '\tbool bUWAI = false;\n\tif (!SQLSettingsData().queryUWAI(bUWAI))\n\t\treturn false;\n'
+  '\tif (getElapsedGameTurns() != 0 || getAIAutoPlay() != 0)\n\t\treturn false;\n'
+  '\tPlayerTypes const eActivePlayer = getActivePlayer();\n\tif (eActivePlayer == NO_PLAYER)\n\t\treturn false;\n'
+  '\tCvPlayer const& kActivePlayer = GET_PLAYER(eActivePlayer);\n\tif (!kActivePlayer.isAlive() || !kActivePlayer.isHuman() ||\n\t\t!kActivePlayer.isTurnActive())\n\t{\n\t\treturn false;\n\t}\n'
+  '\tfor (int i = 0; i < MAX_CIV_TEAMS; i++)\n\t{\n\t\tfor (int j = i + 1; j < MAX_CIV_TEAMS; j++)\n\t\t{\n'
+  '\t\t\tif (GET_TEAM(static_cast<TeamTypes>(i)).isHasMet(static_cast<TeamTypes>(j)))\n\t\t\t\treturn false;\n\t\t}\n\t}\n\treturn true;\n}\n'),'CvGame::canRelabelGame'
+ assert ('\tif (GC.getGame().getElapsedGameTurns() == 0 &&\n\t\t!GC.getGame().isGameMultiPlayer() && !GC.getInitCore().getWBMapScript())\n\t{\n'
+  '\t\t// Don\'t allow if there has already been diplomacy\n\t\tbool bShow = true;\n\t\tfor (int i = 0; bShow && i < MAX_CIV_TEAMS; i++)\n\t\t{\n'
+  '\t\t\tfor (int j = i+1; bShow && j < MAX_CIV_TEAMS; j++)\n\t\t\t{\n\t\t\t\tif (GET_TEAM((TeamTypes)i).isHasMet((TeamTypes)j))\n\t\t\t\t\tbShow = false;\n\t\t\t}\n\t\t}\n'
+  in (DLL/'CvDLLButtonPopup.cpp').read_text()),'the loop of the Esc menu\'s Regenerate Map entry, which CvGame::canRelabelGame has too'
+ # What the stand-ins of the gate assume is what the DLL has: the two counters of the game, the active player's turn,
+ # and "has met" as a turn that is not below 0 (its return is pinned with the contacts, further up).
+ assert (re.search(r'\tint getElapsedGameTurns\(\) const[^\n;{}]*\n\t\{\n\t\treturn m_iElapsedGameTurns;\n\t\}\n',real_game_h)
+  and re.search(r'\tint getAIAutoPlay\(\) const[^\n;{}]*\n\t\{\n\t\treturn m_iAIAutoPlay;\n\t\}\n',real_game_h)
+  and '\tDllExport bool isTurnActive() const { return m_bTurnActive; }\n' in player_h and re.search(r'\tbool isHasMet\(TeamTypes eOther\) const[^\n;{}]*\n\t\{\n\t\treturn \(m_aiHasMetTurn\.get\(eOther\) >= 0\);',team_h)
+  and ' bool isHasMet(TeamTypes eOther)const{return m_aiHasMetTurn[eOther]>=0;} ' in part('GAME_H') and ' bool isTurnActive()const{return m_bTurnActive;} ' in part('GAME_H')
+  and ' int getElapsedGameTurns()const{return m_iElapsedGameTurns;} int getAIAutoPlay()const{return m_iAIAutoPlay;}\n' in part('GAME_H')
+  and '\tint getLoadedVersion() const { return m_iLoadedVersion; }\n' in (DLL/'CvDatabaseManager.h').read_text()),'what the stand-ins of the gate assume'
+ # The change. In this order, each piece once: no labels on record, and nothing said; the record as the popup shows it
+ # (the scope through getGameLabelScope with source 3, and the scope of a season where that has none); nothing differs,
+ # and nothing done; then the gate, with the row's own bUWAI read before anything is written, and its line for the log;
+ # then the seed of the new labels into a stage of the function's own, and the refusal as a problem before any command;
+ # then the commands, the labels' with that bUWAI and the Match's; a command that fails costs the game its database;
+ # then the history and its state, the two lines for the log, the news, the debug copy and the answer.
+ fn=relabel[relabel.index('int CvGame::relabelInDatabase('):];fn=nocomment(fn[:fn.index('\n}\n')+3])
+ order=['\tbPairs = false;\n\tif (!hasGameLabels())\n\t\treturn GAME_RELABEL_CLOSED;\n','\tkSettings.queryLabels(kOld.szSeries, kOld.szSeason);\n\tkSettings.queryMatch(kOld.szMatch);\n',
+  '\tkOld.iScope = getGameLabelScope(3);\n\tif (kOld.iScope < 0)\n\t\tkOld.iScope = Seed::SCOPE_SEASON;\n',
+  # (the new values start as "no label, the scope of a season", which SQLGameLabelValues is when it is made: a number that is no scope leaves that scope)
+  '\tSQLGameLabelValues kNew; \n\tkNew.szSeries = relabelText(szSeries, kOld.szSeries);\n\tkNew.szSeason = relabelText(szSeason, kOld.szSeason);\n\tkNew.szMatch = relabelText(szMatch, kOld.szMatch);\n'
+  '\tif (iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES)\n\t\tkNew.iScope = iScope;\n',
+  '\tbool const bLabels = (kNew.szSeries.compare(kOld.szSeries) != 0 ||\n\t\t\tkNew.szSeason.compare(kOld.szSeason) != 0);\n\tbool const bMatch = (kNew.szMatch.compare(kOld.szMatch) != 0);\n',
+  '\tif (!bLabels && !bMatch && kNew.iScope == kOld.iScope)\n\t\treturn GAME_RELABEL_SAME;\n',
+  '\tbool bUWAI = false;\n\tif (!canRelabelGame() || !kSettings.queryUWAI(bUWAI))\n\t{\n\t\tDB.logState("labels NOT changed: the labels of this game are fixed",\n\t\t\t\tCvDatabaseManager::STATUS_LOG_ONLY);\n\t\treturn GAME_RELABEL_CLOSED;\n\t}\n',
+  '\tSeed::Stage kStage;\n\tSeedAnswer kAnswer;\n\trequestSeed(kNew.szSeries.c_str(), kNew.szSeason.c_str(), kNew.iScope, kStage, kAnswer);\n',
+  '\tif (kAnswer.szReason != NULL)\n\t{\n\t\tchar szRefused[96]; \n\t\tsprintf(szRefused, "labels NOT changed: seed left out: %.12s", kAnswer.szReason);\n'
+  '\t\tDB.logState(szRefused, CvDatabaseManager::STATUS_PROBLEM);\n\t\treturn GAME_RELABEL_REFUSED;\n\t}\n',
+  '\tbool bWritten = true;\n\tif (bLabels)\n\t\tbWritten = kSettings.setLabels(kNew.szSeries.c_str(), kNew.szSeason.c_str(), bUWAI);\n'
+  '\tif (bMatch)\n\t\tbWritten = (bWritten && kSettings.setMatch(kNew.szMatch.c_str()));\n'
+  '\tif (!bWritten)\n\t{\n\t\tgiveUpHistory("given up: the game\'s labels could not be written");\n\t\treturn GAME_RELABEL_REFUSED;\n\t}\n',
+  '\tbPairs = (!m_kLoopHistory.pairs.empty() || !kStage.pairs.empty());\n\tm_kLoopHistory = kStage;\n\tm_szLoopHistoryState = kAnswer.szState;\n',
+  '\tDB.logState(szLabels, CvDatabaseManager::STATUS_LOG_ONLY);\n\tDB.logState(kAnswer.szLine, CvDatabaseManager::STATUS_LOG_ONLY);\n',
+  '\tsprintf(szScreen, "labels changed%s%.43s", kAnswer.szNews[0] != \'\\0\' ? "; " : "",\n\t\t\tkAnswer.szNews);\n\tDB.logState("labels changed", CvDatabaseManager::STATUS_NEWS, szScreen);\n'
+  '\texportDebugCopy();\n\treturn GAME_RELABEL_DONE;\n}\n']
+ places=[fn.find(piece) for piece in order]
+ assert -1 not in places and places==sorted(places) and all(fn.count(piece)==1 for piece in order) and fn.endswith(order[-1]),('CvGame::relabelInDatabase, piece by piece',places)
+ assert ('\tsprintf(szLabels, "labels changed: %d|%d|%d bytes, scope %s",\n\t\t\tstatic_cast<int>(kNew.szSeries.length()),\n\t\t\tstatic_cast<int>(kNew.szSeason.length()),\n'
+  '\t\t\tstatic_cast<int>(kNew.szMatch.length()),\n\t\t\tkNew.iScope == Seed::SCOPE_ALL ? "ALL" :\n\t\t\t(kNew.iScope == Seed::SCOPE_SERIES ? "SERIES" : "SEASON"));\n' in fn),'the line of a change: lengths and the scope, never a text'
+ # Nothing else: six ways out, two members written (after the last command), five lines at most (no other call of the
+ # manager), the five questions and commands of the settings row, and no statement that could put a label's text into a line.
+ assert (re.findall(r'\breturn (\w+);',fn)==['GAME_RELABEL_CLOSED','GAME_RELABEL_SAME','GAME_RELABEL_CLOSED','GAME_RELABEL_REFUSED','GAME_RELABEL_REFUSED','GAME_RELABEL_DONE']
+  and re.findall(r'\b(m_\w+)\s*=[^=]',fn)==['m_kLoopHistory','m_szLoopHistoryState'] and re.findall(r'\bDB\s*\.\s*(\w+)',fn)==['logState']*5
+  and re.findall(r'\bkSettings\s*\.\s*(\w+)',fn)==['queryLabels','queryMatch','queryUWAI','setLabels','setMatch'] and len(re.findall(r'\bsprintf\(',fn))==3
+  and all(re.findall(r'\bsz(?:Series|Season|Match)\b(\.length\(\))?',call)==['.length()']*call.count('.length()') for call in re.findall(r'\b(?:sprintf|logState)\([^;]*;',fn))
+  and sum(call.count('.length()') for call in re.findall(r'\bsprintf\([^;]*;',fn))==3),'what CvGame::relabelInDatabase writes and says'
+ # The three functions and their helper ask the store of typed labels for its rule of a box and for nothing else (no
+ # take, nothing kept, armed, dropped or noted), never ask whether UWAI is in charge now, and read no XML define of
+ # their own: the new labels are what the caller hands in, and the scope is given (requestSeed reads the seed's entries).
+ assert (re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',relabel_code)==['normalize'] and 'getUWAI' not in relabel_code and not re.search(r'\bdefine\w*\s*\(|\bseedScope\b|\blabelDefine\b|\bseedFromArchive\b',relabel_code)
+  and '\t\tCvString const szLabel = SQLGameLabels::normalize(szTyped, szRecorded.c_str());\n\t\tif (szLabel.compare("NONE") == 0)\n\t\t\treturn CvString();\n\t\treturn szLabel;\n' in relabel_code
+  and '\t\tif (szTyped == NULL)\n\t\t\treturn szRecorded;\n' in relabel_code and len(re.findall(r'\bgetUWAI\b',nocomment(block)))==2),'the labels of a change'   # (getUWAI: the two calls of recordSettings)
+ # relabelGame, which the popup is to call: outside the block that is compiled here, directly after refreshLoopAttitudes.
+ # It hands the change to relabelInDatabase and the answer back, and after a change that was done, only then and in
+ # this order, it has the attitudes worked out anew if a history with pairs went or came, and the trace of Loop Memory
+ # gets its lines. This driver compiles that text with the block, against spies for the two calls; tests/test_loop_refresh.py
+ # compiles it with the real refreshLoopAttitudes against its own stand-ins.
+ wrapper=game_cpp[game_cpp.index('int CvGame::relabelGame('):];wrapper=wrapper[:wrapper.index('\n}\n')+3]
+ assert wrapper==('int CvGame::relabelGame(const wchar_t* szSeries, const wchar_t* szSeason,\n\tconst wchar_t* szMatch, int iScope)\n{\n\tbool bPairs = false;\n'
+  '\tint const iResult = relabelInDatabase(szSeries, szSeason, szMatch, iScope, bPairs);\n\tif (iResult != GAME_RELABEL_DONE)\n\t\treturn iResult;\n'
+  '\tif (bPairs)\n\t\trefreshLoopAttitudes();\n\ttraceLoopMemory("relabel");\n\treturn iResult;\n}\n'),'CvGame::relabelGame'
+ assert end<game_cpp.index('void CvGame::refreshLoopAttitudes()\n')<game_cpp.index('int CvGame::relabelGame(')<game_cpp.index('void CvGame::traceLoopMemory(') and game_cpp.count('int CvGame::relabelGame(')==1
+ # Who calls what. relabelGame has no caller yet (the popup "Game Details" is the next step, and this count is where it
+ # shows); relabelInDatabase has the one in relabelGame; the gate and hasGameLabels have the ones in relabelInDatabase;
+ # queryUWAI has the gate's and relabelInDatabase's.
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  other=nocomment(path.read_text(errors='replace'))
+  found=tuple(len(re.findall(r'\b%s\s*\('%name,other)) for name in ('relabelGame','relabelInDatabase','hasGameLabels','canRelabelGame','queryUWAI'))
+  want={'CvGame.h':(1,1,1,1,0),'CvGame.cpp':(1,2,2,2,2),'CvSQLStructs.h':(0,0,0,0,1),'CvSQLStructs.cpp':(0,0,0,0,1)}.get(path.name,(0,0,0,0,0))
+  assert found==want and 'GAME_RELABEL_' not in (other if path.name not in ('CvGame.h','CvGame.cpp') else ''),(path.name,found)
+ # The answers: four, in this order, declared in the public part of CvGame, and the stand-in has the same; the part
+ # that is the database's is private, beside refreshLoopAttitudes.
+ access=lambda at:[m.group(1) for m in re.finditer(r'(?m)^(public|protected|private):',real_game_h[:at])][-1]
+ answers=re.search(r'\tenum GameRelabelTypes\n\t\{\n\t\tGAME_RELABEL_SAME,[^\n]*\n\t\tGAME_RELABEL_DONE,[^\n]*\n\t\tGAME_RELABEL_CLOSED,[^\n]*\n\t\tGAME_RELABEL_REFUSED\t//[^\n]*\n\t\};\n',real_game_h)
+ assert (answers and access(answers.start())=='public' and access(real_game_h.index('\tint relabelGame('))=='public' and access(real_game_h.index('\tbool canRelabelGame() const;'))=='public'
+  and access(real_game_h.index('\tint relabelInDatabase('))=='private' and access(real_game_h.index('\tvoid refreshLoopAttitudes();'))=='private'
+  and ' enum GameRelabelTypes { GAME_RELABEL_SAME, GAME_RELABEL_DONE, GAME_RELABEL_CLOSED, GAME_RELABEL_REFUSED };\n' in part('GAME_H')),'the answers of a change'
+ # SQLSettingsData::queryUWAI, beside queryLabels: the row's value as it is stored, by a read of that one column, and
+ # "not on record" for a row without a value.
+ structs_h=(DLL/'CvSQLStructs.h').read_text();structs_cpp=(DLL/'CvSQLStructs.cpp').read_text()
+ assert 'SQLGameLabelValues::SQLGameLabelValues() : iScope(Seed::SCOPE_SEASON) {}\n' in structs_cpp
+ assert (structs_h.index('\tbool queryLabels(CvString& szSeries, CvString& szSeason);\n')<structs_h.index('\tbool queryUWAI(bool& bUWAI);\n')<structs_h.index('\tbool setMatch(const char* szMatch);\n')
+  and 'bool SQLSettingsData::queryUWAI(bool& bUWAI)\n{\n\tbUWAI = false;\n\tif (!DB.isValid())\n\t\treturn false;\n\tSQLiteStatement kStatement("SettingsUWAIQuery",\n\t\t\t"SELECT bUWAI FROM GameSettings;");\n'
+  '\tif (!kStatement.next() || kStatement.isNull(0))\n\t\treturn false;\n\tbUWAI = (kStatement.getInt(0) != 0);\n\treturn true;\n}\n' in structs_cpp),'SQLSettingsData::queryUWAI'
+ # XANA: 01-02-2027 Game labels changed in the running game (Claude)
  # XANA: 01-01-2027 Game labels typed in the game (Claude)
  # What the screen of the typed labels asks of the game and tells it: six functions of CvGame, in the block that is
  # compiled here, after keepGameLabels and the helper that names the XML define of a label. (The stand-in declares
@@ -6981,6 +7521,9 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   for name in API:
    # (CvGame: declared and defined, the definition inside the block that is compiled here; CyGame: declared, defined, and the call that it hands on)
    found=len(re.findall(r'\b%s\s*\('%name,other));want={'CvGame.h':1,'CvGame.cpp':1,'CyGame.h':1,'CyGame.cpp':2}.get(path.name,0)
+   # XANA: 01-02-2027 (Claude) One call more in CvGame.cpp: CvGame::relabelInDatabase asks getGameLabelScope for the scope that the game is recorded
+   # with (source 3), which is the scope that the popup shows (the statement is pinned with that function, further up).
+   if path.name=='CvGame.cpp' and name=='getGameLabelScope': want=2;assert other.count('\tkOld.iScope = getGameLabelScope(3);\n')==1
    assert found==want and (path.name!='CvGame.cpp' or len(re.findall(r'\bCvGame::%s\('%name,api_code))==1),(path.name,name,found)
    assert other.count('"%s"'%name)==(1 if path.name=='CyGameInterface.cpp' else 0) and other.count('&CyGame::%s,'%name)==(1 if path.name=='CyGameInterface.cpp' else 0),(path.name,name)
  # XANA: 01-01-2027 Game labels typed in the game (Claude)

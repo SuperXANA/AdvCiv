@@ -849,7 +849,10 @@ namespace
 			season. A command of its own, which only a game with a Match
 			runs: SQLCOMMAND_SETTINGS_SET_LABELS has its two texts, the most
 			that a command takes, and every game runs that one as it always
-			did. An empty Match and the word NONE are stored as NULL. */
+			did. An empty Match and the word NONE are stored as NULL.
+			XANA: 01-02-2027 (Claude) A game whose Match is taken away in the
+			game, before its labels are fixed, runs it too, with an empty
+			text (CvGame::relabelInDatabase). */
 		{
 			"SettingsSetMatch",
 			"UPDATE GameSettings SET szMatch = nullif(nullif(:szMatch, ''), 'NONE');",

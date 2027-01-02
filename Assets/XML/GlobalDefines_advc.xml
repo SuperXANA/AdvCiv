@@ -1408,6 +1408,8 @@
 		 room the game has when it reads a text from this file.) NONE means
 		 no label. A game keeps the labels it
 		 was set up with; changing them here affects later games only.
+		 (XANA: 01-02-2027 (Claude) In the game they can still be changed:
+		 see the end of this comment.)
 		 (A savegame from before the labels existed gets the labels that are
 		 set when it is loaded.) Use DefineTextVal: a number in iDefineIntVal
 		 counts as no label.
@@ -1424,7 +1426,13 @@
 		 and the scope of its seed (SQL_ARCHIVE_SEED_SCOPE below),
 		 whatever is set here or typed by then (a game that has no
 		 record of its own, and the scope of a game whose seed was
-		 refused or never asked for, go by the entries here). -->
+		 refused or never asked for, go by the entries here).
+		 XANA: 01-02-2027 (Claude) The labels of a game are fixed when its
+		 first turn ends or the first two teams meet. Until then all three
+		 and the scope of the seed can be changed in the running game, in
+		 Game Details (Esc menu), and the cross-save file is read once more
+		 for each such change. A game that was loaded from a savegame is
+		 never relabelled. -->
 	<Define>
 		<DefineName>SQL_ARCHIVE_SERIES</DefineName>
 		<DefineTextVal>NONE</DefineTextVal>

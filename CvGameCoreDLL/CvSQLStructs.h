@@ -203,6 +203,16 @@ struct SQLSettingsData
 	bool setLabels(const char* szSeries, const char* szSeason, bool bUWAI);
 	// XANA: 12-23-2026 (Claude) The two labels as they are stored; empty: none
 	bool queryLabels(CvString& szSeries, CvString& szSeason);
+	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+	/*	Whether UWAI was in charge, as the settings row has it. setLabels
+		writes that value anew with every call, and it is under the record
+		hash of the cross-save file: whoever changes the labels of a game
+		that has its row hands setLabels what this function gives, never
+		what the game's options say by then. False, and bUWAI false, if the
+		game has no database or no settings row, or if the row has no value
+		(NULL: its labels' command never ran). */
+	bool queryUWAI(bool& bUWAI);
+	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	/*	The Match of the settings row, a third label: the match inside a
 		season (the XML define SQL_ARCHIVE_MATCH or what was typed in the

@@ -523,6 +523,7 @@ public:
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
 	void registerInDatabase();
 	// Shared by every side. References last until reset, load or regeneration.
+	// XANA: 01-02-2027 (Claude) Or until the labels of the game are changed (relabelGame), which replaces the history.
 	Seed::Stage const& getLoopHistory() const;
 	std::string const& getLoopHistoryState() const;
 	void traceLoopMemory(char const* szPhase, TeamTypes eFirst = NO_TEAM,
@@ -593,6 +594,28 @@ public:
 	int getGameLabelScope(int iSource) const;											// Exposed to Python
 	int getGameLabelOutcome() const;													// Exposed to Python
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+	/*	For the popup "Game Details": the labels, the Match and the scope of
+		the seed of the running game can be changed until its first turn
+		ends or the first two teams meet, and never in a game that was
+		loaded. hasGameLabels: the game has a database and its settings
+		row. canRelabelGame: its labels can still be changed. relabelGame
+		changes them, if anything differs from the record and they can be
+		changed, and reads the game's seed anew; the texts are the boxes
+		of the popup (NULL: that label stays as it is), iScope is a
+		Seed::ScopeTypes. It returns a GameRelabelTypes. (See CvGame.cpp.) */
+	enum GameRelabelTypes
+	{
+		GAME_RELABEL_SAME,		// nothing differs from the record; nothing was done
+		GAME_RELABEL_DONE,		// the labels are changed and the seed is read anew
+		GAME_RELABEL_CLOSED,	// no labels on record, or they are fixed; nothing was done
+		GAME_RELABEL_REFUSED	// the archive file could not be used (nothing was done), or a command failed
+	};
+	bool hasGameLabels() const;
+	bool canRelabelGame() const;
+	int relabelGame(const wchar_t* szSeries, const wchar_t* szSeason,
+			const wchar_t* szMatch, int iScope);
+	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 	void exportDebugCopy(); // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	/*	The setup trace: one line for the log about a call that sets a game
@@ -1355,6 +1378,15 @@ private:
 	std::string m_szLoopHistoryState;
 	void clearLoopHistory();
 	void refreshLoopAttitudes();
+	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+	// The part of relabelGame that is the database's and the history's
+	int relabelInDatabase(const wchar_t* szSeries, const wchar_t* szSeason,
+			const wchar_t* szMatch, int iScope, bool& bPairs);
+	// The request of a seed, for seedFromArchive and relabelInDatabase, and what becomes of it (CvGame.cpp)
+	struct SeedAnswer;
+	void requestSeed(const char* szSeries, const char* szSeason, int iScope,
+			Seed::Stage& kStage, SeedAnswer& kAnswer) const;
+	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 	void readLoopHistory(FDataStreamBase* pStream, uint uiFlag);
 	void writeLoopHistory(FDataStreamBase* pStream) const;
 };
