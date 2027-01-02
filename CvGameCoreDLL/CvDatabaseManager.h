@@ -87,6 +87,17 @@ private:
 	int getLoadedVersion() const { return m_iLoadedVersion; }
 	// XANA: 12-21-2026 An older savegame is completed when it is loaded (Claude)
 	// XANA: 12-16-2026 Per-game database in the savegame (Claude)
+	// XANA: 01-02-2027 The database in network games (Claude)
+	/*	Whether this call is on the thread that opened the database: the
+		test that archiveGame, readSeed and exportDebugCopy make before
+		they touch a file. SQLite is built without mutexes, so a caller
+		that is about to run statements of the game's connection from a
+		call of the EXE whose thread is not known asks this first. It asks
+		nothing of SQLite, and it means nothing without a database
+		(isValid). (The branch SQLiteInGameSeriesOptions-ClaudeAI has the
+		same function, for the popup "Game Details".) */
+	bool isOwnerThread() const;
+	// XANA: 01-02-2027 The database in network games (Claude)
 	// XANA: 12-18-2026 Database status on screen (Claude)
 	/*	What logEvent does with an event besides writing its line to
 		sqlite.log: nothing, or keep it for the screen, as news or as a

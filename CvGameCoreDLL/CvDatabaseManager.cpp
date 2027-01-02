@@ -255,6 +255,14 @@ bool CvDatabaseManager::isValid() const
 			m_sqlite->isValid() : false);
 }
 
+// XANA: 01-02-2027 The database in network games (Claude)
+// See CvDatabaseManager.h. (init notes the thread, for each database anew.)
+bool CvDatabaseManager::isOwnerThread() const
+{
+	return (GetCurrentThreadId() == m_uiOwnerThread);
+}
+// XANA: 01-02-2027 The database in network games (Claude)
+
 bool CvDatabaseManager::init()
 {
 	if (isValid())

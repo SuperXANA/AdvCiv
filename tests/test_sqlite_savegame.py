@@ -47,6 +47,14 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
 - that a game which is not running when it is set up anew gets no row
   (XANA: 12-21-2026 (Claude)): Regenerate Map in a game that has ended and
   is played on;
+- the setup trace (XANA: 01-01-2027 (Claude)): CvGame::traceSetup, cut out
+  likewise: no line unless SQL_DEBUG_SETUP_TRACE is 1, the exact line,
+  without a database, without an active player, a long name of a call, and
+  that a line changes nothing else but the SQLite error that it reports
+  (the calls of the trace are in code that is not compiled here: the driver
+  checks that each is the first statement of its function, under a test of
+  GC.isCachingDone, and that what they call through GC, which is const, is
+  a const function of CvGlobals);
 - the status that the game shows on screen (XANA: 12-18-2026 (Claude)):
   CvGame::showDatabaseStatus, cut out likewise, against a stand-in for the
   screen that records every message (what the real addMessage and the EXE do
@@ -3807,6 +3815,114 @@ static void debugCopy()
     "a file that another program holds, a file that is not a copy, no path, a transaction, no database: passed\n"; }
 // XANA: 12-23-2026 The debug copy of the game's database (Claude)
 
+// XANA: 01-01-2027 The setup trace (Claude)
+// The lines that the log has got since it had `lines` of them, each without what follows its event
+static std::string saidSince(size_t lines)
+{ std::string said;
+  for(size_t i=lines;i<gDLL->m_log.size();i++) { std::string const& line=gDLL->m_log[i];assert(line.find("sqlite.log: ")==0);said+=(i>lines?"|":"")+line.substr(12,line.find(": thread ")-12); }
+  return said; }
+// CvGame::traceSetup, cut out of CvGame.cpp likewise: the setup trace, one line for the log about a call that takes part
+// in setting a game up, if SQL_DEBUG_SETUP_TRACE is 1. (The calls themselves are in CvInitCore.cpp, CvDLLButtonPopup.cpp
+// and CvGameInterface.cpp, which no host test compiles, and in parts of CvGame.cpp that none compiles: the driver pins
+// their text.)
+// What a call of the trace has logged, without what follows the event in every line of the log; empty for no line.
+// Whatever the switch says, the call changes nothing else: not the game's database or its counters, not what waits for
+// the screen or is on it; and no assertion fails. The debugger gets what the log gets.
+// One thing a line does take with it, as every line of that log does: the SQLite error that the manager has noted for
+// its next event (CvDatabaseManager::noteError). The line reports it, and it is no longer noted; without a line it stays.
+static std::string traced(const char* call,int d1=0,int d2=0,int d3=0,int d4=0)
+{ bool const valid=DB.isValid(),pending=DB.isStatusPending();Bytes const image=valid?imageOf(raw()):Bytes();int const commands=DB.getNumCommandsExecuted(),asserts=g_iFailedAsserts;
+  unsigned const digest=DB.getCommandDigest();size_t const lines=gDLL->m_log.size(),messages=screen().size(),debug=debugOutput().size();
+  int const noted=DB.m_iNotedError;
+  g_game.traceSetup(call,d1,d2,d3,d4);
+  assert(DB.isValid()==valid&&(valid?imageOf(raw()):Bytes())==image&&DB.getNumCommandsExecuted()==commands&&DB.getCommandDigest()==digest&&g_iFailedAsserts==asserts);
+  assert(DB.isStatusPending()==pending&&screen().size()==messages&&gDLL->m_log.size()<=lines+1&&debugOutput().size()-debug==gDLL->m_log.size()-lines);
+  if(gDLL->m_log.size()>lines) { assert(debugOutput().back()==lastLog()&&DB.m_iNotedError==0);assert(has(lastLog(),(", SQLite error "+num(noted)+"\n").c_str())); }
+  else assert(DB.m_iNotedError==noted);
+  return saidSince(lines); }
+static void setupTrace()
+{
+ gameType(GAME_SP_NEW);defaultSettings();testDatabasePath=ARCHIVE;noArchive();
+ const char* const SWITCH="SQL_DEBUG_SETUP_TRACE";undefine(SWITCH);
+ std::string const STATE=", type 0, active 0, final 1";   // a single-player game that has been set up, with the player of slot 0 active
+ (void)seededGame(120);(void)shown(false);
+ // Off: no entry, 0, any number other than 1, and an entry that is a text (whatever the text). No line, and nothing else.
+ assert(traced("CvGame::init",1).empty());
+ { const int off[]={0,2,-1,3,10,11,INT_MAX,INT_MIN};
+   for(size_t k=0;k<sizeof(off)/sizeof(off[0]);k++) { defineInt(SWITCH,off[k]);assert(traced("CvGame::init",1).empty()); }
+   defineText(SWITCH,"1");assert(traced("CvGame::init",1).empty());defineText(SWITCH,"");assert(traced("CvGame::init",1).empty()); }
+ // On: one line, which names the call, has the caller's four numbers in their order, then the game type of the init
+ // core, the active player and whether the game is final-initialized. What follows is what every line of the log
+ // says: the thread, the game type, the image of the game's database as it is now, its counters and its rows.
+ defineInt(SWITCH,1);
+ { assert(traced("CvInitCore::setOption",3,5,1,2)=="setup trace: CvInitCore::setOption 3 5 1 2"+STATE);
+   Bytes const image=imageOf(raw());char rest[240];
+   std::sprintf(rest,": thread 1 (database opened by 1), game type 0, image %d bytes, hash %08x, commands %d, digest %08x, rows Game|Participant|War 1|4|0, SQLite error 0\n",
+     static_cast<int>(image.size()),fnv(image),DB.getNumCommandsExecuted(),DB.getCommandDigest());
+   assert(lastLog()=="sqlite.log: setup trace: CvInitCore::setOption 3 5 1 2"+STATE+rest&&image.size()>1000);
+   // Negative numbers, and numbers that the caller does not give: 0. (The function is const, as CvGame.h declares it.)
+   assert(traced("CvGame::reset",-1,1)=="setup trace: CvGame::reset -1 1 0 0"+STATE&&traced("x",0,0,0,-7)=="setup trace: x 0 0 0 -7"+STATE);
+   CvGame const& kGame=g_game;size_t const lines=gDLL->m_log.size();kGame.traceSetup("CvGame::setInitialItems");kGame.traceSetup("CvGame::doControl",51);
+   assert(saidSince(lines)=="setup trace: CvGame::setInitialItems 0 0 0 0"+STATE+"|setup trace: CvGame::doControl 51 0 0 0"+STATE); }
+ // The switch is asked on every call.
+ defineInt(SWITCH,0);assert(traced("x").empty());defineInt(SWITCH,1);assert(traced("x")=="setup trace: x 0 0 0 0"+STATE);
+ undefine(SWITCH);assert(traced("x").empty());defineInt(SWITCH,2);assert(traced("x").empty());defineInt(SWITCH,1);assert(traced("x")=="setup trace: x 0 0 0 0"+STATE);
+ // Nobody is active (as before a game, and at the main menu), and the game is not final-initialized. Another player is active.
+ { g_game.m_eActive=NO_PLAYER;g_game.m_bFinalInitialized=false;
+   assert(traced("CvInitCore::setActivePlayer",0,3)=="setup trace: CvInitCore::setActivePlayer 0 3 0 0, type 0, active -1, final 0");
+   g_game.m_eActive=P(7);assert(traced("x")=="setup trace: x 0 0 0 0, type 0, active 7, final 0");
+   g_game.m_bFinalInitialized=true;assert(traced("x")=="setup trace: x 0 0 0 0, type 0, active 7, final 1");g_game.m_eActive=P(0); }
+ // A line of the trace is for the log only: news that waits for the screen keeps waiting and is shown as it was, and a
+ // line by itself leaves nothing for the screen.
+ { (void)seededGame(121);assert(DB.isStatusPending());
+   assert(traced("CvGame::setFinalInitialized",1)=="setup trace: CvGame::setFinalInitialized 1 0 0 0"+STATE&&DB.isStatusPending());
+   assert(has(shown(false),"SQLite: game registered. Database on: schema ")&&silent());
+   assert(traced("x")=="setup trace: x 0 0 0 0"+STATE&&silent()); }
+ // An SQLite error that the manager has noted and that no event has reported yet: a line of the trace reports it, as
+ // any line of that log would, and the event that follows says 0, in the log and on screen. (So with the trace on,
+ // SQLite's error codes are to be read from sqlite.log.) With the trace off, the code waits for its event as ever.
+ { DB.noteError(5);assert(traced("CvGame::init",1)=="setup trace: CvGame::init 1 0 0 0"+STATE&&has(lastLog(),", SQLite error 5\n"));
+   DB.logState("an event after a line of the trace",CvDatabaseManager::STATUS_NEWS);assert(has(lastLog(),", SQLite error 0\n")&&!has(shown(false),"SQLite error"));
+   defineInt(SWITCH,0);DB.noteError(5);assert(traced("CvGame::init",1).empty());
+   DB.logState("an event without the trace",CvDatabaseManager::STATUS_NEWS);assert(has(lastLog(),", SQLite error 5\n")&&has(shown(false)," SQLite error 5 (database is locked)."));
+   defineInt(SWITCH,1); }
+ // Inside a transaction the image is not whole, and the line says 0 for it, as every such line of the log does.
+ { SQLiteTransaction held;assert(held.isValid());bool const ok=DB.exec("UPDATE Game SET iStartTurn = iStartTurn + 1;");assert(ok);(void)ok;
+   assert(traced("x")=="setup trace: x 0 0 0 0"+STATE&&has(lastLog(),", image 0 bytes, hash 00000000, ")&&has(lastLog(),", rows Game|Participant|War 1|4|0, "));held.rollback(); }
+ // A database in which no game is registered yet, as between CvGame::init and the end of a setup.
+ { newGame();assert(traced("CvGame::setInitialItems")=="setup trace: CvGame::setInitialItems 0 0 0 0"+STATE&&has(lastLog(),", rows Game|Participant|War 0|0|0, SQLite error 0\n"));(void)shown(false); }
+ // The name of a call is text and no format; none at all is a question mark; and a long one is cut to 40 characters.
+ // With the longest numbers that there are, the line is whole. (Its game type has one character here and can have 11:
+ // 148 characters at most, which the driver computes from the format.)
+ { assert(traced("%s%n%d 100%")=="setup trace: %s%n%d 100% 0 0 0 0"+STATE&&traced("")=="setup trace:  0 0 0 0"+STATE&&traced(NULL)=="setup trace: ? 0 0 0 0"+STATE);
+   std::string const n40(40,'n'),LOW=" -2147483648";assert(INT_MIN==-2147483647-1&&num(INT_MIN)==LOW.substr(1));
+   assert(traced(n40.c_str(),1)=="setup trace: "+n40+" 1 0 0 0"+STATE&&traced((n40+"X").c_str(),1)=="setup trace: "+n40+" 1 0 0 0"+STATE);
+   assert(traced((std::string(39,'n')+"Y").c_str())=="setup trace: "+std::string(39,'n')+"Y 0 0 0 0"+STATE);
+   g_game.m_eActive=TEST_PLAYER_MIN;std::string const line=traced(std::string(5000,'n').c_str(),INT_MIN,INT_MIN,INT_MIN,INT_MIN);
+   assert(line=="setup trace: "+n40+LOW+LOW+LOW+LOW+", type 0, active"+LOW+", final 1"&&line.size()==138&&has(lastLog(),(line+": thread 1 (database opened by 1), game type 0, image ").c_str()));
+   assert(traced("x",INT_MAX,INT_MAX,INT_MAX,INT_MAX)=="setup trace: x 2147483647 2147483647 2147483647 2147483647, type 0, active"+LOW+", final 1");g_game.m_eActive=P(0); }
+ // Without a database the line is written all the same, with nothing to say about an image or rows. A game of another
+ // kind has none, and neither has the main menu (no game type, nobody active); the game type is the init core's.
+ { const GameType kinds[]={GAME_HOTSEAT_NEW,GAME_MP_NEW,GAME_PBEM_LOAD,GAME_REPLAY,GAME_NONE};
+   for(size_t k=0;k<sizeof(kinds)/sizeof(kinds[0]);k++)
+   { gameType(kinds[k]);assert(!DB.isValid());if(kinds[k]==GAME_NONE) { g_game.m_eActive=NO_PLAYER;g_game.m_bFinalInitialized=false; }
+     std::string const type=num(kinds[k]);
+     assert(traced("CvInitCore::setType",0,1)=="setup trace: CvInitCore::setType 0 1 0 0, type "+type+(kinds[k]==GAME_NONE?", active -1, final 0":", active 0, final 1"));
+     assert(has(lastLog(),(", game type "+type+", image 0 bytes, hash 00000000, ").c_str())&&has(lastLog(),", rows Game|Participant|War -, SQLite error 0\n")); }
+   g_game.m_eActive=P(0);g_game.m_bFinalInitialized=true;gameType(GAME_SP_NEW);assert(DB.isValid());
+   // A single-player game that has given its database up, or never had one
+   assert(DB.uninit());assert(traced("CvGame::reset",-1)=="setup trace: CvGame::reset -1 0 0 0"+STATE&&!DB.isValid());
+   assert(has(lastLog(),", game type 0, image 0 bytes, hash 00000000, ")&&has(lastLog(),", rows Game|Participant|War -, SQLite error 0\n"));
+   defineInt(SWITCH,0);assert(traced("CvGame::reset",-1).empty()); }
+ undefine(SWITCH);g_game.m_iStartTurn=0;g_game.m_iTurn=1;noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";
+ while(DB.isStatusPending()) g_game.showDatabaseStatus();   // (whatever the closing of the database has left for the screen)
+ gDLL->m_log.clear();screen().clear();
+ std::cout<<"the setup trace: off (no entry, 0, another number, a text), on (the exact line, the caller's numbers, the game type, the active player or none, final or not), "
+   "asked on every call, for the log only, the noted SQLite error that a line reports, in a transaction, before a game is registered, a long name of a call and the longest numbers, "
+   "without a database (another kind of game, the main menu, a database given up), and nothing else changed by any of it: passed\n";
+}
+// XANA: 01-01-2027 The setup trace (Claude)
+
 int main(int argc,char** argv)
 {
 #ifdef TEST_UPGRADE
@@ -3834,6 +3950,7 @@ int main(int argc,char** argv)
  seedAtSetup();   // XANA: 12-23-2026 The seed of a new game (Claude)
  debugCopy();   // XANA: 12-23-2026 The debug copy of the game's database (Claude)
  notRunning();   // XANA: 12-21-2026 (Claude)
+ setupTrace();   // XANA: 01-01-2027 (Claude) the setup trace
  writeThisVersion();
  std::cout<<"SQLite savegame tests passed; runtime "<<sqlite3_libversion()<<"\n";
 #endif
@@ -4165,7 +4282,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'personalityOnRecord',   # XANA: 12-21-2026 (Claude) the evaluation record; hence "int" in the line after the next
    'recordLastCityLoss','recordElimination',   # XANA: 12-21-2026 (Claude) eliminations
    'isAwaitingEnding','autoPlayHost','recordFinalStandings',   # XANA: 12-21-2026 (Claude) the ending; hence "PlayerTypes" in the line after the next
-   'archiveRecord','archiveIfEnded']:   # XANA: 12-21-2026 (Claude) the archive file
+   'archiveRecord','archiveIfEnded',   # XANA: 12-21-2026 (Claude) the archive file
+   'traceSetup']:   # XANA: 01-01-2027 (Claude) the setup trace
   decl=re.search(r'(?:bool|void|int|PlayerTypes) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
@@ -4552,6 +4670,124 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  session_guard='if (!isGameMultiPlayer() && getGameState() == GAMESTATE_ON)\n\t\tm_iNumSessions = 1;'
  assert (regen.index('\tsetFinalInitialized(false);\n')<regen.index('\tclearLoopHistory();\n')<regen.index('\tif (DB.isValid())\n\t\tDB.reset();\n')<regen.index(session_guard)<regen.index('\tsetFinalInitialized(true);\n')
   and 'GameState' not in regen.replace(session_guard,'',1)),'CvGame::regenerateMap'
+ # XANA: 01-01-2027 The setup trace (Claude)
+ # The setup trace. CvGame::traceSetup is in the block that is compiled here: it asks the switch first and on every
+ # call, only 1 turns it on, and then it makes one line and hands it to the manager as an event for the log only. It
+ # asks the manager for nothing else, runs no command and gives nothing back: nothing in the DLL can depend on it.
+ trace_fn=block[block.index('void CvGame::traceSetup('):];trace_fn=trace_fn[:trace_fn.index('\n}\n')+3]
+ assert trace_fn==('void CvGame::traceSetup(const char* szCall, int iData1, int iData2, int iData3,\n\tint iData4) const\n{\n'
+  '\tif (defineInt("SQL_DEBUG_SETUP_TRACE", 0) != 1)\n\t\treturn;\n\tchar szLine[160];\n'
+  '\tsprintf(szLine, "setup trace: %.40s %d %d %d %d, type %d, active %d, final %d",\n'
+  '\t\t\tszCall != NULL ? szCall : "?", iData1, iData2, iData3, iData4,\n'
+  '\t\t\tstatic_cast<int>(GC.getInitCore().getType()),\n'
+  '\t\t\tstatic_cast<int>(getActivePlayer()), isFinalInitialized() ? 1 : 0);\n'
+  '\tDB.logState(szLine, CvDatabaseManager::STATUS_LOG_ONLY);\n}\n'),'CvGame::traceSetup'
+ assert block.index('void CvGame::exportDebugCopy()\n')<block.index('void CvGame::traceSetup(')<block.index('void CvGame::recordContact(')
+ # The line fits into its buffer and into what the log keeps of an event (160 characters): the text of the format, 40
+ # characters of the call's name, 11 for each of the six numbers that can be anything ("-2147483648"), 1 for the last.
+ trace_format=re.search(r'sprintf\(szLine, "([^"\\]*)",',trace_fn).group(1)
+ assert re.findall(r'%[^ ,]*',trace_format)==['%.40s']+['%d']*7 and trace_fn.count('szLine')==3
+ longest=len(trace_format.replace('%.40s','s'*40).replace('%d','-2147483648',6).replace('%d','1'))
+ assert longest==148 and longest<int(re.search(r'\tchar szLine\[(\d+)\];\n',trace_fn).group(1))<=160,longest
+ assert '\tsprintf(szLine + iPrefix, "%.160s: thread %lu (database opened by %lu), game type %d, "\n' in manager_cpp,'what the log keeps of an event'
+ assert ('\tvoid traceSetup(const char* szCall, int iData1 = 0, int iData2 = 0,\n\t\t\tint iData3 = 0, int iData4 = 0) const;\n' in real_game_h
+  and ' void traceSetup(const char* szCall, int iData1 = 0, int iData2 = 0, int iData3 = 0, int iData4 = 0) const;\n' in part('GAME_H')),'the declaration of CvGame::traceSetup'
+ # Who calls it is compiled by no host test (CvInitCore.cpp, CvDLLButtonPopup.cpp, CvGameInterface.cpp) or lies outside
+ # the slices that the other drivers cut out of CvGame.cpp: the text is all that can be checked. Each call is the first
+ # statement of its function and stands under a test of GC.isCachingDone (the init cores are reset several times before
+ # the XML is loaded, and CvGame's constructor resets the game while GC is being set up: no define may be asked then).
+ # first(...): a function's statements without its comments and the lines that they leave empty.
+ init_cpp=(DLL/'CvInitCore.cpp').read_text();popup_cpp=(DLL/'CvDLLButtonPopup.cpp').read_text();interface_cpp=(DLL/'CvGameInterface.cpp').read_text()
+ first=lambda text,head:re.sub(r'(?m)^[ \t]*\n','',nocomment(text[text.index(head)+len(head):text.index('\n}\n',text.index(head))]))
+ CORE='\tif (GC.isCachingDone())\n\t{\n\t\tGC.getGame().traceSetup("CvInitCore::%s", setupCoreNumber(this),\n\t\t\t\t%s, g_iSetupCopyDepth);\n\t}\n'
+ TRACED=[(game_cpp,'void CvGame::init(HandicapTypes eHandicap)\n{\n','\tif (GC.isCachingDone())\n\t\ttraceSetup("CvGame::init", eHandicap);\n\tCvInitCore& ic = GC.getInitCore();\n'),
+  (game_cpp,'void CvGame::reset(HandicapTypes eHandicap, bool bConstructorCall)\n{\n','\tif (GC.isCachingDone())\n\t\ttraceSetup("CvGame::reset", eHandicap, bConstructorCall);\n\tuninit();\n'),
+  (game_cpp,'void CvGame::setInitialItems()\n{\n','\tif (GC.isCachingDone())\n\t\ttraceSetup("CvGame::setInitialItems");\n\tPROFILE_FUNC();\n'),
+  (game_cpp,'void CvGame::setFinalInitialized(bool bNewValue)\n{\n','\tif (GC.isCachingDone())\n\t\ttraceSetup("CvGame::setFinalInitialized", bNewValue);\n\tPROFILE_FUNC();\n'),
+  (init_cpp,'void CvInitCore::setOption(GameOptionTypes eIndex, bool bOption)\n{\n',CORE%('setOption','eIndex, bOption')+'\tm_abOptions.set(eIndex, bOption);'),
+  (init_cpp,'void CvInitCore::resetGame(/* advc.enum: */ bool bBeforeRead)\n{\n',CORE%('resetGame','bBeforeRead, 0')+'\tm_eType = GAME_NONE;\n'),
+  # (the copy from another init core: the count of such copies is raised directly after the trace's line, by an object
+  # that lowers it again whichever way the function is left; the options are copied further down, under that count)
+  (init_cpp,'void CvInitCore::resetGame(CvInitCore* pSource, bool bClear, bool bSaveGameType)\n{\n',
+   CORE%('resetGame(pSource)','pSource == NULL ? -1 : setupCoreNumber(pSource), bClear')+'\tSetupCopyScope kCopying;\n\tFAssert(pSource != NULL);\n'),
+  (init_cpp,'void CvInitCore::setType(GameType eType)\n{\n',CORE%('setType','eType, 0')+'\tif (getType() == eType)\n\t\treturn;\n'),
+  (init_cpp,'void CvInitCore::setMode(GameMode eMode)\n{\n',CORE%('setMode','eMode, 0')+'\tif (getMode() != eMode)\n'),
+  (init_cpp,'void CvInitCore::setActivePlayer(PlayerTypes eActivePlayer)\n{\n',CORE%('setActivePlayer','eActivePlayer, 0')+'\tm_uiTotalNameLength = 0; \n'),
+  # (the popup: its type, its first option and the leader of the active player as the init core has it, or -1: no
+  # CvPlayer is touched, and the init core's array is asked only for a slot that it has)
+  (popup_cpp,'bool CvDLLButtonPopup::launchButtonPopup(CvPopup* pPopup, CvPopupInfo &info)\n{\n',
+   '\tif (GC.isCachingDone())\n\t{\n\t\tPlayerTypes const eTracePlayer = GC.getInitCore().getActivePlayer();\n'
+   '\t\tGC.getGame().traceSetup("CvDLLButtonPopup::launchButtonPopup",\n\t\t\t\tinfo.getButtonPopupType(), info.getOption1(),\n'
+   '\t\t\t\t(eTracePlayer >= 0 && eTracePlayer < MAX_PLAYERS) ?\n\t\t\t\tstatic_cast<int>(GC.getInitCore().getLeader(eTracePlayer)) : -1);\n\t}\n'
+   '\tButtonPopupTypes const eType = info.getButtonPopupType();\n'),
+  # (the two Details screens, and no other control; before the game is asked whether the control can be done)
+  (interface_cpp,'void CvGame::doControl(ControlTypes eControl)\n{\n',
+   '\tif (GC.isCachingDone() &&\n\t\t(eControl == CONTROL_DETAILS || eControl == CONTROL_ADMIN_DETAILS))\n\t{\n\t\ttraceSetup("CvGame::doControl", eControl);\n\t}\n'
+   '\tif (!canDoControl(eControl))\n\t\treturn;\n')]
+ for text,head,want in TRACED:
+  assert text.count(head)==1 and first(text,head).startswith(want),'the setup trace as the first statement of '+head.split('(')[0].split(' ')[-1]+':\n'+first(text,head)[:400]
+ # Those are all the calls that there are, each with a name of its own that the line keeps whole, and nothing but the
+ # trace reads the switch. Regenerate Map is not traced by a line of its own (its setup functions are).
+ TRACE_CALLS={'CvGame.h':1,'CvGame.cpp':5,'CvInitCore.cpp':6,'CvDLLButtonPopup.cpp':1,'CvGameInterface.cpp':1};trace_names=[]
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  other=nocomment(path.read_text(errors='replace'))
+  assert len(re.findall(r'\btraceSetup\b',other))==TRACE_CALLS.get(path.name,0) and other.count('SQL_DEBUG_SETUP_TRACE')==(1 if path.name=='CvGame.cpp' else 0),path.name
+  trace_names+=re.findall(r'\btraceSetup\("([^"]*)"',other)
+ assert len(trace_names)==12==len(set(trace_names)) and max(len(name) for name in trace_names)<=40 and sorted(trace_names)==sorted(re.findall(r'traceSetup\("([^"]*)"',''.join(want for text,head,want in TRACED))),trace_names
+ assert 'traceSetup' not in regen and 'isCachingDone' not in regen,'CvGame::regenerateMap has no line of the trace'
+ # What CvInitCore.cpp has for the trace: the header of CvGame (nothing that the file included before brings it), the
+ # count of copies under way, the object that raises and lowers it, and the number of an init core. The count is a
+ # plain number (an object of the file owns nothing), nothing else changes it, and only the six calls read it.
+ assert '#include "CvGame.h"' in init_cpp[:init_cpp.index('CvInitCore::CvInitCore()\n')] and init_cpp.index('#include "CvGame.h"')<init_cpp.index('namespace\n{\n')<init_cpp.index('CvInitCore::CvInitCore()\n')
+ assert re.sub(r'(?m)^[ \t]*\n','',nocomment(init_cpp[init_cpp.index('namespace\n{\n'):init_cpp.index('CvInitCore::CvInitCore()\n')]))==('namespace\n{\n'
+  '\tint g_iSetupCopyDepth = 0;\n\tclass SetupCopyScope\n\t{\n\tpublic:\n\t\tSetupCopyScope() { g_iSetupCopyDepth++; }\n\t\t~SetupCopyScope() { g_iSetupCopyDepth--; }\n\t};\n'
+  '\tint setupCoreNumber(CvInitCore const* pCore)\n\t{\n\t\tif (pCore == &GC.getInitCore())\n\t\t\treturn 0;\n\t\tCvGlobals& kGlobals = CvGlobals::getInstance();\n'
+  '\t\tif (pCore == &kGlobals.getLoadedInitCore())\n\t\t\treturn 1;\n\t\tif (pCore == &kGlobals.getIniInitCore())\n\t\t\treturn 2;\n\t\treturn 3;\n\t}\n}\n'),'what CvInitCore.cpp has for the setup trace'
+ init_code=nocomment(init_cpp);copy=first(init_cpp,'void CvInitCore::resetGame(CvInitCore* pSource, bool bClear, bool bSaveGameType)\n{\n')
+ assert (re.findall(r'(\+\+|--)?\s*\bg_iSetupCopyDepth\b\s*(\+\+|--|[-+*/%&|^]?=(?!=))?',init_code)==[('','=')]+[('','++'),('','--')]+[('','')]*6
+  and len(re.findall(r'\bSetupCopyScope\b',init_code))==4 and len(re.findall(r'\bsetupCoreNumber\(',init_code))==8
+  and copy.count('SetupCopyScope kCopying;')==1 and copy.index('SetupCopyScope kCopying;')<copy.index('return;')<copy.index('\t\tsetOption(eLoopGameOption, b);\n')
+  and copy.index('SetupCopyScope kCopying;')<copy.index('\t\tresetGame();\n')<copy.index('\t\tsetType(pSource->getType());\n')),'the count of copies between init cores'
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  if path.name!='CvInitCore.cpp': assert not re.search(r'\b(g_iSetupCopyDepth|SetupCopyScope|setupCoreNumber)\b',path.read_text(errors='replace')),path.name
+ # The three init cores and the test that guards the calls are what CvGlobals.h has: the cache of the defines exists
+ # from the end of the XML's loading until GC is taken down, which deletes it before the game and the defines.
+ globals_cpp=(DLL/'CvGlobals.cpp').read_text()
+ assert ('\tbool isCachingDone() const { return (m_aiGlobalDefinesCache != NULL); }' in globals_h and '\tCvInitCore& getInitCore() const { return *m_initCore; }' in globals_h
+  and '\tDllExport CvInitCore& getLoadedInitCore();\n\tDllExport CvInitCore& getIniInitCore();\n' in globals_h and 'm_aiGlobalDefinesCache(NULL),' in globals_cpp
+  and globals_cpp.index('void CvGlobals::uninit()')<globals_cpp.index('\tSAFE_DELETE_ARRAY(m_aiGlobalDefinesCache);')<globals_cpp.index('\tSAFE_DELETE(m_game);')<globals_cpp.index('\tSAFE_DELETE(m_VarSystem);')
+  <globals_cpp.index('\tSAFE_DELETE(m_databaseManager);')),'when GC.isCachingDone holds'
+ assert ('\tPlayerTypes getActivePlayer() const { return m_eActivePlayer; }' in init_h and '\tDllExport LeaderHeadTypes getLeader(PlayerTypes eID) const { return m_aeLeader.get(eID); }' in init_h
+  and '\tDllExport GameType getType() const { return m_eType; }' in init_h and '\tDllExport bool getOption1() const;' in (DLL/'CvPopupInfo.h').read_text()
+  and re.search(r'\tDllExport PlayerTypes getActivePlayer\(\) const[^\n]*\n\t\{\n\t\treturn GC\.getInitCore\(\)\.getActivePlayer\(\);\n\t\}\n',real_game_h)),'what the setup trace asks the init core'
+ # GC is a const object in this DLL, and none of the files of the trace makes it anything else. So whatever the code
+ # of the trace calls through GC has to be a const function of CvGlobals: MSVC refuses the file otherwise (C2662), and
+ # no host test would see it, because none compiles these files. (After the review of the step: setupCoreNumber had
+ # called getLoadedInitCore and getIniInitCore through GC, and this driver had pinned that text.) The two, which the
+ # EXE imports and which have no const twin, are asked of the globals as they are when not const, in setupCoreNumber
+ # only; what is asked of those is declared in CvGlobals.h too.
+ globals_code=nocomment(globals_h);trace_block=nocomment(init_cpp[init_cpp.index('namespace\n{\n'):init_cpp.index('CvInitCore::CvInitCore()\n')])
+ trace_code=trace_block+''.join(want for text,head,want in TRACED)+trace_fn
+ assert ('\n#define GC CvGlobals::getConstInstance()' in globals_h and len(re.findall(r'(?m)^[ \t]*#[ \t]*define[ \t]+GC\b',globals_h))==1
+  and '\t__inline static CvGlobals const& getConstInstance();\n' in globals_h and '\tDllExport __inline static CvGlobals& getInstance();\n' in globals_h),'GC is const'
+ own_gc=[path.name for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl'))
+  if re.search(r'(?m)^[ \t]*#[ \t]*(undef|define)[ \t]+GC\b',path.read_text(errors='replace'))]
+ assert own_gc==['CvXMLLoadUtilitySet.cpp','CvGlobals.h'] and not set(own_gc)&set(TRACE_CALLS),own_gc   # (the one file that undoes the const is none of the trace's)
+ const_of=lambda name:re.search(r'\b%s\([^()]*\)[ \t]*const\b'%name,globals_code)
+ through_gc=sorted(set(re.findall(r'\bGC\.(\w+)\(',trace_code)))
+ for name in through_gc: assert const_of(name),'CvGlobals::%s is called through GC, which is const, and is not a const function'%name
+ assert through_gc==['getGame','getInitCore','isCachingDone'] and len(re.findall(r'\bGC\b',trace_code))==len(re.findall(r'\bGC\.\w+\(',trace_code))>=len(TRACED),through_gc
+ through_globals=re.findall(r'\bkGlobals\.(\w+)\(',trace_block)
+ assert (through_globals==['getLoadedInitCore','getIniInitCore'] and len(re.findall(r'\bkGlobals\b',trace_code))==3 and len(re.findall(r'\bCvGlobals\b',trace_code))==2
+  and trace_block.index('\t\tCvGlobals& kGlobals = CvGlobals::getInstance();\n')<trace_block.index('kGlobals.')),through_globals
+ for name in through_globals: assert not const_of(name) and re.search(r'\bCvInitCore& %s\(\);'%name,globals_code),'CvGlobals::'+name
+ # The switch in the mod's XML: off, directly after the switch of the debug copy, under a comment that says what it
+ # does, that 0 is for playing and where the lines go. (The file is ASCII with Windows line endings: further up.)
+ trace_xml=re.search(r'\t<Define>\r\n\t\t<DefineName>SQL_DEBUG_EXPORT</DefineName>\r\n\t\t<iDefineIntVal>0</iDefineIntVal>\r\n\t</Define>\r\n\t<!-- XANA: 01-01-2027 \(Claude\) ([^<>]*?) -->\r\n'
+  r'\t<Define>\r\n\t\t<DefineName>SQL_DEBUG_SETUP_TRACE</DefineName>\r\n\t\t<iDefineIntVal>0</iDefineIntVal>\r\n\t</Define>\r\n',xml)
+ assert (trace_xml and xml.count('SQL_DEBUG_SETUP_TRACE')==1 and '--' not in trace_xml.group(1) and 'sqlite.log' in trace_xml.group(1)
+  and '0 (recommended for playing)' in trace_xml.group(1) and '"setup trace:"' in trace_xml.group(1)),'the entry of the setup trace in GlobalDefines_advc.xml'
+ # XANA: 01-01-2027 The setup trace (Claude)
  assert len(re.findall(r'\bregisterInDatabase\(',nocomment(game_cpp)))==2   # (the call in setFinalInitialized, and the function)
  assert '\tm_eGameState = GAMESTATE_ON;\n' in game_cpp and len(re.findall(r'm_eGameState\s*=[^=]',nocomment(game_cpp)))==2   # (CvGame::reset, CvGame::setGameState)
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):

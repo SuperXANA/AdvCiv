@@ -1354,6 +1354,15 @@ bool CvGame::canDoControl(ControlTypes eControl) const
 
 void CvGame::doControl(ControlTypes eControl)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	/*	For the setup trace: that one of the two Details screens is asked
+		for, whether or not the control can be done. */
+	if (GC.isCachingDone() &&
+		(eControl == CONTROL_DETAILS || eControl == CONTROL_ADMIN_DETAILS))
+	{
+		traceSetup("CvGame::doControl", eControl);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	if (!canDoControl(eControl))
 		return;
 	// <advc>

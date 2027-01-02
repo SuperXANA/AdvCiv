@@ -2,6 +2,47 @@
 #include "CvInitCore.h"
 #include "CvPlayer.h"
 #include "CvInfo_GameOption.h"
+#include "CvGame.h" // XANA: 01-01-2027 (Claude) For the setup trace (CvGame::traceSetup)
+
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
+/*	For the setup trace (CvGame::traceSetup, which writes a line to the log
+	only if SQL_DEBUG_SETUP_TRACE in GlobalDefines_advc.xml is 1). Nothing
+	but the calls of the trace in this file reads what is here. */
+namespace
+{
+	/*	How many calls of resetGame with a source are under way. While it is
+		greater than 0, whatever is set on an init core is set from inside
+		such a copy, by the DLL, and not by a call of the EXE. */
+	int g_iSetupCopyDepth = 0;
+	// Counts one such call for as long as it lives, whichever way its block is left
+	class SetupCopyScope
+	{
+	public:
+		SetupCopyScope() { g_iSetupCopyDepth++; }
+		~SetupCopyScope() { g_iSetupCopyDepth--; }
+	};
+	/*	Which init core pCore is: 0 the one of the game that is set up or
+		played (GC.getInitCore), 1 the one that a savegame is read into
+		(CvGlobals::getLoadedInitCore), 2 the one of the .ini file
+		(CvGlobals::getIniInitCore), 3 any other. Only to be asked once GC
+		has its three init cores, which it has when GC.isCachingDone. */
+	int setupCoreNumber(CvInitCore const* pCore)
+	{
+		if (pCore == &GC.getInitCore())
+			return 0;
+		/*	GC is const in this DLL (CvGlobals.h), and the two functions that
+			follow are not: they are exported to the EXE as they are, without
+			a const twin. Hence the globals as they are when not const; the
+			two functions only return a reference and change nothing. */
+		CvGlobals& kGlobals = CvGlobals::getInstance();
+		if (pCore == &kGlobals.getLoadedInitCore())
+			return 1;
+		if (pCore == &kGlobals.getIniInitCore())
+			return 2;
+		return 3;
+	}
+}
+// XANA: 01-01-2027 Game labels typed in the game (Claude)
 
 
 CvInitCore::CvInitCore()
@@ -409,6 +450,13 @@ void CvInitCore::reopenInactiveSlots()
 
 void CvInitCore::resetGame(/* advc.enum: */ bool bBeforeRead)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+	{
+		GC.getGame().traceSetup("CvInitCore::resetGame", setupCoreNumber(this),
+				bBeforeRead, 0, g_iSetupCopyDepth);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	// Descriptive strings about game and map
 	m_eType = GAME_NONE;
 	m_szGameName.clear();
@@ -493,6 +541,15 @@ void CvInitCore::resetGame(/* advc.enum: */ bool bBeforeRead)
 	loading a savegame. */
 void CvInitCore::resetGame(CvInitCore* pSource, bool bClear, bool bSaveGameType)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+	{
+		GC.getGame().traceSetup("CvInitCore::resetGame(pSource)", setupCoreNumber(this),
+				pSource == NULL ? -1 : setupCoreNumber(pSource), bClear, g_iSetupCopyDepth);
+	}
+	// Whatever this function sets from here on, it sets from inside the copy
+	SetupCopyScope kCopying;
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	FAssert(pSource != NULL);
 	FAssertMsg(!bClear || !bSaveGameType, "Should not clear while trying to preserve gametype info");
 	if (bClear || pSource == NULL)
@@ -996,6 +1053,13 @@ bool CvInitCore::getVictory(VictoryTypes eVictory) const
 
 void CvInitCore::setOption(GameOptionTypes eIndex, bool bOption)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+	{
+		GC.getGame().traceSetup("CvInitCore::setOption", setupCoreNumber(this),
+				eIndex, bOption, g_iSetupCopyDepth);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	m_abOptions.set(eIndex, bOption);
 }
 
@@ -1011,6 +1075,13 @@ void CvInitCore::setForceControl(ForceControlTypes eIndex, bool bOption)
 
 void CvInitCore::setActivePlayer(PlayerTypes eActivePlayer)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+	{
+		GC.getGame().traceSetup("CvInitCore::setActivePlayer", setupCoreNumber(this),
+				eActivePlayer, 0, g_iSetupCopyDepth);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	m_uiTotalNameLength = 0; // advc.003k (tidier to reset this asap)
 	// <advc>
 	if (m_eActivePlayer == eActivePlayer)
@@ -1048,6 +1119,13 @@ void CvInitCore::updateActiveTeam()
 
 void CvInitCore::setType(GameType eType)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+	{
+		GC.getGame().traceSetup("CvInitCore::setType", setupCoreNumber(this),
+				eType, 0, g_iSetupCopyDepth);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	if (getType() == eType)
 		return;
 
@@ -1104,6 +1182,13 @@ void CvInitCore::setType(CvWString const& szType)
 
 void CvInitCore::setMode(GameMode eMode)
 {
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
+	if (GC.isCachingDone())
+	{
+		GC.getGame().traceSetup("CvInitCore::setMode", setupCoreNumber(this),
+				eMode, 0, g_iSetupCopyDepth);
+	}
+	// XANA: 01-01-2027 Game labels typed in the game (Claude)
 	if (getMode() != eMode)
 	{
 		m_eMode = eMode;
