@@ -5336,6 +5336,21 @@ static void relabels()
    // (a number that is no scope is the scope of a season, and that differs from ALL)
    assert(reads(relabel(NULL,NULL,NULL,99),"DONE;labels changed: 6|8|4 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));
    assert(imageOf(raw())==image&&DB.getCommandDigest()==digest&&scopeText()=="SEASON:2"&&g_game.getGameLabelScope(3)==Seed::SCOPE_SEASON);(void)shown(false); }
+ // That scope of a season is the change's own, whatever the XML says. (The request of a registration falls back on
+ // the XML's scope for a number that is no scope; the seed of a change is asked for with the scope that the change
+ // has made of its number, the one that its line names.) A game that the XML has given the scope ALL, and each number
+ // that is no scope: the seed of the season, the season's scope on record, and no command.
+ { defineText("SQL_ARCHIVE_SEED_SCOPE","ALL");assert(reads(seededGame(255),EVERY+"|game registered"));(void)shown(false);
+   assert(g_game.getGameLabelScope(0)==Seed::SCOPE_ALL&&g_game.getGameLabelScope(3)==Seed::SCOPE_ALL&&answered(3)=="|||2"&&scopeText()=="ALL:0"&&untouched()=="SAME;;");
+   Bytes const image=imageOf(raw());int const before=DB.getNumCommandsExecuted();unsigned const digest=DB.getCommandDigest();
+   int const none[]={99,-1,Seed::NUM_SCOPE_TYPES,INT_MAX,INT_MIN};
+   for(size_t i=0;i<sizeof(none)/sizeof(none[0]);i++)
+   { assert(reads(relabel(NULL,NULL,NULL,none[i]),"DONE;labels changed: 0|0|0 bytes, scope SEASON|"+NO_LABELS+"|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));
+     assert(scopeText()=="SEASON:1"&&g_game.getGameLabelScope(3)==Seed::SCOPE_SEASON&&answered(3)=="|||0"&&g_game.getGameLabelScope(0)==Seed::SCOPE_ALL);(void)shown(false);
+     assert(relabel(L"",L"",L"",none[i])=="SAME;;"&&untouched()=="SAME;;");
+     assert(reads(relabel(NULL,NULL,NULL,Seed::SCOPE_ALL),"DONE;labels changed: 0|0|0 bytes, scope ALL|"+EVERY+"|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));
+     assert(scopeText()=="ALL:0"&&g_game.getGameLabelScope(3)==Seed::SCOPE_ALL);(void)shown(false); }
+   assert(imageOf(raw())==image&&DB.getNumCommandsExecuted()==before&&DB.getCommandDigest()==digest);undefine("SQL_ARCHIVE_SEED_SCOPE"); }
 
  // SQLSettingsData::queryUWAI by itself: the row's value as it is stored, and the question writes nothing. "Not on
  // record", and false for the caller, for a row without a value (its labels' command never ran), without the settings
@@ -5371,6 +5386,25 @@ static void relabels()
    assert(relabel(L"Liga",NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 4|12|5 bytes")==0&&text(LABELS)=="Liga|  Fr?hjahr 1|1"&&text(MATCH)=="NONE ");(void)shown(false);
    // (the Match "NONE " typed again is the Match on record; typed with more blanks it is the word NONE, which is no Match)
    assert(relabel(NULL,NULL,L"NONE ",Seed::SCOPE_SEASON)=="SAME;;"&&relabel(NULL,NULL,L" NONE  ",Seed::SCOPE_SEASON).find("DONE;labels changed: 4|12|0 bytes")==0&&text(MATCH_TYPE)=="null");(void)shown(false); }
+ // A row that another program has changed need not hold what a command writes: here a byte that is no ASCII (the
+ // u-umlaut of Latin-1), in each of the three labels in turn. The popup shows such a label as the game answers it,
+ // with a '?' for the byte, and a change compares the record as the popup has shown it, not as the row has it: closed
+ // with OK and nothing touched, the popup is "the same" and nothing happens (no command, no line, nobody looks for the
+ // archive file, which cannot be read just now, and the row keeps its byte), while the labels can still be changed
+ // and once they are fixed. The game's own commands write printable ASCII only; it is the row of a savegame that can
+ // hold such a byte, and the popup of a game that was loaded must not write a line at every OK.
+ { const char* const columns[]={"szSeries","szSeason","szMatch"};const char* const shows[]={"Fr?h|||0","|Fr?h||0","||Fr?h|0"};
+   for(int k=0;k<3;k++)
+   { std::string const column=columns[k],bytes="SELECT hex("+column+") FROM GameSettings;";
+     (void)seededGame(250+k);(void)shown(false);assert(DB.exec(("UPDATE GameSettings SET "+column+" = CAST(x'4672FC68' AS TEXT);").c_str()));
+     assert(text(bytes.c_str())=="4672FC68"&&answered(3)==shows[k]&&g_game.canRelabelGame());
+     { writeFile(ARCHIVE,std::string(3000,'x'));Frozen foreign;
+       assert(reads(untouched(),"SAME;;")&&relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON)=="SAME;;"&&foreign.still()&&silent());
+       g_game.m_iElapsedGameTurns=1;assert(fixed());g_game.m_iElapsedGameTurns=0;
+       assert(g_game.canRelabelGame()&&text(bytes.c_str())=="4672FC68");writeFile(ARCHIVE,archive); }
+     // (that row in a savegame: loaded, the game shows the same label, its labels are fixed, and its popup is as silent)
+     { Bytes const save=historySection();restoreHistory(save);g_game.completeDatabase();(void)shown(false);
+       assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION&&text(bytes.c_str())=="4672FC68"&&answered(3)==shows[k]&&fixed()); } } }
 
  // A game with its new labels is the game that a registration with those labels would have set up: the same rows in
  // every table and the same history with the same counts, under each setting of the seed's XML entries.
@@ -5544,7 +5578,8 @@ static void relabels()
  teams();g_game.m_eGameState=GAMESTATE_ON;g_game.m_iStartTurn=0;g_game.m_iTurn=1;defaultSettings();noArchive();defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=":memory:";Labels::reset();
  (void)DB.uninit();gDLL->m_log.clear();screen().clear();
  std::cout<<"the labels of a running game, changed in the game: nothing done for what is stored as the same; the Series, the Season, both, the Match (set, changed, taken away) and the scope alone, "
-   "each with its commands, the row's own bUWAI, the seed of the new labels, the lines and the screen; the game that a registration with those labels sets up; no file, no game and no seed; "
+   "each with its commands, the row's own bUWAI, the seed of the new labels, the lines and the screen; a number that is no scope under another scope of the XML; "
+   "a row with a byte that is no ASCII, which an untouched popup leaves alone; the game that a registration with those labels sets up; no file, no game and no seed; "
    "a file that cannot be used, another thread and a command that fails; each term of the gate, a loaded game, a game without labels on record or without a database; Regenerate Map after a change; "
    "the store of typed labels left alone; the debug copy: passed\n";
 }
@@ -7964,13 +7999,17 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   and ' int getElapsedGameTurns()const{return m_iElapsedGameTurns;} int getAIAutoPlay()const{return m_iAIAutoPlay;}\n' in part('GAME_H')
   and '\tint getLoadedVersion() const { return m_iLoadedVersion; }\n' in (DLL/'CvDatabaseManager.h').read_text()),'what the stand-ins of the gate assume'
  # The change. In this order, each piece once: no labels on record, and nothing said; the record as the popup shows it
- # (the scope through getGameLabelScope with source 3, and the scope of a season where that has none); nothing differs,
+ # (each of the three labels through CvSQLCommand::asciiFromNarrow, as CvGame::getGameLabel hands it out, so that a row
+ # with a byte that is no ASCII does not make an untouched popup a change; the scope through getGameLabelScope with
+ # source 3, and the scope of a season where that has none); nothing differs,
  # and nothing done; then the gate, with the row's own bUWAI read before anything is written, and its line for the log;
  # then the seed of the new labels into a stage of the function's own, and the refusal as a problem before any command;
  # then the commands, the labels' with that bUWAI and the Match's; a command that fails costs the game its database;
  # then the history and its state, the two lines for the log, the news, the debug copy and the answer.
  fn=relabel[relabel.index('int CvGame::relabelInDatabase('):];fn=nocomment(fn[:fn.index('\n}\n')+3])
  order=['\tbPairs = false;\n\tif (!hasGameLabels())\n\t\treturn GAME_RELABEL_CLOSED;\n','\tkSettings.queryLabels(kOld.szSeries, kOld.szSeason);\n\tkSettings.queryMatch(kOld.szMatch);\n',
+  '\tkOld.szSeries = CvSQLCommand::asciiFromNarrow(kOld.szSeries.c_str());\n\tkOld.szSeason = CvSQLCommand::asciiFromNarrow(kOld.szSeason.c_str());\n'
+  '\tkOld.szMatch = CvSQLCommand::asciiFromNarrow(kOld.szMatch.c_str());\n',
   '\tkOld.iScope = getGameLabelScope(3);\n\tif (kOld.iScope < 0)\n\t\tkOld.iScope = Seed::SCOPE_SEASON;\n',
   # (the new values start as "no label, the scope of a season", which SQLGameLabelValues is when it is made: a number that is no scope leaves that scope)
   '\tSQLGameLabelValues kNew; \n\tkNew.szSeries = relabelText(szSeries, kOld.szSeries);\n\tkNew.szSeason = relabelText(szSeason, kOld.szSeason);\n\tkNew.szMatch = relabelText(szMatch, kOld.szMatch);\n'
