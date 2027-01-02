@@ -170,7 +170,9 @@ For known rivals, `first` is the first impression and `cachedTotal` includes
 all attitude terms. A nonzero result also checks the translated label for
 an empty string or unresolved text key. A present label does not verify
 the final rendered hover. The trace runs outside the hover path and writes
-no game state. The debug database still refreshes at setup, load and ending.
+no game state. The debug database still refreshes at setup, load and ending
+(since January 2, 2027 also after a change of the game's labels in Game
+Details: [labels typed in the game](SQLiteInGameSeriesOptions.md#round-2-the-labels-in-game-details)).
 
 ## Verification
 

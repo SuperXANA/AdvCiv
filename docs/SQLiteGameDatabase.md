@@ -987,7 +987,8 @@ And whatever the rules or the AI read has to be in the savegame, so that a
 reload gives the same game and, later, every machine of a network game
 holds the same data: the seed (Build B) is therefore copied into the
 per-game database once, when the game is set up, and the file is not read
-again during play.
+again during play. (January 2, 2027: and once more for each change of the
+game's labels before its first turn ends or two teams meet: [labels typed in the game](SQLiteInGameSeriesOptions.md#round-2-the-labels-in-game-details).)
 
 ### Decisions of December 21, 2026
 
@@ -3904,7 +3905,8 @@ that the reader calls too.
 `CvGame::registerInDatabase` ends with `seedFromArchive`, after the
 contacts and before its line `game registered`: the game asks the reader
 once, has the rows judged (`validate`) and written (`publish`), and gets
-the one row of `SeedInfo`. **A savegame is never seeded again, so a game
+the one row of `SeedInfo`. (January 2, 2027: the reader is asked once more
+for each change of the game's labels before they are fixed: [labels typed in the game](SQLiteInGameSeriesOptions.md#round-2-the-labels-in-game-details).) **A savegame is never seeded again, so a game
 is the same wherever it is loaded.** Regenerate Map makes another game,
 which asks anew. Nothing in the DLL acts on the seed.
 

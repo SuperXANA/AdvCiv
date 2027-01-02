@@ -22,7 +22,7 @@ or two teams meet: [round 2](#round-2-the-labels-in-game-details).
 | What is typed | Series, Season, a new third label **Match**, and the scope of the seed (SEASON, SERIES, ALL) |
 | Where | Main menu, Options, tab "Game Labels" |
 | Which game takes it | The next new single-player game, once. After that the XML values apply again |
-| In the running game (round 2) | Esc menu, "Game Details": the same four values of this game, changeable until its first turn ends or two teams meet |
+| In the running game (round 2) | Esc menu, "Game Details": the same four values of this game in four boxes, changeable until its first turn ends or two teams meet |
 | What a game says | `game registered (labels: typed)`, `(labels: kept)` or `(labels: XML)` on screen |
 | Schema | Per-game 8 (column `GameSettings.szMatch`), archive file 3 (column `Game.szMatch`), 37 commands; save flag 30 and record hash version 2 unchanged |
 
@@ -44,11 +44,12 @@ or two teams meet: [round 2](#round-2-the-labels-in-game-details).
    read-only, without the three buttons.
 5. Round 2: on the first turn of a new game, Esc menu, **Game Details**
    (or Alt+Shift+D). Below the game's name, the password and "Allow Debug
-   Tools" stand the Series, the Season and the Match of this game and two
-   check boxes for the scope. Change them and press OK: the game says
-   `labels changed` and reads its seed anew. This also repairs a forgotten
-   Apply. Once the first turn has ended or two teams have met, and in
-   every game that was loaded, the boxes are switched off.
+   Tools" stand the Series, the Season and the Match of this game and a
+   box with the scope's word (`SEASON`, `SERIES` or `ALL`). Change them
+   and press OK: the game says `labels changed` and reads its seed anew.
+   This also repairs a forgotten Apply. Once the first turn has ended or
+   two teams have met, and in every game that was loaded, the boxes are
+   switched off.
 
 An empty box, or the word `NONE`, means no label. Labels are compared
 letter for letter: `League` and `league` are two series. **XML defaults**
@@ -76,7 +77,8 @@ Season and the scope, never by the Match.
 | Round 2: Game Details closed with OK, nothing changed | Nothing: no command, no line, no read of the archive file |
 | Round 2: a label, the Match or the scope changed while the gate holds | The row gets the new labels and Match, the game's history becomes the seed of the new labels and scope, `labels changed` on screen |
 | Round 2: changed, but the first turn has ended, two teams have met, AI Auto Play runs or the game was loaded | Nothing changes; one line in the log. The popup shows the boxes switched off then |
-| Round 2: changed, but the archive file cannot be used | Nothing changes; a problem line says why |
+| Round 2: changed, but the archive file cannot be used, or the call is not on the database's thread | Nothing changes; a problem line says why |
+| Round 2: a change in a game whose seed was refused when it was set up | It starts from the scope of the XML, which is what the popup shows for such a game |
 | Round 2: Regenerate Map after a change | The game keeps the changed values |
 | Civ4 is quit | Nothing is remembered: the store lives in memory only |
 
@@ -171,8 +173,8 @@ to the PitBoss server program, which this mod does not ship.
 | Python | `CyGame.applyGameLabels`, `clearGameLabels`, `isGameLabelsPending`, `getGameLabel`, `getGameLabelScope`, `getGameLabelOutcome` |
 | The tab | [`CvGameLabelsScreen.py`](../Assets/Python/Screens/CvGameLabelsScreen.py), drawn by `CvOptionsScreen.py`, callbacks in `CvOptionsScreenCallbackInterface.py`, texts in `CIV4GameText_GameLabels.xml` |
 | Trace | `CvGame::traceSetup`, switch `SQL_DEBUG_SETUP_TRACE` |
-| Round 2: the gate and the change | `CvGame::canRelabelGame`, `relabelGame`, `relabelInDatabase`, `requestSeed`; `SQLSettingsData::queryUWAI` |
-| Round 2: the popup | `CvDLLButtonPopup::launchAdminPopup` and the case `BUTTONPOPUP_ADMIN` of `OnOkClicked`; five more keys in `CIV4GameText_GameLabels.xml` |
+| Round 2: the gate and the change | `CvGame::canRelabelGame`, `relabelGame`, `relabelInDatabase`, `requestSeed`, `getGameLabelScopeShown`, `getGameLabelScopeTyped`; `SQLSettingsData::queryUWAI`; `CvDatabaseManager::isOwnerThread` |
+| Round 2: the popup | `CvDLLButtonPopup::launchAdminPopup` and the case `BUTTONPOPUP_ADMIN` of `OnOkClicked`; three more keys in `CIV4GameText_GameLabels.xml` |
 
 **The store** is one object for the process, outside `CvInitCore`: the EXE
 resets and copies `CvInitCore` at times that the source does not show, and
@@ -247,9 +249,9 @@ setup trace: <call> <d1> <d2> <d3> <d4>, type <t>, active <p>, final <f>
 `t` is the game type and `p` the active player (-1: none) of the game's own
 init core (number 0 below), whichever init core the call is on. `f` says
 whether the game is final-initialized. That flag belongs to the last game
-until `CvGame::reset` runs for the next one: on the setup screens after a
-first game it still says 1. Only before the first game of a session does 0
-mean that no game has been set up. A number that a call does not use is 0.
+until `CvGame::reset` runs, which it does when a game is left for the main
+menu (first run): the setup screens after a game say 0 as well. A number
+that a call does not use is 0.
 
 | Call | d1 | d2 | d3 | d4 |
 | --- | --- | --- | --- | --- |
@@ -282,9 +284,10 @@ from `sqlite.log` then, not from the screen.
 ## Round 2: the labels in Game Details
 
 <!-- XANA: 01-02-2027 Game labels changed in the running game (Claude) -->
-No game option, no new enumerator and no change to `CvInitCore`. The plan
-had two routes. Route A, three boxes in "Your Details" on a setup screen,
-needed the EXE to ask the DLL for that popup before a game; the
+No game option, no new enumerator in `CvEnums.h` and no change to
+`CvInitCore`. The plan had two routes. Route A, three boxes in "Your
+Details" on a setup screen, needed the EXE to ask the DLL for that popup
+before a game; the
 [first run](#first-run-in-the-game-reported-january-2-2027) showed that it
 does not. **Route B is built:** the popup "Game Details" of the running
 game (Esc menu, or Alt+Shift+D).
@@ -292,37 +295,56 @@ game (Esc menu, or Alt+Shift+D).
 **The popup.** Its old widgets are untouched: the game's name, the
 password, and in single-player "Allow Debug Tools". Below them, only for a
 game that has its labels on record (`CvGame::hasGameLabels`: a database and
-its settings row; not hotseat, PBEM or network):
+its settings row; not hotseat, PBEM or network), four edit boxes:
 
-- `Series:`, `Season:`, `Match:`, each with a box of 127 characters that
-  shows what the game is recorded with;
-- while the labels can be changed: a line about the scope, two check boxes
-  ("Games with the same series, of any season", "Every game of this mod";
-  neither ticked is SEASON, the second one is ALL whatever the first says),
-  and a line that says until when;
-- once they are fixed: the boxes switched off, the scope as a line of
-  text, and "The labels of this game are fixed."
+- `Series:`, `Season:`, `Match:`, each with a box that shows what the game
+  is recorded with. A box takes 128 characters; the game cuts a label at
+  127;
+- a line that says what to type, and a fourth box that holds the scope as
+  its XML word: `SEASON`, `SERIES` or `ALL`. Capital and small letters are
+  the same here, and blanks around the word do not count. An empty box, a
+  number or any other word leaves the scope as it is;
+- a last line: "The labels of this game can be changed until its first
+  turn ends or two teams meet." or, with all four boxes switched off, "The
+  labels of this game are fixed."
+
+The scope was two check boxes in the first draft. The popup has a set of
+check boxes already, "Allow Debug Tools", and no popup of the DLL or of
+the game's Python has two sets; the stock helper `pyHelper/Popup.py` says
+of them "only 1 set allowed per popup". Edit boxes in the groups 0 to 6
+are what "Your Details" has, so the scope is an edit box.
+
+**The scope that the popup shows** (`CvGame::getGameLabelScopeShown`) is
+the one that the game's seed was asked with. A game without a scope on
+record, whose seed was refused when it was set up, is shown the scope of
+the XML, which is also what such a game hands on at Regenerate Map; a
+scope that was typed for it is not kept. A change starts from the scope
+that is shown.
 
 **The gate** (`CvGame::canRelabelGame`), asked when the popup is built and
 again at OK. All of: the game is recording (set up, registered, running,
 no ending); its database is not the image of a savegame; the settings row
 is there; no turn has ended; AI Auto Play is off; the active player is
 alive, human and has its turn; **and no two teams have met.** That last
-term is the Esc menu's own condition for Regenerate Map. The AI takes its
-attitude from the seed only towards a team it has met, so until then
-nothing in the game has used the old seed, and the game with its new
-labels is the game that a registration with those labels would have set
-up. A scenario whose teams know each other from the start has its labels
-fixed from the start.
+term is the Esc menu's own condition for Regenerate Map: on the first turn
+that entry is offered exactly when no two teams have met (and the map is
+not a scenario's). The AI takes its attitude from the seed only towards a
+team it has met, so until then nothing in the game has used the old seed.
+A scenario whose teams know each other from the start has its labels fixed
+from the start, and so has a scenario with a minor civilization, which is
+at war with everyone and has therefore met everyone.
 
-**OK** hands the three boxes and the scope to `CvGame::relabelGame`, which
-answers one of four things:
+**OK** hands the four boxes to `CvGame::relabelGame`, whether or not
+anything was typed. It answers in this order:
 
 | Answer | When | What happens |
 | --- | --- | --- |
-| `SAME` | All four values are what the game is recorded with (an empty box and `NONE` are both "no label") | Nothing. The popup's OK arrives whenever the popup is closed, so this is the ordinary case |
+| `CLOSED` | The game has no database or no labels on record | Nothing, and nothing is said |
+| `REFUSED` | The call is not on the database's thread | One problem line, `labels NOT changed: not the database's thread`, before anything is asked of the game's database; also for an OK with nothing typed, which cannot be told from a change without asking |
+| `SAME` | All four values are what the game is recorded with (an empty box and `NONE` are both "no label") | Nothing: no command, no line, no read of the archive file. This is the ordinary case |
 | `CLOSED` | Something differs, and the gate does not hold | One line in the log: `labels NOT changed: the labels of this game are fixed` |
-| `REFUSED` | Something differs, the gate holds, and the archive file cannot be used for the new seed (busy, not a database, no path, not the database's thread) | One problem line: `labels NOT changed: seed left out: <reason>`. The seed is read first, into a stage of its own, so nothing has changed |
+| `REFUSED` | Something differs, the gate holds, and the archive file cannot be used for the new seed (busy, not a database, no path) | One problem line: `labels NOT changed: seed left out: <reason>`. The seed is read first, into a stage of its own, so nothing has changed |
+| `REFUSED` | A command fails after that | `given up: the game's labels could not be written`, and the game gives up its database, as everywhere |
 | `DONE` | Otherwise | See below |
 
 A change that is done: one command if the Series or the Season differs
@@ -338,14 +360,25 @@ of Loop Memory with the phase `relabel`. No file that is missing, no game
 that counts and a seed that is switched off are answers, not refusals: a
 game can be relabelled before there is an archive file.
 
+**How close that comes to a fresh registration.** After a change the game
+has the rows, the history and the scope of a game that was registered
+with the new labels; it hands the same on at Regenerate Map, shows the
+same in the tab, and is archived and read back by a later seed as such a
+game. What differs: its command count and digest, and with them the hash
+of its image, are those of a game with one or two more commands; the tab's
+line about what became of typed labels is not touched; and the first
+autosave has the old labels.
+
 **What this changes about the rules.** "A game keeps the labels it was set
 up with" becomes "the labels of a game are fixed when its first turn ends
 or the first two teams meet". The archive file is read once more for each
-such change. A game that was loaded is never relabelled, so "loading a
-game never refreshes its history" stays true. The store of typed labels is
-not touched by a change. No savegame format, schema step or command is
-new; `seedFromArchive` and the new function share one helper
-(`CvGame::requestSeed`).
+such change, and the debug copy is written after it. A game that was
+loaded is never relabelled, so "loading a game never refreshes its
+history" stays true. (Regenerate Map in a loaded game on its first turn
+sets up a new game, whose labels can be changed again.) The store of
+typed labels is not touched by a change. No savegame format, schema step
+or command is new; `seedFromArchive` and the new function share one helper
+(`CvGame::requestSeed`), and a registration does what it did before.
 
 **The first autosave** of a game is written before the popup can be
 opened. It keeps the labels that the game was set up with, and a game
@@ -377,7 +410,10 @@ they are.
   pieces of that size and be checked as a whole before it is used.
 - **Who the host is.** Before a game is set up, a machine can tell that it
   is the host by its NetID, which is 0 then. Once the game runs, that value
-  changes whenever a player takes a turn. So a feature that needs the host
+  changes whenever a player takes a turn. (This is XANA's observation of
+  the value that the test in the DLL reads. The EXE's own log, next item,
+  numbers the two connections 0 and 1 for the whole game.) So a feature
+  that needs the host
   has to note the answer in a flag before the game starts and ask the flag
   afterwards, for example to send one message from the host's machine to
   everyone when the game begins.
@@ -406,7 +442,7 @@ So does a set of Python files that is not complete: the tab needs all three.
 The new DLL without the two XML entries has no Match and no trace.
 
 **For round 2** only the DLL and `CIV4GameText_GameLabels.xml` are new: the
-text file has five more keys for "Game Details". With the old text file
+text file has three more keys for "Game Details". With the old text file
 the popup shows the names of those keys in place of their texts. The three
 Python files and the XML entries are those of round 1.
 
@@ -483,11 +519,28 @@ stand-ins. None of it is MSVC or the game.
   two functions are cut out of `CvDLLButtonPopup.cpp` and compiled against
   the real `CvString.h` and `PopupReturn`: the widgets of the open form,
   the fixed form and a game without labels, and OK with untouched, changed,
-  empty and over-long texts, each combination of the check boxes and
-  returns that lack widgets. The two agents that built it made 36
+  empty and over-long texts, 42 ways to type the scope's word, and returns
+  that lack a box. The two agents that built it made 36
   deliberate breakages and the two that checked it 20 more; one was not
   caught at first (the recorded labels compared without the conversion
   that the popup shows them in), and a case for it was added.
+- **The review of round 2 before its pin** had four lenses, each with a
+  second reader: the MSVC 7.1 compile, the behaviour of the gate and of
+  every answer, the popup as the EXE will run it, and these docs against
+  the code and the logs of the first run. No finding would have stopped
+  the build or changed a game whose labels are not changed: one reader
+  compiled the `seedFromArchive` of before next to the new one and found
+  no difference in 25 states of the archive file and the XML. What the
+  review changed: the scope was two check boxes beside "Allow Debug
+  Tools", a second set that no stock popup has, and is an edit box now; a
+  game whose seed was refused at setup no longer has its scope narrowed to
+  SEASON by a change; a call on another thread is refused before a
+  statement runs, also with the seed switched off; a label box takes 128
+  characters; and a dozen sentences of this note. The repairs were built
+  by one agent and checked by another (17 and 10 deliberate breakages, all
+  caught), with more compiled cases: a relabelled game archived and
+  counted by the next game's seed, a busy archive file at a registration
+  and at a change, a row that holds the word `NONE`.
 
 ## MSVC 7.1: Buildkite #75
 
@@ -529,7 +582,7 @@ screenshots, and the trace lines of two more sessions that XANA quoted.
 | A new game on the XML labels | `seed: 0 games, 61 leaders, 0 pairs (7 seen, 6 in the victory history, 6 under other labels, 1 short)`, then `game registered` with 69 commands and 16 participants; no `labels:` line, as it should be for the XML |
 | The Match from the XML, in a database of schema version 8 | Debug copy: `user_version` 8, `GameSettings` with `szSeries` `AI Survivor`, `szSeason` `Season 10`, `szMatch` `Game 1`; `SeedInfo.szScopeKey` `SEASON`, 6 games outside the window. `integrity_check` says ok |
 | A savegame of this DLL loaded | `loaded`, `savegame read`, `debug copy written` |
-| Regenerate Map after that load keeps the labels | `labels: kept, 11\|9\|6 bytes, scope SEASON` in the log, and on screen `game registered (labels: kept); seed: 0 games, 61 leaders, 0 pairs` (screenshot): 90 characters of an event do fit |
+| Regenerate Map after that load keeps the labels | `labels: kept, 11\|9\|6 bytes, scope SEASON` in the log, and on screen `game registered (labels: kept); seed: 0 games, 61 leaders, 0 pairs` (screenshot): a line of 66 characters is shown whole, where the screen kept 60 before |
 | One thread | Every line says `thread 1040 (database opened by 1040)` once the database is open, the lines of the Esc menu's popups among them |
 | The trace | 1,079 lines of the twelve calls, each as the section on the trace describes it |
 
@@ -576,7 +629,7 @@ held no game that had taken typed labels. XANA then sent another session's
 | --- | --- |
 | Apply changes the status line | Screenshot of the tab: `AI Survivor`, `Season 10`, `Game 2`, the drop-down at "ALL: every game of this mod", and the status "Applied: these labels wait for the next new single-player game." So `setText` replaces the text of a label of this tab control |
 | The next new game takes the typed labels | `labels: typed, 11\|9\|6 bytes, scope SERIES`, then the seed's line, then `game registered`; on screen `game registered (labels: typed); seed: 0 games, 61 leaders, 0 pairs` |
-| The typed scope reaches the seed | `seed: 0 games, 61 leaders, 0 pairs (7 seen, 6 in the victory history, 6 under other labels, 1 short, scope SERIES)`: the games in the file have no labels, so a window of this series holds none of them |
+| The scope that came with the typed labels is in the seed's line | `seed: 0 games, 61 leaders, 0 pairs (7 seen, 6 in the victory history, 6 under other labels, 1 short, scope SERIES)`: the games in the file have no labels, so a window of this series holds none of them. (The screenshot of the tab, with ALL, is of another Apply than the one that this game took) |
 | The buttons | XANA: the controls of the tab work and change the status |
 
 That game has 70 commands where the two games of the first log have 69,
@@ -587,7 +640,8 @@ debug copy would say which.
 **Not seen yet:**
 
 1. The tab back at the main menu after a game, with the line that says
-   what became of the labels.
+   what became of the labels; and one Apply followed through: the scope
+   that the drop-down shows is the one on the game's `labels: typed` line.
 2. Typed labels before a hotseat game (the discard), and a scenario.
 3. Regenerate Map on turn 0 of a new game (seen after a load only).
 4. The archive file at version 3 after an ending, a savegame of schema 7,
@@ -605,39 +659,56 @@ tab is missing, empty or a button fails, the reason is in `PythonDbg.log`.
 
 <!-- XANA: 01-02-2027 Game labels changed in the running game (Claude) -->
 Install the DLL of round 2's pin and the new `CIV4GameText_GameLabels.xml`.
-Start a new single-player game in which nobody has met anybody yet.
+Start a new single-player game and do not move a unit first. **The sign
+that the labels can be changed:** on the first turn the Esc menu offers
+Regenerate Map exactly when no two teams have met (and the map is not a
+scenario's). If that entry is missing, two teams met when the game was set
+up and Game Details shows the fixed form: start another game.
 
-1. **Esc, Game Details, on the first turn.** Below "Allow Debug Tools":
-   Series, Season and Match with the game's labels, a line about the
-   scope, two check boxes, and the line that says until when the labels
-   can be changed. Does the popup fit the screen, and do the texts of the
-   check boxes fit its width?
-2. **OK with nothing touched:** nothing on screen, no new line in
-   `sqlite.log`. Do this once in a game whose scope is SERIES (one box
-   ticked) and once with ALL: a `labels changed` after an untouched OK
-   means that the EXE numbers the boxes the other way round.
+1. **Esc, Game Details, on the first turn.** "Allow Debug Tools" is still
+   there with its tick. Below it: Series, Season and Match with the game's
+   labels, the line "Past games that this game learns from. Type SEASON
+   ...", a fourth box with the game's scope as `SEASON`, `SERIES` or `ALL`,
+   and the line that says until when the labels can be changed. Does the
+   popup fit the screen?
+2. **OK with nothing touched:** nothing on screen, and no line after the
+   `launchButtonPopup 22` line in `sqlite.log`. If `labels changed: n|n|n
+   bytes, scope ...` follows an untouched OK, a box did not give its text
+   back as it was shown, and the byte counts and the scope on that line
+   tell which box. Try it once more in a game with a label of 127
+   characters (type 200 on the tab and Apply) and, if you like, with an
+   XML label that ends in a blank.
 3. **Change the Match, OK:** `labels changed` on screen. In the log
-   `labels changed: n|n|n bytes, scope ...`, the seed's line and `labels
-   changed`, with the same number for `thread` and `database opened by`.
-   The debug copy and the Game Labels tab show the new Match.
-4. **Change the Series, then the scope by the check boxes** (none, the
-   first, the second): each time the seed's line names the scope. Empty a
-   box: that label is gone. Type `NONE`: the same.
-5. **The game's name, the password and Allow Debug Tools** still work as
-   before.
+   `labels changed: n|n|n bytes, scope ...`, the seed's line, `labels
+   changed` and `debug copy written`, each with the same number for
+   `thread` and `database opened by`. The debug copy and the Game Labels
+   tab show the new Match.
+4. **Change the Series. Then the scope:** type `series`, then `ALL`, then
+   `season`, with OK after each. Each change writes `labels changed: ...
+   scope SERIES`, `scope ALL`, `scope SEASON`; the seed's line adds
+   `, scope SERIES` or `, scope ALL` and nothing for SEASON. The word that
+   the game has already, and a word that is none of the three, write
+   nothing. Empty a label's box: that label is gone. Type `NONE`: the same.
+5. **The game's name, the password and Allow Debug Tools** work as before.
+   Tick only Allow Debug Tools, OK: no `labels changed`; open again: still
+   ticked.
 6. **Esc instead of OK** after a change: is the change made?
-7. **End the turn, open Game Details again:** the three boxes are switched
-   off, the scope is a line of text, "The labels of this game are fixed."
-   Press OK: nothing on screen. If the log gets `labels NOT changed: the
-   labels of this game are fixed` at every such OK, a box that is switched
-   off does not give its text back: say so.
+7. **End the turn, open Game Details again:** the four boxes are switched
+   off, and the last line reads "The labels of this game are fixed." Press
+   OK: nothing on screen. If the log gets `labels NOT changed: the labels
+   of this game are fixed` at every such OK, a box that is switched off
+   does not give its text back: say so.
 8. **Regenerate Map after a change** (first turn): `(labels: kept)`, with
    the changed values in the tab.
 9. **A loaded game,** also one saved on its first turn: the boxes are
-   switched off. **AI Auto Play:** the same.
+   switched off. (Regenerate Map in a loaded game on its first turn sets
+   up a new game: there the boxes are open again.) **AI Auto Play:** off
+   as well.
 10. **A hotseat game:** Game Details as it always was, without the labels.
 11. **A forgotten Apply:** start a game on the XML values, give it its
     labels in Game Details, retire: the archive file has them.
+12. **One Apply followed through:** on the tab choose ALL, Apply, start a
+    game: its line reads `labels: typed, ... scope ALL`.
 
 From round 1's list below, still open: the tab back at the main menu after
 a game (6), a scenario and the discard before a hotseat game (7),
@@ -648,8 +719,7 @@ and older savegames (9).
 ### Round 1's list
 
 **Do step 3's setup-screen part first, right after starting Civ4,** before
-any game is launched or loaded: only then does `final 0` in a trace line
-mean that no game is set up.
+any game is launched or loaded.
 
 1. Main menu, Options: the fifth tab is there with the XML values, and all
    three boxes take keys. The four stock tabs and their Exit buttons are as
@@ -727,17 +797,32 @@ mean that no game is set up.
     whole; its two changed functions are cut out and compiled against the
     real `CvString.h`, the real `PopupReturn` and declarations taken from
     the real headers.
-11. **On which thread the OK of Game Details arrives** is not known. The
-    Esc menu's OK has been seen on the database's thread. An OK on another
-    thread would read the game's record there, and a change would be
-    refused (`seed left out: wrong thread`).
-12. **What the EXE returns for the popup's widgets:** whether bit 0 of a
-    group of two check boxes is its first box, and whether a box that is
-    switched off gives its text back. Wrong bits would show as `labels
-    changed` after an untouched OK; a box without its text as one log line
-    `labels NOT changed` at every OK of the fixed form.
+11. **On which thread the OK of Game Details arrives** has not been seen.
+    In the first run the Esc menu's OK, and the confirmation's OK that ran
+    a whole Regenerate Map with the seed's read of the archive file and
+    the debug copy, were on the database's thread. An OK on another thread
+    changes nothing: the game answers `labels NOT changed: not the
+    database's thread` before it asks its database anything, also when
+    nothing was typed.
+12. **What the EXE returns for the popup's boxes:** whether a box gives
+    its first text back byte for byte (a label with a blank at an end,
+    with `<`, `>` or `&`, or of 127 characters), and whether a box that is
+    switched off gives its text back. A box that comes back changed would
+    show as `labels changed` after an untouched OK on the first turn; a
+    switched-off box without its text as one log line `labels NOT changed`
+    at every OK of the fixed form.
 13. **Whether Esc closes the popup without OK,** and whether the longer
-    popup fits every screen height.
-14. **The gate is strict.** A scenario whose teams have met, a game under
-    AI Auto Play and every loaded game cannot be relabelled; the first
-    autosave keeps the labels of the setup.
+    popup fits every screen height. The line above the scope's box has up
+    to 160 characters and wraps.
+14. **The gate is strict.** A scenario whose teams have met or that has a
+    minor civilization, a game under AI Auto Play and every loaded game
+    cannot be relabelled (a loaded game only after Regenerate Map on its
+    first turn, which sets up a new game); the first autosave keeps the
+    labels of the setup.
+15. **The scope is typed as a word.** A word that is none of `SEASON`,
+    `SERIES` and `ALL` leaves the scope as it is, without a message. The
+    fixed form keeps the line "Type SEASON ..." above its switched-off box.
+16. **A game whose seed was refused when it was set up** has no scope on
+    record. The tab shows none for it; Game Details shows the scope of the
+    XML, and a change starts from that one. A scope that was typed for
+    such a game is not kept, as at Regenerate Map.
