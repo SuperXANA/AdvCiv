@@ -50,38 +50,6 @@ namespace
 	{
 		return GC.getGame().getActiveTeam();
 	}
-	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
-	/*	For the popup "Game Details" (launchAdminPopup, and the case
-		BUTTONPOPUP_ADMIN of OnOkClicked), which shows the Series, the Season
-		and the Match of the running game and the scope of its seed, and lets
-		them be changed while CvGame::canRelabelGame holds.
-		The scope (a Seed::ScopeTypes) is one group of two check boxes: the
-		popups that the DLL builds have no pull-down, and nothing can
-		preselect a radio button. Box 0 is SCOPE_SERIES, box 1 is SCOPE_ALL,
-		and neither box ticked is SCOPE_SEASON.
-		gameLabelScopeShown: the scope that the popup shows for the game: the
-		one on record, and that of a season for a game that has none on record
-		(its history was refused), which is what CvGame::relabelGame counts
-		the scope of such a game as.
-		gameLabelScopeTicked: the scope that the two check boxes say, from the
-		bit field of their group (bit 0 is box 0, bit 1 is box 1). Both
-		ticked is SCOPE_ALL, which takes in the games of the series. */
-	int gameLabelScopeShown(CvGame const& kGame)
-	{
-		int const iScope = kGame.getGameLabelScope(3);
-		if (iScope == Seed::SCOPE_SERIES || iScope == Seed::SCOPE_ALL)
-			return iScope;
-		return Seed::SCOPE_SEASON;
-	}
-	int gameLabelScopeTicked(int iBoxes)
-	{
-		if ((iBoxes & 2) != 0)
-			return Seed::SCOPE_ALL;
-		if ((iBoxes & 1) != 0)
-			return Seed::SCOPE_SERIES;
-		return Seed::SCOPE_SEASON;
-	}
-	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 }
 
 
@@ -528,29 +496,34 @@ void CvDLLButtonPopup::OnOkClicked(CvPopup* pPopup, PopupReturn *pPopupReturn, C
 		gDLL->sendGameInfo(szGameName, szAdminPassword);
 		// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 		/*	The labels, the Match and the scope of the seed, which
-			launchAdminPopup shows for a game that has them on record. All of
-			it is handed to the game, whenever the popup gives the three
-			boxes back. CvGame::relabelGame compares it with the record, does
-			nothing if nothing differs, enforces the gate (whatever the popup
-			looked like when it was opened), and writes the line for the log
-			and the news; its answer needs nothing more from here.
-			An empty box is "no label" (for the game's name, above, an empty
-			box keeps the name). The scope is what the two check boxes say;
-			the popup without them (the labels were fixed when it was
-			opened) hands on the scope that it showed.
-			A group that the popup did not return is not asked for:
-			getCheckboxBitfield throws for one. */
-		if (kGame.hasGameLabels() && pPopupReturn->getEditboxSize() > 5 &&
+			launchAdminPopup shows for a game that has them on record: four
+			edit boxes, the groups 3 to 6. All of it is handed to the game,
+			whenever the popup gives the four boxes back. CvGame::relabelGame
+			compares it with the record, does nothing if nothing differs,
+			enforces the gate (whatever the popup looked like when it was
+			opened), and writes the line for the log and the news; its answer
+			needs nothing more from here.
+			An empty box of a label is "no label" and is handed on as an
+			empty text (the statements above hand an empty name on too). The
+			fourth box holds the scope as its word of the XML;
+			CvGame::getGameLabelScopeTyped makes the scope of it, and of
+			anything that is none of the three words the scope that the
+			popup showed: no change.
+			Nothing of the game's database is asked here. Whether the game
+			has labels at all, and whether this is the thread that may ask,
+			is relabelGame's to find out (getGameLabelScopeTyped reads what
+			CvGame holds in memory). A box that the popup did not return is
+			not read: the popup of a game without labels has two boxes. */
+		if (pPopupReturn->getEditboxSize() > 6 &&
 			pPopupReturn->getEditBoxString(3) != NULL &&
 			pPopupReturn->getEditBoxString(4) != NULL &&
-			pPopupReturn->getEditBoxString(5) != NULL)
+			pPopupReturn->getEditBoxString(5) != NULL &&
+			pPopupReturn->getEditBoxString(6) != NULL)
 		{
-			int iScope = gameLabelScopeShown(kGame);
-			if (pPopupReturn->getCheckboxSize() > 6)
-				iScope = gameLabelScopeTicked(pPopupReturn->getCheckboxBitfield(6));
 			kGame.relabelGame(pPopupReturn->getEditBoxString(3),
 					pPopupReturn->getEditBoxString(4),
-					pPopupReturn->getEditBoxString(5), iScope);
+					pPopupReturn->getEditBoxString(5),
+					kGame.getGameLabelScopeTyped(pPopupReturn->getEditBoxString(6)));
 		}
 		// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 		break;
@@ -2503,25 +2476,33 @@ bool CvDLLButtonPopup::launchAdminPopup(CvPopup* pPopup, CvPopupInfo &info)
 	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
 	/*	The Series, the Season and the Match of the running game and the scope
 		of its seed, as the game is recorded with them, below the widgets that
-		the popup has always had. Those have the groups 0 to 2; these have 3
-		to 6, and no number is that of two widgets. Only for a game that has
-		labels on record (CvGame::hasGameLabels): a game of a kind that has
-		no database (hotseat, PBEM, network) and a game without its settings
-		row get the popup as it always was.
-		While the labels can be changed (CvGame::canRelabelGame), the three
-		boxes take text and the scope is two check boxes (see the two
-		functions at the head of this file). Once they are fixed, the scope is
-		a line of text, because a check box cannot be switched off, and the
-		three boxes are switched off, as launchDetailsPopup does it for the
-		leader's name: last, directly before the popup is launched.
+		the popup has always had. Those have the groups 0 to 2; these are four
+		edit boxes with the groups 3 to 6, and no number is that of two
+		widgets. Only for a game that has labels on record
+		(CvGame::hasGameLabels): a game of a kind that has no database
+		(hotseat, PBEM, network) and a game without its settings row get the
+		popup as it always was.
+		The scope is an edit box too, which holds the word that
+		SQL_ARCHIVE_SEED_SCOPE takes in the XML: SEASON, SERIES or ALL
+		(CvGame::getGameLabelScopeShown says which; the line above the box
+		says what to type; 16 characters, of which the longest word needs
+		six). No check boxes: the popup has one set already,
+		"Allow Debug Tools", and no popup of the DLL or of the game's Python
+		has two sets (Assets/Python/pyHelper/Popup.py: "only 1 set allowed
+		per popup"). Edit boxes in the groups 0 to 6 are what "Your Details"
+		has (launchDetailsPopup).
+		A box of a label takes one character more than a label has bytes, so
+		that the longest label stands in it whole whether or not the maximum
+		counts a terminator; the game cuts what is typed.
+		Once the labels are fixed (CvGame::canRelabelGame), the four boxes are
+		switched off, as launchDetailsPopup does it for the leader's name:
+		last, directly before the popup is launched.
 		What OK does with all this is in OnOkClicked (BUTTONPOPUP_ADMIN). */
 	CvGame const& kGame = GC.getGame();
 	if (kGame.hasGameLabels())
 	{
-		bool const bOpen = kGame.canRelabelGame();
-		int const iScope = gameLabelScopeShown(kGame);
-		// (as many characters as a label has bytes: a label is ASCII)
-		unsigned int const uiLabelLength = static_cast<unsigned int>(MAX_SQLCOMMAND_TEXT_LENGTH);
+		int const iScope = kGame.getGameLabelScopeShown();
+		unsigned int const uiLabelLength = static_cast<unsigned int>(MAX_SQLCOMMAND_TEXT_LENGTH + 1);
 		m_kUI.popupAddSeparator(pPopup);
 		m_kUI.popupSetBodyString(pPopup,
 				gDLL->getText("TXT_KEY_GAME_LABELS_SERIES"));
@@ -2541,34 +2522,26 @@ bool CvDLLButtonPopup::launchAdminPopup(CvPopup* pPopup, CvPopupInfo &info)
 				CvWString(kGame.getGameLabel(2, 3)), WIDGET_GENERAL,
 				gDLL->getText("TXT_KEY_GAME_LABELS_MATCH"), 5,
 				POPUP_LAYOUT_STRETCH, 0, uiLabelLength);
-		m_kUI.popupAddSeparator(pPopup);
-		if (bOpen)
+		m_kUI.popupSetBodyString(pPopup,
+				gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE"));
+		m_kUI.popupCreateEditBox(pPopup,
+				CvWString(iScope == Seed::SCOPE_ALL ? "ALL" :
+				(iScope == Seed::SCOPE_SERIES ? "SERIES" : "SEASON")), WIDGET_GENERAL,
+				gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE"), 6,
+				POPUP_LAYOUT_STRETCH, 0, 16);
+		if (kGame.canRelabelGame())
 		{
-			m_kUI.popupSetBodyString(pPopup,
-					gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE"));
-			m_kUI.popupCreateCheckBoxes(pPopup, 2, 6);
-			m_kUI.popupSetCheckBoxText(pPopup,
-					0, gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE_SERIES"), 6);
-			m_kUI.popupSetCheckBoxText(pPopup,
-					1, gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE_ALL"), 6);
-			m_kUI.popupSetCheckBoxState(pPopup,
-					0, iScope == Seed::SCOPE_SERIES, 6);
-			m_kUI.popupSetCheckBoxState(pPopup,
-					1, iScope == Seed::SCOPE_ALL, 6);
 			m_kUI.popupSetBodyString(pPopup,
 					gDLL->getText("TXT_KEY_GAME_LABELS_GAME_OPEN"));
 		}
 		else
 		{
-			m_kUI.popupSetBodyString(pPopup, gDLL->getText(
-					iScope == Seed::SCOPE_ALL ? "TXT_KEY_GAME_LABELS_SCOPE_ALL" :
-					(iScope == Seed::SCOPE_SERIES ? "TXT_KEY_GAME_LABELS_SCOPE_SERIES" :
-					"TXT_KEY_GAME_LABELS_SCOPE_SEASON")));
 			m_kUI.popupSetBodyString(pPopup,
 					gDLL->getText("TXT_KEY_GAME_LABELS_GAME_FIXED"));
 			m_kUI.popupEnableEditBox(pPopup, 3, false);
 			m_kUI.popupEnableEditBox(pPopup, 4, false);
 			m_kUI.popupEnableEditBox(pPopup, 5, false);
+			m_kUI.popupEnableEditBox(pPopup, 6, false);
 		}
 	}
 	// XANA: 01-02-2027 Game labels changed in the running game (Claude)

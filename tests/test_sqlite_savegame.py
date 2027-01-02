@@ -94,24 +94,35 @@ the Civ stubs of tests/test_sqlite_net_command.py and the bundled SQLite
   its commands, the row's own bUWAI, the seed read first and a refusal that
   changes nothing, each term of the gate, a loaded game, Regenerate Map
   after a change, the store of typed labels left alone, and the debug copy
-  (the real refreshLoopAttitudes is compiled by tests/test_loop_refresh.py);
+  (the real refreshLoopAttitudes is compiled by tests/test_loop_refresh.py).
+  Since the review of round 2 also CvGame::getGameLabelScopeShown and
+  getGameLabelScopeTyped (the scope that the popup shows, which is the
+  XML's for a game without one on record, and the scope that a typed word
+  names), a game whose seed was refused at setup under another scope than
+  that of a season, a recorded label that is the word NONE, a call on
+  another thread, which is refused before any statement of the game's
+  connection (an authorizer watches the connection), a file that another
+  connection holds, and a relabelled game that ends and is read back from
+  the archive file by the next game's seed;
 - the popup "Game Details" of a running game, which shows the labels of
   that game and calls relabelGame (XANA: 01-02-2027 (Claude)):
   CvDLLButtonPopup::launchAdminPopup and the case BUTTONPOPUP_ADMIN of
   CvDLLButtonPopup::OnOkClicked, in a file that no host test compiles. The
-  driver checks their text (the file is the file as it was but for three
-  tagged blocks and one include, the groups of the widgets, the guard of
+  driver checks their text (the file is the file as it was but for two
+  tagged blocks and one include, the groups of the widgets, which are four
+  edit boxes and no check box since the review of round 2, the guard of
   every read-back, the one call of relabelGame, const functions through
-  const objects, every text key), and it cuts the two pieces and the two
-  functions that they share out of the file and compiles and runs them
+  const objects, every text key), and it cuts the two pieces out of the
+  file and compiles and runs them
   against the DLL's own string classes, its PopupReturn and the
   declarations of its headers, with a screen that writes every call down
   and a game whose functions are spies: what the popup shows for a game
   without labels, with labels that can be changed and with labels that are
   fixed, and what OK hands to the game from an untouched popup, from other
-  texts, from each way to tick the scope, from the popup without check
-  boxes and from a popup that gives less back (the EXE, which builds the
-  popup from these calls and fills what OK gets, is not tested);
+  texts, from each word of the scope in any letters and from what is no
+  such word, and from a popup that gives less back or lacks the text of a
+  box (the EXE, which builds the popup from these calls and fills what OK
+  gets, is not tested);
 - the tab of the Options screen on which labels are typed (XANA: 01-01-2027
   (Claude)): Python and a text file, which nothing here compiles and only
   the game can run. The driver checks their text (plain ASCII, nothing that
@@ -5226,21 +5237,41 @@ static std::string relabel(const wchar_t* series,const wchar_t* season,const wch
   g_relabelTail.clear();assert(tail.empty()==(answer!=CvGame::GAME_RELABEL_DONE));
   return std::string(answers[answer])+";"+saidSince(lines)+";"+tail; }
 static std::wstring wide(std::string const& s) { return std::wstring(s.begin(),s.end()); }
-// The popup closed with OK and nothing touched: its boxes hold what the game has shown (source 3), and its scope is the
-// one on record, or that of a season where there is none on record.
+// The popup closed with OK and nothing touched: its three boxes of the labels hold what the game has shown (source 3), and
+// its fourth box holds the word of the scope that the game shows (CvGame::getGameLabelScopeShown: the scope on record, or
+// the XML's where there is none on record), which the game reads back as that scope (getGameLabelScopeTyped).
+static const wchar_t* const SCOPE_BOX[]={L"SEASON",L"SERIES",L"ALL"};
 static std::string untouched()
 { std::wstring const a=wide(g_game.getGameLabel(0,3).c_str()),b=wide(g_game.getGameLabel(1,3).c_str()),c=wide(g_game.getGameLabel(2,3).c_str());
-  int const scope=g_game.getGameLabelScope(3);return relabel(a.c_str(),b.c_str(),c.c_str(),scope<0?Seed::SCOPE_SEASON:scope); }
+  int const shows=g_game.getGameLabelScopeShown();assert(shows>=0&&shows<Seed::NUM_SCOPE_TYPES);
+  int const scope=g_game.getGameLabelScopeTyped(SCOPE_BOX[shows]);assert(scope==shows);return relabel(a.c_str(),b.c_str(),c.c_str(),scope); }
+// What SQLite is asked on the game's connection while a piece of the test runs: an authorizer notes the table of every
+// read and every write of a statement that is prepared. (Setting an authorizer makes SQLite prepare every statement of
+// the connection anew before its next step, those of the manager's cache among them: a statement that is only stepped
+// is noted too. The game's database must be there while an object of this kind lives.)
+struct Asked { std::string tables;
+ static int note(void* self,int action,const char* first,const char*,const char*,const char*)
+ { if(action==SQLITE_READ||action==SQLITE_UPDATE||action==SQLITE_INSERT||action==SQLITE_DELETE) static_cast<Asked*>(self)->tables+=std::string(first!=NULL?first:"?")+";";
+   return SQLITE_OK; }
+ Asked() { int const rc=sqlite3_set_authorizer(raw(),&Asked::note,this);assert(rc==SQLITE_OK);(void)rc; }
+ ~Asked() { sqlite3_set_authorizer(raw(),NULL,NULL); }
+ std::string take() { std::string const t=tables;tables.clear();return t; } };
+// A word that can be typed into the popup's box of the scope, and the scope that it names (-1: none). The driver puts
+// the same list into popup_test.cpp, where the popup's OK hands the box on.
+struct ScopeWord { const wchar_t* typed;int scope; };
+static ScopeWord const SCOPE_WORDS[]={
+/*@SCOPE_WORDS@*/
+};
 // The labels of the game are fixed: the gate says so; a change gets one line for the log and changes nothing, whichever
 // of the four values differs; nobody looks for the archive file; and an untouched popup is still "the same", without a line.
 static bool fixed()
 { if(!g_game.hasGameLabels()||g_game.canRelabelGame()) return false;
   Frozen shut;const char* const LINE="CLOSED;labels NOT changed: the labels of this game are fixed;";
-  int const scope=(g_game.getGameLabelScope(3)==Seed::SCOPE_ALL?Seed::SCOPE_SERIES:Seed::SCOPE_ALL);
+  int const shows=g_game.getGameLabelScopeShown(),scope=(shows==Seed::SCOPE_ALL?Seed::SCOPE_SERIES:Seed::SCOPE_ALL);
   std::wstring const a=wide(g_game.getGameLabel(0,3).c_str()),b=wide(g_game.getGameLabel(1,3).c_str()),c=wide(g_game.getGameLabel(2,3).c_str());
-  bool ok=reads(relabel(L"Another",b.c_str(),c.c_str(),g_game.getGameLabelScope(3)),LINE)&&reads(relabel(a.c_str(),L"Another",c.c_str(),g_game.getGameLabelScope(3)),LINE)
-    &&reads(relabel(a.c_str(),b.c_str(),L"Another",g_game.getGameLabelScope(3)),LINE)&&reads(relabel(a.c_str(),b.c_str(),c.c_str(),scope),LINE)&&shut.still(4);
-  return ok&&reads(untouched(),"SAME;;")&&reads(relabel(NULL,NULL,NULL,g_game.getGameLabelScope(3)),"SAME;;")&&shut.still(4)&&!DB.isStatusPending(); }
+  bool ok=reads(relabel(L"Another",b.c_str(),c.c_str(),shows),LINE)&&reads(relabel(a.c_str(),L"Another",c.c_str(),shows),LINE)
+    &&reads(relabel(a.c_str(),b.c_str(),L"Another",shows),LINE)&&reads(relabel(a.c_str(),b.c_str(),c.c_str(),scope),LINE)&&shut.still(4);
+  return ok&&reads(untouched(),"SAME;;")&&reads(relabel(NULL,NULL,NULL,shows),"SAME;;")&&shut.still(4)&&!DB.isStatusPending(); }
 static void relabels()
 {
  gameType(GAME_SP_NEW);defaultSettings();undefine("SQL_ARCHIVE_SEED_GAMES");undefine("SQL_ARCHIVE_SEED_MIN_TURNS");undefine("SQL_ARCHIVE_SEED_SCOPE");undefine("SQL_DEBUG_EXPORT");
@@ -5441,7 +5472,8 @@ static void relabels()
  // Read first, commit second. A file that cannot be used for the seed of the new labels: the game says so, as a
  // problem, and nothing has changed: no command has run, and the labels, the Match, the history, its state and its
  // scope are the old ones. A file that is not a database, no path at all, a folder of the file's name (with SQLite's
- // code in the line), and a call on another thread than the database's.
+ // code in the line). And a call on another thread than the database's, which is refused before that, with a line of
+ // its own, and without a look for the file (more of it further down).
  { (void)seededGame(216);(void)shown(false);assert(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SEASON).find("DONE;")==0);(void)shown(false);
    const wchar_t* const changes[4][3]={{L"Cup",NULL,NULL},{NULL,L"Season 2",NULL},{NULL,NULL,L"Semi"},{NULL,NULL,NULL}};
    for(int c=0;c<4;c++)
@@ -5460,15 +5492,17 @@ static void relabels()
        assert(has(shown(true),"SQLite: labels NOT changed: seed left out: open failed. Database on: schema ")&&rmdir("relabel-folder.sqlite")==0);
        defineInt("SQL_ARCHIVE_WRITE",0);testDatabasePath=ARCHIVE;writeFile(ARCHIVE,archive); }
      { Frozen old;g_ulTestThread=2;std::string const said=relabel(changes[c][0],changes[c][1],changes[c][2],scope);g_ulTestThread=1;
-       assert(reads(said,"REFUSED;labels NOT changed: seed left out: wrong thread;")&&old.still(1,1)&&bytesOf(ARCHIVE)==archive);(void)shown(true); }
+       assert(reads(said,"REFUSED;labels NOT changed: not the database's thread;")&&old.still(1,0)&&bytesOf(ARCHIVE)==archive);
+       assert(has(lastLog(),": thread 2 (database opened by 1), ")&&has(shown(true),"SQLite: labels NOT changed: not the database's thread. Database on: schema ")); }
      assert(answered(3)=="League|Season 1|Final|0"&&text(LABELS)=="League|Season 1|1"&&text(MATCH)=="Final"&&g_game.getLoopHistoryState()=="SEEDED"&&rememberedWars(true)=="LEADER_B>LEADER_E:1"&&g_game.canRelabelGame()); }
    // The file can be used again: the same change is done.
    assert(reads(relabel(L"Cup",NULL,NULL,Seed::SCOPE_SEASON),"DONE;labels changed: 3|8|5 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));(void)shown(false); }
- // A game whose seed was refused when it was set up has no scope on record, and the popup shows the scope of a
- // season for it: with that scope and its own labels nothing differs, and nothing is asked again. Another scope or
- // another label is a change: refused like the first request while the file is as it was, done once it can be read.
+ // A game whose seed was refused when it was set up has no scope on record, and the popup shows the scope of the
+ // XML for it, here that of a season: with that scope and its own labels nothing differs, and nothing is asked
+ // again. Another scope or another label is a change: refused like the first request while the file is as it was,
+ // done once it can be read. (Under another scope of the XML: the cases after this one.)
  { writeFile(ARCHIVE,std::string(3000,'x'));assert(seededGame(217)=="seed: left out: not SQLite|game registered");(void)shown(true);
-   assert(g_game.getLoopHistoryState()=="REFUSED"&&g_game.getGameLabelScope(3)==-1&&answered(3)=="|||-1"&&g_game.canRelabelGame());
+   assert(g_game.getLoopHistoryState()=="REFUSED"&&g_game.getGameLabelScope(3)==-1&&answered(3)=="|||-1"&&g_game.canRelabelGame()&&g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON);
    { Frozen refused;assert(untouched()=="SAME;;"&&relabel(L"",L"",L"",Seed::SCOPE_SEASON)=="SAME;;"&&relabel(NULL,NULL,NULL,7)=="SAME;;"&&refused.still());
      assert(relabel(NULL,NULL,NULL,Seed::SCOPE_SERIES)=="REFUSED;labels NOT changed: seed left out: not SQLite;"&&refused.still(1,1)&&g_game.getGameLabelScope(3)==-1);(void)shown(true);
      writeFile(ARCHIVE,archive);assert(untouched()=="SAME;;"&&refused.still(1,1)); }
@@ -5476,6 +5510,222 @@ static void relabels()
    assert(g_game.getGameLabelScope(3)==Seed::SCOPE_SERIES&&answered(3)=="|||1");(void)shown(false);
    // (with the scope of a season on record now, that scope is what the popup shows, and another is a change)
    assert(relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 0|0|0 bytes, scope SEASON|"+NO_LABELS)==0&&g_game.getGameLabelScope(3)==Seed::SCOPE_SEASON);(void)shown(false); }
+
+ // The scope that the popup shows for a game and that a change starts from (CvGame::getGameLabelScopeShown). A game
+ // with a scope on record shows that one, whatever the XML says by then: set up under each scope of the XML, and with
+ // each typed scope while the XML says another.
+ { const char* const xmls[]={"SEASON","SERIES","ALL"};
+   for(int x=0;x<3;x++)
+   { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[x]);(void)seededGame(260+x);(void)shown(false);
+     assert(g_game.getGameLabelScope(3)==x&&g_game.getGameLabelScopeShown()==x);
+     for(int now=0;now<3;now++) { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[now]);assert(g_game.getGameLabelScopeShown()==x&&untouched()=="SAME;;"); }
+     undefine("SQL_ARCHIVE_SEED_SCOPE");assert(g_game.getGameLabelScopeShown()==x);
+     defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[(x+1)%3]);Labels::reset();Labels::apply(L"",L"",L"",x,NULL,NULL,NULL);
+     assert(has(labelGame(263+x),(std::string("labels: typed, 0|0|0 bytes, scope ")+xmls[x]+"|").c_str()));(void)shown(false);
+     assert(g_game.getGameLabelScope(3)==x&&g_game.getGameLabelScopeShown()==x&&untouched()=="SAME;;");Labels::reset(); }
+   // A game without a scope on record shows the scope of the XML, as the XML says it at that moment, which is what
+   // keepGameLabels hands on for it. A history that was refused: set up under each scope of the XML ...
+   for(int x=0;x<3;x++)
+   { writeFile(ARCHIVE,std::string(3000,'x'));defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[x]);
+     assert(seededGame(266+x)=="seed: left out: not SQLite|game registered");(void)shown(true);
+     assert(g_game.getLoopHistoryState()=="REFUSED"&&g_game.getGameLabelScope(3)==-1&&g_game.m_kLoopHistory.kCounts.iScope==x);
+     for(int now=0;now<3;now++)
+     { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[now]);Frozen refused;
+       assert(g_game.getGameLabelScopeShown()==now&&untouched()=="SAME;;"&&refused.still()&&handedOn()=="|||"+num(now)); }
+     // ... and with each typed scope: the request had the typed one, the game has none on record, and it shows the XML's.
+     for(int typed=0;typed<3;typed++)
+     { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[x]);Labels::reset();Labels::apply(L"",L"",L"",typed,NULL,NULL,NULL);
+       assert(has(labelGame(269),"|seed: left out: not SQLite|game registered"));(void)shown(true);
+       assert(g_game.getLoopHistoryState()=="REFUSED"&&g_game.m_kLoopHistory.kCounts.iScope==typed&&g_game.getGameLabelScope(3)==-1);
+       assert(g_game.getGameLabelScopeShown()==x&&untouched()=="SAME;;"&&handedOn()=="|||"+num(x));Labels::reset(); } }
+   writeFile(ARCHIVE,archive);
+   // A game that never asked for a seed (its state is empty: a database before its game is registered, as a savegame
+   // from before the seed has it), a game without a database, and a single-player game that goes on as a game of a
+   // kind that has none, whatever its history holds: the scope of the XML, too.
+   for(int x=0;x<3;x++)
+   { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[x]);
+     labelDatabase(270);assert(g_game.getLoopHistoryState().empty()&&g_game.getGameLabelScope(3)==-1&&g_game.getGameLabelScopeShown()==x&&g_game.getGameLabelScopeTyped(L"")==x);
+     assert(DB.uninit()&&g_game.getGameLabelScopeShown()==x);
+     defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[(x+2)%3]);(void)seededGame(271);(void)shown(false);assert(g_game.getGameLabelScopeShown()==(x+2)%3);
+     defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[x]);gameType(GAME_HOTSEAT_NEW);assert(g_game.getGameLabelScope(3)==-1&&g_game.getGameLabelScopeShown()==x);gameType(GAME_SP_NEW);
+     assert(g_game.getGameLabelScopeShown()==(x+2)%3); }
+   // (a missing entry, a number and a text that is none of the three words: the XML's scope is that of a season)
+   labelDatabase(272);undefine("SQL_ARCHIVE_SEED_SCOPE");assert(g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON);
+   defineInt("SQL_ARCHIVE_SEED_SCOPE",2);assert(g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON);
+   defineText("SQL_ARCHIVE_SEED_SCOPE","all");assert(g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON);undefine("SQL_ARCHIVE_SEED_SCOPE");
+
+   // The scope that a word names which was typed into the popup's box of the scope (CvGame::getGameLabelScopeTyped):
+   // each of the three words of the XML, in capital, small and mixed letters and with blanks around it, names its
+   // scope; no box, an empty box, a number and any other text name none, and the answer is the scope that the game
+   // shows. Under each scope on record, and for a game without one under each scope of the XML.
+   for(int x=0;x<3;x++)
+   { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[x]);(void)seededGame(273+x);(void)shown(false);undefine("SQL_ARCHIVE_SEED_SCOPE");Frozen asking;int named[4]={0,0,0,0};
+     for(size_t w=0;w<sizeof(SCOPE_WORDS)/sizeof(SCOPE_WORDS[0]);w++)
+     { ScopeWord const& word=SCOPE_WORDS[w];int const got=g_game.getGameLabelScopeTyped(word.typed);named[word.scope+1]++;
+       if(got!=(word.scope<0?x:word.scope)) { std::wcerr<<L"typed: "<<word.typed<<L"\n";std::cerr<<"got "<<got<<" under "<<x<<"\n";assert(false); } }
+     assert(named[0]>=8&&named[1]>=4&&named[2]>=4&&named[3]>=4&&g_game.getGameLabelScopeTyped(NULL)==x);
+     // (the text is taken as the store takes a box: the blanks in front go before the cut at 127 characters and those at
+     // the end after it, and what stands beyond the cut is not read)
+     assert(g_game.getGameLabelScopeTyped((std::wstring(200,L' ')+L"all").c_str())==Seed::SCOPE_ALL&&g_game.getGameLabelScopeTyped((L"Series"+std::wstring(200,L' ')).c_str())==Seed::SCOPE_SERIES);
+     assert(g_game.getGameLabelScopeTyped((L"SEASON"+std::wstring(121,L' ')+L"S").c_str())==Seed::SCOPE_SEASON&&g_game.getGameLabelScopeTyped((L"SEASON"+std::wstring(120,L' ')+L"S").c_str())==x);
+     assert(g_game.getGameLabelScopeTyped(std::wstring(300,L'A').c_str())==x&&asking.still()&&silent()); }
+   writeFile(ARCHIVE,std::string(3000,'x'));(void)seededGame(276);(void)shown(true);assert(g_game.getGameLabelScope(3)==-1);
+   for(int now=0;now<3;now++)
+   { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[now]);
+     assert(g_game.getGameLabelScopeTyped(L"")==now&&g_game.getGameLabelScopeTyped(L"7")==now&&g_game.getGameLabelScopeTyped(NULL)==now&&g_game.getGameLabelScopeTyped(L"other")==now);
+     assert(g_game.getGameLabelScopeTyped(L"season")==Seed::SCOPE_SEASON&&g_game.getGameLabelScopeTyped(L" Series ")==Seed::SCOPE_SERIES&&g_game.getGameLabelScopeTyped(L"ALL")==Seed::SCOPE_ALL); }
+   undefine("SQL_ARCHIVE_SEED_SCOPE");writeFile(ARCHIVE,archive);
+   // Neither function asks the game's database for anything, on whichever thread it is called (the popup's OK calls the
+   // second before the change has looked at the thread), and neither writes a line. The watch does see a question to
+   // the record: the gate asks the settings row.
+   { (void)seededGame(277);(void)shown(false);Frozen quiet;Asked asked;
+     for(unsigned long thread=1;thread<=2;thread++)
+     { g_ulTestThread=thread;
+       for(size_t w=0;w<sizeof(SCOPE_WORDS)/sizeof(SCOPE_WORDS[0]);w++) (void)g_game.getGameLabelScopeTyped(SCOPE_WORDS[w].typed);
+       assert(g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON&&g_game.getGameLabelScopeTyped(NULL)==Seed::SCOPE_SEASON); }
+     g_ulTestThread=1;assert(asked.take().empty()&&quiet.still());
+     assert(g_game.canRelabelGame()&&has(asked.take(),"GameSettings;")); } }
+
+ // The case of the review of round 2. The XML says SERIES (then ALL), and the archive file is not a database when the
+ // game is set up: its seed is refused, and it has no scope on record. The popup shows the XML's scope for it, so
+ // closed with OK and nothing touched it is "the same", while the file is as it was and once it can be read. Then the
+ // Match alone is changed, with the scope as the popup shows it: the seed is asked for with the XML's scope, which the
+ // line names - not with the scope of a season, which the game was never asked with - and Regenerate Map hands on
+ // that scope. The game is then, row for row and with its history, the game that a registration with that Match
+ // under the same XML sets up while the file can be read.
+ { const char* const xmls[]={"SERIES","ALL"};
+   std::string const seeds[]={"seed: 1 games, 4 leaders, 4 pairs (2 seen, 2 in the victory history, 1 under other labels, scope SERIES)",EVERY};
+   for(int k=0;k<2;k++)
+   { int const scope=(k==0?Seed::SCOPE_SERIES:Seed::SCOPE_ALL);
+     defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[k]);writeFile(ARCHIVE,std::string(3000,'x'));
+     assert(seededGame(280+k)=="seed: left out: not SQLite|game registered");(void)shown(true);
+     assert(g_game.getLoopHistoryState()=="REFUSED"&&g_game.getGameLabelScope(3)==-1&&g_game.getGameLabelScopeShown()==scope&&g_game.canRelabelGame()&&handedOn()=="|||"+num(scope));
+     { Frozen refused;assert(untouched()=="SAME;;"&&refused.still());writeFile(ARCHIVE,archive);
+       assert(untouched()=="SAME;;"&&relabel(NULL,NULL,NULL,scope)=="SAME;;"&&relabel(L"",L"NONE",L" ",scope)=="SAME;;"&&refused.still()); }
+     int const before=DB.getNumCommandsExecuted(),shows=g_game.getGameLabelScopeShown();
+     assert(reads(relabel(L"",L"",L"Final",g_game.getGameLabelScopeTyped(SCOPE_BOX[shows])),std::string("DONE;labels changed: 0|0|5 bytes, scope ")+xmls[k]+"|"+seeds[k]+"|labels changed;refresh SEEDED:4|trace relabel SEEDED:4"));
+     (void)shown(false);
+     assert(DB.getNumCommandsExecuted()==before+1&&text(MATCH)=="Final"&&text(LABELS)=="-|-|1"&&g_game.getGameLabelScope(3)==scope&&g_game.getGameLabelScopeShown()==scope);
+     assert(scopeText()==(k==0?"SERIES:1":"ALL:0")&&untouched()=="SAME;;"&&handedOn()=="||Final|"+num(scope));
+     std::string const rows=everything(raw()),history=Frozen::historyNow();
+     defineText("SQL_ARCHIVE_MATCH","Final");assert(reads(seededGame(280+k),seeds[k]+"|game registered"));(void)shown(false);undefine("SQL_ARCHIVE_MATCH");
+     assert(everything(raw())==rows&&Frozen::historyNow()==history&&handedOn()=="||Final|"+num(scope));
+     // (the scope alone, for such a game: what differs from the XML's scope is a change, and the XML's is none)
+     writeFile(ARCHIVE,std::string(3000,'x'));assert(seededGame(282+k)=="seed: left out: not SQLite|game registered");(void)shown(true);writeFile(ARCHIVE,archive);
+     assert(relabel(NULL,NULL,NULL,scope)=="SAME;;"&&relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 0|0|0 bytes, scope SEASON|"+NO_LABELS)==0&&g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON);
+     (void)shown(false); }
+   undefine("SQL_ARCHIVE_SEED_SCOPE");
+   // A typed scope is not on record for such a game either: the scope of a change of its Match alone is the XML's
+   // (here that of a season), as it is what Regenerate Map would hand on.
+   writeFile(ARCHIVE,std::string(3000,'x'));Labels::reset();Labels::apply(L"League",L"Season 1",L"",Seed::SCOPE_ALL,NULL,NULL,NULL);
+   assert(has(labelGame(284),"labels: typed, 6|8|0 bytes, scope ALL|seed: left out: not SQLite|game registered"));(void)shown(true);Labels::reset();writeFile(ARCHIVE,archive);
+   assert(g_game.getGameLabelScopeShown()==Seed::SCOPE_SEASON&&handedOn()=="League|Season 1||0"&&untouched()=="SAME;;");
+   assert(reads(relabel(NULL,NULL,L"Final",g_game.getGameLabelScopeShown()),"DONE;labels changed: 6|8|5 bytes, scope SEASON|"+SEASON_1+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2"));(void)shown(false);
+   assert(handedOn()=="League|Season 1|Final|0"); }
+
+ // A recorded label that is the word NONE, in each of the three labels in turn. No command of the DLL writes that
+ // word (the commands of the labels store no label for it): only a row that another program has changed can hold it.
+ // The popup shows the word, and a change takes a box that says NONE as no label: the record is compared as no label
+ // too, so the popup closed with OK and nothing touched is "the same" and nothing happens - no command, no line, and
+ // nobody looks for the archive file - while the labels can still be changed, once they are fixed, and in the game
+ // that is loaded from a savegame with such a row (where the popup would otherwise write its line "labels NOT
+ // changed" at every OK).
+ { const char* const columns[]={"szSeries","szSeason","szMatch"};const char* const shows[]={"NONE|||0","|NONE||0","||NONE|0"};
+   for(int k=0;k<3;k++)
+   { std::string const column=columns[k],held="SELECT "+column+" FROM GameSettings;",edit="UPDATE GameSettings SET "+column+" = 'NONE';";
+     (void)seededGame(290+k);(void)shown(false);assert(DB.exec(edit.c_str()));
+     assert(text(held.c_str())=="NONE"&&answered(3)==shows[k]&&g_game.canRelabelGame());
+     { writeFile(ARCHIVE,std::string(3000,'x'));Frozen foreign;
+       assert(reads(untouched(),"SAME;;")&&relabel(NULL,NULL,NULL,Seed::SCOPE_SEASON)=="SAME;;"&&relabel(L"",L"",L"",Seed::SCOPE_SEASON)=="SAME;;");
+       assert(relabel(L"NONE",L" NONE ",L"NONE",Seed::SCOPE_SEASON)=="SAME;;"&&foreign.still()&&silent());
+       g_game.m_iElapsedGameTurns=1;assert(fixed());g_game.m_iElapsedGameTurns=0;
+       assert(g_game.canRelabelGame()&&text(held.c_str())=="NONE");writeFile(ARCHIVE,archive); }
+     { Bytes const save=historySection();restoreHistory(save);g_game.completeDatabase();(void)shown(false);
+       assert(DB.getLoadedVersion()==SQL_SCHEMA_VERSION&&text(held.c_str())=="NONE"&&answered(3)==shows[k]&&fixed()); }
+     // While the labels can be changed, a change of another label is that change and no other: its command is the only
+     // one. The word stays where the command does not write (the Match's command leaves the two labels alone, and
+     // the labels' command the Match), and goes where it does: the labels' command stores both labels anew, and the
+     // word as no label.
+     (void)seededGame(290+k);(void)shown(false);assert(DB.exec(edit.c_str()));int const before=DB.getNumCommandsExecuted();
+     if(k<2)
+     { assert(relabel(NULL,NULL,L"Final",Seed::SCOPE_SEASON).find("DONE;labels changed: 0|0|5 bytes, scope SEASON|"+NO_LABELS)==0);(void)shown(false);
+       assert(DB.getNumCommandsExecuted()==before+1&&text(held.c_str())=="NONE"&&text(MATCH)=="Final"&&untouched()=="SAME;;");
+       assert(relabel(k==0?NULL:L"League",k==0?L"Season 1":NULL,NULL,Seed::SCOPE_SEASON).find("DONE;")==0);(void)shown(false);
+       assert(DB.getNumCommandsExecuted()==before+2&&text(LABELS)==(k==0?"-|Season 1|1":"League|-|1")); }
+     else
+     { assert(relabel(L"League",NULL,NULL,Seed::SCOPE_SEASON).find("DONE;labels changed: 6|0|0 bytes, scope SEASON|")==0);(void)shown(false);
+       assert(DB.getNumCommandsExecuted()==before+1&&text(MATCH)=="NONE"&&text(LABELS)=="League|-|1"&&untouched()=="SAME;;"); } } }
+
+ // Another thread than the one that opened the database. On which thread the OK of the popup arrives is not known, and
+ // SQLite is built without mutexes: the change is refused before anything is asked of the game's connection, with a
+ // line of its own as a problem. No command has run, and the image, the counter, the digest and the history are what
+ // they were; nobody looks for the archive file; and the only statements that the game's connection has prepared are
+ // those that every line of the log makes which is a problem for the screen (the line counts the rows of three
+ // tables, and what the screen is to say of the game is read with it: the settings row is not read). With the seed
+ // on, and with the seed switched off in the XML, where nothing else would have looked at the thread (the reader of
+ // the seed does, and it is not asked then).
+ { (void)seededGame(300);(void)shown(false);assert(relabel(L"League",L"Season 1",L"Final",Seed::SCOPE_SERIES).find("DONE;")==0);(void)shown(false);
+   const char* const THREAD="REFUSED;labels NOT changed: not the database's thread;";
+   std::wstring const a=wide(g_game.getGameLabel(0,3).c_str()),b=wide(g_game.getGameLabel(1,3).c_str()),c=wide(g_game.getGameLabel(2,3).c_str());
+   for(int off=0;off<2;off++)
+   { if(off==1) defineInt("SQL_ARCHIVE_SEED_GAMES",0);
+     Asked asked;DB.logState("a line of the test",CvDatabaseManager::STATUS_PROBLEM);std::string const line=asked.take();
+     assert(!line.empty()&&has(line,"Game;")&&!has(line,"GameSettings")&&has(shown(true),"SQLite: a line of the test. Database on: schema ")&&asked.take().empty());
+     const wchar_t* const changes[5][3]={{L"Cup",NULL,NULL},{NULL,L"Season 2",NULL},{NULL,NULL,L"Semi"},{NULL,NULL,NULL},{L"",L"",L""}};
+     for(int change=0;change<5;change++)
+     { int const scope=(change==3?Seed::SCOPE_ALL:Seed::SCOPE_SERIES);Frozen old;
+       g_ulTestThread=2;std::string const said=relabel(changes[change][0],changes[change][1],changes[change][2],scope);g_ulTestThread=1;
+       assert(reads(said,THREAD)&&old.still(1,0)&&reads(asked.take(),line)&&has(lastLog(),": thread 2 (database opened by 1), "));
+       assert(has(shown(true),"SQLite: labels NOT changed: not the database's thread. Database on: schema ")&&asked.take().empty()); }
+     // The popup closed with OK and nothing touched, on that thread: refused with the same line. Whether anything
+     // differs is in the record, and the record is not asked there. (The boxes are what the popup was given when it
+     // was opened, on the database's thread; the scope of its fourth box is asked on the thread of the OK.)
+     { Frozen old;g_ulTestThread=2;int const scope=g_game.getGameLabelScopeTyped(SCOPE_BOX[g_game.getGameLabelScopeShown()]);
+       std::string const said=relabel(a.c_str(),b.c_str(),c.c_str(),scope);g_ulTestThread=1;
+       assert(scope==Seed::SCOPE_SERIES&&reads(said,THREAD)&&old.still(1,0)&&reads(asked.take(),line));(void)shown(true);
+       g_ulTestThread=2;std::string const none=relabel(NULL,NULL,NULL,scope);g_ulTestThread=1;
+       assert(reads(none,THREAD)&&old.still(2,0)&&reads(asked.take(),line));(void)shown(true); }
+     // On the database's thread the same popup is "the same" without a word, and the change is done.
+     { Frozen old;assert(untouched()=="SAME;;"&&old.still()&&has(asked.take(),"GameSettings;")); }
+     assert(answered(3)=="League|Season 1|Final|1"&&text(LABELS)=="League|Season 1|1"&&text(MATCH)=="Final"&&g_game.canRelabelGame()); }
+   assert(reads(relabel(NULL,NULL,L"Semi",Seed::SCOPE_SERIES),"DONE;labels changed: 6|8|4 bytes, scope SERIES|seed: off|labels changed;refresh OFF:0|trace relabel OFF:0"));(void)shown(false);
+   undefine("SQL_ARCHIVE_SEED_GAMES");
+   // A database without the settings row: the thread is asked first, so the answer on another thread is the refusal
+   // (on the database's own: no labels on record, without a word). Without a database there is nothing to ask and
+   // nothing to say, on any thread.
+   { labelDatabase(301);assert(!g_game.hasGameLabels());Frozen none;g_ulTestThread=2;std::string const said=relabel(L"Cup",NULL,NULL,Seed::SCOPE_ALL);g_ulTestThread=1;
+     assert(reads(said,THREAD)&&none.still(1,0));(void)shown(true);assert(relabel(L"Cup",NULL,NULL,Seed::SCOPE_ALL)=="CLOSED;;"&&none.still(1,0));
+     assert(DB.uninit());Frozen gone;g_ulTestThread=2;std::string const nothing=relabel(L"Cup",NULL,NULL,Seed::SCOPE_ALL);g_ulTestThread=1;assert(nothing=="CLOSED;;"&&gone.still()); } }
+
+ // Another program holds the archive file for itself. A game that is set up then gets no seed and says so, as before;
+ // a change of its labels is refused with the reader's reason and SQLite's code, and changes nothing; closed with OK
+ // and nothing touched, the popup does not look for the file. Once the other lets go, the change is done.
+ { sqlite3* other=NULL;int rc=sqlite3_open_v2(ARCHIVE,&other,SQLITE_OPEN_READWRITE,NULL);assert(rc==SQLITE_OK);rc=sqlite3_exec(other,"BEGIN EXCLUSIVE;",NULL,NULL,NULL);assert(rc==SQLITE_OK);
+   assert(reads(seededGame(305),"seed: left out: file busy|game registered")&&has(gDLL->m_log[gDLL->m_log.size()-2],", SQLite error 5\n"));
+   assert(has(shown(true),"SQLite: seed: left out: file busy. Database on: schema ")&&g_game.getLoopHistoryState()=="REFUSED"&&g_game.canRelabelGame());
+   { Frozen busy;assert(untouched()=="SAME;;"&&busy.still());
+     assert(reads(relabel(L"League",L"Season 1",NULL,Seed::SCOPE_SEASON),"REFUSED;labels NOT changed: seed left out: file busy;")&&busy.still(1,1)&&has(lastLog(),", SQLite error 5\n"));
+     assert(has(shown(true),"SQLite: labels NOT changed: seed left out: file busy. Database on: schema ")); }
+   rc=sqlite3_exec(other,"ROLLBACK;",NULL,NULL,NULL);assert(rc==SQLITE_OK);rc=sqlite3_close(other);assert(rc==SQLITE_OK);(void)rc;
+   assert(reads(relabel(L"League",L"Season 1",NULL,Seed::SCOPE_SEASON),"DONE;labels changed: 6|8|0 bytes, scope SEASON|"+SEASON_1+"|labels changed;refresh SEEDED:2|trace relabel SEEDED:2")&&bytesOf(ARCHIVE)==archive);
+   (void)shown(false); }
+
+ // A game that was relabelled and then ends is archived as the game that it is by then: with its new labels, its new
+ // Match and the bUWAI of its setup (the game's option has changed since). The next new game with those labels
+ // counts it in its seed, and counts no game of the file as changed since it was archived: the record hash of the
+ // cross-save file, which bUWAI is under, was made of what the row holds.
+ { undefine("SQL_ARCHIVE_WRITE");assert(reads(seededGame(310),NO_LABELS+"|game registered"));(void)shown(false);getUWAI().m_bEnabled=false;
+   assert(reads(relabel(L"Cup",L"Spring",L"Final",Seed::SCOPE_SEASON),"DONE;labels changed: 3|6|5 bytes, scope SEASON|"+NOBODYS+"|labels changed;refresh SEEDED:0|trace relabel SEEDED:0"));(void)shown(false);
+   assert(text(LABELS)=="Cup|Spring|1"&&text(MATCH)=="Final");
+   g_game.m_iTurn=60;declare(1,4);Facts const won={ true,"VICTORY_CONQUEST",1,1,false,false,false,"" };g_game.m_iTurn=130;finishGame(won);
+   assert(has(lastLog(),"; archived (game 3 of the file, record hash "));while(DB.isStatusPending()) g_game.showDatabaseStatus();
+   { sqlite3* file=NULL;int rc=sqlite3_open_v2(ARCHIVE,&file,SQLITE_OPEN_READONLY,NULL);assert(rc==SQLITE_OK);
+     assert(textAt(file,"SELECT ifnull(szSeries, '-') || '|' || ifnull(szSeason, '-') || '|' || ifnull(szMatch, '-') || '|' || bUWAI FROM Game ORDER BY iArchiveID;")=="-|-|-|1;League|Season 1|-|1;Cup|Spring|Final|1");
+     rc=sqlite3_close(file);assert(rc==SQLITE_OK);(void)rc; }
+   defineText("SQL_ARCHIVE_SERIES","Cup");defineText("SQL_ARCHIVE_SEASON","Spring");
+   assert(reads(seededGame(311),"seed: 1 games, 4 leaders, 2 pairs (3 seen, 3 in the victory history, 2 under other labels)|game registered"));(void)shown(false);
+   assert(g_game.getLoopHistory().kCounts.iGamesChanged==0&&g_game.getLoopHistory().kCounts.iGamesUsed==1&&rememberedWars(true)=="LEADER_B>LEADER_E:1");
+   defaultSettings();defineInt("SQL_ARCHIVE_WRITE",0);writeFile(ARCHIVE,archive); }
 
  // A command that fails although everything it needs is there costs the game its database, as everywhere: the labels'
  // command, and the Match's after the labels have been written. The history is the old one.
@@ -5579,8 +5829,10 @@ static void relabels()
  (void)DB.uninit();gDLL->m_log.clear();screen().clear();
  std::cout<<"the labels of a running game, changed in the game: nothing done for what is stored as the same; the Series, the Season, both, the Match (set, changed, taken away) and the scope alone, "
    "each with its commands, the row's own bUWAI, the seed of the new labels, the lines and the screen; a number that is no scope under another scope of the XML; "
-   "a row with a byte that is no ASCII, which an untouched popup leaves alone; the game that a registration with those labels sets up; no file, no game and no seed; "
-   "a file that cannot be used, another thread and a command that fails; each term of the gate, a loaded game, a game without labels on record or without a database; Regenerate Map after a change; "
+   "a row with a byte that is no ASCII or with the word NONE, which an untouched popup leaves alone; the game that a registration with those labels sets up; no file, no game and no seed; "
+   "a file that cannot be used or that another program holds, and a command that fails; the scope that the popup shows (on record, or the XML's for a refused or missing history) and the scope of a typed word; "
+   "a game whose seed was refused under the XML's scope SERIES or ALL, which keeps that scope through a change of its Match; another thread, refused before any statement, with the seed on and off; "
+   "each term of the gate, a loaded game, a game without labels on record or without a database; Regenerate Map after a change; a relabelled game that ends, in the archive file and in the next game's seed; "
    "the store of typed labels left alone; the debug copy: passed\n";
 }
 // XANA: 01-02-2027 Game labels changed in the running game (Claude)
@@ -6035,16 +6287,21 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
   assert entry[0].text not in entries;entries[entry[0].text]=dict((child.tag,child.text) for child in entry[1:])
  keys=sorted(set(t for t in texts if 'TXT_KEY' in t))
  assert all(re.match(r'^TXT_KEY_GAME_LABELS_[A-Z_]+$',key) for key in keys) and len(keys)==len([t for t in texts if 'TXT_KEY' in t])==26 and source.count('TXT_KEY')==26,keys
- # XANA: 01-02-2027 (Claude) And the keys that the popup "Game Details" of a running game asks for, in the DLL (CvDLLButtonPopup.cpp): six of the tab's, which are
- # the three labels and the three scopes, and five of its own (what the popup does with them: game_details_popup_checks, which gets the entries from here).
+ # XANA: 01-02-2027 (Claude) And the keys that the popup "Game Details" of a running game asks for, in the DLL (CvDLLButtonPopup.cpp): six, which are three of the
+ # tab's, the three labels, and three of its own (what the popup does with them: game_details_popup_checks, which gets the entries from here). Since the review of
+ # round 2 the scope is a fourth edit box and no longer two check boxes or a line of its own: the popup asks for none of the tab's three scopes, and the texts of
+ # the two check boxes are gone from the file, which has no key that nothing asks for (the next assertion).
  popup_keys=sorted(set(re.findall(r'"(TXT_KEY_GAME_LABELS_\w+)"',(DLL/'CvDLLButtonPopup.cpp').read_text())))
- assert len(popup_keys)==11 and sorted(set(popup_keys)-set(keys))==['TXT_KEY_GAME_LABELS_GAME_'+name for name in ('FIXED','OPEN','SCOPE','SCOPE_ALL','SCOPE_SERIES')],popup_keys
+ assert len(popup_keys)==6 and sorted(set(popup_keys)-set(keys))==['TXT_KEY_GAME_LABELS_GAME_'+name for name in ('FIXED','OPEN','SCOPE')],popup_keys
+ assert sorted(set(popup_keys)&set(keys))==['TXT_KEY_GAME_LABELS_'+name for name in ('MATCH','SEASON','SERIES')] and not [key for key in entries if re.search('GAME_SCOPE_|CHECK|BOX',key)],'the popup\'s six keys'
  assert sorted(entries)==sorted(set(keys+['TXT_KEY_GAME_LABELS_TAB']+popup_keys)) and re.findall(r'TXT_KEY_GAME_LABELS\w*',options)==['TXT_KEY_GAME_LABELS_TAB'],'the keys of the text file are the keys that the tab and the popup ask for'
  for other in sorted((ROOT/'Assets/XML/Text').glob('*.xml')):
   if other!=text_path: assert b'TXT_KEY_GAME_LABELS' not in other.read_bytes(),other.name
  for key,entry in entries.items():
   for language,text in entry.items():
-   assert all(32<=ord(c)<256 and not 127<=ord(c)<160 for c in text) and not re.search(r'[%\[\]{}<>&\\]|  ',text) and len(text)<=100,(key,language,text)
+   # (XANA: 01-02-2027 (Claude) One text is longer than a line of the tab: the line above the scope's box in the popup "Game Details", which says what each of
+   # the three words means. It is a line of a popup's body, which wraps, and it is kept to 160 characters.)
+   assert all(32<=ord(c)<256 and not 127<=ord(c)<160 for c in text) and not re.search(r'[%\[\]{}<>&\\]|  ',text) and len(text)<=(160 if key=='TXT_KEY_GAME_LABELS_GAME_SCOPE' else 100),(key,language,text)
   assert all(ord(c)<127 for c in entry['English']),key
  assert text_raw.count(b'&')==len(re.findall(rb'&#(?:19[2-9]|2[0-4][0-9]|25[0-5]);',text_raw))>50,'a letter that ASCII does not have is a numeric character reference'
  # (the words of the XML stay as they are in every language: the three scopes at the head of their entries, and NONE)
@@ -6089,38 +6346,48 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  # (with the scopes and the hints above, that is every key of the file but one, the line over the drop-down: a text
  # that changes places with that line is then not under its own key, which one of the rules sees)
  # XANA: 01-02-2027 Game labels changed in the running game (Claude)
- # The five texts of the popup "Game Details" of a running game: the line over the two check boxes of the scope, the
- # texts of those two boxes, the line that says until when the labels can be changed, and the line that says that
- # they are fixed. The popup is narrow, and the text of a check box does not wrap: the text of each of the two boxes
- # is the text of that scope on the tab without the word of the XML, with a capital letter, and it has 50 characters
- # at most. (The lines wrap; they keep to the length of every text of the file all the same.)
- GAME=['GAME_SCOPE','GAME_SCOPE_SERIES','GAME_SCOPE_ALL','GAME_OPEN','GAME_FIXED']
- for word in ['SERIES','ALL']:
-  for language in LANGUAGES:
-   on_tab=entries['TXT_KEY_GAME_LABELS_SCOPE_'+word][language];bare=re.sub('^%s ?: '%word,'',on_tab)
-   assert bare!=on_tab and entries['TXT_KEY_GAME_LABELS_GAME_SCOPE_'+word][language]==bare[0].upper()+bare[1:] and len(bare)<=50,(word,language)
- # What a text says belongs to its key, here too: the texts that the popup shows for the scope, the tab's four among
- # them (the line over the drop-down, which is about the next new game where the popup's is about this game, and the
- # three scopes, which the popup shows for a game whose labels are fixed), are told apart in every language by
- # telling words, as the texts of the status line are further up. The line over the check boxes says what no ticked
- # box means; "can be changed until" names both ends of the gate (the first turn ends, two teams meet); and the
- # three words of the XML stand in the three scopes of the tab and in no text of the popup's own.
+ # The three texts of the popup "Game Details" of a running game: the line above the box of the scope, the line that
+ # says until when the labels can be changed, and the line that says that they are fixed. (Until the review of round
+ # 2 there were five: the scope was two check boxes with a text each. A second set of check boxes beside "Allow Debug
+ # Tools" is something that no popup of the game has, so the scope is a fourth edit box now, which holds the word of
+ # the XML, and the line above it says what to type.)
+ GAME=['GAME_SCOPE','GAME_OPEN','GAME_FIXED']
+ # The line above the box of the scope asks for one of the three words of the XML and says what each means, in every
+ # language: the three words, each once and as they are in the XML, in the order of Seed::ScopeTypes, each directly
+ # followed by its meaning in brackets - SEASON by the same series and season, SERIES by the same series of any
+ # season, ALL by this mod - and a word that asks the reader to type. A meaning under another word, or a word that is
+ # missing or translated, would have the player type a scope that the game then reads as another one, or as none.
+ MEANS=[('same series and season','same series','any season','this mod','Type '),('m\xeame s\xe9rie et saison','m\xeame s\xe9rie','toutes saisons','ce mod','Saisir '),
+  ('gleiche Serie und Saison','gleiche Serie','jede Saison','dieser Mod',' eingeben'),('stessa serie e stagione','stessa serie','ogni stagione','questo mod','Scrivi '),
+  ('misma serie y temporada','misma serie','cualquier temporada','este mod','Escriba ')]
+ for index,language in enumerate(LANGUAGES):
+  line=entries['TXT_KEY_GAME_LABELS_GAME_SCOPE'][language];season,series,other,every,asks=MEANS[index]
+  meant=re.search(r'\bSEASON \(([^()]+)\), SERIES \(([^()]+)\) \w+ ALL \(([^()]+)\)',line)
+  assert meant and [len(re.findall(r'\b%s\b'%word,line)) for word in ('SEASON','SERIES','ALL')]==[1,1,1] and line.count('(')==3==line.count(')'),(language,line)
+  assert meant.group(1)==season and series in meant.group(2) and other in meant.group(2) and other not in meant.group(1)+meant.group(3) and every in meant.group(3) and every not in meant.group(1)+meant.group(2),(language,line)
+  assert asks in line and line.rstrip(' ').endswith(':') and len(line)<=160 and not re.search(r'[Bb]ox|case|Feld|casell|casill|tick|coch|kreuz|spunt|marcad',line),(language,line)
+ # What a text says belongs to its key, here too: the texts that are about the scope, the tab's four among them (the
+ # line over the drop-down, which is about the next new game where the popup's is about this game, and the three
+ # scopes of the drop-down), and the popup's two other lines are told apart in every language by telling words, as
+ # the texts of the status line are further up. "Can be changed until" names both ends of the gate (the first turn
+ # ends, two teams meet); each of the three words of the XML stands in its own scope of the tab and in the popup's
+ # line, which has all three, and in no other text.
  SHOWN=['SCOPE','SCOPE_SEASON','SCOPE_SERIES','SCOPE_ALL']+GAME
  SAYS=[('SCOPE GAME_SCOPE',['learns from','tire ses le\xe7ons','lernt','impara','aprende']),
   ('SCOPE',['the next new game','la prochaine nouvelle partie','das n\xe4chste neue Spiel','la prossima nuova partita','la pr\xf3xima partida nueva']),
   ('GAME_SCOPE',['this game learns','cette partie tire','dieses Spiel lernt','impara questa partita','aprende esta partida']),
-  ('GAME_SCOPE',['no box ticked: the same series and season','aucune case coch\xe9e : m\xeame s\xe9rie et saison','kein Feld angekreuzt: dieselbe Serie und Saison',
-   'nessuna casella spuntata: stessa serie e stagione','ninguna casilla marcada: misma serie y temporada']),
-  ('SCOPE_SEASON',['SEASON']*5),('SCOPE_SERIES',['SERIES']*5),('SCOPE_ALL',['ALL']*5),
-  ('SCOPE_SERIES GAME_SCOPE_SERIES',['of any season','toutes saisons','jede Saison','di ogni stagione','de cualquier temporada']),
-  ('SCOPE_ALL GAME_SCOPE_ALL',['of this mod','de ce mod','dieser Mod','di questo mod','de este mod']),
+  ('SCOPE_SEASON GAME_SCOPE',['SEASON']*5),('SCOPE_SERIES GAME_SCOPE',['SERIES']*5),('SCOPE_ALL GAME_SCOPE',['ALL']*5),
+  ('SCOPE_SERIES GAME_SCOPE',['any season','toutes saisons','jede Saison','ogni stagione','cualquier temporada']),
+  ('SCOPE_ALL GAME_SCOPE',['of this mod','de ce mod','dieser Mod','di questo mod','este mod']),
   ('GAME_OPEN',['can be changed until its first turn ends or two teams meet',"modifiables jusqu'\xe0 la fin du premier tour ou jusqu'\xe0 la rencontre de deux \xe9quipes",
    '\xe4nderbar, bis die erste Runde endet oder zwei Teams sich treffen',"modificabili fino alla fine del primo turno o all'incontro di due squadre",
    'modificables hasta que termine el primer turno o se encuentren dos equipos']),
   ('GAME_FIXED',['are fixed','sont fix\xe9es','stehen fest','sono fissate','est\xe1n fijadas'])]
  for index,language in enumerate(LANGUAGES):
   for told,words in SAYS: assert [key for key in SHOWN if words[index] in entries['TXT_KEY_GAME_LABELS_'+key][language]]==told.split(),(language,words[index])
- assert len(set(tuple(key in told.split() for told,words in SAYS) for key in SHOWN))==len(SHOWN)==9 and all(len(words)==len(LANGUAGES) for told,words in SAYS)
+ assert len(set(tuple(key in told.split() for told,words in SAYS) for key in SHOWN))==len(SHOWN)==7 and all(len(words)==len(LANGUAGES) for told,words in SAYS)
+ for key,entry in entries.items():   # (no other text of the file has one of the three words)
+  if key[len('TXT_KEY_GAME_LABELS_'):] not in ('SCOPE_SEASON','SCOPE_SERIES','SCOPE_ALL','GAME_SCOPE'): assert not [text for text in entry.values() if re.search(r'\b(SEASON|SERIES|ALL)\b',text)],key
  assert sorted(entries)==sorted('TXT_KEY_GAME_LABELS_'+key for key in TOLD+list(EXACT)+'SCOPE SCOPE_SEASON SCOPE_SERIES SCOPE_ALL HINT_NONE HINT_LETTERS HINT_ASCII'.split()+GAME)
  # XANA: 01-02-2027 Game labels changed in the running game (Claude)
  # The lists of keys in the module: the scopes in the order of Seed::ScopeTypes, which is the order of the drop-down's
@@ -6617,18 +6884,32 @@ def game_labels_tab_checks(API,CY_DECLS,cy_def):
  return entries   # XANA: 01-02-2027 (Claude) The texts, for the checks of the popup "Game Details", which shows some of them (game_details_popup_checks)
 # XANA: 01-01-2027 Game labels typed in the game (Claude)
 # XANA: 01-02-2027 Game labels changed in the running game (Claude)
+# What can be typed into the box of the scope in the popup "Game Details", and the scope that it names (0 SEASON, 1
+# SERIES, 2 ALL, as Seed::ScopeTypes numbers them; -1: no scope, which means the scope that the popup shows). One list
+# for two programs: test.cpp, where the real CvGame::getGameLabelScopeTyped answers, and popup_test.cpp, where the
+# popup's OK hands the box to a stand-in of that function which follows the same rule.
+SCOPE_WORDS=r'''	{ L"SEASON", 0 }, { L"SERIES", 1 }, { L"ALL", 2 }, { L"season", 0 }, { L"series", 1 }, { L"all", 2 }, { L"Season", 0 }, { L"sErIeS", 1 }, { L"aLl", 2 },
+	{ L"  ALL", 2 }, { L"series   ", 1 }, { L" SeaSon ", 0 }, { L"   aLL   ", 2 },
+	{ L"", -1 }, { L" ", -1 }, { L"      ", -1 }, { L"0", -1 }, { L"1", -1 }, { L"2", -1 }, { L"-1", -1 }, { L"3", -1 },
+	{ L"SEASONS", -1 }, { L"SEASO", -1 }, { L"SERIE", -1 }, { L"AL", -1 }, { L"ALLL", -1 }, { L"A LL", -1 }, { L"SEA SON", -1 }, { L"ALL SERIES", -1 }, { L"SERIES,ALL", -1 },
+	{ L"NONE", -1 }, { L"EVERYTHING", -1 }, { L"Saison", -1 }, { L"S\u00c9RIES", -1 }, { L"\tALL", -1 }, { L"ALL\n", -1 }, { L"ALL.", -1 }, { L"\"ALL\"", -1 }, { L"SCOPE_ALL", -1 }, { L"@LL", -1 }, { L"`ll", -1 }, { L"[ALL]", -1 }'''
 POPUP_TEST=r'''// XANA: 01-02-2027 Game labels changed in the running game (Claude)
-// The popup "Game Details" with the labels of the running game: CvDLLButtonPopup::launchAdminPopup, the case
-// BUTTONPOPUP_ADMIN of CvDLLButtonPopup::OnOkClicked and the two functions that they share, cut out of
+// The popup "Game Details" with the labels of the running game: CvDLLButtonPopup::launchAdminPopup and the case
+// BUTTONPOPUP_ADMIN of CvDLLButtonPopup::OnOkClicked, cut out of
 // CvDLLButtonPopup.cpp as the file has them. No host test compiles that file. What stands around the cut here is the
 // DLL's own text wherever a conversion or a const could matter: the string classes of CvString.h, PopupReturn of
 // CvPopupReturn.h with its functions of CvPopupReturn.cpp (vector::at and all), and the declarations of every function
 // that the cut calls, line by line from CvDLLInterfaceIFaceBase.h, CvDLLUtilityIFaceBase.h, CvGlobals.h, CvInitCore.h,
 // CvGame.h and CvDLLButtonPopup.h (the driver cuts them out when it runs, so none can go stale). The test's own: the
 // host's part of what the precompiled header brings, a screen that writes every call of the popup down, and a game
-// whose five functions are spies (the real ones are compiled and tested in test.cpp).
+// whose six functions are spies (the real ones are compiled and tested in test.cpp).
 // Not tested: the EXE, which builds the popup from these calls and fills the PopupReturn when OK is clicked. What
 // the test assumes of it is said where it is assumed.
+// The file is compiled twice. With NULL_BOXES, a PopupReturn of the test's own stands in the place of the DLL's: one
+// that can say "seven edit boxes" and still hand out no text for one of them, or say "six" and hand out seven
+// texts, neither of which the DLL's class ever does (its boxes are strings, and their number is the number that it
+// says). The case of OK asks for the number and tests each of its four boxes all the same, as the stock code
+// tests its boxes, and only such a PopupReturn can show that each of the five tests is there.
 #include <cassert>
 #include <cctype>
 #include <cstdarg>
@@ -6666,11 +6947,24 @@ class CvPopupInfo { public: ButtonPopupTypes getButtonPopupType() const { return
 #pragma GCC diagnostic ignored "-Wignored-qualifiers"
 #line 1 "CvString.h (cut)"
 /*@STRINGS@*/
+#ifndef NULL_BOXES
 #line 1 "CvPopupReturn.h (cut)"
 /*@RETURN_H@*/
 #line 1 "CvPopupReturn.cpp (cut)"
 /*@RETURN_CPP@*/
+#endif
 #pragma GCC diagnostic pop
+#ifdef NULL_BOXES
+#line 1 "popup_test.cpp (a PopupReturn that lacks a text)"
+// What the case BUTTONPOPUP_ADMIN asks of a PopupReturn, with the DLL's signatures. A box within the size can be NULL,
+// and the size that it says (iSays, if that is not below 0) need not be the number of its boxes.
+class PopupReturn { public: std::vector<const wchar*> aszBoxes; int iCheats, iSays;
+	PopupReturn() : iCheats(0), iSays(-1) {}
+	const wchar *getEditBoxString(int iGroup = 0) const { return iGroup < static_cast<int>(aszBoxes.size()) ? aszBoxes[static_cast<size_t>(iGroup)] : NULL; }
+	int getEditboxSize() const { return iSays >= 0 ? iSays : static_cast<int>(aszBoxes.size()); }
+	int getCheckboxBitfield(int iGroup = 0) const { if (iGroup != 2) throw std::out_of_range("a group of check boxes that the popup does not have"); return iCheats; }
+};
+#endif
 #line 1 "popup_test.cpp (the stand-ins)"
 // CvString.cpp converts with swprintf and sprintf ("%S"), which the host's library reads differently. Letter by
 // letter here, which is the same for ASCII; a label is ASCII (CvGame::getGameLabel).
@@ -6699,11 +6993,12 @@ class CvDLLButtonPopup { public: CvDLLButtonPopup(CvDLLInterfaceIFaceBase& kUI) 
 };
 
 // The test's world
-static std::string g_log; // every call of the popup's interface, of the utility interface and of relabelGame, a line each
+static std::string g_log; // every call of the popup's interface, of the utility interface, of getGameLabelScopeTyped and of relabelGame, a line each
 static bool g_bLabels = false, g_bOpen = false, g_bMulti = false;
-static int g_iScope = -1, g_iCheat = 0, g_iAnswer = 0;
-static int g_aiAsked[4]; // hasGameLabels, canRelabelGame, getGameLabel, getGameLabelScope
+static int g_iShown = 0, g_iCheat = 0, g_iAnswer = 0;
+static int g_aiAsked[5]; // hasGameLabels, canRelabelGame, getGameLabel, getGameLabelScopeShown, getGameLabelScopeTyped
 static const char* g_aszRecord[3] = { "League", "Season 1", "" };
+static const char* const WORDS[3] = { "SEASON", "SERIES", "ALL" }; // (the words of the XML, in the order of Seed::ScopeTypes)
 static std::string num(int i) { std::ostringstream s; s << i; return s.str(); }
 static std::string narrow(const wchar_t* w) { if (w == NULL) return "NULL"; std::string s; for (; *w != L'\0'; w++) s += (*w < 128 ? static_cast<char>(*w) : '#'); return s; }
 // The game: what it is recorded with is source 3. Every other source answers with something else, which a test would see.
@@ -6711,7 +7006,24 @@ bool CvGame::hasGameLabels() const { g_aiAsked[0]++; return g_bLabels; }
 bool CvGame::canRelabelGame() const { g_aiAsked[1]++; return g_bOpen; }
 CvString CvGame::getGameLabel(int iLabel, int iSource) const
 { g_aiAsked[2]++; if (iSource != 3 || iLabel < 0 || iLabel > 2) return CvString(("source " + num(iSource) + " label " + num(iLabel)).c_str()); return CvString(g_aszRecord[iLabel]); }
-int CvGame::getGameLabelScope(int iSource) const { g_aiAsked[3]++; return iSource == 3 ? g_iScope : (g_iScope == Seed::SCOPE_ALL ? Seed::SCOPE_SERIES : Seed::SCOPE_ALL); }
+// The scope that the game shows is whatever the test says. (The real function answers the scope on record, or else the
+// XML's: test.cpp. Here a case "without a scope on record" is one in which the test says the scope of the XML.)
+int CvGame::getGameLabelScopeShown() const { g_aiAsked[3]++; return g_iShown; }
+// The scope that a typed word names, by the rule of the real function, which test.cpp compiles and runs on the very
+// words of the cases here (SCOPE_WORDS): the text without the blanks at its ends, compared with the three words of the
+// XML without regard to capital and small letters; for anything else the scope that is shown. The box that it is
+// handed goes into the log. It is never to be handed a box that is not there.
+int CvGame::getGameLabelScopeTyped(const wchar_t* szScope) const
+{
+	g_aiAsked[4]++; g_log += "typed(" + narrow(szScope) + ")\n";
+	if (szScope == NULL) return -99;
+	std::string s = narrow(szScope);
+	while (!s.empty() && s[0] == ' ') s.erase(0, 1);
+	while (!s.empty() && s[s.size() - 1] == ' ') s.erase(s.size() - 1);
+	for (size_t i = 0; i < s.size(); i++) if (s[i] >= 'a' && s[i] <= 'z') s[i] = static_cast<char>(s[i] - 'a' + 'A');
+	for (int i = 0; i < 3; i++) if (s == WORDS[i]) return i;
+	return g_iShown;
+}
 bool CvGame::isGameMultiPlayer() const { return g_bMulti; }
 int CvGame::relabelGame(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope)
 { g_log += "relabelGame(" + narrow(szSeries) + "|" + narrow(szSeason) + "|" + narrow(szMatch) + "|" + num(iScope) + ")\n"; return g_iAnswer; }
@@ -6769,15 +7081,21 @@ class Screen : public CvDLLInterfaceIFaceBase { public:
 // Opens the popup for the game as the globals above describe it. Returns what the screen was asked, call by call.
 static std::string opened(Screen& kScreen)
 {
-	g_log.clear(); for (int i = 0; i < 4; i++) g_aiAsked[i] = 0;
+	g_log.clear(); for (int i = 0; i < 5; i++) g_aiAsked[i] = 0;
 	CvDLLButtonPopup kPopup(kScreen); CvPopup kWindow; CvPopupInfo kInfo;
 	assert(kPopup.launchAdminPopup(&kWindow, kInfo) && kScreen.bLaunched);
 	// No number is that of two widgets, whatever their kinds are
 	std::vector<int> aiGroups(kScreen.aiEditGroups); aiGroups.insert(aiGroups.end(), kScreen.aiBoxGroups.begin(), kScreen.aiBoxGroups.end());
 	for (size_t i = 0; i < aiGroups.size(); i++) for (size_t j = i + 1; j < aiGroups.size(); j++) assert(aiGroups[i] != aiGroups[j]);
+	// One set of check boxes in the whole popup, the one of "Allow Debug Tools" that a single-player game has always
+	// had, and none in a game of several players: nothing of the labels is a check box. (No popup of the DLL or of
+	// the game's Python has two sets, and Assets/Python/pyHelper/Popup.py says "only 1 set allowed per popup".)
+	assert(kScreen.aiBoxGroups.size() == (g_bMulti ? 0u : 1u) && (g_bMulti || kScreen.aiBoxGroups[0] == 2));
+	assert(g_aiAsked[4] == 0); // (nothing is typed yet)
 	return g_log;
 }
 static std::string opened() { Screen kScreen; return opened(kScreen); }
+#ifndef NULL_BOXES
 // What the EXE hands to OnOkClicked, as this test assumes it: the text of each edit box under the number of its
 // group, and the ticks of each group of check boxes as bits (box 0 is bit 0) under the number of its group; the
 // lists are as long as the highest number needs (the DLL's own setters, which is all that the DLL shows of it).
@@ -6786,15 +7104,19 @@ static void filled(PopupReturn& kReturn, Screen const& kScreen)
 	for (size_t i = 0; i < kScreen.aiEditGroups.size(); i++) kReturn.setEditBoxString(kScreen.aszEdits[i].c_str(), kScreen.aiEditGroups[i]);
 	for (size_t i = 0; i < kScreen.aiBoxGroups.size(); i++) kReturn.setCheckboxBitfield(kScreen.aiBoxes[i], kScreen.aiBoxGroups[i]);
 }
-// OK is clicked. Returns what the utility interface and the game were asked; nothing may be thrown.
+#endif
+// OK is clicked. Returns what the utility interface and the game were asked; nothing may be thrown. OK asks the game
+// for the scope of the typed word and for the change, and for nothing else: not whether it has labels (relabelGame
+// answers for a game without them, and nothing of the game's database is to be asked before relabelGame has looked
+// at the thread), not the gate, not a label and not the scope that is shown.
 static std::string clicked(PopupReturn& kReturn)
 {
-	g_log.clear(); for (int i = 0; i < 4; i++) g_aiAsked[i] = 0;
+	g_log.clear(); for (int i = 0; i < 5; i++) g_aiAsked[i] = 0;
 	Screen kScreen; CvDLLButtonPopup kPopup(kScreen); CvPopupInfo kInfo;
 	try { kPopup.OnOkClicked(NULL, &kReturn, kInfo); }
 	catch (std::exception const& kError) { g_log += std::string("THROWN: ") + kError.what() + "\n"; }
 	catch (...) { g_log += "THROWN\n"; }
-	assert(!kScreen.bLaunched && g_aiAsked[1] == 0 && g_aiAsked[2] == 0); // (OK asks neither the gate nor a label: both are relabelGame's)
+	assert(!kScreen.bLaunched && g_aiAsked[0] == 0 && g_aiAsked[1] == 0 && g_aiAsked[2] == 0 && g_aiAsked[3] == 0 && g_aiAsked[4] <= 1);
 	return g_log;
 }
 static bool same(std::string const& szGot, std::string const& szWant, int iLine)
@@ -6803,12 +7125,14 @@ static bool same(std::string const& szGot, std::string const& szWant, int iLine)
 	std::cout << "popup_test.cpp:" << iLine << ": got\n" << szGot << "wanted\n" << szWant; return false;
 }
 #define SAME(got, want) assert(same(got, want, __LINE__))
-static void game(bool bLabels, bool bOpen, int iScope, bool bMulti = false) { g_bLabels = bLabels; g_bOpen = bOpen; g_iScope = iScope; g_bMulti = bMulti; }
+static void game(bool bLabels, bool bOpen, int iShown, bool bMulti = false) { g_bLabels = bLabels; g_bOpen = bOpen; g_iShown = iShown; g_bMulti = bMulti; }
+// A word that can be typed into the box of the scope, and the scope that it names (-1: none, which is the scope that
+// the popup shows). The driver puts the same list into test.cpp, where the real CvGame::getGameLabelScopeTyped answers.
+struct ScopeWord { const wchar_t* szTyped; int iScope; };
+static ScopeWord const SCOPE_WORDS[] = {
+/*@SCOPE_WORDS@*/
+};
 
-#line 1 "CvDLLButtonPopup.cpp (cut: the two functions of the labels)"
-namespace
-{
-/*@HELPERS@*/}
 #line 1 "CvDLLButtonPopup.cpp (cut: OnOkClicked, its head and the case BUTTONPOPUP_ADMIN)"
 /*@OK@*/
 #line 1 "CvDLLButtonPopup.cpp (cut: launchAdminPopup)"
@@ -6817,16 +7141,40 @@ namespace
 int main()
 {
 	g_core.m_szGameName = L"My game"; g_core.m_szAdminPassword = L"[secret]";
+	const std::string SENT = "setChtLvl(0)\nsendGameInfo(My game|[secret])\n";
+#ifdef NULL_BOXES
+	// A PopupReturn that says "seven edit boxes" and has no text for one of the four boxes of the labels: the game is
+	// asked nothing, not for the scope of a word either, and what OK has always done is done. With all four there,
+	// it is asked (so the cases before it are not silent for another reason).
+	for (int iMissing = 3; iMissing <= 7; iMissing++)
+	{
+		game(true, true, Seed::SCOPE_SERIES); (void)opened(); PopupReturn kReturn;
+		const wchar* const aszBoxes[7] = { L"My game", L"*****", L"", L"Cup", L"Spring", L"Final", L"all" };
+		for (int i = 0; i < 7; i++) kReturn.aszBoxes.push_back(i == iMissing ? NULL : aszBoxes[i]);
+		assert(kReturn.getEditboxSize() == 7);
+		for (int i = 0; i < 7; i++) assert((kReturn.getEditBoxString(i) == NULL) == (i == iMissing));
+		SAME(clicked(kReturn), SENT + (iMissing < 7 ? "" : "typed(all)\nrelabelGame(Cup|Spring|Final|2)\n"));
+		assert(g_aiAsked[4] == (iMissing < 7 ? 0 : 1));
+		// A PopupReturn that has all seven texts and says that it has fewer boxes, or more: asked only from seven on.
+		if (iMissing == 7) for (kReturn.iSays = 0; kReturn.iSays <= 9; kReturn.iSays++)
+			SAME(clicked(kReturn), SENT + (kReturn.iSays < 7 ? "" : "typed(all)\nrelabelGame(Cup|Spring|Final|2)\n"));
+	}
+	std::cout << "the popup Game Details, cut out of CvDLLButtonPopup.cpp, with a PopupReturn that lacks the text of one box or says that it has fewer than seven: the game is asked nothing\n";
+	return 0;
+#else
 	// ---- What the popup shows ----
 	const std::string NAME = "header(TXT_KEY_POPUP_GAME_DETAILS)\nbody(TXT_KEY_MAIN_MENU_GAME_NAME)\nedit(0|My game|TXT_KEY_MAIN_MENU_GAME_NAME|32)\nseparator\n"
 			"body(TXT_KEY_POPUP_ADMIN_PASSWORD)\nedit(1|*****|TXT_KEY_POPUP_ADMIN_PASSWORD|32)\nseparator\n";
 	const std::string CHEATS = "boxes(1|2)\ntext(0|TXT_KEY_POPUP_ADMIN_ALLOW_CHEATS|2)\ntick(0|off|2)\n", CHEATING = "boxes(1|2)\ntext(0|TXT_KEY_POPUP_ADMIN_ALLOW_CHEATS|2)\ntick(0|on|2)\n";
 	const std::string LAUNCH = "launch(OK|immediate)\n";
-	const std::string LABELS = "separator\nbody(TXT_KEY_GAME_LABELS_SERIES)\nedit(3|League|TXT_KEY_GAME_LABELS_SERIES|127)\n"
-			"body(TXT_KEY_GAME_LABELS_SEASON)\nedit(4|Season 1|TXT_KEY_GAME_LABELS_SEASON|127)\nbody(TXT_KEY_GAME_LABELS_MATCH)\nedit(5||TXT_KEY_GAME_LABELS_MATCH|127)\nseparator\n";
-	const std::string SCOPE = "body(TXT_KEY_GAME_LABELS_GAME_SCOPE)\nboxes(2|6)\ntext(0|TXT_KEY_GAME_LABELS_GAME_SCOPE_SERIES|6)\ntext(1|TXT_KEY_GAME_LABELS_GAME_SCOPE_ALL|6)\n";
+	// (one separator before the labels and none between the Match and the scope; a box of a label takes 128 characters:
+	// one more than a label has bytes, whatever the EXE's maximum counts)
+	const std::string LABELS = "separator\nbody(TXT_KEY_GAME_LABELS_SERIES)\nedit(3|League|TXT_KEY_GAME_LABELS_SERIES|128)\n"
+			"body(TXT_KEY_GAME_LABELS_SEASON)\nedit(4|Season 1|TXT_KEY_GAME_LABELS_SEASON|128)\nbody(TXT_KEY_GAME_LABELS_MATCH)\nedit(5||TXT_KEY_GAME_LABELS_MATCH|128)\n";
+	const std::string SCOPE[3] = { "body(TXT_KEY_GAME_LABELS_GAME_SCOPE)\nedit(6|SEASON|TXT_KEY_GAME_LABELS_GAME_SCOPE|16)\n",
+			"body(TXT_KEY_GAME_LABELS_GAME_SCOPE)\nedit(6|SERIES|TXT_KEY_GAME_LABELS_GAME_SCOPE|16)\n", "body(TXT_KEY_GAME_LABELS_GAME_SCOPE)\nedit(6|ALL|TXT_KEY_GAME_LABELS_GAME_SCOPE|16)\n" };
 	const std::string UNTIL = "body(TXT_KEY_GAME_LABELS_GAME_OPEN)\n";
-	const std::string FIXED = "body(TXT_KEY_GAME_LABELS_GAME_FIXED)\nenable(3|off)\nenable(4|off)\nenable(5|off)\n";
+	const std::string FIXED = "body(TXT_KEY_GAME_LABELS_GAME_FIXED)\nenable(3|off)\nenable(4|off)\nenable(5|off)\nenable(6|off)\n";
 	// A game without labels on record (no database, or no settings row): the popup as it always was, in single-player
 	// and in a game of several players, whatever else the game says; and the game is asked nothing but that.
 	for (int iOpen = 0; iOpen < 2; iOpen++)
@@ -6836,141 +7184,145 @@ int main()
 		game(false, iOpen == 1, Seed::SCOPE_ALL, true); SAME(opened(), NAME + LAUNCH);
 	}
 	g_iCheat = 1; game(false, false, -1); SAME(opened(), NAME + CHEATING + LAUNCH); g_iCheat = 0;
-	// Labels that can be changed: the old widgets first, then the three boxes with the recorded labels (source 3) and
-	// the length of a label, then the scope as two check boxes of one group, ticked as the record says: none for the
-	// scope of a season and for a game without a scope on record, box 0 for the series, box 1 (and only box 1) for all.
-	game(true, true, Seed::SCOPE_SEASON); SAME(opened(), NAME + CHEATS + LABELS + SCOPE + "tick(0|off|6)\ntick(1|off|6)\n" + UNTIL + LAUNCH);
-	assert(g_aiAsked[0] == 1 && g_aiAsked[1] == 1 && g_aiAsked[2] == 3 && g_aiAsked[3] == 1);
-	game(true, true, -1); SAME(opened(), NAME + CHEATS + LABELS + SCOPE + "tick(0|off|6)\ntick(1|off|6)\n" + UNTIL + LAUNCH);
-	game(true, true, Seed::SCOPE_SERIES); SAME(opened(), NAME + CHEATS + LABELS + SCOPE + "tick(0|on|6)\ntick(1|off|6)\n" + UNTIL + LAUNCH);
-	game(true, true, Seed::SCOPE_ALL); SAME(opened(), NAME + CHEATS + LABELS + SCOPE + "tick(0|off|6)\ntick(1|on|6)\n" + UNTIL + LAUNCH);
-	game(true, true, 7); SAME(opened(), NAME + CHEATS + LABELS + SCOPE + "tick(0|off|6)\ntick(1|off|6)\n" + UNTIL + LAUNCH); // (a number that is no scope)
-	game(true, true, Seed::SCOPE_SERIES, true); SAME(opened(), NAME + LABELS + SCOPE + "tick(0|on|6)\ntick(1|off|6)\n" + UNTIL + LAUNCH); // (the groups do not depend on the cheats' box)
-	// Labels that are fixed: the same three boxes, switched off last; the scope as one line of its own text and no
-	// check box of the labels; and the line that says that they are fixed.
-	game(true, false, Seed::SCOPE_SEASON); SAME(opened(), NAME + CHEATS + LABELS + "body(TXT_KEY_GAME_LABELS_SCOPE_SEASON)\n" + FIXED + LAUNCH);
-	assert(g_aiAsked[0] == 1 && g_aiAsked[1] == 1 && g_aiAsked[2] == 3 && g_aiAsked[3] == 1);
-	game(true, false, -1); SAME(opened(), NAME + CHEATS + LABELS + "body(TXT_KEY_GAME_LABELS_SCOPE_SEASON)\n" + FIXED + LAUNCH);
-	game(true, false, Seed::SCOPE_SERIES); SAME(opened(), NAME + CHEATS + LABELS + "body(TXT_KEY_GAME_LABELS_SCOPE_SERIES)\n" + FIXED + LAUNCH);
-	game(true, false, Seed::SCOPE_ALL); SAME(opened(), NAME + CHEATS + LABELS + "body(TXT_KEY_GAME_LABELS_SCOPE_ALL)\n" + FIXED + LAUNCH);
-	// Other labels on record, a full-length one among them
+	// Labels that can be changed: the old widgets first, then the three boxes with the recorded labels (source 3), then
+	// the line of the scope and a fourth box with the word of the scope that the game shows - for each of the three
+	// scopes, which is also what a game without a scope on record shows under each scope of the XML - and the line
+	// that says until when. No check box but the one of the cheats, and no box is switched off.
+	for (int iScope = 0; iScope < Seed::NUM_SCOPE_TYPES; iScope++)
+	{
+		game(true, true, iScope); SAME(opened(), NAME + CHEATS + LABELS + SCOPE[iScope] + UNTIL + LAUNCH);
+		assert(g_aiAsked[0] == 1 && g_aiAsked[1] == 1 && g_aiAsked[2] == 3 && g_aiAsked[3] == 1);
+		game(true, true, iScope, true); SAME(opened(), NAME + LABELS + SCOPE[iScope] + UNTIL + LAUNCH); // (the groups do not depend on the cheats' box)
+		// Labels that are fixed: the same four boxes with the same texts, all four switched off, last; and the line that
+		// says that they are fixed.
+		game(true, false, iScope); SAME(opened(), NAME + CHEATS + LABELS + SCOPE[iScope] + FIXED + LAUNCH);
+		assert(g_aiAsked[0] == 1 && g_aiAsked[1] == 1 && g_aiAsked[2] == 3 && g_aiAsked[3] == 1);
+		game(true, false, iScope, true); SAME(opened(), NAME + LABELS + SCOPE[iScope] + FIXED + LAUNCH);
+	}
+	// (a number that is no scope, which the game never answers: the word of a season)
+	{ const int aiNone[] = { -1, 3, 7, -99 };
+		for (size_t i = 0; i < sizeof(aiNone) / sizeof(aiNone[0]); i++)
+		{ game(true, true, aiNone[i]); SAME(opened(), NAME + CHEATS + LABELS + SCOPE[0] + UNTIL + LAUNCH); game(true, false, aiNone[i]); SAME(opened(), NAME + CHEATS + LABELS + SCOPE[0] + FIXED + LAUNCH); } }
+	// Other labels on record, a full-length one among them: it stands in its box whole
 	{
 		const std::string LONG(127, 'x'); const char* aszOther[3] = { "", LONG.c_str(), "Final" };
 		for (int i = 0; i < 3; i++) { const char* szKept = g_aszRecord[i]; g_aszRecord[i] = aszOther[i]; aszOther[i] = szKept; }
-		game(true, true, Seed::SCOPE_SEASON);
-		SAME(opened(), NAME + CHEATS + "separator\nbody(TXT_KEY_GAME_LABELS_SERIES)\nedit(3||TXT_KEY_GAME_LABELS_SERIES|127)\nbody(TXT_KEY_GAME_LABELS_SEASON)\nedit(4|" + LONG
-				+ "|TXT_KEY_GAME_LABELS_SEASON|127)\nbody(TXT_KEY_GAME_LABELS_MATCH)\nedit(5|Final|TXT_KEY_GAME_LABELS_MATCH|127)\nseparator\n" + SCOPE + "tick(0|off|6)\ntick(1|off|6)\n" + UNTIL + LAUNCH);
+		game(true, true, Seed::SCOPE_SEASON); Screen kScreen;
+		SAME(opened(kScreen), NAME + CHEATS + "separator\nbody(TXT_KEY_GAME_LABELS_SERIES)\nedit(3||TXT_KEY_GAME_LABELS_SERIES|128)\nbody(TXT_KEY_GAME_LABELS_SEASON)\nedit(4|" + LONG
+				+ "|TXT_KEY_GAME_LABELS_SEASON|128)\nbody(TXT_KEY_GAME_LABELS_MATCH)\nedit(5|Final|TXT_KEY_GAME_LABELS_MATCH|128)\n" + SCOPE[0] + UNTIL + LAUNCH);
+		PopupReturn kReturn; filled(kReturn, kScreen); SAME(clicked(kReturn), SENT + "typed(SEASON)\nrelabelGame(|" + LONG + "|Final|0)\n");
 		for (int i = 0; i < 3; i++) g_aszRecord[i] = aszOther[i];
 	}
 	// ---- OK ----
-	const std::string SENT = "setChtLvl(0)\nsendGameInfo(My game|[secret])\n";
-	// The popup as it was opened, with nothing touched, in every form: the game is handed what it is recorded with
-	// (which CvGame::relabelGame answers with "the same": nothing is done), after everything that OK has always done,
-	// once, and whatever relabelGame answers. A game without a scope on record is handed the scope of a season, which
-	// is what the popup showed for it.
+	// The popup as it was opened, with nothing touched, in either form and for each scope: the game is handed what it
+	// is recorded with - the three labels, and the scope of the word that the fourth box showed (which
+	// CvGame::relabelGame answers with "the same": nothing is done) - after everything that OK has always done, once,
+	// and whatever relabelGame answers.
 	for (int iForm = 0; iForm < 2; iForm++)
 	{
-		for (int iScope = -1; iScope < Seed::NUM_SCOPE_TYPES; iScope++)
+		for (int iScope = 0; iScope < Seed::NUM_SCOPE_TYPES; iScope++)
 		{
 			for (g_iAnswer = 0; g_iAnswer < 4; g_iAnswer++)
 			{
 				game(true, iForm == 0, iScope); Screen kScreen; (void)opened(kScreen);
-				assert(kScreen.aiEditGroups.size() == 5 && kScreen.aiBoxGroups.size() == (iForm == 0 ? 2u : 1u));
+				assert(kScreen.aiEditGroups.size() == 6 && kScreen.aiBoxGroups.size() == 1);
 				PopupReturn kReturn; filled(kReturn, kScreen);
-				assert(kReturn.getEditboxSize() == 6 && kReturn.getCheckboxSize() == (iForm == 0 ? 7 : 3));
-				SAME(clicked(kReturn), SENT + "relabelGame(League|Season 1||" + num(iScope < 0 ? 0 : iScope) + ")\n");
-				assert(g_aiAsked[0] == 1 && g_aiAsked[3] == 1);
-				// (the gate may have closed or opened since the popup was opened: what is handed on is the popup's)
-				g_bOpen = !g_bOpen; SAME(clicked(kReturn), SENT + "relabelGame(League|Season 1||" + num(iScope < 0 ? 0 : iScope) + ")\n");
+				assert(kReturn.getEditboxSize() == 7 && kReturn.getCheckboxSize() == 3);
+				SAME(clicked(kReturn), SENT + "typed(" + WORDS[iScope] + ")\nrelabelGame(League|Season 1||" + num(iScope) + ")\n");
+				assert(g_aiAsked[4] == 1);
+				// (the gate may have closed or opened since the popup was opened, and the game may show another scope by
+				// now or have no labels on record any more: what is handed on is the popup's, and relabelGame answers)
+				g_bOpen = !g_bOpen; g_iShown = (iScope + 1) % 3; g_bLabels = false;
+				SAME(clicked(kReturn), SENT + "typed(" + WORDS[iScope] + ")\nrelabelGame(League|Season 1||" + num(iScope) + ")\n");
 			}
 		}
 	}
 	g_iAnswer = 0;
-	// Other texts in the boxes, as they are typed: blanks, a letter that is not ASCII, an empty box, which is handed on
-	// as an empty text ("no label") and never as "leave it as it is". And each way to tick the two boxes: neither is
-	// the scope of a season, box 0 the series, box 1 all, and both are all.
-	for (int iBoxes = 0; iBoxes < 4; iBoxes++)
+	// Other texts in the boxes of the labels, as they are typed: blanks, a letter that is not ASCII, an empty box, which
+	// is handed on as an empty text ("no label") and never as "leave it as it is". And the box of the scope: each of the
+	// three words in capital, small and mixed letters and with blanks around it names its scope; an empty box, a
+	// number and any other text name none, and the game is handed the scope that it shows. Under each scope that the
+	// game shows.
+	for (int iShown = 0; iShown < Seed::NUM_SCOPE_TYPES; iShown++)
 	{
-		game(true, true, Seed::SCOPE_SERIES); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
-		kReturn.setEditBoxString(L" Cup ", 3); kReturn.setEditBoxString(L"", 4); kReturn.setEditBoxString(L"Fin\u00e4le", 5); kReturn.setCheckboxBitfield(iBoxes, 6);
-		SAME(clicked(kReturn), SENT + "relabelGame( Cup ||Fin#le|" + num(iBoxes >= 2 ? Seed::SCOPE_ALL : (iBoxes == 1 ? Seed::SCOPE_SERIES : Seed::SCOPE_SEASON)) + ")\n");
-		kReturn.setEditBoxString(L"", 3); kReturn.setEditBoxString(L"", 5);
-		SAME(clicked(kReturn), SENT + "relabelGame(|||" + num(iBoxes >= 2 ? Seed::SCOPE_ALL : (iBoxes == 1 ? Seed::SCOPE_SERIES : Seed::SCOPE_SEASON)) + ")\n");
+		int aiNamed[4] = { 0, 0, 0, 0 };
+		for (size_t iWord = 0; iWord < sizeof(SCOPE_WORDS) / sizeof(SCOPE_WORDS[0]); iWord++)
+		{
+			ScopeWord const& kWord = SCOPE_WORDS[iWord]; int const iWant = (kWord.iScope < 0 ? iShown : kWord.iScope);
+			assert(kWord.iScope >= -1 && kWord.iScope < Seed::NUM_SCOPE_TYPES); aiNamed[kWord.iScope + 1]++;
+			game(true, true, iShown); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
+			kReturn.setEditBoxString(L" Cup ", 3); kReturn.setEditBoxString(L"", 4); kReturn.setEditBoxString(L"Fin\u00e4le", 5); kReturn.setEditBoxString(kWord.szTyped, 6);
+			SAME(clicked(kReturn), SENT + "typed(" + narrow(kWord.szTyped) + ")\nrelabelGame( Cup ||Fin#le|" + num(iWant) + ")\n");
+			kReturn.setEditBoxString(L"", 3); kReturn.setEditBoxString(L"", 5);
+			SAME(clicked(kReturn), SENT + "typed(" + narrow(kWord.szTyped) + ")\nrelabelGame(|||" + num(iWant) + ")\n");
+			// (the popup whose boxes were switched off hands the same on: the gate is relabelGame's)
+			g_bOpen = false; SAME(clicked(kReturn), SENT + "typed(" + narrow(kWord.szTyped) + ")\nrelabelGame(|||" + num(iWant) + ")\n");
+		}
+		assert(aiNamed[0] >= 8 && aiNamed[1] >= 4 && aiNamed[2] >= 4 && aiNamed[3] >= 4);
 		// (a text that is longer than a label can be is handed on as it is: the game cuts it)
-		{ const std::wstring LONG(200, L'y'); kReturn.setEditBoxString(LONG.c_str(), 4); SAME(clicked(kReturn), SENT + "relabelGame(|" + std::string(200, 'y') + "||"
-				+ num(iBoxes >= 2 ? Seed::SCOPE_ALL : (iBoxes == 1 ? Seed::SCOPE_SERIES : Seed::SCOPE_SEASON)) + ")\n"); kReturn.setEditBoxString(L"", 4); }
-		// (bits that no box of the group has change nothing)
-		kReturn.setCheckboxBitfield(iBoxes | 4 | 64, 6);
-		SAME(clicked(kReturn), SENT + "relabelGame(|||" + num(iBoxes >= 2 ? Seed::SCOPE_ALL : (iBoxes == 1 ? Seed::SCOPE_SERIES : Seed::SCOPE_SEASON)) + ")\n");
+		{ game(true, true, iShown); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
+			const std::wstring LONG(200, L'y'); kReturn.setEditBoxString(LONG.c_str(), 4);
+			SAME(clicked(kReturn), SENT + "typed(" + WORDS[iShown] + ")\nrelabelGame(League|" + std::string(200, 'y') + "||" + num(iShown) + ")\n"); }
+		// (whatever the groups of check boxes say, also one with the number 6: no check box is the labels')
+		{ game(true, false, iShown); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
+			kReturn.setEditBoxString(L"x", 5); kReturn.setCheckboxBitfield(3, 2); kReturn.setCheckboxBitfield(3, 6);
+			SAME(clicked(kReturn), "setChtLvl(1)\nsendGameInfo(My game|[secret])\ntyped(" + std::string(WORDS[iShown]) + ")\nrelabelGame(League|Season 1|x|" + num(iShown) + ")\n"); g_iCheat = 0; }
 	}
-	// The popup without the check boxes of the scope (the labels were fixed when it was opened): the scope that it
-	// showed, which is the record's, whatever the boxes hold; also if the boxes come back empty, and whatever the
-	// other groups of check boxes say.
-	for (int iScope = -1; iScope < Seed::NUM_SCOPE_TYPES; iScope++)
-	{
-		game(true, false, iScope); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
-		kReturn.setEditBoxString(L"", 3); kReturn.setEditBoxString(L"", 4); kReturn.setEditBoxString(L"x", 5);
-		SAME(clicked(kReturn), SENT + "relabelGame(||x|" + num(iScope < 0 ? 0 : iScope) + ")\n");
-		kReturn.setCheckboxBitfield(3, 2); kReturn.setCheckboxBitfield(3, 5);   // (six groups of check boxes: none is number 6)
-		assert(kReturn.getCheckboxSize() == 6);
-		SAME(clicked(kReturn), "setChtLvl(1)\nsendGameInfo(My game|[secret])\nrelabelGame(||x|" + num(iScope < 0 ? 0 : iScope) + ")\n"); g_iCheat = 0;
-	}
-	// A popup that gives less back than the three boxes: the game is not asked to change anything, and nothing is
-	// thrown. Five edit boxes or fewer (the popup of a game that had no labels when it was opened has two):
-	for (int iEdits = 0; iEdits <= 6; iEdits++)
+	// A popup that gives less back than the four boxes: the game is not asked to change anything, nor for the scope of
+	// a word, and nothing is thrown. Six edit boxes or fewer (the popup of a game that had no labels when it was
+	// opened has two; six is what the popup of round 2's first form gave back, with the scope as check boxes):
+	for (int iEdits = 0; iEdits <= 7; iEdits++)
 	{
 		game(true, true, Seed::SCOPE_ALL, true); // (a game of several players: the stock code then reads no check box, so none has to be there)
-		PopupReturn kReturn; for (int i = 0; i < iEdits; i++) kReturn.setEditBoxString(i == 0 ? L"My game" : (i == 1 ? L"*****" : L"typed"), i);
-		assert(kReturn.getEditboxSize() == iEdits && kReturn.getCheckboxSize() == 0 && (iEdits > 5) == (kReturn.getEditBoxString(5) != NULL));
-		// (no check box at all, and all six edit boxes: the scope that the popup would have shown)
-		SAME(clicked(kReturn), std::string("sendGameInfo(") + (iEdits > 0 ? "My game" : "") + "|[secret])\n" + (iEdits > 5 ? "relabelGame(typed|typed|typed|2)\n" : ""));
+		PopupReturn kReturn; for (int i = 0; i < iEdits; i++) kReturn.setEditBoxString(i == 0 ? L"My game" : (i == 1 ? L"*****" : (i == 6 ? L"series" : L"typed")), i);
+		assert(kReturn.getEditboxSize() == iEdits && kReturn.getCheckboxSize() == 0 && (iEdits > 6) == (kReturn.getEditBoxString(6) != NULL) && (iEdits > 5) == (kReturn.getEditBoxString(5) != NULL));
+		SAME(clicked(kReturn), std::string("sendGameInfo(") + (iEdits > 0 ? "My game" : "") + "|[secret])\n" + (iEdits > 6 ? "typed(series)\nrelabelGame(typed|typed|typed|1)\n" : ""));
+		assert(g_aiAsked[4] == (iEdits > 6 ? 1 : 0));
+		// (the same with groups of check boxes up to number 6 and beyond, ticked: they are not the labels')
+		if (iEdits <= 6) { kReturn.setCheckboxBitfield(3, 6); kReturn.setCheckboxBitfield(3, 8); SAME(clicked(kReturn), std::string("sendGameInfo(") + (iEdits > 0 ? "My game" : "") + "|[secret])\n"); }
 	}
-	// No labels on record at OK (the game gave up its database while the popup was open, or never had one): nothing
-	// is asked of the game, whatever the popup gives back.
-	{
-		game(true, true, Seed::SCOPE_SERIES); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
-		kReturn.setEditBoxString(L"Cup", 3); g_bLabels = false;
-		SAME(clicked(kReturn), SENT); assert(g_aiAsked[0] == 1 && g_aiAsked[3] == 0);
-	}
-	// What OK has always done is still done, and first: the name, the password (its hash, or none), the cheats.
+	// What OK has always done is still done, and first, with the statements that it has always had: the name (an empty
+	// box is handed on as an empty name), the password (its hash, or none for an empty box), the cheats.
 	{
 		game(true, true, Seed::SCOPE_SEASON); Screen kScreen; (void)opened(kScreen); PopupReturn kReturn; filled(kReturn, kScreen);
-		kReturn.setEditBoxString(L"Other name", 0); kReturn.setEditBoxString(L"pass", 1); kReturn.setCheckboxBitfield(1, 2); kReturn.setCheckboxBitfield(1, 6);
-		SAME(clicked(kReturn), "setChtLvl(1)\nsendGameInfo(Other name|[pass])\nrelabelGame(League|Season 1||1)\n");
+		kReturn.setEditBoxString(L"Other name", 0); kReturn.setEditBoxString(L"pass", 1); kReturn.setCheckboxBitfield(1, 2); kReturn.setEditBoxString(L"Series", 6);
+		SAME(clicked(kReturn), "setChtLvl(1)\nsendGameInfo(Other name|[pass])\ntyped(Series)\nrelabelGame(League|Season 1||1)\n");
 		kReturn.setEditBoxString(L"", 0); kReturn.setEditBoxString(L"", 1); kReturn.setCheckboxBitfield(0, 2);
-		SAME(clicked(kReturn), "setChtLvl(0)\nsendGameInfo(|)\nrelabelGame(League|Season 1||1)\n");
+		SAME(clicked(kReturn), "setChtLvl(0)\nsendGameInfo(|)\ntyped(Series)\nrelabelGame(League|Season 1||1)\n");
 	}
-	std::cout << "the popup Game Details, cut out of CvDLLButtonPopup.cpp: what it shows for a game without labels, with labels that can be changed and with labels that are fixed, and what OK hands to the game\n";
+	std::cout << "the popup Game Details, cut out of CvDLLButtonPopup.cpp: what it shows for a game without labels, with labels that can be changed and with labels that are fixed (four edit boxes, one set of check boxes at most), and what OK hands to the game\n";
 	return 0;
+#endif
 }
 '''
 def game_details_popup_checks(d,entries,nocomment):
  """The popup "Game Details" of a running game, with the labels of that game: CvDLLButtonPopup::launchAdminPopup and the
  case BUTTONPOPUP_ADMIN of CvDLLButtonPopup::OnOkClicked. No host test compiles CvDLLButtonPopup.cpp: MSVC 7.1 is its
- compiler and the game its run. Here its text is checked, and the two pieces with the two functions that they share
- are cut out and compiled against the text of the DLL's own headers, and run (POPUP_TEST)."""
+ compiler and the game its run. Here its text is checked, and the two pieces
+ are cut out and compiled against the text of the DLL's own headers, and run (POPUP_TEST).
+ (Since the review of round 2 the scope of the seed is a fourth edit box that holds the word of the XML, where it was
+ a second set of check boxes; the two functions that the pieces shared for those boxes are gone, and CvGame answers
+ which scope the popup shows and which scope a typed word names.)"""
  TAG='// XANA: 01-02-2027 Game labels changed in the running game (Claude)\n'
  popup_cpp=(DLL/'CvDLLButtonPopup.cpp').read_text();read=lambda name:(DLL/name).read_text()
- # The file. Without the line that includes CvSQLCommand.h and without what stands between the three pairs of tag
+ # The file. Without the line that includes CvSQLCommand.h and without what stands between the two pairs of tag
  # lines, it is the file as it was before the labels came into the popup (the hash): nothing else in it has changed,
- # the setup trace at the head of launchButtonPopup and "Your Details" (launchDetailsPopup, BUTTONPOPUP_DETAILS)
- # among it. The header of the class is as it was: no new member and no new virtual function, which the EXE would
- # not know (the helpers are in the file's namespace without a name).
+ # the setup trace at the head of launchButtonPopup, "Your Details" (launchDetailsPopup, BUTTONPOPUP_DETAILS) and
+ # the file's namespace without a name among it. The header of the class is as it was: no new member and no new
+ # virtual function, which the EXE would not know.
  INCLUDE='#include "CvSQLCommand.h" // XANA: 01-02-2027 (Claude) How long a label can be (MAX_SQLCOMMAND_TEXT_LENGTH), for its box in Game Details\n'
  assert popup_cpp.count(INCLUDE)==1 and popup_cpp.count('CvSQLCommand.h')==1 and '#include "CvMessageControl.h"\n'+INCLUDE+'\n\n#define PASSWORD_DEFAULT (L"*****")\n' in popup_cpp
  blocks=re.findall(r'(?ms)^(\t+)'+re.escape(TAG)+r'(.*?)^\1'+re.escape(TAG),popup_cpp)
- assert len(blocks)==3 and popup_cpp.count(TAG)==6 and [indent for indent,piece in blocks]==['\t','\t\t','\t'] and popup_cpp.count('01-02-2027')==7,'the three blocks of the labels in CvDLLButtonPopup.cpp'
+ assert len(blocks)==2 and popup_cpp.count(TAG)==4 and [indent for indent,piece in blocks]==['\t\t','\t'] and popup_cpp.count('01-02-2027')==5,'the two blocks of the labels in CvDLLButtonPopup.cpp'
  was=re.sub(r'(?ms)^(\t+)'+re.escape(TAG)+r'.*?^\1'+re.escape(TAG),'',popup_cpp.replace(INCLUDE,''))
  assert hashlib.sha256(was.encode('ascii')).hexdigest()=='38d7e1854607fda66cee125d2be88b98dba0e475e43674126fd0b791eb21398c','CvDLLButtonPopup.cpp without the labels in Game Details is the file as it was'
  assert hashlib.sha256((DLL/'CvDLLButtonPopup.h').read_bytes()).hexdigest()=='f95b8408503ba07a20b25e07045c8bff6c1b8c5470d2d61369008c4e706afffa','CvDLLButtonPopup.h is the file as it was'
- helpers,ok_block,launch_block=[piece for indent,piece in blocks]
- # Where the blocks are. The two functions: the last thing in the file's namespace without a name, before anything
- # that uses them.
+ ok_block,launch_block=[piece for indent,piece in blocks]
+ # No function of the labels in the file's namespace without a name: the two of the scope's check boxes are gone, and
+ # nothing in the DLL has their names.
  space=popup_cpp[popup_cpp.index('\nnamespace\n{\n'):];space=space[:space.index('\n}\n')+3]
- assert popup_cpp.count('\nnamespace\n{\n')==1 and space.endswith('\t'+TAG+helpers+'\t'+TAG+'}\n') and 'getActiveTeam' in space
- assert re.sub(r'(?m)^[ \t]*\n','',nocomment(helpers))==('\tint gameLabelScopeShown(CvGame const& kGame)\n\t{\n\t\tint const iScope = kGame.getGameLabelScope(3);\n'
-  '\t\tif (iScope == Seed::SCOPE_SERIES || iScope == Seed::SCOPE_ALL)\n\t\t\treturn iScope;\n\t\treturn Seed::SCOPE_SEASON;\n\t}\n'
-  '\tint gameLabelScopeTicked(int iBoxes)\n\t{\n\t\tif ((iBoxes & 2) != 0)\n\t\t\treturn Seed::SCOPE_ALL;\n\t\tif ((iBoxes & 1) != 0)\n\t\t\treturn Seed::SCOPE_SERIES;\n\t\treturn Seed::SCOPE_SEASON;\n\t}\n'),'the two functions of the scope in Game Details'
+ assert popup_cpp.count('\nnamespace\n{\n')==1 and space.endswith('\t__inline TeamTypes getActiveTeam()\n\t{\n\t\treturn GC.getGame().getActiveTeam();\n\t}\n}\n') and 'Label' not in space and 'Seed::' not in space
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')): assert not re.search(r'\bgameLabelScope\w*\b',path.read_text(errors='replace')),path.name
  # launchAdminPopup: the function as it was, and the block directly before the popup is launched: every widget of
  # the labels comes after the old ones and before popupLaunch.
  START='bool CvDLLButtonPopup::launchAdminPopup(CvPopup* pPopup, CvPopupInfo &info)\n{\n'
@@ -6986,42 +7338,52 @@ def game_details_popup_checks(d,entries,nocomment):
  END_LAUNCH='\tm_kUI.popupLaunch(pPopup, true, POPUPSTATE_IMMEDIATE);\n\treturn true;\n}\n'
  assert launch==STOCK_LAUNCH+'\t'+TAG+launch_block+'\t'+TAG+END_LAUNCH,'CvDLLButtonPopup::launchAdminPopup: the old widgets, then the labels, then the launch'
  # The block, statement by statement (its comment apart): only for a game with labels on record, through a reference
- # to the game that is const; the gate is asked once; a separator; per label a line with its text and a box with the
- # recorded label (source 3), the same text as its help, the groups 3, 4 and 5, and the length of a label; a
- # separator; then either the line of the scope, the two check boxes of group 6 with their texts and their ticks
- # (box 0: the series, box 1: all) and the line that says until when, or the scope's own text as a line, the line
- # that says "fixed" and the three boxes switched off, last.
+ # to the game that is const; the scope that the game shows is asked once; a separator; per label a line with its
+ # text and a box with the recorded label (source 3), the same text as its help, the groups 3, 4 and 5, and one
+ # character more than a label has bytes; then, without a separator, the line of the scope and a fourth box, group
+ # 6, with the word of the scope that the game shows (the three words of the XML, and SEASON for any other number)
+ # and 16 characters; then the gate, asked once: either the line that says until when, or the line that says
+ # "fixed" and the four boxes switched off, last. No check box.
  BOX=('\t\tm_kUI.popupSetBodyString(pPopup,\n\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_%(key)s"));\n\t\tm_kUI.popupCreateEditBox(pPopup,\n'
   '\t\t\t\tCvWString(kGame.getGameLabel(%(label)d, 3)), WIDGET_GENERAL,\n\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_%(key)s"), %(group)d,\n\t\t\t\tPOPUP_LAYOUT_STRETCH, 0, uiLabelLength);\n')
  launch_code=re.sub(r'(?m)^[ \t]*\n','',nocomment(launch_block))
- assert launch_code==('\tCvGame const& kGame = GC.getGame();\n\tif (kGame.hasGameLabels())\n\t{\n\t\tbool const bOpen = kGame.canRelabelGame();\n\t\tint const iScope = gameLabelScopeShown(kGame);\n'
-  '\t\tunsigned int const uiLabelLength = static_cast<unsigned int>(MAX_SQLCOMMAND_TEXT_LENGTH);\n\t\tm_kUI.popupAddSeparator(pPopup);\n'
-  +''.join(BOX%dict(key=key,label=label,group=3+label) for label,key in enumerate(('SERIES','SEASON','MATCH')))+'\t\tm_kUI.popupAddSeparator(pPopup);\n'
-  '\t\tif (bOpen)\n\t\t{\n\t\t\tm_kUI.popupSetBodyString(pPopup,\n\t\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE"));\n\t\t\tm_kUI.popupCreateCheckBoxes(pPopup, 2, 6);\n'
-  '\t\t\tm_kUI.popupSetCheckBoxText(pPopup,\n\t\t\t\t\t0, gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE_SERIES"), 6);\n'
-  '\t\t\tm_kUI.popupSetCheckBoxText(pPopup,\n\t\t\t\t\t1, gDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE_ALL"), 6);\n'
-  '\t\t\tm_kUI.popupSetCheckBoxState(pPopup,\n\t\t\t\t\t0, iScope == Seed::SCOPE_SERIES, 6);\n\t\t\tm_kUI.popupSetCheckBoxState(pPopup,\n\t\t\t\t\t1, iScope == Seed::SCOPE_ALL, 6);\n'
-  '\t\t\tm_kUI.popupSetBodyString(pPopup,\n\t\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_GAME_OPEN"));\n\t\t}\n\t\telse\n\t\t{\n'
-  '\t\t\tm_kUI.popupSetBodyString(pPopup, gDLL->getText(\n\t\t\t\t\tiScope == Seed::SCOPE_ALL ? "TXT_KEY_GAME_LABELS_SCOPE_ALL" :\n'
-  '\t\t\t\t\t(iScope == Seed::SCOPE_SERIES ? "TXT_KEY_GAME_LABELS_SCOPE_SERIES" :\n\t\t\t\t\t"TXT_KEY_GAME_LABELS_SCOPE_SEASON")));\n'
+ assert launch_code==('\tCvGame const& kGame = GC.getGame();\n\tif (kGame.hasGameLabels())\n\t{\n\t\tint const iScope = kGame.getGameLabelScopeShown();\n'
+  '\t\tunsigned int const uiLabelLength = static_cast<unsigned int>(MAX_SQLCOMMAND_TEXT_LENGTH + 1);\n\t\tm_kUI.popupAddSeparator(pPopup);\n'
+  +''.join(BOX%dict(key=key,label=label,group=3+label) for label,key in enumerate(('SERIES','SEASON','MATCH')))+
+  '\t\tm_kUI.popupSetBodyString(pPopup,\n\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE"));\n\t\tm_kUI.popupCreateEditBox(pPopup,\n'
+  '\t\t\t\tCvWString(iScope == Seed::SCOPE_ALL ? "ALL" :\n\t\t\t\t(iScope == Seed::SCOPE_SERIES ? "SERIES" : "SEASON")), WIDGET_GENERAL,\n'
+  '\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_GAME_SCOPE"), 6,\n\t\t\t\tPOPUP_LAYOUT_STRETCH, 0, 16);\n'
+  '\t\tif (kGame.canRelabelGame())\n\t\t{\n\t\t\tm_kUI.popupSetBodyString(pPopup,\n\t\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_GAME_OPEN"));\n\t\t}\n\t\telse\n\t\t{\n'
   '\t\t\tm_kUI.popupSetBodyString(pPopup,\n\t\t\t\t\tgDLL->getText("TXT_KEY_GAME_LABELS_GAME_FIXED"));\n'
-  '\t\t\tm_kUI.popupEnableEditBox(pPopup, 3, false);\n\t\t\tm_kUI.popupEnableEditBox(pPopup, 4, false);\n\t\t\tm_kUI.popupEnableEditBox(pPopup, 5, false);\n\t\t}\n\t}\n'),'the labels in CvDLLButtonPopup::launchAdminPopup'
+  '\t\t\tm_kUI.popupEnableEditBox(pPopup, 3, false);\n\t\t\tm_kUI.popupEnableEditBox(pPopup, 4, false);\n\t\t\tm_kUI.popupEnableEditBox(pPopup, 5, false);\n'
+  '\t\t\tm_kUI.popupEnableEditBox(pPopup, 6, false);\n\t\t}\n\t}\n'),'the labels in CvDLLButtonPopup::launchAdminPopup'
+ # (the words are those that CvGame::getGameLabelScopeTyped reads back, and those of the define: an untouched box names the scope that it shows)
+ assert re.findall(r'"(SEASON|SERIES|ALL)"',launch_code)==['ALL','SERIES','SEASON'] and not re.search(r'"(?:SEASON|SERIES|ALL)"',nocomment(ok_block))
  # The numbers of the groups, read from the whole function as a reader of the popup would: an edit box is made for
- # the groups 0, 1, 3, 4 and 5 and a group of check boxes for 2 and 6, each once and no number twice; a text and a
- # tick go to a group of check boxes that was made, a box that is switched off is one of the labels', and it is
- # switched off after everything else. Nothing else makes a widget (no radio button, no button).
+ # the groups 0, 1, 3, 4, 5 and 6 and ONE set of check boxes, the stock one of group 2 ("Allow Debug Tools"), each
+ # once and no number twice; the one text and the one tick go to that set; a box that is switched off is one of the
+ # four of the labels, and all four are switched off after everything else. Nothing else makes a widget (no radio
+ # button, no button). One set of check boxes is what every popup of the DLL and of the game's Python has at most,
+ # and the stock helper for Python popups says that it is the limit (the review of round 2: a second set could have
+ # cost every first-turn Game Details its "Allow Debug Tools"); "Your Details" has edit boxes in the groups 0 to 6.
  whole=nocomment(launch);calls=re.findall(r'm_kUI\.(popup\w+)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\);',whole)
  last=lambda arguments:int(re.search(r'(\d+)\s*$',arguments).group(1))
  edits=[int(re.search(r',\s*(\d+),\s*POPUP_LAYOUT_STRETCH, 0, \w+$',arguments).group(1)) for name,arguments in calls if name=='popupCreateEditBox']
  boxes=[tuple(int(n) for n in re.match(r'pPopup, (\d+), (\d+)$',arguments).groups()) for name,arguments in calls if name=='popupCreateCheckBoxes']
- assert edits==[0,1,3,4,5] and boxes==[(1,2),(2,6)] and len(set(edits+[group for count,group in boxes]))==7,'the groups of the widgets of Game Details'
+ assert edits==[0,1,3,4,5,6] and boxes==[(1,2)] and len(set(edits+[group for count,group in boxes]))==7,'the groups of the widgets of Game Details'
+ assert whole.count('popupCreateCheckBoxes')==1 and 'CheckBox' not in nocomment(launch_block) and 'heckbox' not in nocomment(ok_block),'one set of check boxes, the stock one'
+ assert ('"creates check boxes - only 1 set allowed per popup"' in (ROOT/'Assets/Python/pyHelper/Popup.py').read_text()
+  and [int(g) for g in re.findall(r'gDLL->getText\("TXT_KEY_[A-Z_]+"\),\s*(\d),\s*POPUP_LAYOUT_STRETCH,\s*0,\s*MAX_\w+\);',nocomment(popup_cpp[popup_cpp.index('bool CvDLLButtonPopup::launchDetailsPopup('):popup_cpp.index(START)]))]==[0,1,2,3,4,5,6]),'what the stock popups show of sets of check boxes and of edit boxes'
  assert sorted(set(name for name,arguments in calls))==['popupAddSeparator','popupCreateCheckBoxes','popupCreateEditBox','popupEnableEditBox','popupLaunch','popupSetBodyString','popupSetCheckBoxState','popupSetCheckBoxText','popupSetHeaderString']
- assert len(calls)==whole.count('m_kUI.') and [name for name,arguments in calls][-4:]==['popupEnableEditBox']*3+['popupLaunch'] and [name for name,arguments in calls].count('popupLaunch')==1
- assert [re.match(r'pPopup,\s*(\d+),.*,\s*(\d+)$',arguments,re.S).groups() for name,arguments in calls if name=='popupSetCheckBoxText']==[('0','2'),('0','6'),('1','6')]
- assert [re.match(r'pPopup,\s*(\d+),.*,\s*(\d+)$',arguments,re.S).groups() for name,arguments in calls if name=='popupSetCheckBoxState']==[('0','2'),('0','6'),('1','6')]
- assert [arguments for name,arguments in calls if name=='popupEnableEditBox']==['pPopup, %d, false'%group for group in (3,4,5)]
- # The length of a box is the length of a label: 127, the bytes of a text value of a command, which is what
- # CvGame::getGameLabel cuts a label to. The file includes the header of that number itself (none of its other
+ assert len(calls)==whole.count('m_kUI.') and [name for name,arguments in calls][-5:]==['popupEnableEditBox']*4+['popupLaunch'] and [name for name,arguments in calls].count('popupLaunch')==1
+ assert [re.match(r'pPopup,\s*(\d+),.*,\s*(\d+)$',arguments,re.S).groups() for name,arguments in calls if name=='popupSetCheckBoxText']==[('0','2')]
+ assert [re.match(r'pPopup,\s*(\d+),.*,\s*(\d+)$',arguments,re.S).groups() for name,arguments in calls if name=='popupSetCheckBoxState']==[('0','2')]
+ assert [arguments for name,arguments in calls if name=='popupEnableEditBox']==['pPopup, %d, false'%group for group in (3,4,5,6)]
+ # The length of a label's box is the length of a label and one character more: 128, where 127 is the bytes of a
+ # text value of a command, which is what CvGame::getGameLabel cuts a label to. Whether the EXE's maximum counts a
+ # terminator is not known, and the longest label has to come back whole from a box that nobody has touched (the
+ # review of round 2); the game cuts what is typed at 127 in any case. The box of the scope takes 16 characters: the
+ # longest of the three words has six. The file includes the header of that number itself (none of its other
  # headers brings it: CvMessageControl.h includes nothing, and the precompiled header has CvSQLStructs.h only).
  command_h=read('CvSQLCommand.h')
  assert ('\tMAX_SQLCOMMAND_TEXT_LENGTH = 127, // bytes in one text value\n' in command_h and len(re.findall(r'\bMAX_SQLCOMMAND_TEXT_LENGTH\b',nocomment(popup_cpp)))==1
@@ -7041,51 +7403,54 @@ def game_details_popup_checks(d,entries,nocomment):
   '\t\tgDLL->sendGameInfo(szGameName, szAdminPassword);\n')
  assert popup_cpp.count(CASE)==1 and case==STOCK_CASE+'\t\t'+TAG+ok_block+'\t\t'+TAG+'\t\tbreak;\n\t}\n','the case BUTTONPOPUP_ADMIN of CvDLLButtonPopup::OnOkClicked: what it always did, then the labels'
  assert popup_cpp.index(HEAD)<popup_cpp.index(CASE)<popup_cpp.index('\tcase BUTTONPOPUP_ADMIN_PASSWORD:\n')<popup_cpp.index('void CvDLLButtonPopup::OnFocus(')
- # The block, as a whole: the game has labels on record, and the popup gave back the three boxes (six edit boxes at
- # least, and none of the three is missing: PopupReturn::getEditBoxString gives NULL for a box that is not there);
- # the scope is the one that the popup showed unless the group of the two check boxes came back, and that group is
- # read only then (PopupReturn::getCheckboxBitfield is vector::at, which throws, and nothing may be thrown into the
- # EXE); then the one call, with the three texts as they are - no test for an empty text, which the game's name has
- # above - and nothing after it. The gate is not asked here: CvGame::relabelGame enforces it.
+ # The block, as a whole: the popup gave back the four boxes (seven edit boxes at least, and none of the four is
+ # missing: PopupReturn::getEditBoxString gives NULL for a box that is not there); then the one call, with the three
+ # texts as they are - no test for an empty text - and with the scope that CvGame::getGameLabelScopeTyped makes of
+ # the fourth box, and nothing after it. No group of check boxes is read (PopupReturn::getCheckboxBitfield is
+ # vector::at, which throws, and nothing may be thrown into the EXE). Neither the gate nor "has the game labels" is
+ # asked here: CvGame::relabelGame enforces the first and answers for a game without labels, and it looks at the
+ # thread before anything is asked of the game's database (the review of round 2).
  ok_code=re.sub(r'(?m)^[ \t]*\n','',nocomment(ok_block))
- assert ok_code==('\t\tif (kGame.hasGameLabels() && pPopupReturn->getEditboxSize() > 5 &&\n\t\t\tpPopupReturn->getEditBoxString(3) != NULL &&\n'
-  '\t\t\tpPopupReturn->getEditBoxString(4) != NULL &&\n\t\t\tpPopupReturn->getEditBoxString(5) != NULL)\n\t\t{\n'
-  '\t\t\tint iScope = gameLabelScopeShown(kGame);\n\t\t\tif (pPopupReturn->getCheckboxSize() > 6)\n'
-  '\t\t\t\tiScope = gameLabelScopeTicked(pPopupReturn->getCheckboxBitfield(6));\n'
-  '\t\t\tkGame.relabelGame(pPopupReturn->getEditBoxString(3),\n\t\t\t\t\tpPopupReturn->getEditBoxString(4),\n\t\t\t\t\tpPopupReturn->getEditBoxString(5), iScope);\n\t\t}\n'),'the labels in the case BUTTONPOPUP_ADMIN'
+ assert ok_code==('\t\tif (pPopupReturn->getEditboxSize() > 6 &&\n\t\t\tpPopupReturn->getEditBoxString(3) != NULL &&\n'
+  '\t\t\tpPopupReturn->getEditBoxString(4) != NULL &&\n\t\t\tpPopupReturn->getEditBoxString(5) != NULL &&\n\t\t\tpPopupReturn->getEditBoxString(6) != NULL)\n\t\t{\n'
+  '\t\t\tkGame.relabelGame(pPopupReturn->getEditBoxString(3),\n\t\t\t\t\tpPopupReturn->getEditBoxString(4),\n\t\t\t\t\tpPopupReturn->getEditBoxString(5),\n'
+  '\t\t\t\t\tkGame.getGameLabelScopeTyped(pPopupReturn->getEditBoxString(6)));\n\t\t}\n'),'the labels in the case BUTTONPOPUP_ADMIN'
+ assert len(re.findall(r'\bgetCheckbox\w+\(',nocomment(case)))==1 and 'getCheckboxBitfield(2)' in nocomment(case),'the case reads one group of check boxes, the stock one'
  return_h=read('CvPopupReturn.h');return_cpp=read('CvPopupReturn.cpp')
  assert ('int PopupReturn::getCheckboxBitfield(int iGroup) const\n{\n\treturn m_aiBitField.at(iGroup);\n}\n' in return_cpp and 'int PopupReturn::getCheckboxSize() const\n{\n\treturn m_aiBitField.size();\n}\n' in return_cpp
   and 'wchar const* PopupReturn::getEditBoxString(int iGroup) const\n{\n\tif (iGroup < (int)m_aszEditBoxString.size())\n\t\treturn m_aszEditBoxString.at(iGroup);\n\treturn NULL;\n}\n' in return_cpp
   and 'int PopupReturn::getEditboxSize() const\n{\n\treturn m_aszEditBoxString.size();\n}\n' in return_cpp),'what PopupReturn gives for a group that is not there'
- # Who calls what, in the whole DLL. relabelGame: once, in that case, behind hasGameLabels. The gate: once outside
- # CvGame.cpp, in launchAdminPopup. hasGameLabels: the two of the popup. The two functions of the scope: the popup's
- # three calls, in this file only. (tests/test_sqlite_savegame.py counts the same names per file further down, with
- # CvGame's own.)
+ # Who calls what, in the whole DLL. relabelGame: once, in that case. The gate: once outside CvGame.cpp, in
+ # launchAdminPopup. hasGameLabels: once, in launchAdminPopup too (not at OK). The scope that is shown: once, in
+ # launchAdminPopup; the scope of the typed word: once, at OK. (tests/test_sqlite_savegame.py counts the same names
+ # per file further down, with CvGame's own.)
  code=nocomment(popup_cpp)
  assert (len(re.findall(r'\brelabelGame\s*\(',code))==1==len(re.findall(r'\brelabelGame\s*\(',ok_code)) and len(re.findall(r'\bcanRelabelGame\s*\(',code))==1==len(re.findall(r'\bcanRelabelGame\s*\(',launch_code))
-  and len(re.findall(r'\bhasGameLabels\s*\(',code))==2 and len(re.findall(r'\bgetGameLabel\s*\(',code))==3==len(re.findall(r'\bgetGameLabel\(\d, 3\)',launch_code))
-  and len(re.findall(r'\bgetGameLabelScope\s*\(',code))==1 and len(re.findall(r'\bgameLabelScopeShown\s*\(',code))==3 and len(re.findall(r'\bgameLabelScopeTicked\s*\(',code))==2
-  and not re.search(r'\b(applyGameLabels|clearGameLabels|isGameLabelsPending|getGameLabelOutcome|SQLGameLabels|SQLSettingsData|relabelInDatabase)\b',code)),'what the popup asks of the game'
- for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
-  if path.name!='CvDLLButtonPopup.cpp': assert not re.search(r'\bgameLabelScope(Shown|Ticked)\b',path.read_text(errors='replace')),path.name
+  and len(re.findall(r'\bhasGameLabels\s*\(',code))==1==len(re.findall(r'\bhasGameLabels\s*\(',launch_code)) and len(re.findall(r'\bgetGameLabel\s*\(',code))==3==len(re.findall(r'\bgetGameLabel\(\d, 3\)',launch_code))
+  and len(re.findall(r'\bgetGameLabelScope\s*\(',code))==0 and len(re.findall(r'\bgetGameLabelScopeShown\s*\(',code))==1==len(re.findall(r'\bgetGameLabelScopeShown\(\)',launch_code))
+  and len(re.findall(r'\bgetGameLabelScopeTyped\s*\(',code))==1==len(re.findall(r'\bgetGameLabelScopeTyped\s*\(',ok_code))
+  and not re.search(r'\b(applyGameLabels|clearGameLabels|isGameLabelsPending|getGameLabelOutcome|SQLGameLabels|SQLSettingsData|relabelInDatabase|isOwnerThread|DB)\b',code)),'what the popup asks of the game'
  # What the new code calls through GC, which is const in this DLL, is a const function of CvGlobals, and what it
  # calls through a const reference to the game is a const function of CvGame: MSVC refuses the file otherwise
  # (C2662), and no host test would see it. (The compile further down has the same declarations, cut out of the
  # headers, so g++ would refuse it too.) The OK case calls relabelGame, which is not const, through the function's
  # own reference, which is not const either.
- globals_code=nocomment(read('CvGlobals.h'));game_code=nocomment(read('CvGame.h'));new_code=nocomment(helpers)+launch_code+ok_code
+ globals_code=nocomment(read('CvGlobals.h'));game_code=nocomment(read('CvGame.h'));new_code=launch_code+ok_code
  through_gc=re.findall(r'\bGC\.(\w+)\(',new_code)
  assert through_gc==['getGame'] and re.search(r'\bCvGame& getGame\(\)[ \t]*const\b',globals_code) and '\n#define GC CvGlobals::getConstInstance()' in read('CvGlobals.h')
- asked=sorted(set(re.findall(r'\bkGame\.(\w+)\(',nocomment(helpers)+launch_code)));assert asked==['canRelabelGame','getGameLabel','getGameLabelScope','hasGameLabels'],asked
- for name in asked: assert re.search(r'\b%s\([^()]*\)[ \t]*const[ \t]*;'%name,game_code),'CvGame::%s is called through a const reference and is not a const function'%name
- assert re.findall(r'\bkGame\.(\w+)\(',ok_code)==['hasGameLabels','relabelGame'] and re.search(r'\bint relabelGame\(const wchar_t\* szSeries, const wchar_t\* szSeason,\s*const wchar_t\* szMatch, int iScope\);',game_code)
+ asked=sorted(set(re.findall(r'\bkGame\.(\w+)\(',launch_code)));assert asked==['canRelabelGame','getGameLabel','getGameLabelScopeShown','hasGameLabels'],asked
+ for name in asked+['getGameLabelScopeTyped']: assert re.search(r'\b%s\([^()]*\)[ \t]*const[ \t]*;'%name,game_code),'CvGame::%s is called through a const reference and is not a const function'%name
+ assert re.findall(r'\bkGame\.(\w+)\(',ok_code)==['relabelGame','getGameLabelScopeTyped'] and re.search(r'\bint relabelGame\(const wchar_t\* szSeries, const wchar_t\* szSeason,\s*const wchar_t\* szMatch, int iScope\);',game_code)
+ # (the fourth box reaches the game as the three others do: PopupReturn::getEditBoxString gives a const wchar*, which is the parameter of the function - wchar is the DLL's wchar_t)
+ assert re.search(r'\bint getGameLabelScopeTyped\(const wchar_t\* szScope\) const;',game_code) and '\tconst wchar *getEditBoxString(int iGroup = 0) const;' in read('CvPopupReturn.h') and re.search(r'(?m)^typedef wchar_t\s+wchar;',read('IntegerTraits.h'))
  assert not re.search(r'\b(try|catch|throw|new|delete|static|virtual|class|struct|goto|auto|nullptr|long long)\b',new_code),'nothing in the new code that it has no business with'
  # The texts. Every key that the new code asks for is in the text file, in five languages (the tab's checks have
  # read the file and hold its rules: game_labels_tab_checks, which also counts these keys as asked for). The three
- # labels have the keys of the tab's boxes, the scope of a game whose labels are fixed has the keys of the tab's
- # drop-down, in the order of Seed::ScopeTypes, and five keys are the popup's own.
+ # labels have the keys of the tab's boxes, each as the line above its box and as the help of the box; three keys
+ # are the popup's own: the line above the box of the scope, which is also that box's help, and the two lines of
+ # which one ends the labels.
  keys=re.findall(r'"(TXT_KEY_\w+)"',new_code)
- POPUP_KEYS=['SERIES']*2+['SEASON']*2+['MATCH']*2+['GAME_SCOPE','GAME_SCOPE_SERIES','GAME_SCOPE_ALL','GAME_OPEN','SCOPE_ALL','SCOPE_SERIES','SCOPE_SEASON','GAME_FIXED']
+ POPUP_KEYS=['SERIES']*2+['SEASON']*2+['MATCH']*2+['GAME_SCOPE']*2+['GAME_OPEN','GAME_FIXED']
  assert keys==['TXT_KEY_GAME_LABELS_'+key for key in POPUP_KEYS] and new_code.count('TXT_KEY')==len(keys) and all(key in entries and len(entries[key])==5 for key in keys),keys
  assert len(re.findall(r'TXT_KEY_GAME_LABELS\w*',popup_cpp))==len(keys),'no key of the labels outside the new code'
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
@@ -7120,7 +7485,7 @@ def game_details_popup_checks(d,entries,nocomment):
   r'virtual char\* md5String\(char\* szString\) = 0;'])
  initcore=lines(read('CvInitCore.h'),[r'const CvWString& getGameName\(\) const \{ return m_szGameName; \}',r'const CvWString& getAdminPassword\(\) const \{ return m_szAdminPassword; \}'])
  game=lines(read('CvGame.h'),[r'bool hasGameLabels\(\) const;',r'bool canRelabelGame\(\) const;',r'int relabelGame\(const wchar_t\* szSeries, const wchar_t\* szSeason,\n\t\t\tconst wchar_t\* szMatch, int iScope\);',
-  r'CvString getGameLabel\(int iLabel, int iSource\) const;',r'int getGameLabelScope\(int iSource\) const;',r'bool isGameMultiPlayer\(\) const;'])
+  r'CvString getGameLabel\(int iLabel, int iSource\) const;',r'int getGameLabelScopeShown\(\) const;',r'int getGameLabelScopeTyped\(const wchar_t\* szScope\) const;',r'bool isGameMultiPlayer\(\) const;'])
  globals_h=read('CvGlobals.h')
  globals_=lines(globals_h,[r'__inline static CvGlobals const& getConstInstance\(\);',r'CvGame& getGame\(\) const(?= // advc\.inl)',r'CvInitCore& getInitCore\(\) const(?= \{ return \*m_initCore; \})',
   r'CvDLLUtilityIFaceBase\* getDLLIFace\(\) const(?= \{ return m_pDLL; \})']).replace(' const\n',' const;\n')+';'
@@ -7130,11 +7495,12 @@ def game_details_popup_checks(d,entries,nocomment):
  defines+='\n#define gDLL GC.getDLLIFace()\n'+re.search(r'(?m)^enum\n\{\n\tMAX_SQLCOMMAND_PARAMS = 8,\n[^}]*\};\n',command_h).group(0)
  popup_h=lines(read('CvDLLButtonPopup.h'),[r'virtual void OnOkClicked\(CvPopup\* pPopup, PopupReturn \*pPopupReturn, CvPopupInfo &info\);',r'CvDLLInterfaceIFaceBase& m_kUI; // advc',
   r'bool launchAdminPopup\(CvPopup\* pPopup, CvPopupInfo &info\);'])
- # - and the cut itself: the two functions, the head of OnOkClicked with the case (closed by a default and the two
- #   braces), and launchAdminPopup whole.
+ # - and the cut itself: the head of OnOkClicked with the case (closed by a default and the two braces), and
+ #   launchAdminPopup whole;
+ # - the words that can be typed into the box of the scope, which test.cpp gets too (SCOPE_WORDS).
  program=POPUP_TEST
  for mark,text in [('STRINGS',strings),('RETURN_H',return_class),('RETURN_CPP',return_functions),('INTERFACE',interface),('UTILITY',utility),('INITCORE',initcore),('GAME',game),('GLOBALS',globals_),
-   ('DEFINES',defines),('POPUP_H',popup_h),('HELPERS','\t'+TAG+helpers+'\t'+TAG),('OK',HEAD+SWITCH+case+'\tdefault:\n\t\tbreak;\n\t}\n}\n'),('LAUNCH',launch)]:
+   ('DEFINES',defines),('POPUP_H',popup_h),('SCOPE_WORDS',SCOPE_WORDS),('OK',HEAD+SWITCH+case+'\tdefault:\n\t\tbreak;\n\t}\n}\n'),('LAUNCH',launch)]:
   assert program.count('/*@%s@*/'%mark)==1;program=program.replace('/*@%s@*/'%mark,text)
  assert '/*@' not in program
  (d/'popup_test.cpp').write_text(program)
@@ -7144,6 +7510,9 @@ def game_details_popup_checks(d,entries,nocomment):
  if os.environ.get('SQLITE_TEST_SANITIZE'): popup_flags[1:1]=['-fsanitize=address,undefined','-fno-sanitize-recover=undefined','-fno-omit-frame-pointer']
  subprocess.run(popup_flags+[str(d/'popup_test.cpp'),'-o',str(d/'popup_test')],check=True)
  subprocess.run([str(d/'popup_test')],check=True,cwd=d)
+ # (and once more with a PopupReturn that can lack the text of a box within its size: see the head of POPUP_TEST)
+ subprocess.run(popup_flags+['-DNULL_BOXES',str(d/'popup_test.cpp'),'-o',str(d/'popup_test_null')],check=True)
+ subprocess.run([str(d/'popup_test_null')],check=True,cwd=d)
 # XANA: 01-02-2027 Game labels changed in the running game (Claude)
 def static_checks():
  schema=(DLL/'CvGameDatabaseSchema.h').read_text()
@@ -7224,7 +7593,7 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # whose XML says "no archive" must not ask at all.
  manager=d/'CvDatabaseManager.cpp';s=manager.read_text();s=s[:s.index('static CvString toUTF8(CvWString const& szWide)')]+'''extern CvString testDatabasePath; extern int g_iPathLookups, g_iPathFolders; CvString CvDatabaseManager::getLocationForFile(CvString& szFailure, bool bMakeFolder) { g_iPathLookups++; if (bMakeFolder) g_iPathFolders++; szFailure = (testDatabasePath.empty() ? "test: no path" : ""); return testDatabasePath; }\n''';manager.write_text(s)
  (d/'CvGameCoreDLL.h').write_text(part('STUB'));(d/'CvGame.h').write_text(part('GAME_H'));(d/'CvMessageControl.h').write_text(part('CONTROL_H'))
- (d/'test.cpp').write_text(TEST);(d/'broken.cpp').write_text(BROKEN)
+ assert TEST.count('/*@SCOPE_WORDS@*/')==1;(d/'test.cpp').write_text(TEST.replace('/*@SCOPE_WORDS@*/',SCOPE_WORDS));(d/'broken.cpp').write_text(BROKEN)   # XANA: 01-02-2027 (Claude) SCOPE_WORDS: the words of the scope's box, which popup_test.cpp gets too
  # XANA: 12-21-2026 (Claude) The reads of CvSQLStructs.cpp as C++ literals (their text between the quotes, as the
  # file has it), one per line, for the test's look at how SQLite runs them
  (d/'test_reads.h').write_text(''.join('"%s",\n'%r for r in checked[2]))
@@ -7411,7 +7780,8 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
    'traceSetup',   # XANA: 01-01-2027 (Claude) the setup trace
    # XANA: 01-02-2027 (Claude) the labels of a running game, changed in the game; and the two functions that relabelGame calls after a change, which
    # the stand-in declares for the spies of this driver (CvGame.h declares both with the other functions of the Loop history)
-   'hasGameLabels','canRelabelGame','relabelGame','relabelInDatabase','requestSeed','refreshLoopAttitudes','traceLoopMemory']:
+   'hasGameLabels','canRelabelGame','relabelGame','relabelInDatabase','requestSeed','refreshLoopAttitudes','traceLoopMemory',
+   'getGameLabelScopeShown','getGameLabelScopeTyped']:   # XANA: 01-02-2027 (Claude) the scope that the popup "Game Details" shows, and the scope that a typed word names
   decl=re.search(r'(?:bool|void|int|PlayerTypes|CvString) %s\([^)]*\)(?: const)?;'%name,stand).group(0);assert decl in game_h,'CvGame.h does not declare '+decl
  assert '\tvoid AI_copyBonusValueMemo(std::vector<int>& kCopy) const;\n\tvoid AI_restoreBonusValueMemo(std::vector<int> const& kCopy);\n' in (DLL/'CvPlayerAI.h').read_text()
  assert '\tint warUtilityNow(TeamTypes eAgent, TeamTypes eTarget,\n\t\t\tPlayerTypes eSponsor = NO_PLAYER,\n\t\t\tint* piBaseUtility = NULL) const;' in (DLL/'UWAI.h').read_text()   # XANA: 12-21-2026 (Claude) piBaseUtility
@@ -7556,12 +7926,17 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # validator, and writes neither a line nor anything of the game. Two callers: seedFromArchive, with the labels of the
  # game's row, the caller's scope (-1: the XML's) and the game's own history, which it then gives its state and its line,
  # as before; and relabelInDatabase, with new labels, a new scope and a stage of its own (pinned with that function,
- # further down). The scope's two statements are as they were, so seedScope still has its three callers, none of them new:
- # the labels of a running game are changed with a scope that is given, never with the XML's.
+ # further down). The scope's two statements are as they were. The labels of a running game are changed with a scope that is
+ # given, and seedScope has one caller more since the review of round 2, its fourth (five places with the function itself):
+ # CvGame::getGameLabelScopeShown, which tells the popup "Game Details" and relabelInDatabase the scope of a game that has
+ # none on record (its seed was refused at setup, or never asked for): the XML's, which is what keepGameLabels hands on
+ # for such a game and what a registration would ask with. That statement is pinned with the function, further down.
+ # seedScope is still the only reader of the define: the define's name stands in CvGame.cpp once, in that function (the
+ # count a few lines below), and no caller reads the XML by itself.
  HEAD_R='void CvGame::requestSeed(const char* szSeries, const char* szSeason, int iScope,\n\tSeed::Stage& kStage, SeedAnswer& kAnswer) const\n{\n'
  request=game_cpp[game_cpp.index(HEAD_R,start):end];request=request[:request.index('\n}\n')+3];request_code=code_of(request)
  assert ('\tkRequest.iScope = ((iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES) ? iScope : seedScope());\n\tkStage.kCounts.iScope = kRequest.iScope;\n' in request
-  and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==4 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
+  and len(re.findall(r'\bseedScope\(',code_of(game_cpp)))==5 and 'CvString CvGame::seedFromArchive(int iScope)\n{\n' in game_cpp[start:end]),'the scope of the seed\'s request'
  assert (request_code.startswith(HEAD_R+'\tkStage = Seed::Stage();\n\tSeed::Request kRequest;\n') and '\tkRequest.szSeries = szSeries;\n\tkRequest.szSeason = szSeason;\n' in request_code
   and re.findall(r'\bDB\s*\.\s*(\w+)',request_code)==['readSeed'] and '\t\tCvDatabaseManager::SeedRead const eRead = DB.readSeed(kRequest, kStage, szReason);\n' in request_code
   and '\t\tif (eRead == CvDatabaseManager::SEED_READ)\n\t\t\tszReason = SQLSeedData::validate(kStage);\n' in request_code
@@ -7962,15 +8337,16 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  assert '\tvoid keepGameLabels(); ' in real_game_h and ' void keepGameLabels(); ' in part('GAME_H')
  # XANA: 01-01-2027 Game labels typed in the game (Claude)
  # XANA: 01-02-2027 Game labels changed in the running game (Claude)
- # The labels of a running game can be changed until its first turn ends or the first two teams meet. Three functions
+ # The labels of a running game can be changed until its first turn ends or the first two teams meet. Five functions
  # in the block that is compiled here, between keepGameLabels and the functions of the screen of typed labels, under
- # one tag: hasGameLabels, canRelabelGame (the gate) and relabelInDatabase. A fourth, relabelGame, is outside the block
- # (further down). The compiled cases run all four (relabels).
+ # one tag: hasGameLabels, canRelabelGame (the gate), the two of the scope that the popup shows and that a typed word
+ # names (getGameLabelScopeShown, getGameLabelScopeTyped; since the review of round 2) and relabelInDatabase. A sixth,
+ # relabelGame, is outside the block (further down). The compiled cases run all six (relabels).
  TAG_B='// XANA: 01-02-2027 Game labels changed in the running game (Claude)\n'
  relabel=block[block.index(TAG_B+'/*\tThe labels of a running game, changed in the game'):];relabel=relabel[:relabel.index('\n}\n'+TAG_B)+3+len(TAG_B)];relabel_code=nocomment(relabel)
  assert (block.index('void CvGame::keepGameLabels()\n')<block.index(relabel)<block.index('bool CvGame::hasGameLabels() const\n')<block.index('bool CvGame::canRelabelGame() const\n')
   <block.index('int CvGame::relabelInDatabase(')<block.index(relabel)+len(relabel)<=block.index('// XANA: 01-01-2027 Game labels typed in the game (Claude)\n/*\tWhat the screen on which the labels of the next new game are typed asks\n')
-  and re.findall(r'(?m)^(?:bool|int|void|CvString) CvGame::(\w+)\(',relabel)==['hasGameLabels','canRelabelGame','relabelInDatabase']),'where the three functions are'
+  and re.findall(r'(?m)^(?:bool|int|void|CvString) CvGame::(\w+)\(',relabel)==['hasGameLabels','canRelabelGame','getGameLabelScopeShown','getGameLabelScopeTyped','relabelInDatabase']),'where the five functions are'
  # Labels on record: a database and the settings row. Nothing else.
  assert 'bool CvGame::hasGameLabels() const\n{\n\treturn (DB.isValid() && SQLSettingsData().isRecorded());\n}\n' in relabel,'CvGame::hasGameLabels'
  # The gate, term by term and in this order: the game is recording and its database is not a savegame's image; the row
@@ -7998,19 +8374,67 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   and ' bool isHasMet(TeamTypes eOther)const{return m_aiHasMetTurn[eOther]>=0;} ' in part('GAME_H') and ' bool isTurnActive()const{return m_bTurnActive;} ' in part('GAME_H')
   and ' int getElapsedGameTurns()const{return m_iElapsedGameTurns;} int getAIAutoPlay()const{return m_iAIAutoPlay;}\n' in part('GAME_H')
   and '\tint getLoadedVersion() const { return m_iLoadedVersion; }\n' in (DLL/'CvDatabaseManager.h').read_text()),'what the stand-ins of the gate assume'
- # The change. In this order, each piece once: no labels on record, and nothing said; the record as the popup shows it
- # (each of the three labels through CvSQLCommand::asciiFromNarrow, as CvGame::getGameLabel hands it out, so that a row
- # with a byte that is no ASCII does not make an untouched popup a change; the scope through getGameLabelScope with
- # source 3, and the scope of a season where that has none); nothing differs,
+ # The scope that the popup shows for the game, and that a change starts from: the scope on record (source 3 of
+ # getGameLabelScope, which reads the game's history and nothing of its database), if that is one of the three, and
+ # else the scope of the XML - never "the scope of a season" for a game that has none on record (the review of round
+ # 2: a game whose seed was refused at setup under the XML's scope ALL lost that scope with its first change). This is
+ # seedScope's fourth caller. And the scope that a typed word names: the text as the store takes a box, with no XML
+ # text beside it; each of the three words of the XML, compared letter by letter without regard to capital and small
+ # letters (a loop over plain ASCII: no function of the C library, and no operator of CvString); and for no box and
+ # every other text the scope that is shown, which is no change. Neither asks the manager or the settings row for
+ # anything: the popup's OK calls the second before it is known on which thread it has arrived.
+ shown_fn=relabel[relabel.index('int CvGame::getGameLabelScopeShown() const\n'):];shown_fn=shown_fn[:shown_fn.index('\n}\n')+3]
+ assert shown_fn==('int CvGame::getGameLabelScopeShown() const\n{\n\tint const iScope = getGameLabelScope(3);\n\tif (iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES)\n\t\treturn iScope;\n'
+  '\treturn seedScope();\n}\n'),'CvGame::getGameLabelScopeShown'
+ typed_fn=relabel[relabel.index('int CvGame::getGameLabelScopeTyped(const wchar_t* szScope) const\n'):];typed_fn=typed_fn[:typed_fn.index('\n}\n')+3]
+ assert typed_fn==('int CvGame::getGameLabelScopeTyped(const wchar_t* szScope) const\n{\n\tif (szScope != NULL)\n\t{\n\t\tCvString const szWord = SQLGameLabels::normalize(szScope, NULL);\n'
+  '\t\tif (isScopeWord(szWord.c_str(), "SEASON"))\n\t\t\treturn Seed::SCOPE_SEASON;\n\t\tif (isScopeWord(szWord.c_str(), "SERIES"))\n\t\t\treturn Seed::SCOPE_SERIES;\n'
+  '\t\tif (isScopeWord(szWord.c_str(), "ALL"))\n\t\t\treturn Seed::SCOPE_ALL;\n\t}\n\treturn getGameLabelScopeShown();\n}\n'),'CvGame::getGameLabelScopeTyped'
+ assert ('\tbool isScopeWord(const char* szText, const char* szWord)\n\t{\n\t\tfor (; *szWord != \'\\0\'; szText++, szWord++)\n\t\t{\n\t\t\tchar cLetter = *szText;\n'
+  '\t\t\tif (cLetter >= \'a\' && cLetter <= \'z\')\n\t\t\t\tcLetter = static_cast<char>(cLetter - \'a\' + \'A\');\n\t\t\tif (cLetter != *szWord)\n\t\t\t\treturn false;\n\t\t}\n'
+  '\t\treturn (*szText == \'\\0\');\n\t}\n' in relabel and len(re.findall(r'\bisScopeWord\(',nocomment(game_cpp)))==4),'the word of a scope, whatever its letters'   # (the helper and its three calls)
+ assert (relabel.index('bool CvGame::canRelabelGame() const\n')<relabel.index('int CvGame::getGameLabelScopeShown() const\n')<relabel.index('int CvGame::getGameLabelScopeTyped(')<relabel.index('int CvGame::relabelInDatabase(')
+  and not re.search(r'\bDB\b|\bSQLSettingsData\b|\bkSettings\b|\bm_\w+|\bquery\w*\s*\(|\bhasGameLabels\b|\bcanRelabelGame\b',shown_fn+typed_fn)),'the two functions of the scope ask nothing of the database'
+ real_h=(DLL/'CvGame.h').read_text()
+ assert ('\tbool hasGameLabels() const;\n\tbool canRelabelGame() const;\n\tint getGameLabelScopeShown() const;\n\tint getGameLabelScopeTyped(const wchar_t* szScope) const;\n\tint relabelGame(' in real_h
+  and ' int getGameLabelScopeShown() const; int getGameLabelScopeTyped(const wchar_t* szScope) const; ' in part('GAME_H')),'the two functions of the scope are declared, const, beside the gate'
+ # The manager's test of the thread, which the change asks before its first statement: the comparison that
+ # archiveGame, readSeed and exportDebugCopy make (each still makes its own, as before), const, declared among what is
+ # for CvGame alone, and no member of the manager is new.
+ manager_h=(DLL/'CvDatabaseManager.h').read_text();manager_code=nocomment((DLL/'CvDatabaseManager.cpp').read_text())
+ assert ('bool CvDatabaseManager::isOwnerThread() const\n{\n\treturn (GetCurrentThreadId() == m_uiOwnerThread);\n}\n' in manager_code and manager_h.count('\tbool isOwnerThread() const;\n')==1
+  and manager_h.index('private:\n')<manager_h.index('\tbool isOwnerThread() const;\n') and 'public:' not in manager_h[manager_h.index('private:\n'):manager_h.index('\tbool isOwnerThread() const;\n')]
+  and len(re.findall(r'GetCurrentThreadId\(\) != m_uiOwnerThread',manager_code))==4 and manager_code.count('m_uiOwnerThread = GetCurrentThreadId();')==1
+  and 'virtual' not in nocomment(manager_h) and re.findall(r'(?m)^\t([^\n(){}]*\bm_\w+(?:\[\d+\])?);',nocomment(manager_h))==['StatementPool m_statementPool','SQLiteConnection* m_sqlite',
+   'bool m_bDoCache','bool m_bSqlLoaded','bool m_bActive','unsigned long m_iTransactionGeneration','bool m_bTransactionOpen','int m_iCommandsExecuted','unsigned int m_uiCommandDigest',
+   'unsigned long m_uiOwnerThread','int m_iLoadedVersion','char m_szStatusEvent[96]','char m_szStatusGame[64]','int m_iStatusImageBytes','unsigned int m_uiStatusImageHash','int m_iStatusError',
+   'int m_iNotedError','unsigned long m_uiStatusThread','int m_iStatusUpdates','bool m_bStatusDatabase','bool m_bStatusProblem','bool m_bStatusPending','bool m_bSaveAnnounced',
+   'unsigned long m_uiSaveThread']),'CvDatabaseManager::isOwnerThread'   # (the members: those that the class had before, in their order)
+ for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
+  found=len(re.findall(r'\bisOwnerThread\s*\(',nocomment(path.read_text(errors='replace'))))
+  assert found=={'CvDatabaseManager.h':1,'CvDatabaseManager.cpp':1,'CvGame.cpp':1}.get(path.name,0),(path.name,found)   # (declared, defined, asked by relabelInDatabase)
+ # The change. In this order, each piece once: no database, and nothing said; another thread than the database's, and
+ # the refusal as a problem - the function's first three statements, before anything is asked of the game's connection
+ # (the review of round 2: only the reader of the seed looked at the thread, so a change with the seed switched off was
+ # made on whatever thread the popup's OK came on, and every OK asked the record there); no labels on record, and
+ # nothing said; the record as the popup shows it (each of the three labels through CvSQLCommand::asciiFromNarrow, as
+ # CvGame::getGameLabel hands it out, so that a row with a byte that is no ASCII does not make an untouched popup a
+ # change, and the word NONE, which only a row that another program has changed can hold, as no label; the scope
+ # through getGameLabelScopeShown, which is what the popup shows); nothing differs,
  # and nothing done; then the gate, with the row's own bUWAI read before anything is written, and its line for the log;
  # then the seed of the new labels into a stage of the function's own, and the refusal as a problem before any command;
  # then the commands, the labels' with that bUWAI and the Match's; a command that fails costs the game its database;
  # then the history and its state, the two lines for the log, the news, the debug copy and the answer.
  fn=relabel[relabel.index('int CvGame::relabelInDatabase('):];fn=nocomment(fn[:fn.index('\n}\n')+3])
- order=['\tbPairs = false;\n\tif (!hasGameLabels())\n\t\treturn GAME_RELABEL_CLOSED;\n','\tkSettings.queryLabels(kOld.szSeries, kOld.szSeason);\n\tkSettings.queryMatch(kOld.szMatch);\n',
+ HEAD_FN='int CvGame::relabelInDatabase(const wchar_t* szSeries, const wchar_t* szSeason,\n\tconst wchar_t* szMatch, int iScope, bool& bPairs)\n{\n'
+ order=[HEAD_FN+'\tbPairs = false;\n\tif (!DB.isValid())\n\t\treturn GAME_RELABEL_CLOSED;\n\t\n'
+  '\tif (!DB.isOwnerThread())\n\t{\n\t\tDB.logState("labels NOT changed: not the database\'s thread",\n\t\t\t\tCvDatabaseManager::STATUS_PROBLEM);\n\t\treturn GAME_RELABEL_REFUSED;\n\t}\n'
+  '\tif (!hasGameLabels())\n\t\treturn GAME_RELABEL_CLOSED;\n\tSQLSettingsData kSettings;\n','\tkSettings.queryLabels(kOld.szSeries, kOld.szSeason);\n\tkSettings.queryMatch(kOld.szMatch);\n',
   '\tkOld.szSeries = CvSQLCommand::asciiFromNarrow(kOld.szSeries.c_str());\n\tkOld.szSeason = CvSQLCommand::asciiFromNarrow(kOld.szSeason.c_str());\n'
-  '\tkOld.szMatch = CvSQLCommand::asciiFromNarrow(kOld.szMatch.c_str());\n',
-  '\tkOld.iScope = getGameLabelScope(3);\n\tif (kOld.iScope < 0)\n\t\tkOld.iScope = Seed::SCOPE_SEASON;\n',
+  '\tkOld.szMatch = CvSQLCommand::asciiFromNarrow(kOld.szMatch.c_str());\n'
+  '\tif (kOld.szSeries.compare("NONE") == 0)\n\t\tkOld.szSeries.clear();\n\tif (kOld.szSeason.compare("NONE") == 0)\n\t\tkOld.szSeason.clear();\n'
+  '\tif (kOld.szMatch.compare("NONE") == 0)\n\t\tkOld.szMatch.clear();\n'
+  '\tkOld.iScope = getGameLabelScopeShown();\n',
   # (the new values start as "no label, the scope of a season", which SQLGameLabelValues is when it is made: a number that is no scope leaves that scope)
   '\tSQLGameLabelValues kNew; \n\tkNew.szSeries = relabelText(szSeries, kOld.szSeries);\n\tkNew.szSeason = relabelText(szSeason, kOld.szSeason);\n\tkNew.szMatch = relabelText(szMatch, kOld.szMatch);\n'
   '\tif (iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES)\n\t\tkNew.iScope = iScope;\n',
@@ -8028,20 +8452,25 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   '\tsprintf(szScreen, "labels changed%s%.43s", kAnswer.szNews[0] != \'\\0\' ? "; " : "",\n\t\t\tkAnswer.szNews);\n\tDB.logState("labels changed", CvDatabaseManager::STATUS_NEWS, szScreen);\n'
   '\texportDebugCopy();\n\treturn GAME_RELABEL_DONE;\n}\n']
  places=[fn.find(piece) for piece in order]
- assert -1 not in places and places==sorted(places) and all(fn.count(piece)==1 for piece in order) and fn.endswith(order[-1]),('CvGame::relabelInDatabase, piece by piece',places)
+ assert -1 not in places and places==sorted(places) and places[0]==0 and all(fn.count(piece)==1 for piece in order) and fn.endswith(order[-1]),('CvGame::relabelInDatabase, piece by piece',places)
  assert ('\tsprintf(szLabels, "labels changed: %d|%d|%d bytes, scope %s",\n\t\t\tstatic_cast<int>(kNew.szSeries.length()),\n\t\t\tstatic_cast<int>(kNew.szSeason.length()),\n'
   '\t\t\tstatic_cast<int>(kNew.szMatch.length()),\n\t\t\tkNew.iScope == Seed::SCOPE_ALL ? "ALL" :\n\t\t\t(kNew.iScope == Seed::SCOPE_SERIES ? "SERIES" : "SEASON"));\n' in fn),'the line of a change: lengths and the scope, never a text'
- # Nothing else: six ways out, two members written (after the last command), five lines at most (no other call of the
- # manager), the five questions and commands of the settings row, and no statement that could put a label's text into a line.
- assert (re.findall(r'\breturn (\w+);',fn)==['GAME_RELABEL_CLOSED','GAME_RELABEL_SAME','GAME_RELABEL_CLOSED','GAME_RELABEL_REFUSED','GAME_RELABEL_REFUSED','GAME_RELABEL_DONE']
-  and re.findall(r'\b(m_\w+)\s*=[^=]',fn)==['m_kLoopHistory','m_szLoopHistoryState'] and re.findall(r'\bDB\s*\.\s*(\w+)',fn)==['logState']*5
+ # Nothing else: eight ways out, two members written (after the last command), six lines at most and the manager's two
+ # tests at the head (no other call of the manager), the five questions and commands of the settings row, and no
+ # statement that could put a label's text into a line.
+ assert (re.findall(r'\breturn (\w+);',fn)==['GAME_RELABEL_CLOSED','GAME_RELABEL_REFUSED','GAME_RELABEL_CLOSED','GAME_RELABEL_SAME','GAME_RELABEL_CLOSED','GAME_RELABEL_REFUSED','GAME_RELABEL_REFUSED','GAME_RELABEL_DONE']
+  and re.findall(r'\b(m_\w+)\s*=[^=]',fn)==['m_kLoopHistory','m_szLoopHistoryState'] and re.findall(r'\bDB\s*\.\s*(\w+)',fn)==['isValid','isOwnerThread']+['logState']*6
   and re.findall(r'\bkSettings\s*\.\s*(\w+)',fn)==['queryLabels','queryMatch','queryUWAI','setLabels','setMatch'] and len(re.findall(r'\bsprintf\(',fn))==3
   and all(re.findall(r'\bsz(?:Series|Season|Match)\b(\.length\(\))?',call)==['.length()']*call.count('.length()') for call in re.findall(r'\b(?:sprintf|logState)\([^;]*;',fn))
   and sum(call.count('.length()') for call in re.findall(r'\bsprintf\([^;]*;',fn))==3),'what CvGame::relabelInDatabase writes and says'
- # The three functions and their helper ask the store of typed labels for its rule of a box and for nothing else (no
+ # The five functions and their helpers ask the store of typed labels for its rule of a box and for nothing else (no
  # take, nothing kept, armed, dropped or noted), never ask whether UWAI is in charge now, and read no XML define of
- # their own: the new labels are what the caller hands in, and the scope is given (requestSeed reads the seed's entries).
- assert (re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',relabel_code)==['normalize'] and 'getUWAI' not in relabel_code and not re.search(r'\bdefine\w*\s*\(|\bseedScope\b|\blabelDefine\b|\bseedFromArchive\b',relabel_code)
+ # their own: the new labels are what the caller hands in, and the scope is given (requestSeed reads the seed's
+ # entries). The XML's scope is asked in one place, through seedScope: getGameLabelScopeShown, for a game that has no
+ # scope on record (pinned further up); relabelInDatabase itself names neither seedScope nor a scope of its own choice
+ # for the record.
+ assert (re.findall(r'\bSQLGameLabels\s*::\s*(\w+)',relabel_code)==['normalize','normalize'] and 'getUWAI' not in relabel_code and not re.search(r'\bdefine\w*\s*\(|\blabelDefine\b|\bseedFromArchive\b',relabel_code)
+  and len(re.findall(r'\bseedScope\b',relabel_code))==1==len(re.findall(r'\bseedScope\b',shown_fn)) and 'seedScope' not in fn and 'kOld.iScope = Seed::' not in fn and len(re.findall(r'\bkOld\.iScope\s*=[^=]',fn))==1
   and '\t\tCvString const szLabel = SQLGameLabels::normalize(szTyped, szRecorded.c_str());\n\t\tif (szLabel.compare("NONE") == 0)\n\t\t\treturn CvString();\n\t\treturn szLabel;\n' in relabel_code
   and '\t\tif (szTyped == NULL)\n\t\t\treturn szRecorded;\n' in relabel_code and len(re.findall(r'\bgetUWAI\b',nocomment(block)))==2),'the labels of a change'   # (getUWAI: the two calls of recordSettings)
  # relabelGame, which the popup calls: outside the block that is compiled here, directly after refreshLoopAttitudes.
@@ -8061,8 +8490,11 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
  # and hasGameLabels have the ones in relabelInDatabase; queryUWAI has the gate's and relabelInDatabase's.
  for path in sorted(DLL.glob('*.cpp'))+sorted(DLL.glob('*.h'))+sorted(DLL.glob('*.inl')):
   other=nocomment(path.read_text(errors='replace'))
-  found=tuple(len(re.findall(r'\b%s\s*\('%name,other)) for name in ('relabelGame','relabelInDatabase','hasGameLabels','canRelabelGame','queryUWAI'))
-  want={'CvGame.h':(1,1,1,1,0),'CvGame.cpp':(1,2,2,2,2),'CvSQLStructs.h':(0,0,0,0,1),'CvSQLStructs.cpp':(0,0,0,0,1),'CvDLLButtonPopup.cpp':(1,0,2,1,0)}.get(path.name,(0,0,0,0,0))
+  found=tuple(len(re.findall(r'\b%s\s*\('%name,other)) for name in ('relabelGame','relabelInDatabase','hasGameLabels','canRelabelGame','queryUWAI','getGameLabelScopeShown','getGameLabelScopeTyped'))
+  # (XANA: 01-02-2027 (Claude) since the review of round 2 the popup's OK no longer asks hasGameLabels: relabelGame answers for a game without labels, and
+  # nothing of the database is asked before the thread is known. The popup asks for the scope that it shows once, when it is built, and for the scope of
+  # the typed word once, at OK; in CvGame.cpp the first is also asked by relabelInDatabase and by the second.)
+  want={'CvGame.h':(1,1,1,1,0,1,1),'CvGame.cpp':(1,2,2,2,2,3,1),'CvSQLStructs.h':(0,0,0,0,1,0,0),'CvSQLStructs.cpp':(0,0,0,0,1,0,0),'CvDLLButtonPopup.cpp':(1,0,1,1,0,1,1)}.get(path.name,(0,0,0,0,0,0,0))
   assert found==want and 'GAME_RELABEL_' not in (other if path.name not in ('CvGame.h','CvGame.cpp') else ''),(path.name,found)
  # The answers: four, in this order, declared in the public part of CvGame, and the stand-in has the same; the part
  # that is the database's is private, beside refreshLoopAttitudes.
@@ -8146,12 +8578,12 @@ with tempfile.TemporaryDirectory(prefix='advciv-sqlsave-') as td:
   for name in API:
    # (CvGame: declared and defined, the definition inside the block that is compiled here; CyGame: declared, defined, and the call that it hands on)
    found=len(re.findall(r'\b%s\s*\('%name,other));want={'CvGame.h':1,'CvGame.cpp':1,'CyGame.h':1,'CyGame.cpp':2}.get(path.name,0)
-   # XANA: 01-02-2027 (Claude) One call more in CvGame.cpp: CvGame::relabelInDatabase asks getGameLabelScope for the scope that the game is recorded
-   # with (source 3), which is the scope that the popup shows (the statement is pinned with that function, further up).
-   if path.name=='CvGame.cpp' and name=='getGameLabelScope': want=2;assert other.count('\tkOld.iScope = getGameLabelScope(3);\n')==1
-   # XANA: 01-02-2027 (Claude) And the popup "Game Details" asks for the three labels and the scope that the running game is recorded with (source 3), to show
-   # them: three calls of getGameLabel in CvDLLButtonPopup::launchAdminPopup and one of getGameLabelScope in a function of that file (game_details_popup_checks pins them).
-   if path.name=='CvDLLButtonPopup.cpp': want={'getGameLabel':3,'getGameLabelScope':1}.get(name,0);assert len(re.findall(r'\bgetGameLabel\(\d, 3\)',other))==3 and len(re.findall(r'\bgetGameLabelScope\(3\)',other))==1,'the popup asks for what the game is recorded with (source 3)'
+   # XANA: 01-02-2027 (Claude) One call more in CvGame.cpp: CvGame::getGameLabelScopeShown asks getGameLabelScope for the scope that the game is recorded
+   # with (source 3), for the popup and for relabelInDatabase (the statement is pinned with that function, further up).
+   if path.name=='CvGame.cpp' and name=='getGameLabelScope': want=2;assert other.count('\tint const iScope = getGameLabelScope(3);\n')==1
+   # XANA: 01-02-2027 (Claude) And the popup "Game Details" asks for the three labels that the running game is recorded with (source 3), to show them: three
+   # calls of getGameLabel in CvDLLButtonPopup::launchAdminPopup. The scope it asks through getGameLabelScopeShown (game_details_popup_checks pins both).
+   if path.name=='CvDLLButtonPopup.cpp': want={'getGameLabel':3}.get(name,0);assert len(re.findall(r'\bgetGameLabel\(\d, 3\)',other))==3 and not re.search(r'\bgetGameLabelScope\s*\(',other),'the popup asks for what the game is recorded with (source 3)'
    assert found==want and (path.name!='CvGame.cpp' or len(re.findall(r'\bCvGame::%s\('%name,api_code))==1),(path.name,name,found)
    assert other.count('"%s"'%name)==(1 if path.name=='CyGameInterface.cpp' else 0) and other.count('&CyGame::%s,'%name)==(1 if path.name=='CyGameInterface.cpp' else 0),(path.name,name)
  # XANA: 01-01-2027 Game labels typed in the game (Claude)

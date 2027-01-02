@@ -11,13 +11,14 @@
 	 takes or loses labels again, and a game that takes the XML values in
 	 between leaves it as it is.
 	 XANA: 01-02-2027 Game labels changed in the running game (Claude)
-	 The five texts TXT_KEY_GAME_LABELS_GAME_... are those of the popup
+	 The three texts TXT_KEY_GAME_LABELS_GAME_... are those of the popup
 	 "Game Details" of a running game (CvDLLButtonPopup::launchAdminPopup
-	 in the DLL), which shows the labels of that game under the three
-	 labels' own texts and, once they are fixed, its scope as one of the
-	 three texts TXT_KEY_GAME_LABELS_SCOPE_... The popup is narrow and the
-	 text of a check box does not wrap: the texts of its two check boxes
-	 are the texts of those two scopes without the word of the XML. -->
+	 in the DLL), which shows the labels of that game in three boxes under
+	 the three labels' own texts, and the scope of its seed in a fourth
+	 box, as the word of the XML. TXT_KEY_GAME_LABELS_GAME_SCOPE stands
+	 above that box: it asks for one of the three words and says what each
+	 means. It is a line of the popup's body, which wraps, and the one
+	 text of this file that is longer than a line of the tab. -->
 <Civ4GameText>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_TAB</Tag>
@@ -237,27 +238,11 @@
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_GAME_SCOPE</Tag>
-		<English>Past games that this game learns from (no box ticked: the same series and season):</English>
-		<French>Parties pass&#233;es dont cette partie tire ses le&#231;ons (aucune case coch&#233;e : m&#234;me s&#233;rie et saison) :</French>
-		<German>Fr&#252;here Spiele, aus denen dieses Spiel lernt (kein Feld angekreuzt: dieselbe Serie und Saison):</German>
-		<Italian>Partite passate da cui impara questa partita (nessuna casella spuntata: stessa serie e stagione):</Italian>
-		<Spanish>Partidas pasadas de las que aprende esta partida (ninguna casilla marcada: misma serie y temporada):</Spanish>
-	</TEXT>
-	<TEXT>
-		<Tag>TXT_KEY_GAME_LABELS_GAME_SCOPE_SERIES</Tag>
-		<English>Games with the same series, of any season</English>
-		<French>Parties de la m&#234;me s&#233;rie, toutes saisons</French>
-		<German>Spiele derselben Serie, jede Saison</German>
-		<Italian>Partite della stessa serie, di ogni stagione</Italian>
-		<Spanish>Partidas de la misma serie, de cualquier temporada</Spanish>
-	</TEXT>
-	<TEXT>
-		<Tag>TXT_KEY_GAME_LABELS_GAME_SCOPE_ALL</Tag>
-		<English>Every game of this mod</English>
-		<French>Toutes les parties de ce mod</French>
-		<German>Alle Spiele dieser Mod</German>
-		<Italian>Tutte le partite di questo mod</Italian>
-		<Spanish>Todas las partidas de este mod</Spanish>
+		<English>Past games that this game learns from. Type SEASON (same series and season), SERIES (same series, any season) or ALL (every game of this mod):</English>
+		<French>Parties pass&#233;es dont cette partie tire ses le&#231;ons. Saisir SEASON (m&#234;me s&#233;rie et saison), SERIES (m&#234;me s&#233;rie, toutes saisons) ou ALL (toutes celles de ce mod) :</French>
+		<German>Fr&#252;here Spiele, aus denen dieses Spiel lernt. SEASON (gleiche Serie und Saison), SERIES (gleiche Serie, jede Saison) oder ALL (alle Spiele dieser Mod) eingeben:</German>
+		<Italian>Partite passate da cui impara questa partita. Scrivi SEASON (stessa serie e stagione), SERIES (stessa serie, ogni stagione) o ALL (tutte quelle di questo mod):</Italian>
+		<Spanish>Partidas pasadas de las que aprende esta partida. Escriba SEASON (misma serie y temporada), SERIES (misma serie, cualquier temporada) o ALL (todo este mod):</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_GAME_OPEN</Tag>

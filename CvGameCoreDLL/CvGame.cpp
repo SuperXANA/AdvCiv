@@ -5856,6 +5856,8 @@ void CvGame::keepGameLabels()
 	hasGameLabels: whether the game has labels on record (a database and its
 	settings row), which is when the popup shows them.
 	canRelabelGame: whether they can still be changed (the gate).
+	getGameLabelScopeShown, getGameLabelScopeTyped: the scope that the popup
+	shows for the game, and the scope that a word typed there names.
 	relabelInDatabase: the change, as far as it is the database's and the
 	history's. CvGame::relabelGame, which the popup calls, adds what is the
 	AI's (further down in this file, with refreshLoopAttitudes).
@@ -5879,6 +5881,23 @@ namespace
 		if (szLabel.compare("NONE") == 0)
 			return CvString();
 		return szLabel;
+	}
+
+	/*	Whether szText is szWord without regard to capital and small
+		letters. szWord: a word of the XML, in capital letters. (Plain
+		ASCII, letter by letter: no function of the C library, whose
+		answer for a letter depends on the locale.) */
+	bool isScopeWord(const char* szText, const char* szWord)
+	{
+		for (; *szWord != '\0'; szText++, szWord++)
+		{
+			char cLetter = *szText;
+			if (cLetter >= 'a' && cLetter <= 'z')
+				cLetter = static_cast<char>(cLetter - 'a' + 'A');
+			if (cLetter != *szWord)
+				return false;
+		}
+		return (*szText == '\0');
 	}
 }
 
@@ -5940,29 +5959,81 @@ bool CvGame::canRelabelGame() const
 	return true;
 }
 
+/*	The scope of the seed (a Seed::ScopeTypes) that the popup shows for this
+	game, and that a change of its labels starts from: the scope that the
+	game's seed was asked with (getGameLabelScope with source 3), or else,
+	for a game without a scope on record (its history was refused, or it
+	never asked for a seed), the scope of the XML. That is the scope that
+	keepGameLabels hands on for such a game, and the one that a registration
+	would ask with now.
+	One function for what the popup shows and for what relabelInDatabase
+	compares with, so that a popup that nobody has touched is never a change.
+	The scope on record is the history's, which CvGame holds in memory:
+	nothing is asked of the game's database, on whichever thread the call
+	comes. */
+int CvGame::getGameLabelScopeShown() const
+{
+	int const iScope = getGameLabelScope(3);
+	if (iScope >= 0 && iScope < Seed::NUM_SCOPE_TYPES)
+		return iScope;
+	return seedScope();
+}
+
+/*	The scope that a word names which was typed into the popup's box of the
+	scope: SEASON, SERIES or ALL, the words of SQL_ARCHIVE_SEED_SCOPE in the
+	XML, here in capital or small letters. The text is taken as the store
+	takes a box (SQLGameLabels::normalize: printable ASCII, without the
+	blanks at its ends). No box (NULL), an empty box, a number and any other
+	text name no scope: the answer is then the scope that the popup shows,
+	which is no change. Nothing is asked of the game's database here either. */
+int CvGame::getGameLabelScopeTyped(const wchar_t* szScope) const
+{
+	if (szScope != NULL)
+	{
+		CvString const szWord = SQLGameLabels::normalize(szScope, NULL);
+		if (isScopeWord(szWord.c_str(), "SEASON"))
+			return Seed::SCOPE_SEASON;
+		if (isScopeWord(szWord.c_str(), "SERIES"))
+			return Seed::SCOPE_SERIES;
+		if (isScopeWord(szWord.c_str(), "ALL"))
+			return Seed::SCOPE_ALL;
+	}
+	return getGameLabelScopeShown();
+}
+
 /*	Gives the game other labels, another Match or another scope of its
 	seed. The three texts are the boxes of the popup (relabelText; NULL
 	leaves a label as it is), iScope a Seed::ScopeTypes; any other number
 	counts as SCOPE_SEASON. Returns a GameRelabelTypes:
-	GAME_RELABEL_CLOSED, and nothing done or said: the game has no labels
-		on record (hasGameLabels).
+	GAME_RELABEL_CLOSED, and nothing done or said: the game has no database,
+		or no labels on record (hasGameLabels).
+	GAME_RELABEL_REFUSED, with one line as a problem: the call is not on the
+		thread that opened the database. On which thread the popup's OK
+		arrives is not known, so this is asked before anything is asked of
+		the game's connection, the record included: such a call cannot be
+		told whether anything differs, and is refused even if nothing was
+		typed. (The line itself is written as every line of that log is
+		that is a problem for the screen: it counts the rows of three
+		tables and reads the game's ID.)
 	GAME_RELABEL_SAME, and nothing done or said: all four values are what
-		the game is recorded with. The popup's OK arrives whenever the
-		popup is closed, so this is the ordinary answer; no command, no
+		the game is recorded with. The popup's OK arrives whether or not
+		anything was typed, so this is the ordinary answer; no command, no
 		line, and nobody looks for the archive file. The recorded values
-		are those that the popup shows (getGameLabel and getGameLabelScope
-		with source 3), and they are compared as they are stored: an empty
-		box and the word NONE are both "no label". A game without a scope
-		on record (its history was refused) is shown the scope of a season,
-		so that scope counts as unchanged for it.
+		are those that the popup shows (getGameLabel with source 3 and
+		getGameLabelScopeShown), and they are compared as they are stored:
+		an empty box and the word NONE are both "no label". A game without
+		a scope on record (its history was refused) is shown the scope of
+		the XML, so that scope counts as unchanged for it, and a change of
+		a label alone asks for the new seed with it.
 	GAME_RELABEL_CLOSED, with one line for the log: something differs, and
 		the labels of this game are fixed (canRelabelGame).
 	GAME_RELABEL_REFUSED, with one line as a problem: the archive file could
 		not be used for the seed of the new labels (another program holds
-		it, it is not a database, there is no path, the call is not on the
-		database's thread). The seed is read first, into a stage of its
-		own, and nothing has been changed: the game has its old labels,
-		its old history and the state of that. (No file, no game that
+		it, it is not a database, there is no path). The seed is read
+		first, into a stage of its own, and nothing has been changed: the
+		game has its old labels, its old history and the state of that.
+		(The reader refuses another thread too, with a reason of its own;
+		a change does not get that far on one.) (No file, no game that
 		counts and a seed that the XML has switched off are answers, not
 		refusals: a game can be relabelled before there is an archive.)
 		Also if a command fails after that, which costs the game its
@@ -5985,23 +6056,39 @@ int CvGame::relabelInDatabase(const wchar_t* szSeries, const wchar_t* szSeason,
 	const wchar_t* szMatch, int iScope, bool& bPairs)
 {
 	bPairs = false;
+	if (!DB.isValid())
+		return GAME_RELABEL_CLOSED;
+	// Before the first statement of the game's connection
+	if (!DB.isOwnerThread())
+	{
+		DB.logState("labels NOT changed: not the database's thread",
+				CvDatabaseManager::STATUS_PROBLEM);
+		return GAME_RELABEL_REFUSED;
+	}
 	if (!hasGameLabels())
 		return GAME_RELABEL_CLOSED;
 	SQLSettingsData kSettings;
-	/*	What the game is recorded with, as the popup shows it: each label
-		through the function that every label of a command goes through
-		(the row of a game that can be relabelled holds nothing else, and
-		a row that another program has changed in a savegame must not make
-		an untouched popup look like a change). */
+	/*	What the game is recorded with, as the popup shows it and as a
+		change would store it: each label through the function that every
+		label of a command goes through, and the word NONE as no label,
+		which is what the command of the labels makes of that word. The
+		row of a game that can be relabelled holds printable ASCII and
+		never that word; a row that another program has changed in a
+		savegame can hold either, and an untouched popup is not a change
+		for such a row either. */
 	SQLGameLabelValues kOld;
 	kSettings.queryLabels(kOld.szSeries, kOld.szSeason);
 	kSettings.queryMatch(kOld.szMatch);
 	kOld.szSeries = CvSQLCommand::asciiFromNarrow(kOld.szSeries.c_str());
 	kOld.szSeason = CvSQLCommand::asciiFromNarrow(kOld.szSeason.c_str());
 	kOld.szMatch = CvSQLCommand::asciiFromNarrow(kOld.szMatch.c_str());
-	kOld.iScope = getGameLabelScope(3);
-	if (kOld.iScope < 0)
-		kOld.iScope = Seed::SCOPE_SEASON;
+	if (kOld.szSeries.compare("NONE") == 0)
+		kOld.szSeries.clear();
+	if (kOld.szSeason.compare("NONE") == 0)
+		kOld.szSeason.clear();
+	if (kOld.szMatch.compare("NONE") == 0)
+		kOld.szMatch.clear();
+	kOld.iScope = getGameLabelScopeShown();
 	SQLGameLabelValues kNew; // (the scope of a season, unless iScope is a scope)
 	kNew.szSeries = relabelText(szSeries, kOld.szSeries);
 	kNew.szSeason = relabelText(szSeason, kOld.szSeason);

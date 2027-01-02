@@ -255,6 +255,14 @@ bool CvDatabaseManager::isValid() const
 			m_sqlite->isValid() : false);
 }
 
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+// See CvDatabaseManager.h. (init notes the thread, for each database anew.)
+bool CvDatabaseManager::isOwnerThread() const
+{
+	return (GetCurrentThreadId() == m_uiOwnerThread);
+}
+// XANA: 01-02-2027 Game labels changed in the running game (Claude)
+
 bool CvDatabaseManager::init()
 {
 	if (isValid())

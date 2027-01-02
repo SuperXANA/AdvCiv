@@ -301,6 +301,7 @@ class CvGame { public: PlayerTypes m_eActive; int m_iTurn; CvGame():m_eActive(st
  // itself and puts spies in the place of the other two; no other driver defines or calls the three.
  enum GameRelabelTypes { GAME_RELABEL_SAME, GAME_RELABEL_DONE, GAME_RELABEL_CLOSED, GAME_RELABEL_REFUSED };
  bool hasGameLabels() const; bool canRelabelGame() const;
+ int getGameLabelScopeShown() const; int getGameLabelScopeTyped(const wchar_t* szScope) const; // (the scope that the popup shows, and the one that a typed word names)
  int relabelGame(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope);
  int relabelInDatabase(const wchar_t* szSeries, const wchar_t* szSeason, const wchar_t* szMatch, int iScope, bool& bPairs);
  struct SeedAnswer; void requestSeed(const char* szSeries, const char* szSeason, int iScope, Seed::Stage& kStage, SeedAnswer& kAnswer) const;

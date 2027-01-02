@@ -603,16 +603,24 @@ public:
 		changes them, if anything differs from the record and they can be
 		changed, and reads the game's seed anew; the texts are the boxes
 		of the popup (NULL: that label stays as it is), iScope is a
-		Seed::ScopeTypes. It returns a GameRelabelTypes. (See CvGame.cpp.) */
+		Seed::ScopeTypes. It returns a GameRelabelTypes.
+		getGameLabelScopeShown: the scope that the popup shows for this
+		game and that a change starts from (a Seed::ScopeTypes): the one
+		on record, or else the scope of the XML. getGameLabelScopeTyped:
+		the scope that a typed word names (SEASON, SERIES or ALL, in
+		capital or small letters); for anything else the scope that is
+		shown. Neither asks the game's database. (See CvGame.cpp.) */
 	enum GameRelabelTypes
 	{
 		GAME_RELABEL_SAME,		// nothing differs from the record; nothing was done
 		GAME_RELABEL_DONE,		// the labels are changed and the seed is read anew
 		GAME_RELABEL_CLOSED,	// no labels on record, or they are fixed; nothing was done
-		GAME_RELABEL_REFUSED	// the archive file could not be used (nothing was done), or a command failed
+		GAME_RELABEL_REFUSED	// the archive file could not be used or the call is not on the database's thread (nothing was done), or a command failed
 	};
 	bool hasGameLabels() const;
 	bool canRelabelGame() const;
+	int getGameLabelScopeShown() const;
+	int getGameLabelScopeTyped(const wchar_t* szScope) const;
 	int relabelGame(const wchar_t* szSeries, const wchar_t* szSeason,
 			const wchar_t* szMatch, int iScope);
 	// XANA: 01-02-2027 Game labels changed in the running game (Claude)
