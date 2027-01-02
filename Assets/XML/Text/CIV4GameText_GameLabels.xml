@@ -9,7 +9,15 @@
 	 labels that were typed or kept, and none of them speaks of "the last
 	 game": the DLL keeps an outcome until the next Apply or until a game
 	 takes or loses labels again, and a game that takes the XML values in
-	 between leaves it as it is. -->
+	 between leaves it as it is.
+	 XANA: 01-02-2027 Game labels changed in the running game (Claude)
+	 The five texts TXT_KEY_GAME_LABELS_GAME_... are those of the popup
+	 "Game Details" of a running game (CvDLLButtonPopup::launchAdminPopup
+	 in the DLL), which shows the labels of that game under the three
+	 labels' own texts and, once they are fixed, its scope as one of the
+	 three texts TXT_KEY_GAME_LABELS_SCOPE_... The popup is narrow and the
+	 text of a check box does not wrap: the texts of its two check boxes
+	 are the texts of those two scopes without the word of the XML. -->
 <Civ4GameText>
 	<TEXT>
 		<Tag>TXT_KEY_GAME_LABELS_TAB</Tag>
@@ -226,5 +234,45 @@
 		<German>Eingegebene Etiketten verworfen: Das daf&#252;r vorgesehene Spiel konnte nicht registriert werden.</German>
 		<Italian>Etichette digitate scartate: la partita che doveva prenderle non ha potuto essere registrata.</Italian>
 		<Spanish>Etiquetas escritas descartadas: la partida que deb&#237;a tomarlas no se pudo registrar.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_GAME_SCOPE</Tag>
+		<English>Past games that this game learns from (no box ticked: the same series and season):</English>
+		<French>Parties pass&#233;es dont cette partie tire ses le&#231;ons (aucune case coch&#233;e : m&#234;me s&#233;rie et saison) :</French>
+		<German>Fr&#252;here Spiele, aus denen dieses Spiel lernt (kein Feld angekreuzt: dieselbe Serie und Saison):</German>
+		<Italian>Partite passate da cui impara questa partita (nessuna casella spuntata: stessa serie e stagione):</Italian>
+		<Spanish>Partidas pasadas de las que aprende esta partida (ninguna casilla marcada: misma serie y temporada):</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_GAME_SCOPE_SERIES</Tag>
+		<English>Games with the same series, of any season</English>
+		<French>Parties de la m&#234;me s&#233;rie, toutes saisons</French>
+		<German>Spiele derselben Serie, jede Saison</German>
+		<Italian>Partite della stessa serie, di ogni stagione</Italian>
+		<Spanish>Partidas de la misma serie, de cualquier temporada</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_GAME_SCOPE_ALL</Tag>
+		<English>Every game of this mod</English>
+		<French>Toutes les parties de ce mod</French>
+		<German>Alle Spiele dieser Mod</German>
+		<Italian>Tutte le partite di questo mod</Italian>
+		<Spanish>Todas las partidas de este mod</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_GAME_OPEN</Tag>
+		<English>The labels of this game can be changed until its first turn ends or two teams meet.</English>
+		<French>&#201;tiquettes modifiables jusqu'&#224; la fin du premier tour ou jusqu'&#224; la rencontre de deux &#233;quipes.</French>
+		<German>Die Etiketten dieses Spiels sind &#228;nderbar, bis die erste Runde endet oder zwei Teams sich treffen.</German>
+		<Italian>Etichette modificabili fino alla fine del primo turno o all'incontro di due squadre.</Italian>
+		<Spanish>Etiquetas modificables hasta que termine el primer turno o se encuentren dos equipos.</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GAME_LABELS_GAME_FIXED</Tag>
+		<English>The labels of this game are fixed.</English>
+		<French>Les &#233;tiquettes de cette partie sont fix&#233;es.</French>
+		<German>Die Etiketten dieses Spiels stehen fest.</German>
+		<Italian>Le etichette di questa partita sono fissate.</Italian>
+		<Spanish>Las etiquetas de esta partida est&#225;n fijadas.</Spanish>
 	</TEXT>
 </Civ4GameText>
