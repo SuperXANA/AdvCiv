@@ -5573,6 +5573,9 @@ static void relabels()
    for(int now=0;now<3;now++)
    { defineText("SQL_ARCHIVE_SEED_SCOPE",xmls[now]);
      assert(g_game.getGameLabelScopeTyped(L"")==now&&g_game.getGameLabelScopeTyped(L"7")==now&&g_game.getGameLabelScopeTyped(NULL)==now&&g_game.getGameLabelScopeTyped(L"other")==now);
+     // (the XML's scope, and not the one that waits with typed labels for the next new game)
+     Labels::reset();Labels::apply(L"",L"",L"",(now+1)%3,NULL,NULL,NULL);
+     assert(g_game.getGameLabelScope(1)==(now+1)%3&&g_game.getGameLabelScopeShown()==now&&g_game.getGameLabelScopeTyped(L"")==now);Labels::reset();
      assert(g_game.getGameLabelScopeTyped(L"season")==Seed::SCOPE_SEASON&&g_game.getGameLabelScopeTyped(L" Series ")==Seed::SCOPE_SERIES&&g_game.getGameLabelScopeTyped(L"ALL")==Seed::SCOPE_ALL); }
    undefine("SQL_ARCHIVE_SEED_SCOPE");writeFile(ARCHIVE,archive);
    // Neither function asks the game's database for anything, on whichever thread it is called (the popup's OK calls the
